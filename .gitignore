@@ -40,3 +40,6 @@ go.work.sum
 .harness/
 .claude/worktrees/
 .claude/settings.local.json
+
+# Stray build output of `go build ./tools/harness` run from the repo root
+/harness

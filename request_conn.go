@@ -1,0 +1,208 @@
+package fastapi
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/urlx"
+)
+
+// formLimits are the per-request form limits (FastAPI: form_limits, Starlette:
+// request.form(max_files=, max_fields=, max_part_size=)). A zero field means the
+// Starlette default.
+type formLimits struct {
+	maxFiles    int
+	maxFields   int
+	maxPartSize int
+}
+
+const (
+	defaultMaxFiles    = 1000
+	defaultMaxFields   = 1000
+	defaultMaxPartSize = 1024 * 1024
+)
+
+func (l formLimits) withDefaults() formLimits {
+	if l.maxFiles == 0 {
+		l.maxFiles = defaultMaxFiles
+	}
+	if l.maxFields == 0 {
+		l.maxFields = defaultMaxFields
+	}
+	if l.maxPartSize == 0 {
+		l.maxPartSize = defaultMaxPartSize
+	}
+	return l
+}
+
+// connInfo is the part of Starlette's ASGI scope that net/http does not carry:
+// the app, the state, the root path, the matched path parameters and the values
+// that a proxy-headers layer overrides. App.ServeHTTP (and uvicorn's proxy
+// support) install one in the request context with [withConnInfo]; code that
+// builds a *Request without a server sees none and falls back to net/http
+// values. It is owned by one request and not safe for concurrent use.
+type connInfo struct {
+	app *App
+	// state is the per-request state (a shallow copy of the lifespan state).
+	state State
+	// path is the original request path (scope["path"], including the root path).
+	// A router that strips a mount prefix from r.URL.Path must set it so that
+	// AbsoluteURL and URLFor keep the full path; if empty, r.URL.Path is used.
+	path string
+	// rootPath is scope["root_path"] of the innermost mount; appRootPath is the
+	// top level app's root path (scope["app_root_path"]), used by BaseURL. The
+	// scope path already includes the root path.
+	rootPath    string
+	appRootPath string
+	// scheme, client and server override what net/http reports (uvicorn's proxy
+	// headers support rewrites scope["scheme"], ["client"] and ["server"]).
+	scheme string
+	client *Address
+	server *urlx.Server
+	// pathParams are the matched path parameters (scope["path_params"]).
+	pathParams map[string]string
+	formLimits formLimits
+	// urlPathFor builds the path of a named route (scope["router"].url_path_for);
+	// when nil, app.URLPathFor is used if there is an app.
+	urlPathFor func(name string, params map[string]string) (string, error)
+}
+
+type connInfoKey struct{}
+
+// withConnInfo returns a shallow copy of r whose context carries ci.
+func withConnInfo(r *http.Request, ci *connInfo) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), connInfoKey{}, ci))
+}
+
+// connInfoOf returns the connInfo of r, or nil.
+func connInfoOf(r *http.Request) *connInfo {
+	ci, _ := r.Context().Value(connInfoKey{}).(*connInfo)
+	return ci
+}
+
+// requestScheme is scope["scheme"]: http / https for a request, ws / wss for a
+// WebSocket handshake (websocket is true). It is not guessed from the Upgrade
+// header.
+func requestScheme(r *http.Request, ci *connInfo, websocket bool) string {
+	if ci != nil && ci.scheme != "" {
+		return ci.scheme
+	}
+	switch {
+	case r.TLS != nil && websocket:
+		return "wss"
+	case r.TLS != nil:
+		return "https"
+	case websocket:
+		return "ws"
+	}
+	return "http"
+}
+
+// requestServer is scope["server"]: the address the connection was accepted on.
+func requestServer(r *http.Request, ci *connInfo) urlx.Server {
+	if ci != nil && ci.server != nil {
+		return *ci.server
+	}
+	addr, _ := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	switch a := addr.(type) {
+	case nil:
+		return urlx.Server{}
+	case *net.TCPAddr:
+		return urlx.Server{Host: a.IP.String(), Port: a.Port, Has: true}
+	case *net.UnixAddr:
+		return urlx.Server{Host: a.Name, Has: true}
+	default:
+		host, port, err := net.SplitHostPort(addr.String())
+		if err != nil {
+			return urlx.Server{Host: addr.String(), Has: true}
+		}
+		p, _ := strconv.Atoi(port)
+		return urlx.Server{Host: host, Port: p, Has: true}
+	}
+}
+
+// requestClient is scope["client"].
+func requestClient(r *http.Request, ci *connInfo) Address {
+	if ci != nil && ci.client != nil {
+		return *ci.client
+	}
+	// A unix socket peer ("@", "", a path) has no host and port: unknown, like
+	// uvicorn's scope["client"] = None.
+	host, port, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return Address{}
+	}
+	p, _ := strconv.Atoi(port)
+	return Address{Host: host, Port: p}
+}
+
+// absoluteURLOf is request.url: the URL built from the scope (Starlette:
+// URL(scope=...)).
+func absoluteURLOf(r *http.Request, ci *connInfo, websocket bool) URL {
+	var path, query string
+	if r.URL != nil {
+		path, query = r.URL.Path, r.URL.RawQuery
+	}
+	if ci != nil && ci.path != "" {
+		path = ci.path
+	}
+	return URL{s: urlx.FromScope(urlx.ScopeURL{
+		Scheme:  requestScheme(r, ci, websocket),
+		Server:  requestServer(r, ci),
+		Path:    path,
+		Query:   query,
+		Host:    r.Host,
+		HasHost: r.Host != "",
+	})}
+}
+
+// baseURLOf is request.base_url: the top level app's root path plus "/".
+func baseURLOf(r *http.Request, ci *connInfo, websocket bool) URL {
+	root := ""
+	if ci != nil {
+		root = ci.appRootPath
+		if root == "" {
+			root = ci.rootPath
+		}
+	}
+	if !strings.HasSuffix(root, "/") {
+		root += "/"
+	}
+	return URL{s: urlx.FromScope(urlx.ScopeURL{
+		Scheme:  requestScheme(r, ci, websocket),
+		Server:  requestServer(r, ci),
+		Path:    root,
+		Host:    r.Host,
+		HasHost: r.Host != "",
+	})}
+}
+
+// headersOf is request.headers.
+func headersOf(r *http.Request) Headers {
+	return headersFromHTTP(r.Host, r.Header, r.TransferEncoding)
+}
+
+// cookiesOf is request.cookies: every Cookie header merged, later cookies of the
+// same name replacing earlier ones.
+func cookiesOf(h Headers) map[string]string {
+	cookies := map[string]string{}
+	for i := range h.items {
+		if h.items[i].Key != "cookie" {
+			continue
+		}
+		urlx.CookieParse(h.items[i].Value, func(name, value string) { cookies[name] = value })
+	}
+	return cookies
+}
+
+// queryOf is request.query_params.
+func queryOf(r *http.Request) QueryParams {
+	if r.URL == nil || r.URL.RawQuery == "" {
+		return QueryParams{}
+	}
+	// Starlette decodes the raw query bytes as latin-1 before parsing.
+	return ParseQueryParams(urlx.Latin1(r.URL.RawQuery))
+}

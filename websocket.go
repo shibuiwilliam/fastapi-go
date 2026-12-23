@@ -4,7 +4,6 @@ import (
 	"context"
 	"iter"
 	"net/http"
-	"net/url"
 )
 
 // WebSocket is a server-side WebSocket connection (Starlette: WebSocket).
@@ -71,8 +70,26 @@ func (ws *WebSocket) State() State { panic(notImplemented) }
 // Client implements HTTPConnection.
 func (ws *WebSocket) Client() Address { panic(notImplemented) }
 
+// Headers implements HTTPConnection.
+func (ws *WebSocket) Headers() Headers { panic(notImplemented) }
+
+// QueryParams implements HTTPConnection.
+func (ws *WebSocket) QueryParams() QueryParams { panic(notImplemented) }
+
+// CookieMap implements HTTPConnection.
+func (ws *WebSocket) CookieMap() map[string]string { panic(notImplemented) }
+
+// AbsoluteURL implements HTTPConnection (scheme ws or wss).
+func (ws *WebSocket) AbsoluteURL() URL { panic(notImplemented) }
+
+// BaseURL implements HTTPConnection.
+func (ws *WebSocket) BaseURL() URL { panic(notImplemented) }
+
+// PathParams implements HTTPConnection.
+func (ws *WebSocket) PathParams() map[string]string { panic(notImplemented) }
+
 // URLFor implements HTTPConnection.
-func (ws *WebSocket) URLFor(name string, params map[string]string) (*url.URL, error) {
+func (ws *WebSocket) URLFor(name string, params map[string]string) (URL, error) {
 	panic(notImplemented)
 }
 
