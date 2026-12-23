@@ -71,13 +71,26 @@ type Config struct {
 	EphemeralPort bool
 	// UDS binds a Unix domain socket instead of Host and Port (uvicorn:
 	// --uds). Like uvicorn, FD wins over UDS and UDS wins over Host and Port;
-	// none of this is an error.
+	// none of this is an error. A stale socket file is replaced, the file gets
+	// mode 0666 (an existing file keeps its mode) and is removed when the server
+	// stops. Proxy headers are trusted over a Unix socket only with "*".
 	UDS string
 	// FD serves the inherited file descriptor (uvicorn: --fd, for example
-	// "--fd 0" under supervisord). nil means not set.
+	// "--fd 0" under supervisord). nil means not set. The server owns the
+	// descriptor: it duplicates the socket and closes the original (except for
+	// 0, 1 and 2), calls listen with Backlog and closes the socket when it stops.
+	// The socket file of a Unix socket is not removed.
 	FD *int
-	// Backlog is the listen backlog (uvicorn: --backlog; default 2048).
+	// Backlog is the listen backlog (uvicorn: --backlog; default 2048). The
+	// kernel caps it at its own limit (somaxconn), as it does for uvicorn.
 	Backlog int
+	// SystemdActivation serves the socket that systemd passes to the process
+	// (sd_listen_fds(3): LISTEN_PID, LISTEN_FDS and LISTEN_FDNAMES, descriptor
+	// 3). The unit must pass exactly one socket, and the unit's Backlog= is kept.
+	// It replaces Host and Port, is an error together with UDS or FD, and is
+	// programmatic only: with the command line, "--fd 3" does the same.
+	// uvicorn has no such option.
+	SystemdActivation bool
 
 	// HTTP2 enables HTTP/2: h2 over TLS and prior-knowledge h2c in cleartext
 	// (uvicorn: --http2). Unlike uvicorn it does not depend on another HTTP
@@ -229,8 +242,9 @@ type Config struct {
 	// is a Go addition against slowloris (docs/compat.md).
 	ReadHeaderTimeout time.Duration
 
-	// Listener, when non-nil, is served instead of binding Host and Port. The
-	// server owns it and closes it on every exit path.
+	// Listener, when non-nil, is served instead of creating one from Host and
+	// Port, UDS, FD or SystemdActivation, which are then ignored. The server
+	// owns it and closes it on every exit path.
 	Listener net.Listener
 	// Signals, when non-nil, replaces the process signal handling of Run: the
 	// first value starts the graceful shutdown, a second os.Interrupt forces
@@ -347,6 +361,9 @@ func (c Config) Validate() error {
 	if c.Backlog < 0 {
 		return badRange("--backlog", int64(c.Backlog), "x>=0")
 	}
+	if c.SystemdActivation && (c.UDS != "" || c.FD != nil) {
+		return &ConfigError{Msg: "SystemdActivation cannot be combined with UDS or FD: the socket comes from only one of them."}
+	}
 	if c.Lifespan != "" && !contains(lifespanNames, c.Lifespan) {
 		return notOneOf("--lifespan", c.Lifespan, lifespanNames)
 	}
@@ -441,8 +458,6 @@ func (c Config) notImplemented() error {
 	}{
 		{c.Workers > 1, "workers > 1"},
 		{c.Reload, "reload (use fastapi-go dev)"},
-		{c.UDS != "", "uds"},
-		{c.FD != nil, "fd"},
 		{c.HTTP2, "http2"},
 		{c.SSLCertfile != "" || c.SSLKeyfile != "" || c.SSLCACerts != "" || c.SSLCertReqs != 0 ||
 			c.SSLCiphers != "" || c.SSLKeyfilePassword != "" || (c.SSLVersion != 0 && c.SSLVersion != defaultSSLVersion) ||

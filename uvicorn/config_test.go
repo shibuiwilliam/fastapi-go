@@ -472,8 +472,6 @@ func TestConfigNotImplemented(t *testing.T) {
 	}{
 		{"zero", Config{}, ""},
 		{"workers", Config{Workers: 2}, "workers"},
-		{"uds", Config{UDS: "/tmp/x.sock"}, "uds"},
-		{"fd", Config{FD: intp(0)}, "fd"},
 		{"http2", Config{HTTP2: true}, "http2"},
 		{"ssl cert", Config{SSLCertfile: "c.pem"}, "ssl"},
 		{"ssl cert reqs", Config{SSLCertReqs: 2}, "ssl"},
@@ -483,6 +481,8 @@ func TestConfigNotImplemented(t *testing.T) {
 		{"reload", Config{Reload: true}, "reload"},
 		{"lame duck", Config{TimeoutLameDuck: time.Second}, "timeout-lame-duck"},
 		{"max age", Config{LimitConnectionMaxAge: time.Second}, "limit-connection-max-age"},
+		{"uds and fd are implemented", Config{UDS: "/tmp/x.sock", FD: intp(0), Backlog: 5, EphemeralPort: true}, ""},
+		{"systemd is implemented", Config{SystemdActivation: true}, ""},
 		{"implemented ones pass", Config{Host: "0.0.0.0", Port: 9, LogLevel: "debug", Lifespan: "on", TimeoutKeepAlive: time.Second,
 			TimeoutGracefulShutdown: time.Second, NoAccessLog: true, Headers: [][2]string{{"a", "b"}}, WS: "none"}, ""},
 	}

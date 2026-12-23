@@ -21,11 +21,12 @@ type Lifespan interface {
 //
 // A second SIGINT during the shutdown forces the exit (uvicorn: force_exit).
 //
-// This is the minimal server of P2-14. Options of Config that are not
-// implemented yet (Workers > 1, UDS, FD, HTTP2, SSL*, LimitConcurrency,
-// LimitMaxRequests) make Run return an error; the others that are not
-// implemented (NoAccessLog, proxy and header options, Backlog, WS*) are
-// ignored until P8.
+// The listener is the one that Config describes (Listener, FD, UDS,
+// SystemdActivation, or Host and Port). Options of Config that are not
+// implemented yet (Workers > 1, HTTP2, SSL*, LimitConcurrency,
+// LimitMaxRequests, ...) make Run return an error; the others that are not
+// implemented (NoAccessLog, proxy and header options, WS*) are ignored until
+// they land.
 func Run(h http.Handler, cfg Config) error {
 	_, err := run(h, cfg)
 	return err
@@ -34,8 +35,9 @@ func Run(h http.Handler, cfg Config) error {
 // Server is a server that can be embedded and controlled programmatically
 // (uvicorn: Server). It does not install signal handlers.
 type Server struct {
-	h   http.Handler
-	cfg Config
+	h    http.Handler
+	cfg  Config
+	lenv *listenEnv // socket activation environment; nil is the process's (tests set it)
 }
 
 // NewServer returns a Server for h.

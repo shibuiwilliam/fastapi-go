@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -186,15 +185,21 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 		lg.infof("Application shutdown complete.")
 	}
 
+	var what string
 	if ln == nil {
-		addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
+		env := s.lenv
+		if env == nil {
+			env = osListenEnv()
+		}
 		var err error
-		ln, err = net.Listen("tcp", addr)
+		ln, what, err = cfg.openListener(env, lg)
 		if err != nil {
 			lg.errorf("%v", err)
 			lifespanShutdown()
 			return &ExitError{Code: exitStartupFailure, Err: err}
 		}
+	} else {
+		what = describeAddr(ln.Addr())
 	}
 
 	baseCtx, cancelBase := context.WithCancel(context.WithoutCancel(ctx))
@@ -206,7 +211,7 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }() // ends when Shutdown or Close closes ln
-	logRunning(lg, ln.Addr())
+	lg.infof("Uvicorn running on %s (Press CTRL+C to quit)", what)
 
 	select {
 	case <-ctx.Done():
@@ -265,19 +270,6 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 	}
 	lg.infof("Finished server process [%d]", pid)
 	return nil
-}
-
-// logRunning logs "Uvicorn running on ..." (uvicorn: _log_started_message).
-func logRunning(lg *logger, addr net.Addr) {
-	if tcp, ok := addr.(*net.TCPAddr); ok {
-		host := tcp.IP.String()
-		if tcp.IP == nil {
-			host = "0.0.0.0"
-		}
-		lg.infof("Uvicorn running on http://%s (Press CTRL+C to quit)", net.JoinHostPort(host, strconv.Itoa(tcp.Port)))
-		return
-	}
-	lg.infof("Uvicorn running on %s %s (Press CTRL+C to quit)", addr.Network(), addr.String())
 }
 
 // waitNoRequests polls until no handler is running or ctx ends.

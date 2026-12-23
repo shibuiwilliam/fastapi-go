@@ -20,7 +20,7 @@ import (
 // Every option of uvicorn's command line is accepted (--help lists them); see
 // Config for what each one maps to and docs/compat.md for the Python-only
 // options that are accepted and ignored. An option whose behaviour is not
-// implemented yet (Workers > 1, UDS, FD, HTTP2, TLS, limits) makes Main fail
+// implemented yet (Workers > 1, HTTP2, TLS, limits) makes Main fail
 // instead of being ignored.
 //
 // Exit codes: 0 after a graceful shutdown (also --help and --version), 2 for a

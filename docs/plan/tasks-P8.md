@@ -12,7 +12,7 @@
     - `--env-file`、`--version`。
     - 優先順位は CLI → 環境変数 → 既定値。
   - DoD: フラグの網羅テストが通る。
-- [ ] **P8-03** Listener — deps: P8-01 — agent: `impl`
+- [x] **P8-03** Listener — deps: P8-01 — agent: `impl`（2026-12-23 完了。uds/fd/systemd/IPv6/backlog。レビューは P8 まとめて実施予定）
   - 内容: host / port（IPv6、ポート 0）、uds（0666、終了時に削除）、fd、backlog（ListenConfig）、systemd のソケットアクティベーション（拡張機能）。
   - DoD: 各方式で起動と停止を確認するテストが通る。
 - [ ] **P8-04** ライフサイクル — deps: P8-03, P7-10 — agent: `impl`

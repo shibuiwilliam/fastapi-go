@@ -176,7 +176,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 
 | 区分 | フィールド（対応する uvicorn のオプション） |
 |---|---|
-| ソケット | `Host`, `Port`, `EphemeralPort`（`--port 0`）, `UDS`, `FD *int`, `Backlog` |
+| ソケット | `Host`, `Port`, `EphemeralPort`（`--port 0`）, `UDS`, `FD *int`, `Backlog`, `SystemdActivation`（uvicorn にない Go の追加。API のみ） |
 | 実装 | `HTTP2`, `WS`（`auto` / `none` / 互換名）, `Lifespan` |
 | プロトコル上限 | `WSMaxSize`, `WSMaxQueue`, `WSPingInterval`, `WSPingTimeout`, `NoWSPerMessageDeflate`, `H11MaxIncompleteEventSize`, `LimitConcurrency`, `LimitMaxRequests`, `LimitMaxRequestsJitter`, `LimitConnectionMaxAge` |
 | タイムアウト | `TimeoutKeepAlive`, `TimeoutGracefulShutdown`, `TimeoutLameDuck`, `TimeoutWorkerHealthcheck`, `TimeoutNotify` と `CallbackNotify`（API のみ） |
@@ -187,6 +187,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 | Go の追加 | `ReadHeaderTimeout`, `Listener`, `Signals`, `LogWriter` |
 
 - ゼロ値が有効な設定値と衝突する項目: `Port`（0 = 8000。`--port 0` は `EphemeralPort`）、`FD`（0 が有効なので `*int`）、`UseColors`（auto / true / false なので `*bool`）、0 が実値の秒数（`TimeoutKeepAlive` ほか。ゼロ値 = 既定、**負の値 = 0 秒**）、`WSPingInterval` / `WSPingTimeout`（負の値 = 無効）、`LimitConcurrency` / `LimitMaxRequests`（0 = 無制限）。
+- **リスナの選択順**（P8-03）: `Listener` → `FD` → `UDS` → `SystemdActivation` → `Host` / `Port`。`FD` > `UDS` > `Host` / `Port` は uvicorn と同じでエラーにしない。`SystemdActivation` は `UDS` / `FD` と併用するとエラー（`Validate`）。`Host` に `:` があれば IPv6（`::` は OS が許せばデュアルスタック）、IPv4 リテラルは IPv4 のみ。`UDS` は古いソケットファイルを置き換え、mode は 0666（既存ファイルがあればその mode）、停止時に削除する。`FD` は dup して元の fd を閉じる（0〜2 を除く）。`Backlog` は `net.Listen` 後に `listen(2)` を呼び直して設定する（カーネルの上限で頭打ち）。
 - Python 固有の `--loop`、`--http`、`--interface`、`--app-dir`、`--factory`、`--reset-contextvars` は CLI で受理して無視し（`--interface wsgi` は拒否）、フィールドは持たない。
 - `ParseFlags` / `Main` は click と同じ構文・エラー文言・`--help` の形式（`--flag/--no-flag`、`UVICORN_<パラメータ名>`、フラグ > 環境変数 > 既定値、未知のフラグは終了コード 2）。`WEB_CONCURRENCY` と `FORWARDED_ALLOW_IPS` は `Config` が `--env-file` の読み込み後に読む。
 

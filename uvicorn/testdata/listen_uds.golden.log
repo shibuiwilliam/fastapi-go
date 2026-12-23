@@ -1,0 +1,7 @@
+INFO:     Started server process [PID]
+INFO:     Waiting for application startup.
+INFO:     ASGI 'lifespan' protocol appears unsupported.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on unix socket UDS_PATH (Press CTRL+C to quit)
+INFO:     Shutting down
+INFO:     Finished server process [PID]
