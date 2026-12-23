@@ -14,13 +14,12 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/urlx"
 )
-
-// ErrClientDisconnect is returned (wrapped) when the client goes away while the
-// request body is being read (Starlette: ClientDisconnect).
-var ErrClientDisconnect = errors.New("fastapi: client disconnected")
 
 // ErrStreamConsumed is returned when the body is read again after Stream already
 // delivered it and it was not cached by BodyBytes (Starlette: RuntimeError("Stream
@@ -42,29 +41,29 @@ type HTTPConnection interface {
 	App() *App
 	// State returns the per-connection state: a shallow copy of the lifespan
 	// state, plus values set during the connection (Starlette: request.state).
-	State() State
+	State() datastructures.State
 	// Client returns the client address (Starlette: request.client); the zero
 	// Address means unknown.
-	Client() Address
+	Client() datastructures.Address
 	// Headers returns the headers (Starlette: connection.headers).
-	Headers() Headers
+	Headers() datastructures.Headers
 	// QueryParams returns the query parameters (Starlette: connection.query_params).
 	// Get returns the last value of a key.
-	QueryParams() QueryParams
+	QueryParams() datastructures.QueryParams
 	// CookieMap returns the cookies (Starlette: connection.cookies). It is not
 	// named Cookies because http.Request.Cookies returns []*http.Cookie.
 	CookieMap() map[string]string
 	// AbsoluteURL returns the full URL (Starlette: connection.url). It is not named
 	// URL because http.Request has a URL field.
-	AbsoluteURL() URL
+	AbsoluteURL() datastructures.URL
 	// BaseURL returns the base URL with the top level app's root path
 	// (Starlette: base_url).
-	BaseURL() URL
+	BaseURL() datastructures.URL
 	// PathParams returns the matched path parameters (Starlette: path_params).
 	// The map must not be modified.
 	PathParams() map[string]string
 	// URLFor builds an absolute URL for a named route (Starlette: url_for).
-	URLFor(name string, params map[string]string) (URL, error)
+	URLFor(name string, params map[string]string) (datastructures.URL, error)
 }
 
 // Request is an HTTP request (Starlette: Request). It embeds *http.Request, so
@@ -83,23 +82,23 @@ type Request struct {
 	conn     *connInfo
 	connDone bool
 
-	headers     Headers
+	headers     datastructures.Headers
 	headersDone bool
-	query       QueryParams
+	query       datastructures.QueryParams
 	queryDone   bool
 	cookies     map[string]string
-	absURL      URL
+	absURL      datastructures.URL
 	absDone     bool
-	baseURL     URL
+	baseURL     datastructures.URL
 	baseDone    bool
-	state       State
+	state       datastructures.State
 	emptyParams map[string]string
 
 	body           []byte
 	bodyDone       bool
 	streamConsumed bool
 	disconnected   atomic.Bool
-	form           *FormData
+	form           *datastructures.FormData
 }
 
 var _ HTTPConnection = (*Request)(nil)
@@ -135,15 +134,15 @@ func (r *Request) App() *App {
 
 // State implements HTTPConnection (Starlette: request.state). The returned map is
 // the request's own; changes are visible to everything that handles the request.
-func (r *Request) State() State {
+func (r *Request) State() datastructures.State {
 	if ci := r.info(); ci != nil {
 		if ci.state == nil {
-			ci.state = State{}
+			ci.state = datastructures.State{}
 		}
 		return ci.state
 	}
 	if r.state == nil {
-		r.state = State{}
+		r.state = datastructures.State{}
 	}
 	return r.state
 }
@@ -151,7 +150,7 @@ func (r *Request) State() State {
 // Client implements HTTPConnection (Starlette: request.client). The zero Address
 // means unknown (for example a unix socket peer). A proxy-headers layer may
 // override the address of the TCP peer.
-func (r *Request) Client() Address { return requestClient(r.Request, r.info()) }
+func (r *Request) Client() datastructures.Address { return requestClient(r.Request, r.info()) }
 
 // URLFor implements HTTPConnection (Starlette: request.url_for): the path of the
 // named route joined to BaseURL. It fails outside an App unless a router was
@@ -164,7 +163,7 @@ func (r *Request) Client() Address { return requestClient(r.Request, r.info()) }
 // client chooses the host of the URL. Do not put such a URL into a response
 // that others will follow (a redirect, a link in an email) unless the Host
 // header is checked: use the TrustedHost middleware.
-func (r *Request) URLFor(name string, params map[string]string) (URL, error) {
+func (r *Request) URLFor(name string, params map[string]string) (datastructures.URL, error) {
 	return urlFor(r.info(), r.BaseURL(), name, params)
 }
 
@@ -190,7 +189,7 @@ func (r *Request) RootPath() string {
 // The Host header is client controlled, as in Starlette. Applications that put
 // this URL into responses (redirects, links) should use the TrustedHost
 // middleware.
-func (r *Request) AbsoluteURL() URL {
+func (r *Request) AbsoluteURL() datastructures.URL {
 	if !r.absDone {
 		r.absURL, r.absDone = absoluteURLOf(r.Request, r.info(), false), true
 	}
@@ -199,7 +198,7 @@ func (r *Request) AbsoluteURL() URL {
 
 // BaseURL implements HTTPConnection (Starlette: base_url): the top level app's
 // root path plus a trailing slash, without a query. Used by URLFor.
-func (r *Request) BaseURL() URL {
+func (r *Request) BaseURL() datastructures.URL {
 	if !r.baseDone {
 		r.baseURL, r.baseDone = baseURLOf(r.Request, r.info(), false), true
 	}
@@ -207,8 +206,8 @@ func (r *Request) BaseURL() URL {
 }
 
 // Headers implements HTTPConnection (Starlette: request.headers). Host is included
-// as in ASGI; see [Headers] for the decoding rules.
-func (r *Request) Headers() Headers {
+// as in ASGI; see [datastructures.Headers] for the decoding rules.
+func (r *Request) Headers() datastructures.Headers {
 	if !r.headersDone {
 		r.headers, r.headersDone = headersOf(r.Request), true
 	}
@@ -218,7 +217,7 @@ func (r *Request) Headers() Headers {
 // QueryParams implements HTTPConnection (Starlette: request.query_params). It is
 // parsed like Starlette (lenient, see [ParseQueryParams]); Get returns the last
 // value of a key and GetList all of them. Use URLValues for a url.Values.
-func (r *Request) QueryParams() QueryParams {
+func (r *Request) QueryParams() datastructures.QueryParams {
 	if !r.queryDone {
 		r.query, r.queryDone = queryOf(r.Request), true
 	}
@@ -274,7 +273,7 @@ func (r *Request) readErr(err error) error {
 	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.Canceled) ||
 		errors.Is(r.Context().Err(), context.Canceled) {
 		r.disconnected.Store(true)
-		return fmt.Errorf("%w: %w", ErrClientDisconnect, err)
+		return fmt.Errorf("%w: %w", responses.ErrClientDisconnect, err)
 	}
 	return err
 }
@@ -428,7 +427,7 @@ func (r *Request) Stream() iter.Seq2[[]byte, error] {
 // violations are *HTTPException with status 400, as in Starlette inside an app.
 // multipart/form-data returns ErrMultipartNotImplemented until the multipart parser
 // is connected.
-func (r *Request) FormData() (*FormData, error) {
+func (r *Request) FormData() (*datastructures.FormData, error) {
 	if r.form != nil {
 		return r.form, nil
 	}
@@ -453,9 +452,9 @@ func (r *Request) FormData() (*FormData, error) {
 		if err := p.finish(); err != nil {
 			return nil, err
 		}
-		r.form = NewFormData(p.items...)
+		r.form = datastructures.NewFormData(p.items...)
 	default:
-		r.form = NewFormData()
+		r.form = datastructures.NewFormData()
 	}
 	return r.form, nil
 }
@@ -490,11 +489,11 @@ type urlencodedParser struct {
 	value  []byte
 	size   int
 	fields int
-	items  []FormItem
+	items  []datastructures.FormItem
 }
 
 func (p *urlencodedParser) tooLarge() error {
-	return NewHTTPException(http.StatusBadRequest,
+	return exceptions.NewHTTPException(http.StatusBadRequest,
 		fmt.Sprintf("Field exceeded maximum size of %dKB.", p.limits.maxPartSize/1024))
 }
 
@@ -510,10 +509,10 @@ func (p *urlencodedParser) add(dst *[]byte, seg []byte) error {
 func (p *urlencodedParser) endField() error {
 	p.fields++
 	if p.fields > p.limits.maxFields {
-		return NewHTTPException(http.StatusBadRequest,
+		return exceptions.NewHTTPException(http.StatusBadRequest,
 			fmt.Sprintf("Too many fields. Maximum number of fields is %d.", p.limits.maxFields))
 	}
-	p.items = append(p.items, FormItem{
+	p.items = append(p.items, datastructures.FormItem{
 		Key:   urlx.Unquote(urlx.Latin1(string(p.name)), true),
 		Value: urlx.Unquote(urlx.Latin1(string(p.value)), true),
 	})

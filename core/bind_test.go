@@ -13,6 +13,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -282,14 +286,14 @@ func TestBindBodyReadFailures(t *testing.T) {
 	t.Run("client disconnect", func(t *testing.T) {
 		t.Parallel()
 		_, _, err := btBind[btJSONOne](t, mk(failingReader{io.ErrUnexpectedEOF}))
-		if !errors.Is(err, ErrClientDisconnect) {
+		if !errors.Is(err, responses.ErrClientDisconnect) {
 			t.Fatalf("err = %v, want ErrClientDisconnect", err)
 		}
 	})
 	t.Run("other read errors are 400", func(t *testing.T) {
 		t.Parallel()
 		_, _, err := btBind[btJSONOne](t, mk(failingReader{errors.New("boom")}))
-		var he *HTTPException
+		var he *exceptions.HTTPException
 		if !errors.As(err, &he) || he.StatusCode != 400 || he.Detail != "There was an error parsing the body" {
 			t.Fatalf("err = %#v, want 400", err)
 		}
@@ -300,7 +304,7 @@ func TestBindBodyReadFailures(t *testing.T) {
 		r.ContentLength = 100
 		r.Header.Set("Content-Type", "application/json")
 		_, _, err := btBind[btJSONOne](t, NewRequest(r))
-		if !errors.Is(err, ErrClientDisconnect) {
+		if !errors.Is(err, responses.ErrClientDisconnect) {
 			t.Fatalf("err = %v, want ErrClientDisconnect", err)
 		}
 	})
@@ -423,7 +427,7 @@ func TestBindFormLimitsAndMultipart(t *testing.T) {
 		t.Parallel()
 		req := form("a=1&b=2", "application/x-www-form-urlencoded").withConn(&connInfo{formLimits: formLimits{}.withFields(1)})
 		_, _, err := btBind[btFormIn](t, req)
-		var he *HTTPException
+		var he *exceptions.HTTPException
 		if !errors.As(err, &he) || he.StatusCode != 400 || he.Detail != "Too many fields. Maximum number of fields is 1." {
 			t.Fatalf("err = %#v", err)
 		}
@@ -431,7 +435,7 @@ func TestBindFormLimitsAndMultipart(t *testing.T) {
 	t.Run("multipart is answered as an unparsable body until P5-01", func(t *testing.T) {
 		t.Parallel()
 		_, _, err := btBind[btFormIn](t, form("--B\r\n\r\n--B--\r\n", "multipart/form-data; boundary=B"))
-		var he *HTTPException
+		var he *exceptions.HTTPException
 		if !errors.As(err, &he) || he.StatusCode != 400 || he.Detail != "There was an error parsing the body" {
 			t.Fatalf("err = %#v", err)
 		}
@@ -439,15 +443,15 @@ func TestBindFormLimitsAndMultipart(t *testing.T) {
 }
 
 type btFileIn struct {
-	F  *UploadFile   `file:"f"`
-	O  *UploadFile   `file:"o,optional"`
-	Fs []*UploadFile `file:"fs"`
-	B  []byte        `file:"b"`
-	Bs [][]byte      `file:"bs"`
+	F  *datastructures.UploadFile   `file:"f"`
+	O  *datastructures.UploadFile   `file:"o,optional"`
+	Fs []*datastructures.UploadFile `file:"fs"`
+	B  []byte                       `file:"b"`
+	Bs [][]byte                     `file:"bs"`
 }
 
-func upload(name, content string) *UploadFile {
-	f := NewUploadFile(name, nil)
+func upload(name, content string) *datastructures.UploadFile {
+	f := datastructures.NewUploadFile(name, nil)
 	_, _ = f.Write([]byte(content))
 	f.Seek(0, io.SeekStart)
 	return f
@@ -459,16 +463,16 @@ func TestBindFiles(t *testing.T) {
 	if err := dep.prepare(); err != nil {
 		t.Fatal(err)
 	}
-	bind := func(items ...FormItem) (btFileIn, []schema.ErrorDetail) {
-		res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: NewFormData(items...)}, bindOptions{})
+	bind := func(items ...datastructures.FormItem) (btFileIn, []schema.ErrorDetail) {
+		res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData(items...)}, bindOptions{})
 		return res.In.Interface().(btFileIn), res.Errs
 	}
 	f1, f2 := upload("a.txt", "hello"), upload("b.txt", "world")
 	in, errs := bind(
-		FormItem{Key: "f", File: f1},
-		FormItem{Key: "fs", File: f1}, FormItem{Key: "fs", File: f2},
-		FormItem{Key: "b", File: f2},
-		FormItem{Key: "bs", File: f1}, FormItem{Key: "bs", File: f2},
+		datastructures.FormItem{Key: "f", File: f1},
+		datastructures.FormItem{Key: "fs", File: f1}, datastructures.FormItem{Key: "fs", File: f2},
+		datastructures.FormItem{Key: "b", File: f2},
+		datastructures.FormItem{Key: "bs", File: f1}, datastructures.FormItem{Key: "bs", File: f2},
 	)
 	if len(errs) != 0 {
 		t.Fatalf("errors: %v", schema.NewValidationError(errs...))
@@ -485,15 +489,15 @@ func TestBindFiles(t *testing.T) {
 	}
 
 	// An empty file input (a browser with no file chosen) is absent.
-	_, errs = bind(FormItem{Key: "f", File: upload("", "")}, FormItem{Key: "fs", File: upload("", "")},
-		FormItem{Key: "b", File: upload("", "")}, FormItem{Key: "bs", File: upload("", "")})
+	_, errs = bind(datastructures.FormItem{Key: "f", File: upload("", "")}, datastructures.FormItem{Key: "fs", File: upload("", "")},
+		datastructures.FormItem{Key: "b", File: upload("", "")}, datastructures.FormItem{Key: "bs", File: upload("", "")})
 	if got, want := btLocs(errs), []string{"missing [body f]", "missing [body fs]", "missing [body b]", "missing [body bs]"}; !slices.Equal(got, want) {
 		t.Errorf("errors = %q, want %q", got, want)
 	}
 
 	// Text where a file is expected: UploadFile refuses it, bytes accepts it.
-	in, errs = bind(FormItem{Key: "f", Value: "text"}, FormItem{Key: "fs", Value: "x"}, FormItem{Key: "fs", Value: "y"},
-		FormItem{Key: "b", Value: "raw"}, FormItem{Key: "bs", Value: "r1"})
+	in, errs = bind(datastructures.FormItem{Key: "f", Value: "text"}, datastructures.FormItem{Key: "fs", Value: "x"}, datastructures.FormItem{Key: "fs", Value: "y"},
+		datastructures.FormItem{Key: "b", Value: "raw"}, datastructures.FormItem{Key: "bs", Value: "r1"})
 	if got, want := btLocs(errs), []string{"value_error [body f]", "value_error [body fs 0]", "value_error [body fs 1]"}; !slices.Equal(got, want) {
 		t.Fatalf("errors = %q, want %q", got, want)
 	}
@@ -506,7 +510,7 @@ func TestBindFiles(t *testing.T) {
 }
 
 type btFileOptional struct {
-	Fs *[]*UploadFile `file:"fs"`
+	Fs *[]*datastructures.UploadFile `file:"fs"`
 }
 
 func TestBindOptionalFileList(t *testing.T) {
@@ -515,12 +519,12 @@ func TestBindOptionalFileList(t *testing.T) {
 	if err := dep.prepare(); err != nil {
 		t.Fatal(err)
 	}
-	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: NewFormData()}, bindOptions{})
+	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData()}, bindOptions{})
 	if len(res.Errs) != 0 || res.In.Interface().(btFileOptional).Fs != nil {
 		t.Fatalf("absent optional list: %+v", res)
 	}
 	f := upload("a", "x")
-	res = bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: NewFormData(FormItem{Key: "fs", File: f})}, bindOptions{})
+	res = bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData(datastructures.FormItem{Key: "fs", File: f})}, bindOptions{})
 	got := res.In.Interface().(btFileOptional).Fs
 	if len(res.Errs) != 0 || got == nil || len(*got) != 1 {
 		t.Fatalf("optional list: %+v", res)
@@ -537,7 +541,7 @@ func TestBindFileWhereTextIsExpected(t *testing.T) {
 	if err := dep.prepare(); err != nil {
 		t.Fatal(err)
 	}
-	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: NewFormData(FormItem{Key: "n", File: upload("a", "1")})}, bindOptions{})
+	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData(datastructures.FormItem{Key: "n", File: upload("a", "1")})}, bindOptions{})
 	if got, want := btLocs(res.Errs), []string{"int_type [body n]"}; !slices.Equal(got, want) {
 		t.Errorf("errors = %q, want %q", got, want)
 	}
@@ -652,18 +656,18 @@ func TestBindModelMissingInputHoldsTheRequest(t *testing.T) {
 type btInjectIn struct {
 	Req  *Request
 	Conn HTTPConnection
-	Resp *Response
-	BG   *BackgroundTasks
-	Sc   SecurityScopes
+	Resp *responses.Response
+	BG   *responses.BackgroundTasks
+	Sc   di.SecurityScopes
 	N    int `query:"n"`
 }
 
 func TestBindInject(t *testing.T) {
 	t.Parallel()
 	req := btReq("GET", "/?n=1", "")
-	resp, bg := &Response{}, NewBackgroundTasks()
+	resp, bg := &responses.Response{}, responses.NewBackgroundTasks()
 	in := btMust[btInjectIn](t, req, bindOptions{inject: &injectValues{
-		request: req, response: resp, bg: bg, scopes: SecurityScopes{Scopes: []string{"me"}},
+		request: req, response: resp, bg: bg, scopes: di.SecurityScopes{Scopes: []string{"me"}},
 	}})
 	if in.Req != req || in.Conn != HTTPConnection(req) || in.Resp != resp || in.BG != bg || !slices.Equal(in.Sc.Scopes, []string{"me"}) || in.N != 1 {
 		t.Errorf("in = %+v", in)
@@ -782,9 +786,9 @@ func TestBindFilesInFormLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := upload("a.txt", "x")
-	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: NewFormData(
-		FormItem{Key: "ls", Value: "a"}, FormItem{Key: "ls", File: f}, FormItem{Key: "ls", Value: "b"},
-		FormItem{Key: "ns", Value: "1"}, FormItem{Key: "ns", File: f}, FormItem{Key: "ns", Value: "q"},
+	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData(
+		datastructures.FormItem{Key: "ls", Value: "a"}, datastructures.FormItem{Key: "ls", File: f}, datastructures.FormItem{Key: "ls", Value: "b"},
+		datastructures.FormItem{Key: "ns", Value: "1"}, datastructures.FormItem{Key: "ns", File: f}, datastructures.FormItem{Key: "ns", Value: "q"},
 	)}, bindOptions{})
 	want := []string{"string_type [body ls 1]", "int_type [body ns 1]", "int_parsing [body ns 2]"}
 	if got := btLocs(res.Errs); !slices.Equal(got, want) {
@@ -794,9 +798,9 @@ func TestBindFilesInFormLists(t *testing.T) {
 		t.Errorf("input = %v, want the file", res.Errs[0].Input)
 	}
 	// An empty file input in a list is dropped, as FastAPI does.
-	res = bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: NewFormData(
-		FormItem{Key: "ls", Value: "a"}, FormItem{Key: "ls", File: upload("", "")},
-		FormItem{Key: "ns", Value: "1"},
+	res = bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData(
+		datastructures.FormItem{Key: "ls", Value: "a"}, datastructures.FormItem{Key: "ls", File: upload("", "")},
+		datastructures.FormItem{Key: "ns", Value: "1"},
 	)}, bindOptions{})
 	if len(res.Errs) != 0 || !slices.Equal(res.In.Interface().(btFormList).Ls, []string{"a"}) {
 		t.Errorf("res = %+v", res)

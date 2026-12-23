@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/afterresp"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
@@ -88,15 +89,15 @@ type classPlan struct {
 	explicit bool
 	// contentType is the complete Content-Type value ("" for none).
 	contentType string
-	render      func(status int, content any) (Responder, error)
+	render      func(status int, content any) (responses.Responder, error)
 }
 
 var (
-	jsonResponseType      = reflect.TypeFor[JSONResponse]()
-	htmlResponseType      = reflect.TypeFor[HTMLResponse]()
-	plainTextResponseType = reflect.TypeFor[PlainTextResponse]()
-	responseType          = reflect.TypeFor[Response]()
-	streamingResponseType = reflect.TypeFor[StreamingResponse]()
+	jsonResponseType      = reflect.TypeFor[responses.JSONResponse]()
+	htmlResponseType      = reflect.TypeFor[responses.HTMLResponse]()
+	plainTextResponseType = reflect.TypeFor[responses.PlainTextResponse]()
+	responseType          = reflect.TypeFor[responses.Response]()
+	streamingResponseType = reflect.TypeFor[responses.StreamingResponse]()
 )
 
 // compileClass resolves the response class of a route.
@@ -114,10 +115,10 @@ func compileClass(t reflect.Type) (*classPlan, error) {
 		c.kind, c.contentType = classJSON, "application/json"
 		return c, nil
 	case htmlResponseType:
-		c.kind, c.contentType = classText, mediaTypeHeader("text/html")
+		c.kind, c.contentType = classText, responses.MediaTypeHeader("text/html")
 		return c, nil
 	case plainTextResponseType:
-		c.kind, c.contentType = classText, mediaTypeHeader("text/plain")
+		c.kind, c.contentType = classText, responses.MediaTypeHeader("text/plain")
 		return c, nil
 	case responseType:
 		c.kind = classRaw
@@ -126,12 +127,12 @@ func compileClass(t reflect.Type) (*classPlan, error) {
 		c.kind = classNone
 		return c, nil
 	}
-	rc, ok := reflect.New(base).Interface().(ResponseClassType)
+	rc, ok := reflect.New(base).Interface().(responses.ResponseClassType)
 	if !ok {
 		return nil, fmt.Errorf("the response class %s does not implement ResponseClassType", reflectx.TypeString(t))
 	}
 	info := rc.ResponseClass()
-	c.contentType = mediaTypeHeader(info.MediaType)
+	c.contentType = responses.MediaTypeHeader(info.MediaType)
 	switch {
 	case info.Render != nil:
 		c.kind, c.render = classCustom, info.Render
@@ -285,9 +286,9 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 	if iv.response != nil && iv.response.StatusCode != 0 {
 		status = iv.response.StatusCode
 	}
-	o := outgoing{status: status, contentType: p.class.contentType, background: iv.bg}
+	o := responses.Outgoing{Status: status, ContentType: p.class.contentType, Background: iv.bg}
 	if iv.response != nil {
-		o.headers = iv.response.Headers
+		o.Headers = iv.response.Headers
 	}
 	if status != 0 && !bodyAllowedForStatus(status) && p.model == nil {
 		// Nothing to validate and nothing to send. The headers of the class stay
@@ -305,7 +306,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 			panic(err)
 		}
 		*bp = b
-		o.body = b
+		o.Body = b
 		p.writeOutgoing(w, r, &o)
 	case classText, classRaw:
 		v, err := p.value(out)
@@ -314,9 +315,9 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 		}
 		switch s := v.(type) {
 		case string:
-			o.text = s
+			o.Text = s
 		case []byte:
-			o.body = s
+			o.Body = s
 		default:
 			panic(fmt.Errorf("fastapi: %s: a route with the response class %s must return a string (or []byte), not %s",
 				p.label, p.class.name, reflectx.TypeString(reflect.TypeOf(v))))
@@ -334,8 +335,8 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 		if resp == nil {
 			panic(fmt.Errorf("fastapi: %s: the response class %s rendered no response", p.label, p.class.name))
 		}
-		if len(o.headers) > 0 {
-			resp = headerResponder{resp, o.headers}
+		if len(o.Headers) > 0 {
+			resp = headerResponder{resp, o.Headers}
 		}
 		p.writeResponder(w, r, resp, iv.bg)
 	default:
@@ -346,15 +347,15 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 
 // writeOutgoing writes a response the pipeline built itself. The background tasks
 // are handed to the after-response sink, so they run after the handler returned.
-func (p *routePlan) writeOutgoing(w http.ResponseWriter, r *http.Request, o *outgoing) {
+func (p *routePlan) writeOutgoing(w http.ResponseWriter, r *http.Request, o *responses.Outgoing) {
 	var st *afterState
-	if o.background != nil && len(o.background.tasks) > 0 {
+	if o.Background != nil && len(responses.Tasks(o.Background)) > 0 {
 		st, r = withAfterState(r)
 	}
-	if err := checkFinalStatus(o.status); err != nil {
+	if err := checkFinalStatus(o.Status); err != nil {
 		panic(err)
 	}
-	if err := writeOut(w, r, o); err != nil {
+	if err := responses.WriteOut(w, r, o); err != nil {
 		// The status was checked, so this is a write (or flush) that failed: the
 		// client is gone.
 		p.writeFailed(w, r, st, errTransport{err})
@@ -366,16 +367,16 @@ func (p *routePlan) writeOutgoing(w http.ResponseWriter, r *http.Request, o *out
 // writeResponder writes a Responder result and attaches the request's background
 // tasks to it (FastAPI: raw_response.background = solved_result.background_tasks
 // when the response has none).
-func (p *routePlan) writeResponder(w http.ResponseWriter, r *http.Request, resp Responder, bg *BackgroundTasks) {
+func (p *routePlan) writeResponder(w http.ResponseWriter, r *http.Request, resp responses.Responder, bg *responses.BackgroundTasks) {
 	resp, handled := attachBackground(resp, bg)
 	var st *afterState
-	if bgOf(resp) != nil || (bg != nil && len(bg.tasks) > 0) {
+	if bgOf(resp) != nil || (bg != nil && len(responses.Tasks(bg)) > 0) {
 		st, r = withAfterState(r)
 	}
 	err := resp.WriteResponse(w, r)
-	if err == nil && !handled && bg != nil && len(bg.tasks) > 0 {
+	if err == nil && !handled && bg != nil && len(responses.Tasks(bg)) > 0 {
 		// A Responder that has no Background field: the tasks run after it.
-		err = runBackground(w, r, bg)
+		err = responses.RunBackground(w, r, bg)
 	}
 	if err != nil {
 		p.writeFailed(w, r, st, err)
@@ -389,7 +390,7 @@ func (p *routePlan) writeResponder(w http.ResponseWriter, r *http.Request, resp 
 // other error is a server error, which the server-error layer answers with a 500 if
 // nothing was written yet and by aborting the connection otherwise.
 func (p *routePlan) writeFailed(w http.ResponseWriter, r *http.Request, st *afterState, err error) {
-	var be *BackgroundError
+	var be *responses.BackgroundError
 	switch {
 	case errors.As(err, &be):
 		p.app.reportBackground(r, err)
@@ -417,19 +418,19 @@ func (e errTransport) Unwrap() error { return e.error }
 func isTransportError(err error) bool {
 	var te errTransport
 	var ne *net.OpError
-	return errors.Is(err, ErrClientDisconnect) || errors.As(err, &te) || errors.As(err, &ne) ||
+	return errors.Is(err, responses.ErrClientDisconnect) || errors.As(err, &te) || errors.As(err, &ne) ||
 		errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET) ||
 		errors.Is(err, io.ErrClosedPipe) || errors.Is(err, http.ErrAbortHandler)
 }
 
 // responderOf returns the Responder that the result is, if it is one.
-func (p *routePlan) responderOf(out any) (Responder, bool) {
+func (p *routePlan) responderOf(out any) (responses.Responder, bool) {
 	if p.boxResponder != nil {
 		rv := reflect.New(p.boxResponder)
 		rv.Elem().Set(reflect.ValueOf(out))
-		return rv.Interface().(Responder), true
+		return rv.Interface().(responses.Responder), true
 	}
-	resp, ok := out.(Responder)
+	resp, ok := out.(responses.Responder)
 	if ok && isNilPointer(resp) {
 		return nil, false
 	}
@@ -445,7 +446,7 @@ func isNilPointer(v any) bool {
 // headerResponder adds headers to the response of another Responder (the headers of
 // the injected Response, for a response class that renders itself).
 type headerResponder struct {
-	Responder
+	responses.Responder
 	hdr http.Header
 }
 
@@ -463,48 +464,48 @@ func (h headerResponder) WriteResponse(w http.ResponseWriter, r *http.Request) e
 // "if raw_response.background is None"). The response is copied, because a handler
 // may return a value that it shares between requests. handled is false for a
 // Responder that has no Background field.
-func attachBackground(resp Responder, bg *BackgroundTasks) (Responder, bool) {
-	if bg == nil || len(bg.tasks) == 0 {
+func attachBackground(resp responses.Responder, bg *responses.BackgroundTasks) (responses.Responder, bool) {
+	if bg == nil || len(responses.Tasks(bg)) == 0 {
 		return resp, true
 	}
 	switch x := resp.(type) {
-	case *Response:
+	case *responses.Response:
 		if x.Background == nil {
 			c := *x
 			c.Background = bg
 			return &c, true
 		}
-	case *JSONResponse:
+	case *responses.JSONResponse:
 		if x.Background == nil {
 			c := *x
 			c.Background = bg
 			return &c, true
 		}
-	case *HTMLResponse:
+	case *responses.HTMLResponse:
 		if x.Background == nil {
 			c := *x
 			c.Background = bg
 			return &c, true
 		}
-	case *PlainTextResponse:
+	case *responses.PlainTextResponse:
 		if x.Background == nil {
 			c := *x
 			c.Background = bg
 			return &c, true
 		}
-	case *RedirectResponse:
+	case *responses.RedirectResponse:
 		if x.Background == nil {
 			c := *x
 			c.Background = bg
 			return &c, true
 		}
-	case *StreamingResponse:
+	case *responses.StreamingResponse:
 		if x.Background == nil {
 			c := *x
 			c.Background = bg
 			return &c, true
 		}
-	case *FileResponse:
+	case *responses.FileResponse:
 		if x.Background == nil {
 			c := *x
 			c.Background = bg
@@ -517,25 +518,25 @@ func attachBackground(resp Responder, bg *BackgroundTasks) (Responder, bool) {
 }
 
 // bgOf returns the Background of a built-in response, or nil.
-func bgOf(resp Responder) *BackgroundTasks {
-	var b *BackgroundTasks
+func bgOf(resp responses.Responder) *responses.BackgroundTasks {
+	var b *responses.BackgroundTasks
 	switch x := resp.(type) {
-	case *Response:
+	case *responses.Response:
 		b = x.Background
-	case *JSONResponse:
+	case *responses.JSONResponse:
 		b = x.Background
-	case *HTMLResponse:
+	case *responses.HTMLResponse:
 		b = x.Background
-	case *PlainTextResponse:
+	case *responses.PlainTextResponse:
 		b = x.Background
-	case *RedirectResponse:
+	case *responses.RedirectResponse:
 		b = x.Background
-	case *StreamingResponse:
+	case *responses.StreamingResponse:
 		b = x.Background
-	case *FileResponse:
+	case *responses.FileResponse:
 		b = x.Background
 	}
-	if b == nil || len(b.tasks) == 0 {
+	if b == nil || len(responses.Tasks(b)) == 0 {
 		return nil
 	}
 	return b

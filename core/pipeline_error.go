@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -33,7 +35,7 @@ type requestValidationError struct {
 	errs []schema.ErrorDetail
 	// body is the parsed body for RequestValidationError.Body; nil when none.
 	body     any
-	endpoint EndpointContext
+	endpoint exceptions.EndpointContext
 }
 
 // Errors returns the details in FastAPI's order.
@@ -52,7 +54,7 @@ type responseValidationError struct {
 	errs []schema.ErrorDetail
 	// body is the handler's result (FastAPI: body=response_content).
 	body     any
-	endpoint EndpointContext
+	endpoint exceptions.EndpointContext
 }
 
 // Errors returns the details; every location starts with "response".
@@ -67,7 +69,7 @@ func (e *responseValidationError) Error() string {
 // fail answers the failure err of the pipeline (see the table above). It is the
 // single place P2-09 changes.
 func (p *routePlan) fail(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, ErrClientDisconnect) {
+	if errors.Is(err, responses.ErrClientDisconnect) {
 		return
 	}
 	var jerr *bodyJSONError
@@ -80,14 +82,14 @@ func (p *routePlan) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeValidationDetail(w, r, verr.errs)
 		return
 	}
-	var herr *HTTPException
+	var herr *exceptions.HTTPException
 	if errors.As(err, &herr) {
 		writeHTTPException(w, r, herr)
 		return
 	}
 	var mbe *http.MaxBytesError
 	if errors.As(err, &mbe) {
-		writeHTTPException(w, r, NewHTTPException(http.StatusRequestEntityTooLarge, "Content Too Large"))
+		writeHTTPException(w, r, exceptions.NewHTTPException(http.StatusRequestEntityTooLarge, "Content Too Large"))
 		return
 	}
 	panic(err)
@@ -112,17 +114,17 @@ func writeValidationDetail(w http.ResponseWriter, r *http.Request, errs []schema
 			panic(fmt.Errorf("fastapi: encoding the 422 detail: %w", err))
 		}
 	}
-	writeErrorResponse(w, r, &outgoing{status: http.StatusUnprocessableEntity, body: body, contentType: "application/json"})
+	writeErrorResponse(w, r, &responses.Outgoing{Status: http.StatusUnprocessableEntity, Body: body, ContentType: "application/json"})
 }
 
 // writeErrorResponse writes the response of an error. A status that cannot be sent
 // is a server error (the error handler is wrong), raised before anything is
 // written; a failing write means that the client is gone.
-func writeErrorResponse(w http.ResponseWriter, r *http.Request, o *outgoing) {
-	if err := checkFinalStatus(o.status); err != nil {
+func writeErrorResponse(w http.ResponseWriter, r *http.Request, o *responses.Outgoing) {
+	if err := checkFinalStatus(o.Status); err != nil {
 		panic(err)
 	}
-	_ = writeOut(w, r, o)
+	_ = responses.WriteOut(w, r, o)
 }
 
 // checkFinalStatus is the check that writeOut makes before it writes anything: a
@@ -141,7 +143,7 @@ func checkFinalStatus(status int) error {
 // writeHTTPException is http_exception_handler: the status of the exception, its
 // headers and {"detail": detail}. A nil detail is the phrase of the status. A body
 // is not sent for the statuses that have none (Starlette: is_body_allowed_for_status_code).
-func writeHTTPException(w http.ResponseWriter, r *http.Request, e *HTTPException) {
+func writeHTTPException(w http.ResponseWriter, r *http.Request, e *exceptions.HTTPException) {
 	if e.StatusCode == 0 {
 		// FastAPI's HTTPException requires a status code, so a zero one is a mistake
 		// in the application, not an answer of 200.
@@ -152,7 +154,7 @@ func writeHTTPException(w http.ResponseWriter, r *http.Request, e *HTTPException
 		hdr.Add(k, v)
 	}
 	if !bodyAllowedForStatus(e.StatusCode) {
-		writeErrorResponse(w, r, &outgoing{status: e.StatusCode, headers: hdr})
+		writeErrorResponse(w, r, &responses.Outgoing{Status: e.StatusCode, Headers: hdr})
 		return
 	}
 	detail := e.Detail
@@ -163,7 +165,7 @@ func writeHTTPException(w http.ResponseWriter, r *http.Request, e *HTTPException
 	if err != nil {
 		panic(fmt.Errorf("fastapi: encoding the detail of an HTTPException: %w", err))
 	}
-	writeErrorResponse(w, r, &outgoing{status: e.StatusCode, body: body, contentType: "application/json", headers: hdr})
+	writeErrorResponse(w, r, &responses.Outgoing{Status: e.StatusCode, Body: body, ContentType: "application/json", Headers: hdr})
 }
 
 // statusPhrase is Python's http.HTTPStatus(code).phrase, which differs from

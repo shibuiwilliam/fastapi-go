@@ -126,7 +126,7 @@
 - [x] **P2-20** ルートの整理 S1: 実装を `core/` へ移し、ファサードを生成する — deps: P2-19 — agent: `impl`（2026-12-23 完了。ルートは doc.go + 生成 4 ファイル。公開識別子の名前の集合は移動の前後で同一（213）。テスト 1803→1809。hello 8 allocs/op のまま）
   - 内容: ルートの `doc.go` 以外の `*.go` と `testdata/` を `core/` へ `git mv` する（`layout.md` §6）。`api.txt` を書き `go generate` する。`reflectx.TypeString` を足してメッセージを直す。Makefile（`generate`、`facade-check`）、`scripts/verify-quick`、`.golangci.yml` の depguard（`core`、`facade-only`）を直す。**排他（他の Go のタスクを止める）**。
   - DoD: `go build ./... && go vet ./... && go test -race ./...` と `go run ./tools/facadegen -check` が通る。ルートの公開識別子の名前の集合が前後で同じ。`examples/`・`security/`・`staticfiles/` などを変更せずにコンパイルできる。テスト数とホットパスの allocs/op が変わらない。
-- [ ] **P2-21** ルートの整理 S2: `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` を切り出す — deps: P2-20 — agent: `impl`
+- [x] **P2-21** ルートの整理 S2: `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` を切り出す — deps: P2-20 — agent: `impl`（2026-12-23 完了。core/datastructures・core/responses・core/exceptions・core/di を切り出し。//fastapi:internal は 14 個。公開名 213 は不変。テスト 1809→1814）
   - 内容: `layout.md` §3.2 の L1 の 4 パッケージ。アクセサと受け渡し用の struct は `export.go`。P2-09（例外）の前に行う。**排他**。
   - DoD: P2-20 と同じ。
 - [ ] **P2-22** ルートの整理 S3: `internal/conninfo` を切り出す — deps: P2-21 — agent: `impl`

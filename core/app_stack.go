@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -35,7 +36,7 @@ import (
 // http.ErrAbortHandler is passed on to net/http untouched.
 
 // serverErrorHandler is the handler of the server-error layer.
-type serverErrorHandler = func(ctx context.Context, r *Request, err error) (Responder, error)
+type serverErrorHandler = func(ctx context.Context, r *Request, err error) (responses.Responder, error)
 
 // assemble builds the stack around the router.
 func (a *App) assemble(middlewares []Middleware) (http.Handler, error) {
@@ -322,7 +323,7 @@ func handleServerError(tw *trackedWriter, r *http.Request, v any, debugMode bool
 		reportServerError(r, pe)
 		return !tw.hijacked
 	}
-	var resp Responder
+	var resp responses.Responder
 	switch {
 	case debugMode:
 		resp = debugResponse(r, pe)
@@ -330,7 +331,7 @@ func handleServerError(tw *trackedWriter, r *http.Request, v any, debugMode bool
 		resp = callServerErrorHandler(r, err, handler)
 	}
 	if resp == nil {
-		resp = NewPlainTextResponse(http.StatusInternalServerError, "Internal Server Error")
+		resp = responses.NewPlainTextResponse(http.StatusInternalServerError, "Internal Server Error")
 	}
 	tw.restoreHeaders()
 	if werr := resp.WriteResponse(tw, r); werr != nil {
@@ -342,7 +343,7 @@ func handleServerError(tw *trackedWriter, r *http.Request, v any, debugMode bool
 
 // callServerErrorHandler runs the user's 500 handler. A handler that fails,
 // panics or returns nothing is logged and replaced by the default response.
-func callServerErrorHandler(r *http.Request, err error, handler serverErrorHandler) (resp Responder) {
+func callServerErrorHandler(r *http.Request, err error, handler serverErrorHandler) (resp responses.Responder) {
 	defer func() {
 		if v := recover(); v != nil {
 			slog.ErrorContext(r.Context(), "fastapi: the server error handler panicked", "panic", v)
@@ -368,11 +369,11 @@ func reportServerError(r *http.Request, pe *srverr.PanicError) {
 // debugResponse is ServerErrorMiddleware.debug_response: an HTML page when the
 // client accepts text/html, plain text otherwise. The traceback is the Go stack
 // of the panic.
-func debugResponse(r *http.Request, pe *srverr.PanicError) Responder {
+func debugResponse(r *http.Request, pe *srverr.PanicError) responses.Responder {
 	if strings.Contains(r.Header.Get("Accept"), "text/html") {
-		return NewHTMLResponse(http.StatusInternalServerError, debugHTML(pe))
+		return responses.NewHTMLResponse(http.StatusInternalServerError, debugHTML(pe))
 	}
-	return NewPlainTextResponse(http.StatusInternalServerError, pe.Error()+"\n\n"+string(pe.Stack))
+	return responses.NewPlainTextResponse(http.StatusInternalServerError, pe.Error()+"\n\n"+string(pe.Stack))
 }
 
 func debugHTML(pe *srverr.PanicError) string {

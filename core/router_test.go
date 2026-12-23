@@ -9,6 +9,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"weak"
+
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 )
 
 // Expectations come from .ref/fastapi/fastapi/routing.py (APIRouter.__init__,
@@ -71,12 +74,12 @@ func TestRouterDefaultsAreBakedIntoRoutes(t *testing.T) {
 	cb := NewRouter()
 	r := NewRouter(
 		Tags("r1", "r2"),
-		Dependencies(Dep[rtItem]()),
+		Dependencies(di.Dep[rtItem]()),
 		Responses(map[string]ResponseSpec{"404": {Description: "router"}, "500": {Description: "router500"}}),
 		Callbacks(cb),
 		Deprecated(false),
 		IncludeInSchema(true),
-		ResponseClass[HTMLResponse](),
+		ResponseClass[responses.HTMLResponse](),
 		StrictContentType(false),
 		MaxBodySize(100),
 		MaxFormFields(10),
@@ -84,7 +87,7 @@ func TestRouterDefaultsAreBakedIntoRoutes(t *testing.T) {
 	)
 	Get(r, "/x", readItem,
 		Tags("t"),
-		Dependencies(Dep[rtPathIn]()),
+		Dependencies(di.Dep[rtPathIn]()),
 		Responses(map[string]ResponseSpec{"404": {Description: "route"}}),
 		Callbacks(NewRouter()),
 		Deprecated(true),
@@ -94,15 +97,15 @@ func TestRouterDefaultsAreBakedIntoRoutes(t *testing.T) {
 	c := rtOnly(t, r).common
 	eq(t, c.tags, []string{"r1", "r2", "t"})
 	eq(t, len(c.dependencies), 2)
-	eq(t, c.dependencies[0].typ, reflect.TypeFor[rtItem]())
-	eq(t, c.dependencies[1].typ, reflect.TypeFor[rtPathIn]())
+	eq(t, di.SpecOf(c.dependencies[0]).Type, reflect.TypeFor[rtItem]())
+	eq(t, di.SpecOf(c.dependencies[1]).Type, reflect.TypeFor[rtPathIn]())
 	eq(t, c.responses["404"].Description, "route")
 	eq(t, c.responses["500"].Description, "router500")
 	eq(t, len(c.callbacks), 2)
 	eq(t, c.callbacks[0], cb)
 	eq(t, *c.deprecated, true)
 	eq(t, *c.includeInSchema, true)
-	eq(t, c.responseClass, reflect.TypeFor[HTMLResponse]())
+	eq(t, c.responseClass, reflect.TypeFor[responses.HTMLResponse]())
 	eq(t, *c.strictContentType, false)
 	eq(t, *c.maxBodySize, int64(5))
 	eq(t, *c.maxFormFields, 1)
@@ -196,15 +199,15 @@ func TestCombineCommon(t *testing.T) {
 	t.Run("scalars: child wins when set", func(t *testing.T) {
 		t.Parallel()
 		p := commonConfig{
-			responseClass: reflect.TypeFor[HTMLResponse](), strictContentType: ptr(true), parallelDependencies: ptr(true),
+			responseClass: reflect.TypeFor[responses.HTMLResponse](), strictContentType: ptr(true), parallelDependencies: ptr(true),
 			maxBodySize: ptr(int64(1)), maxFormFields: ptr(1), maxFormFiles: ptr(2), maxFormPartSize: ptr(int64(3)),
 		}
 		c := commonConfig{
-			responseClass: reflect.TypeFor[PlainTextResponse](), strictContentType: ptr(false), parallelDependencies: ptr(false),
+			responseClass: reflect.TypeFor[responses.PlainTextResponse](), strictContentType: ptr(false), parallelDependencies: ptr(false),
 			maxBodySize: ptr(int64(10)), maxFormFields: ptr(11),
 		}
 		got := combineCommon(p, c)
-		eq(t, got.responseClass, reflect.TypeFor[PlainTextResponse]())
+		eq(t, got.responseClass, reflect.TypeFor[responses.PlainTextResponse]())
 		eq(t, *got.strictContentType, false)
 		eq(t, *got.parallelDependencies, false)
 		eq(t, *got.maxBodySize, int64(10))
@@ -214,7 +217,7 @@ func TestCombineCommon(t *testing.T) {
 		eq(t, *got.maxFormPartSize, int64(3))
 		// And the parent's values survive an empty child.
 		got = combineCommon(p, commonConfig{})
-		eq(t, got.responseClass, reflect.TypeFor[HTMLResponse]())
+		eq(t, got.responseClass, reflect.TypeFor[responses.HTMLResponse]())
 		eq(t, *got.maxBodySize, int64(1))
 	})
 	t.Run("generateUniqueID", func(t *testing.T) {
@@ -234,14 +237,14 @@ func TestResolveAppliesTheParentLevelsInOrder(t *testing.T) {
 	// Levels from outermost to innermost: app, include, router and route (the
 	// last two are already merged in the entry). Tags and dependencies are in
 	// that order; deprecated is OR-ed and include_in_schema AND-ed across all.
-	r := NewRouter(Tags("router"), Dependencies(Dep[rtPathIn]()))
+	r := NewRouter(Tags("router"), Dependencies(di.Dep[rtPathIn]()))
 	Get(r, "/x", readItem, Tags("route"), Deprecated(true))
-	app := commonConfig{tags: []string{"app"}, dependencies: []Dependency{Dep[rtItem]()}, includeInSchema: ptr(true)}
+	app := commonConfig{tags: []string{"app"}, dependencies: []di.Dependency{di.Dep[rtItem]()}, includeInSchema: ptr(true)}
 	inc := commonConfig{tags: []string{"include"}, includeInSchema: ptr(false)}
 	rr := rtResolve(t, rtOnly(t, r), "", app, inc)
 	eq(t, rr.common.tags, []string{"app", "include", "router", "route"})
-	eq(t, rr.common.dependencies[0].typ, reflect.TypeFor[rtItem]())
-	eq(t, rr.common.dependencies[1].typ, reflect.TypeFor[rtPathIn]())
+	eq(t, di.SpecOf(rr.common.dependencies[0]).Type, reflect.TypeFor[rtItem]())
+	eq(t, di.SpecOf(rr.common.dependencies[1]).Type, reflect.TypeFor[rtPathIn]())
 	eq(t, rr.includeInSchema(), false)
 	eq(t, rr.deprecated(), true)
 }
@@ -342,7 +345,7 @@ func TestAppChecksAreInstalledOnce(t *testing.T) {
 
 func TestAppDefaultsAreAppliedWhenResolving(t *testing.T) {
 	t.Parallel()
-	app := New(Tags("app"), Deprecated(true), ResponseClass[HTMLResponse](), MaxBodySize(7))
+	app := New(Tags("app"), Deprecated(true), ResponseClass[responses.HTMLResponse](), MaxBodySize(7))
 	Get(app, "/x", readItem, Tags("route"))
 	rrs, errs := app.resolveRoutes()
 	if len(errs) != 0 {
@@ -351,7 +354,7 @@ func TestAppDefaultsAreAppliedWhenResolving(t *testing.T) {
 	eq(t, len(rrs), 1)
 	eq(t, rrs[0].common.tags, []string{"app", "route"})
 	eq(t, rrs[0].deprecated(), true)
-	eq(t, rrs[0].common.responseClass, reflect.TypeFor[HTMLResponse]())
+	eq(t, rrs[0].common.responseClass, reflect.TypeFor[responses.HTMLResponse]())
 	eq(t, *rrs[0].common.maxBodySize, int64(7))
 }
 

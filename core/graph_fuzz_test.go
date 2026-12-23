@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 )
 
 // Random dependency graphs: whatever the shape (cycles, missing providers, mixed
@@ -25,6 +28,12 @@ type (
 	fzK7 int
 )
 
+// fzDeps are the Dependencies entries for fzKeys.
+var fzDeps = []di.Dependency{
+	di.Dep[fzK0](), di.Dep[fzK1](), di.Dep[fzK2](), di.Dep[fzK3](),
+	di.Dep[fzK4](), di.Dep[fzK5](), di.Dep[fzK6](), di.Dep[fzK7](),
+}
+
 var fzKeys = []reflect.Type{
 	reflect.TypeFor[fzK0](), reflect.TypeFor[fzK1](), reflect.TypeFor[fzK2](), reflect.TypeFor[fzK3](),
 	reflect.TypeFor[fzK4](), reflect.TypeFor[fzK5](), reflect.TypeFor[fzK6](), reflect.TypeFor[fzK7](),
@@ -37,14 +46,14 @@ type fzModel struct {
 	deps     [8][]int
 	// fields are the uses behind deps: the scope and nocache of each field.
 	fields    [8][]fzField
-	provScope [8]Scope
+	provScope [8]di.Scope
 	cleanup   [8]bool
 	roots     [][]int
 }
 
 type fzField struct {
 	to      int
-	scope   Scope
+	scope   di.Scope
 	nocache bool
 }
 
@@ -78,7 +87,7 @@ func fzBuild(seed uint64, tags bool) (*App, *fzModel) {
 					tag = `depends:"nocache"`
 					fld.nocache = true
 				case 1:
-					fld.scope = Scope(scopes[1+rng.IntN(3)])
+					fld.scope = di.Scope(scopes[1+rng.IntN(3)])
 					tag = fmt.Sprintf(`depends:"scope=%s"`, fld.scope)
 				case 2:
 					tag = fmt.Sprintf(`security:"s%d"`, rng.IntN(3))
@@ -96,18 +105,18 @@ func fzBuild(seed uint64, tags bool) (*App, *fzModel) {
 		}
 		p := &provider{key: fzKeys[i], kind: provFunc, name: "fz", in: in, dep: d, cleanup: rng.IntN(3) == 0}
 		if tags {
-			p.cfg.scope = Scope(scopes[rng.IntN(len(scopes))])
+			p.cfg.Scope = di.Scope(scopes[rng.IntN(len(scopes))])
 		}
-		m.cleanup[i], m.provScope[i] = p.cleanup, p.cfg.scope
+		m.cleanup[i], m.provScope[i] = p.cleanup, p.cfg.Scope
 		addProvider(a, p)
 	}
 	for r := 0; r < 1+rng.IntN(3); r++ {
-		var deps []Dependency
+		var deps []di.Dependency
 		var root []int
 		for j := 0; j < 1+rng.IntN(3); j++ {
 			k := rng.IntN(len(fzKeys))
 			root = append(root, k)
-			deps = append(deps, Dependency{typ: fzKeys[k]})
+			deps = append(deps, fzDeps[k])
 		}
 		m.roots = append(m.roots, root)
 		Get(a, fmt.Sprintf("/r%d", r), grH[struct{}], Name(fmt.Sprintf("r%d", r)), Dependencies(deps...))
@@ -157,15 +166,15 @@ func (m *fzModel) reach() (cycle, missing bool) {
 // scope) pairs that the graph must have as nodes.
 func (m *fzModel) scopeModel() (broken bool, pairs map[[2]string]bool) {
 	pairs = map[[2]string]bool{}
-	var visit func(k int, use Scope)
-	visit = func(k int, use Scope) {
+	var visit func(k int, use di.Scope)
+	visit = func(k int, use di.Scope) {
 		explicit := use
 		if explicit == "" {
 			explicit = m.provScope[k]
 		}
 		computed := explicit
 		if computed == "" && m.cleanup[k] {
-			computed = ScopeRequest
+			computed = di.ScopeRequest
 		}
 		pairs[[2]string{fzKeys[k].String(), string(computed)}] = true
 		for _, f := range m.fields[k] {
@@ -173,13 +182,13 @@ func (m *fzModel) scopeModel() (broken bool, pairs map[[2]string]bool) {
 			if child == "" {
 				child = m.provScope[f.to]
 			}
-			if explicit == ScopeLifespan && child != ScopeLifespan {
+			if explicit == di.ScopeLifespan && child != di.ScopeLifespan {
 				broken = true
 			}
-			if m.cleanup[k] && computed == ScopeRequest && child == ScopeFunction {
+			if m.cleanup[k] && computed == di.ScopeRequest && child == di.ScopeFunction {
 				broken = true
 			}
-			if child == ScopeLifespan && f.nocache {
+			if child == di.ScopeLifespan && f.nocache {
 				broken = true
 			}
 			visit(f.to, f.scope)
@@ -199,7 +208,7 @@ func fzCheck(t *testing.T, seed uint64, tags bool) {
 	err := a.Build()
 	var errs []string
 	if err != nil {
-		be, ok := err.(*BuildError)
+		be, ok := err.(*exceptions.BuildError)
 		if !ok {
 			t.Fatalf("seed %d: %T", seed, err)
 		}
@@ -315,7 +324,7 @@ func TestRandomGraphsAreDeterministic(t *testing.T) {
 		for range 3 {
 			a, _ := fzBuild(seed, true)
 			var errs []string
-			if be, ok := a.Build().(*BuildError); ok {
+			if be, ok := a.Build().(*exceptions.BuildError); ok {
 				for _, e := range be.Errs {
 					errs = append(errs, e.Error())
 				}

@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -117,8 +119,8 @@ type pgBody struct {
 // pgJSONAPI is class JsonApiResponse(JSONResponse): media_type = "application/vnd.api+json".
 type pgJSONAPI struct{}
 
-func (pgJSONAPI) ResponseClass() ResponseClassInfo {
-	return ResponseClassInfo{MediaType: "application/vnd.api+json"}
+func (pgJSONAPI) ResponseClass() responses.ResponseClassInfo {
+	return responses.ResponseClassInfo{MediaType: "application/vnd.api+json"}
 }
 
 type pgAB struct {
@@ -209,7 +211,7 @@ func pgRegister(a *App, log *pgLog) {
 	pgGet(a, "/m/exclude_none_no_model", pgOK[any](map[string]any{"a": nil, "b": 1}), ResponseModelExcludeNone(true))
 	pgGet(a, "/m/include_no_model", pgOK[any](map[string]any{"a": 1, "b": 2}), ResponseModelInclude("a"))
 	pgGet(a, "/m/float_default", pgOK(pgProduct{Name: "x", Price: 0.00001, Tax: 10.5, Tags: []string{}}))
-	pgGet(a, "/m/float_class", pgOK(pgProduct{Name: "x", Price: 0.00001, Tax: 10.5, Tags: []string{}}), ResponseClass[JSONResponse]())
+	pgGet(a, "/m/float_class", pgOK(pgProduct{Name: "x", Price: 0.00001, Tax: 10.5, Tags: []string{}}), ResponseClass[responses.JSONResponse]())
 	pgGet(a, "/m/float_no_model", pgOK[any](map[string]any{"x": 0.00001, "y": 1e22, "z": 2.0}))
 	pgGet(a, "/m/unicode", pgOK[any](struct {
 		Name string `json:"name"`
@@ -219,92 +221,92 @@ func pgRegister(a *App, log *pgLog) {
 	// ---- status code
 	pgGet(a, "/s/201", pgOK[any](pgAB{1}), Status(201))
 	pgGet(a, "/s/201_model", pgOK(pgUser{"A", "B"}), Status(201))
-	Get(a, "/s/change", func(_ context.Context, in struct{ Resp *Response }) (any, error) {
+	Get(a, "/s/change", func(_ context.Context, in struct{ Resp *responses.Response }) (any, error) {
 		in.Resp.StatusCode = 202
 		return pgAB{1}, nil
 	}, Name("s_change"), Status(201))
-	Get(a, "/s/change_none", func(_ context.Context, in struct{ Resp *Response }) (any, error) {
+	Get(a, "/s/change_none", func(_ context.Context, in struct{ Resp *responses.Response }) (any, error) {
 		in.Resp.StatusCode = 418
 		return pgAB{1}, nil
 	}, Name("s_change_none"))
 	pgGet(a, "/s/204", pgOK(pgEmpty{}), Status(204))
 	pgGet(a, "/s/204_dict", pgOK[any](pgAB{1}), Status(204))
 	pgGet(a, "/s/304", pgOK[any](pgAB{1}), Status(304))
-	Get(a, "/s/override_to_204", func(_ context.Context, in struct{ Resp *Response }) (any, error) {
+	Get(a, "/s/override_to_204", func(_ context.Context, in struct{ Resp *responses.Response }) (any, error) {
 		in.Resp.StatusCode = 204
 		return pgAB{1}, nil
 	}, Name("s_override_to_204"))
 	pgGet(a, "/s/404", pgOK[any](pgAB{1}), Status(404))
 	pgGet(a, "/s/299", pgOK[any](pgAB{1}), Status(299))
 	pgGet(a, "/s/204_class", pgOK(pgEmpty{}), Status(204), ResponseClass[pgJSONAPI]())
-	Get(a, "/s/204_header", func(_ context.Context, in struct{ Resp *Response }) (pgEmpty, error) {
+	Get(a, "/s/204_header", func(_ context.Context, in struct{ Resp *responses.Response }) (pgEmpty, error) {
 		in.Resp.Headers.Set("X-Token", "t")
 		return pgEmpty{}, nil
 	}, Name("s_204_header"), Status(204))
 
 	// ---- injected Response
-	Get(a, "/r/headers", func(_ context.Context, in struct{ Resp *Response }) (any, error) {
+	Get(a, "/r/headers", func(_ context.Context, in struct{ Resp *responses.Response }) (any, error) {
 		in.Resp.Headers.Set("X-Token", "abc")
 		in.Resp.Headers.Add("X-Multi", "1")
 		in.Resp.Headers.Add("X-Multi", "2")
 		return pgAB{1}, nil
 	}, Name("r_headers"))
-	Get(a, "/r/cookies", func(_ context.Context, in struct{ Resp *Response }) (any, error) {
+	Get(a, "/r/cookies", func(_ context.Context, in struct{ Resp *responses.Response }) (any, error) {
 		in.Resp.SetCookie(&http.Cookie{Name: "fakesession", Value: "fake-cookie-session-value"})
 		in.Resp.SetCookie(&http.Cookie{Name: "second", Value: "two", Path: "/x", HttpOnly: true, MaxAge: 60})
 		return struct {
 			Message string `json:"message"`
 		}{"Come to the dark side, we have cookies"}, nil
 	}, Name("r_cookies"))
-	Get(a, "/r/header_model", func(_ context.Context, in struct{ Resp *Response }) (any, error) {
+	Get(a, "/r/header_model", func(_ context.Context, in struct{ Resp *responses.Response }) (any, error) {
 		in.Resp.Headers.Set("X-Model", "yes")
 		return map[string]any{"name": "A", "surname": "B"}, nil
 	}, Name("r_header_model"), ResponseModel[pgUser]())
-	Get(a, "/r/header_html", func(_ context.Context, in struct{ Resp *Response }) (any, error) {
+	Get(a, "/r/header_html", func(_ context.Context, in struct{ Resp *responses.Response }) (any, error) {
 		in.Resp.Headers.Set("X-Html", "1")
 		return "<p>hi</p>", nil
-	}, Name("r_header_html"), ResponseClass[HTMLResponse]())
-	Get(a, "/r/header_204", func(_ context.Context, in struct{ Resp *Response }) (pgEmpty, error) {
+	}, Name("r_header_html"), ResponseClass[responses.HTMLResponse]())
+	Get(a, "/r/header_204", func(_ context.Context, in struct{ Resp *responses.Response }) (pgEmpty, error) {
 		in.Resp.Headers.Set("X-Gone", "1")
 		return pgEmpty{}, nil
 	}, Name("r_header_204"), Status(204))
-	Get(a, "/r/direct_json", func(_ context.Context, in struct{ Resp *Response }) (*JSONResponse, error) {
+	Get(a, "/r/direct_json", func(_ context.Context, in struct{ Resp *responses.Response }) (*responses.JSONResponse, error) {
 		in.Resp.Headers.Set("X-Injected", "no")
 		in.Resp.StatusCode = 200
-		return &JSONResponse{Content: pgAB{1}, StatusCode: 202, Headers: http.Header{"X-Direct": {"1"}}}, nil
+		return &responses.JSONResponse{Content: pgAB{1}, StatusCode: 202, Headers: http.Header{"X-Direct": {"1"}}}, nil
 	}, Name("r_direct_json"))
-	pgGet(a, "/r/direct_response", pgOK(NewResponse(0, []byte("plain"), "text/plain")))
-	pgGet(a, "/r/direct_html", pgOK(&HTMLResponse{Content: "<b>x</b>", StatusCode: 203}))
-	pgGet(a, "/r/direct_redirect", pgOK(NewRedirectResponse("/target")))
-	pgGet(a, "/r/direct_cookie", func() (*JSONResponse, error) {
-		r := NewJSONResponse(0, pgAB{1})
+	pgGet(a, "/r/direct_response", pgOK(responses.NewResponse(0, []byte("plain"), "text/plain")))
+	pgGet(a, "/r/direct_html", pgOK(&responses.HTMLResponse{Content: "<b>x</b>", StatusCode: 203}))
+	pgGet(a, "/r/direct_redirect", pgOK(responses.NewRedirectResponse("/target")))
+	pgGet(a, "/r/direct_cookie", func() (*responses.JSONResponse, error) {
+		r := responses.NewJSONResponse(0, pgAB{1})
 		r.SetCookie(&http.Cookie{Name: "k", Value: "v"})
 		return r, nil
 	})
-	pgGet(a, "/r/direct_204", pgOK(NewResponse(204, nil, "")))
-	pgGet(a, "/r/direct_model", pgOK(NewJSONResponse(0, map[string]string{"anything": "goes"})), ResponseModel[pgUser]())
-	pgGet(a, "/r/direct_status", pgOK(NewJSONResponse(0, pgAB{1})), Status(201))
-	pgGet(a, "/r/direct_empty", pgOK(NewResponse(0, nil, "")))
+	pgGet(a, "/r/direct_204", pgOK(responses.NewResponse(204, nil, "")))
+	pgGet(a, "/r/direct_model", pgOK(responses.NewJSONResponse(0, map[string]string{"anything": "goes"})), ResponseModel[pgUser]())
+	pgGet(a, "/r/direct_status", pgOK(responses.NewJSONResponse(0, pgAB{1})), Status(201))
+	pgGet(a, "/r/direct_empty", pgOK(responses.NewResponse(0, nil, "")))
 
 	// ---- response classes
-	pgGet(a, "/c/html", pgOK[any]("<h1>hi</h1>"), ResponseClass[HTMLResponse]())
-	pgGet(a, "/c/plain", pgOK[any]("hello"), ResponseClass[PlainTextResponse]())
-	pgGet(a, "/c/html_status", pgOK[any]("<i>made</i>"), ResponseClass[HTMLResponse](), Status(201))
-	pgGet(a, "/c/html_non_str", pgOK[any](pgAB{1}), ResponseClass[HTMLResponse]())
+	pgGet(a, "/c/html", pgOK[any]("<h1>hi</h1>"), ResponseClass[responses.HTMLResponse]())
+	pgGet(a, "/c/plain", pgOK[any]("hello"), ResponseClass[responses.PlainTextResponse]())
+	pgGet(a, "/c/html_status", pgOK[any]("<i>made</i>"), ResponseClass[responses.HTMLResponse](), Status(201))
+	pgGet(a, "/c/html_non_str", pgOK[any](pgAB{1}), ResponseClass[responses.HTMLResponse]())
 	pgGet(a, "/c/custom", pgOK[any](pgAB{1}), ResponseClass[pgJSONAPI]())
 	pgGet(a, "/c/custom_model", pgOK[any](map[string]any{"name": "A", "surname": "B", "x": 1}), ResponseClass[pgJSONAPI](), ResponseModel[pgUser]())
-	pgGet(a, "/c/unicode_plain", pgOK[any]("héllo"), ResponseClass[PlainTextResponse]())
+	pgGet(a, "/c/unicode_plain", pgOK[any]("héllo"), ResponseClass[responses.PlainTextResponse]())
 
 	// ---- errors
-	pgGet(a, "/e/http", func() (any, error) { return nil, NewHTTPException(404, "Item not found") })
+	pgGet(a, "/e/http", func() (any, error) { return nil, exceptions.NewHTTPException(404, "Item not found") })
 	pgGet(a, "/e/http_headers", func() (any, error) {
-		return nil, &HTTPException{StatusCode: 401, Detail: "Nope", Headers: map[string]string{"WWW-Authenticate": "Bearer"}}
+		return nil, &exceptions.HTTPException{StatusCode: 401, Detail: "Nope", Headers: map[string]string{"WWW-Authenticate": "Bearer"}}
 	})
 	pgGet(a, "/e/http_dict", func() (any, error) {
-		return nil, NewHTTPException(400, map[string]any{"code": 1, "msg": "x"})
+		return nil, exceptions.NewHTTPException(400, map[string]any{"code": 1, "msg": "x"})
 	})
-	pgGet(a, "/e/http_none", func() (any, error) { return nil, NewHTTPException(418, nil) })
-	pgGet(a, "/e/http_model", func() (pgUser, error) { return pgUser{}, NewHTTPException(403, "Forbidden here") })
+	pgGet(a, "/e/http_none", func() (any, error) { return nil, exceptions.NewHTTPException(418, nil) })
+	pgGet(a, "/e/http_model", func() (pgUser, error) { return pgUser{}, exceptions.NewHTTPException(403, "Forbidden here") })
 	pgGet(a, "/e/boom", func() (any, error) { return nil, errors.New("boom") })
 	Get(a, "/e/validation", func(_ context.Context, in struct {
 		X int `query:"x"`
@@ -331,7 +333,7 @@ func pgRegister(a *App, log *pgLog) {
 	// ---- background tasks
 	Post(a, "/bg/add", func(_ context.Context, in struct {
 		X  int `query:"x"`
-		BG *BackgroundTasks
+		BG *responses.BackgroundTasks
 	}) (struct {
 		Added int `json:"added"`
 	}, error) {
@@ -342,18 +344,18 @@ func pgRegister(a *App, log *pgLog) {
 		}{in.X}, nil
 	}, Name("bg_add"))
 	Get(a, "/bg/log", func(context.Context, struct{}) ([]string, error) { return log.all(), nil }, Name("bg_log"))
-	Post(a, "/bg/direct", func(_ context.Context, in struct{ BG *BackgroundTasks }) (*JSONResponse, error) {
+	Post(a, "/bg/direct", func(_ context.Context, in struct{ BG *responses.BackgroundTasks }) (*responses.JSONResponse, error) {
 		in.BG.AddTask(log.add("direct"))
-		return NewJSONResponse(0, map[string]bool{"direct": true}), nil
+		return responses.NewJSONResponse(0, map[string]bool{"direct": true}), nil
 	}, Name("bg_direct"))
-	Post(a, "/bg/own", func(_ context.Context, in struct{ BG *BackgroundTasks }) (*JSONResponse, error) {
+	Post(a, "/bg/own", func(_ context.Context, in struct{ BG *responses.BackgroundTasks }) (*responses.JSONResponse, error) {
 		in.BG.AddTask(log.add("injected"))
-		r := NewJSONResponse(0, map[string]bool{"own": true})
-		r.Background = NewBackgroundTasks()
+		r := responses.NewJSONResponse(0, map[string]bool{"own": true})
+		r.Background = responses.NewBackgroundTasks()
 		r.Background.AddTask(log.add("own"))
 		return r, nil
 	}, Name("bg_own"))
-	Post(a, "/bg/204", func(_ context.Context, in struct{ BG *BackgroundTasks }) (pgEmpty, error) {
+	Post(a, "/bg/204", func(_ context.Context, in struct{ BG *responses.BackgroundTasks }) (pgEmpty, error) {
 		in.BG.AddTask(log.add("after204"))
 		return pgEmpty{}, nil
 	}, Name("bg_204"), Status(204))

@@ -1,0 +1,352 @@
+package responses
+
+import (
+	"cmp"
+	"fmt"
+	"io/fs"
+	"iter"
+	"net/http"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
+	"github.com/shibuiwilliam/fastapi-go/internal/respx"
+)
+
+// Responder is a response that writes itself (Starlette: Response.__call__). A
+// handler whose result is a Responder bypasses the response model; headers and
+// status set on an injected *Response are not merged into it (FastAPI
+// behaviour).
+//
+// WriteResponse must not write anything before it knows it can succeed: an
+// error returned before the first write is handled like a handler error (500
+// unless an exception handler matches); an error after the first write is
+// logged and the connection is aborted.
+//
+// The one exception is *BackgroundError: the response classes run their
+// Background tasks after the response has been written and flushed, and
+// return a task's failure as a *BackgroundError. The response is already
+// delivered, so callers must only log it and must not abort the connection.
+type Responder interface {
+	WriteResponse(w http.ResponseWriter, r *http.Request) error
+}
+
+// ResponderFunc adapts a function to Responder. Wrap any http.Handler with
+// ResponderFunc(func(w, r) error { h.ServeHTTP(w, r); return nil }).
+type ResponderFunc func(w http.ResponseWriter, r *http.Request) error
+
+// WriteResponse implements Responder.
+func (f ResponderFunc) WriteResponse(w http.ResponseWriter, r *http.Request) error { return f(w, r) }
+
+// ResponseClassType is the constraint of ResponseClass. It is implemented with a
+// value receiver by JSONResponse, HTMLResponse, PlainTextResponse, Response,
+// StreamingResponse and EventSourceResponse, and can be implemented by
+// user-defined response types (FastAPI: custom response classes).
+type ResponseClassType interface {
+	ResponseClass() ResponseClassInfo
+}
+
+// ResponseClassInfo describes a response class.
+type ResponseClassInfo struct {
+	// MediaType is set on rendered responses and documented in OpenAPI.
+	MediaType string
+	// Render converts a non-Responder handler result into a response of this
+	// class. The built-in classes leave it nil and use the framework's
+	// rendering (response-model JSON for JSONResponse, strings for
+	// HTMLResponse and PlainTextResponse, streams for the streaming classes).
+	//
+	// content is what FastAPI's serialize_response returns: the result after the
+	// response model (include, exclude and the other options applied) or, without
+	// one, after jsonable_encoder. It is built from nil, bool, string, int64 (or
+	// *big.Int beyond it), float64, []any and *schema.Object for an object; the
+	// members of a *schema.Object are in the order they were written (struct
+	// fields in declaration order, map keys sorted), as a Python dict keeps its
+	// insertion order. status is the status the response will have (the injected
+	// Response's, else the route's, else 0).
+	Render func(status int, content any) (Responder, error)
+}
+
+// Response is a response with a raw body (Starlette: Response). A field of type
+// *Response in an input struct receives a temporary response whose status,
+// headers and cookies are applied to the final response (FastAPI: a Response
+// parameter).
+type Response struct {
+	// StatusCode is the status; 0 means "not set".
+	StatusCode int
+	// Content is the body.
+	Content []byte
+	// MediaType is the Content-Type media type.
+	MediaType string
+	// Headers are additional headers.
+	Headers http.Header
+	// Background runs after the response is sent.
+	Background *BackgroundTasks
+}
+
+// NewResponse returns a *Response with the given status, body and media type.
+func NewResponse(status int, content []byte, mediaType string) *Response {
+	return &Response{StatusCode: status, Content: content, MediaType: mediaType}
+}
+
+// WriteResponse implements Responder. It writes the status (200 when
+// StatusCode is 0), Headers, the computed Content-Length and Content-Type
+// (see below), and Content, and then runs Background.
+//
+// As in Starlette's Response.init_headers, Content-Length is the length of
+// Content unless Headers has a Content-Length or the status is below 200, 204
+// or 304; Content-Type is MediaType, with "; charset=utf-8" appended for
+// "text/*" types that name no charset, unless Headers has a Content-Type. The
+// body is not sent for 1xx, 204, 205 and 304 (Content-Length is "0" for 205).
+// WriteResponse does not modify the receiver, so a Response may be written
+// more than once and from several goroutines.
+//
+// The status must be 100..999 and not an interim 1xx other than 101 (those
+// cannot be a final response); otherwise an error is returned before anything
+// is written. Starlette accepts any status.
+func (r *Response) WriteResponse(w http.ResponseWriter, req *http.Request) error {
+	return writeOut(w, req, &Outgoing{
+		Status: r.StatusCode, Body: r.Content, ContentType: mediaTypeHeader(r.MediaType),
+		Headers: r.Headers, Background: r.Background,
+	})
+}
+
+// ResponseClass implements ResponseClassType.
+func (Response) ResponseClass() ResponseClassInfo { return ResponseClassInfo{} }
+
+// JSONResponse renders Content as compact JSON (Starlette: JSONResponse). NaN and
+// infinities are an error, as with Starlette's allow_nan=False.
+type JSONResponse struct {
+	StatusCode int
+	Content    any
+	// MediaType overrides the default application/json (Starlette: media_type=). A
+	// "text/*" type without a charset gets "; charset=utf-8".
+	MediaType  string
+	Headers    http.Header
+	Background *BackgroundTasks
+}
+
+// NewJSONResponse returns a *JSONResponse.
+func NewJSONResponse(status int, content any) *JSONResponse {
+	return &JSONResponse{StatusCode: status, Content: content}
+}
+
+// WriteResponse implements Responder. Content is rendered with the framework's
+// JSON codec (compact separators, no ASCII escaping, no HTML escaping); an
+// error such as NaN or an unsupported type is returned before anything is
+// written. Content-Type is MediaType, default "application/json". Header and status rules are those of Response.WriteResponse.
+func (r *JSONResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error {
+	body, err := jsonx.Marshal(r.Content)
+	if err != nil {
+		return fmt.Errorf("fastapi: render JSONResponse: %w", err)
+	}
+	return writeOut(w, req, &Outgoing{
+		Status: r.StatusCode, Body: body, ContentType: mediaTypeHeader(cmp.Or(r.MediaType, "application/json")),
+		Headers: r.Headers, Background: r.Background,
+	})
+}
+
+// ResponseClass implements ResponseClassType.
+func (JSONResponse) ResponseClass() ResponseClassInfo {
+	return ResponseClassInfo{MediaType: "application/json"}
+}
+
+// HTMLResponse renders an HTML string (Starlette: HTMLResponse).
+type HTMLResponse struct {
+	StatusCode int
+	Content    string
+	// MediaType overrides the default text/html (Starlette: media_type=). A
+	// "text/*" type without a charset gets "; charset=utf-8".
+	MediaType  string
+	Headers    http.Header
+	Background *BackgroundTasks
+}
+
+// NewHTMLResponse returns an *HTMLResponse.
+func NewHTMLResponse(status int, content string) *HTMLResponse {
+	return &HTMLResponse{StatusCode: status, Content: content}
+}
+
+// WriteResponse implements Responder; Content-Type is MediaType, default
+// "text/html; charset=utf-8". See Response.WriteResponse for the rules.
+func (r *HTMLResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error {
+	return writeOut(w, req, &Outgoing{
+		Status: r.StatusCode, Text: r.Content, ContentType: mediaTypeHeader(cmp.Or(r.MediaType, "text/html")),
+		Headers: r.Headers, Background: r.Background,
+	})
+}
+
+// ResponseClass implements ResponseClassType.
+func (HTMLResponse) ResponseClass() ResponseClassInfo {
+	return ResponseClassInfo{MediaType: "text/html"}
+}
+
+// PlainTextResponse renders a text string (Starlette: PlainTextResponse).
+type PlainTextResponse struct {
+	StatusCode int
+	Content    string
+	// MediaType overrides the default text/plain (Starlette: media_type=). A
+	// "text/*" type without a charset gets "; charset=utf-8".
+	MediaType  string
+	Headers    http.Header
+	Background *BackgroundTasks
+}
+
+// NewPlainTextResponse returns a *PlainTextResponse.
+func NewPlainTextResponse(status int, content string) *PlainTextResponse {
+	return &PlainTextResponse{StatusCode: status, Content: content}
+}
+
+// WriteResponse implements Responder; Content-Type is MediaType, default
+// "text/plain; charset=utf-8". See Response.WriteResponse for the rules.
+func (r *PlainTextResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error {
+	return writeOut(w, req, &Outgoing{
+		Status: r.StatusCode, Text: r.Content, ContentType: mediaTypeHeader(cmp.Or(r.MediaType, "text/plain")),
+		Headers: r.Headers, Background: r.Background,
+	})
+}
+
+// ResponseClass implements ResponseClassType.
+func (PlainTextResponse) ResponseClass() ResponseClassInfo {
+	return ResponseClassInfo{MediaType: "text/plain"}
+}
+
+// RedirectResponse redirects to URL (Starlette: RedirectResponse). A zero
+// StatusCode means 307.
+type RedirectResponse struct {
+	URL        string
+	StatusCode int
+	Headers    http.Header
+	Background *BackgroundTasks
+}
+
+// NewRedirectResponse returns a *RedirectResponse with status 307.
+func NewRedirectResponse(url string) *RedirectResponse {
+	return &RedirectResponse{URL: url}
+}
+
+// WriteResponse implements Responder. The Location header is URL
+// percent-encoded as urllib.parse.quote(url, safe=":/%#?=@[]!$&'()*+,;") does,
+// so already-encoded input is not double-encoded; it replaces any Location in
+// Headers; an empty URL gives an empty Location header, as in Starlette. The
+// body is empty (Content-Length: 0) and there is no Content-Type.
+func (r *RedirectResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error {
+	status := r.StatusCode
+	if status == 0 {
+		status = http.StatusTemporaryRedirect
+	}
+	return writeOut(w, req, &Outgoing{
+		Status: status, Redirect: true, Location: respx.QuoteLocation(r.URL),
+		Headers: r.Headers, Background: r.Background,
+	})
+}
+
+// StreamingResponse streams chunks (Starlette: StreamingResponse). Each chunk
+// is written and flushed as soon as Content yields it. The stream stops, and
+// Content's iteration is ended (its yield returns false), when the client
+// disconnects. See WriteResponse for the full contract and StreamChunks,
+// StreamChunksErr and StreamReader for adapters from iter.Seq and io.Reader.
+type StreamingResponse struct {
+	// StatusCode is the status; 0 means 200.
+	StatusCode int
+	// Content yields the body chunks. A non-nil error ends the stream. The
+	// iteration runs in its own goroutine and must stop when its yield
+	// returns false or when the request context is cancelled.
+	Content iter.Seq2[[]byte, error]
+	// MediaType is the Content-Type media type; "" sends none (Starlette: the
+	// base class has no media_type). A "text/*" type without a charset gets
+	// "; charset=utf-8".
+	MediaType string
+	// Headers are additional headers.
+	Headers http.Header
+	// Background runs after the last chunk was sent.
+	Background *BackgroundTasks
+}
+
+// NewStreamingResponse returns a *StreamingResponse with status 200.
+func NewStreamingResponse(content iter.Seq2[[]byte, error], mediaType string) *StreamingResponse {
+	return &StreamingResponse{Content: content, MediaType: mediaType}
+}
+
+// ResponseClass implements ResponseClassType. With this class an iter.Seq result
+// of []byte or string chunks is streamed untouched (FastAPI: a generator with a
+// non-default response_class).
+func (StreamingResponse) ResponseClass() ResponseClassInfo { return ResponseClassInfo{} }
+
+// FileResponse sends a file with Range, ETag and Last-Modified support
+// (Starlette: FileResponse). See WriteResponse for the exact behaviour.
+//
+// FileResponse opens Path exactly as given. It does no path sanitising: a Path
+// built from request data must be checked by the caller (StaticFiles does that
+// for the files it serves; Starlette's FileResponse has the same contract). Use
+// NewFileResponseFS to serve a file of an fs.FS such as an embed.FS; names in
+// an fs.FS cannot leave it.
+type FileResponse struct {
+	// Path is the file to send: an operating-system path, or the
+	// slash-separated name inside FS when FS is set (Starlette: path).
+	Path string
+	// FS, when non-nil, is the file system Path is opened in. Files that
+	// implement io.Seeker (os.File, embed.FS files) support Range requests
+	// without reading the skipped bytes; other files are read through.
+	FS fs.FS
+	// Filename is the download name for Content-Disposition and the first
+	// choice for guessing the media type (Starlette: filename). Empty sends no
+	// Content-Disposition.
+	Filename string
+	// MediaType overrides the Content-Type guessed from Filename or Path, with
+	// "application/octet-stream" as the fallback (Starlette: media_type). A
+	// "text/*" type without a charset gets "; charset=utf-8".
+	MediaType string
+	// StatusCode is the status; 0 means 200. Range requests are only honoured
+	// for 200.
+	StatusCode int
+	// Headers are additional headers. Content-Type, Content-Disposition,
+	// Accept-Ranges, Content-Length, Last-Modified and ETag given here win over
+	// the computed ones (Starlette: setdefault).
+	Headers http.Header
+	// Background runs after the response was sent. It does not run when a
+	// Range header is rejected with 400 or 416, as in Starlette.
+	Background *BackgroundTasks
+	// ContentDispositionType is "attachment" (the default for 0 / "") or
+	// "inline" (Starlette: content_disposition_type).
+	ContentDispositionType string
+	// Stat, when non-nil, is used for Content-Length, Last-Modified and ETag
+	// instead of stat'ing the file (Starlette: stat_result; StaticFiles passes
+	// the stat it already has). For a GET the body is still read from the
+	// opened file, at most Stat.Size() bytes.
+	Stat fs.FileInfo
+}
+
+// NewFileResponse returns a *FileResponse for the operating-system file path.
+func NewFileResponse(path string) *FileResponse {
+	return &FileResponse{Path: path}
+}
+
+// NewFileResponseFS returns a *FileResponse for the file name inside fsys, for
+// example an embed.FS.
+func NewFileResponseFS(fsys fs.FS, name string) *FileResponse {
+	return &FileResponse{FS: fsys, Path: name}
+}
+
+// EventSourceResponse is the Server-Sent Events response class (FastAPI:
+// fastapi.sse.EventSourceResponse). Use it as ResponseClass[EventSourceResponse]()
+// with a handler that returns iter.Seq[T] or iter.Seq2[T, error]: each item is
+// sent as one event, a ": ping" comment is sent after 15 s of silence, and
+// Cache-Control: no-cache and X-Accel-Buffering: no are set. Items of type
+// ServerSentEvent control the event fields.
+type EventSourceResponse struct{}
+
+// ResponseClass implements ResponseClassType.
+func (EventSourceResponse) ResponseClass() ResponseClassInfo {
+	return ResponseClassInfo{MediaType: "text/event-stream"}
+}
+
+// ServerSentEvent is one SSE event with explicit fields (FastAPI:
+// fastapi.sse.ServerSentEvent). Data is JSON-encoded; RawData is sent as is;
+// they are mutually exclusive.
+type ServerSentEvent struct {
+	Data    any
+	RawData string
+	Event   string
+	ID      string
+	// Retry is the reconnection time in milliseconds; nil omits the field.
+	Retry   *int
+	Comment string
+}

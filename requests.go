@@ -10,6 +10,8 @@ import (
 	"net/url"
 
 	"github.com/shibuiwilliam/fastapi-go/core"
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 )
 
 // Request is an HTTP request (Starlette: Request). It embeds *http.Request, so
@@ -191,20 +193,20 @@ var ErrWebSocketUsage = core.ErrWebSocketUsage
 // (an UTF-8 encoded value shows up as mojibake, exactly as in FastAPI). Get
 // returns the first value of a name. The zero Headers is empty and ready to use.
 //
-// See [core.Headers] for the methods.
-type Headers = core.Headers
+// See [datastructures.Headers] for the methods.
+type Headers = datastructures.Headers
 
 // NewHeaders builds Headers from pairs, lower-casing the names (Starlette:
 // Headers(headers=...)). Values are used as they are.
 func NewHeaders(pairs ...KeyValue) Headers {
-	return core.NewHeaders(pairs...)
+	return datastructures.NewHeaders(pairs...)
 }
 
 // HeadersFromHTTP converts an http.Header (Starlette: Headers(scope=...)).
 // net/http does not keep the wire order, so names come out sorted; values of one
 // name keep their order. Values are decoded as latin-1.
 func HeadersFromHTTP(h http.Header) Headers {
-	return core.HeadersFromHTTP(h)
+	return datastructures.HeadersFromHTTP(h)
 }
 
 // QueryParams is an immutable multidict of query parameters (Starlette:
@@ -212,12 +214,12 @@ func HeadersFromHTTP(h http.Header) Headers {
 // MultiItems keeps every pair in order. Names are case-sensitive. The zero value
 // is empty.
 //
-// See [core.QueryParams] for the methods.
-type QueryParams = core.QueryParams
+// See [datastructures.QueryParams] for the methods.
+type QueryParams = datastructures.QueryParams
 
 // NewQueryParams builds QueryParams from pairs.
 func NewQueryParams(pairs ...KeyValue) QueryParams {
-	return core.NewQueryParams(pairs...)
+	return datastructures.NewQueryParams(pairs...)
 }
 
 // ParseQueryParams parses a query string like Starlette's QueryParams(str):
@@ -226,13 +228,13 @@ func NewQueryParams(pairs ...KeyValue) QueryParams {
 // stays as it is, invalid UTF-8 becomes U+FFFD) where net/url would drop the
 // pair.
 func ParseQueryParams(query string) QueryParams {
-	return core.ParseQueryParams(query)
+	return datastructures.ParseQueryParams(query)
 }
 
 // QueryParamsFromValues builds QueryParams from url.Values. The keys are sorted
 // because a Go map has no order.
 func QueryParamsFromValues(v url.Values) QueryParams {
-	return core.QueryParamsFromValues(v)
+	return datastructures.QueryParamsFromValues(v)
 }
 
 // FormData is a parsed form (Starlette: FormData), an immutable multidict of text
@@ -240,33 +242,33 @@ func QueryParamsFromValues(v url.Values) QueryParams {
 // Starlette's multidict: Get and Value return the LAST item of a key. A nil
 // *FormData is empty.
 //
-// See [core.FormData] for the methods.
-type FormData = core.FormData
+// See [datastructures.FormData] for the methods.
+type FormData = datastructures.FormData
 
 // FormItem is one entry of a [FormData]: a text value, or an uploaded file when
 // File is not nil.
-type FormItem = core.FormItem
+type FormItem = datastructures.FormItem
 
 // NewFormData builds a FormData from items.
 func NewFormData(items ...FormItem) *FormData {
-	return core.NewFormData(items...)
+	return datastructures.NewFormData(items...)
 }
 
 // KeyValue is one name/value pair of a multi-valued collection such as
 // [Headers], [QueryParams] and [FormData]. Pairs keep their order.
-type KeyValue = core.KeyValue
+type KeyValue = datastructures.KeyValue
 
 // State is a bag of values (Starlette: State). The lifespan function returns the
 // initial state; each request receives a shallow copy.
 //
-// See [core.State] for the methods.
-type State = core.State
+// See [datastructures.State] for the methods.
+type State = datastructures.State
 
 // Address is a network address (Starlette: Address, a (host, port) NamedTuple).
 // The zero Address means "unknown" (Starlette: request.client is None).
 //
-// See [core.Address] for the methods.
-type Address = core.Address
+// See [datastructures.Address] for the methods.
+type Address = datastructures.Address
 
 // URL is an immutable URL string with the accessors and "replace" helpers of
 // Starlette's URL class. It is a comparable value; two URLs are equal if their
@@ -276,37 +278,37 @@ type Address = core.Address
 // urlsplit, so the URL that a request builds from its path (which may contain
 // "%3F" or "%2F" escapes) is kept verbatim. Use [URL.Std] to get a *url.URL.
 //
-// See [core.URL] for the methods.
-type URL = core.URL
+// See [datastructures.URL] for the methods.
+type URL = datastructures.URL
 
 // NewURL wraps raw (Starlette: URL(url)).
 func NewURL(raw string) URL {
-	return core.NewURL(raw)
+	return datastructures.NewURL(raw)
 }
 
 // URLReplace selects the components that [URL.Replace] changes (Starlette:
 // url.replace(**kwargs)). Nil fields are kept. Hostname, Port, NoPort, Username and
 // Password rebuild the netloc together, like Starlette does.
-type URLReplace = core.URLReplace
+type URLReplace = datastructures.URLReplace
 
 // URLPath is the result of URLPathFor (Starlette: URLPath, a str that may also hold
 // a protocol and a host). Path is the path with a backslash written as "%5C" and
 // a leading "//" as "/%2F", so that it cannot be parsed as an authority.
 //
-// See [core.URLPath] for the methods.
-type URLPath = core.URLPath
+// See [datastructures.URLPath] for the methods.
+type URLPath = datastructures.URLPath
 
 // NoMatchFoundError is the error of URLPathFor and of URLFor for a name that no
 // route has with the given parameters (Starlette: NoMatchFound). Name is the name
 // that was asked for and Params the sorted names of the parameters that were
 // given.
-type NoMatchFoundError = core.NoMatchFoundError
+type NoMatchFoundError = datastructures.NoMatchFoundError
 
 // PathParamError is the error of URLPathFor for a parameter value that the
 // convertor of the path refuses (Starlette: the AssertionError of
 // Convertor.to_string), for example a negative number for an int parameter or an
 // empty string for a str parameter.
-type PathParamError = core.PathParamError
+type PathParamError = datastructures.PathParamError
 
 // UploadFile is an uploaded file (FastAPI: UploadFile, Starlette's UploadFile on
 // a SpooledTemporaryFile). Contents up to 1 MiB are kept in memory; once more
@@ -318,31 +320,31 @@ type PathParamError = core.PathParamError
 // An UploadFile is not safe for concurrent use. Close it when done; the
 // framework closes the files of a request's form when the request finishes.
 //
-// See [core.UploadFile] for the methods.
-type UploadFile = core.UploadFile
+// See [datastructures.UploadFile] for the methods.
+type UploadFile = datastructures.UploadFile
 
 // NewUploadFile returns an empty, writable UploadFile (Starlette:
 // UploadFile(SpooledTemporaryFile(max_size=1 MiB), filename=, headers=)). The
 // multipart parser fills it with Write.
 func NewUploadFile(filename string, header textproto.MIMEHeader, opts ...UploadFileOption) *UploadFile {
-	return core.NewUploadFile(filename, header, opts...)
+	return datastructures.NewUploadFile(filename, header, opts...)
 }
 
 // UploadFileOption configures [NewUploadFile].
-type UploadFileOption = core.UploadFileOption
+type UploadFileOption = datastructures.UploadFileOption
 
 // UploadSpoolDir sets the directory for the temporary file (default os.TempDir()).
 func UploadSpoolDir(dir string) UploadFileOption {
-	return core.UploadSpoolDir(dir)
+	return datastructures.UploadSpoolDir(dir)
 }
 
 // UploadSpoolMax sets how many bytes stay in memory before the contents move to a
 // temporary file (default 1 MiB, Starlette: spool_max_size). A value of 0 or less
 // keeps everything in memory.
 func UploadSpoolMax(n int64) UploadFileOption {
-	return core.UploadSpoolMax(n)
+	return datastructures.UploadSpoolMax(n)
 }
 
 // ErrClientDisconnect is returned (wrapped) when the client goes away while the
 // request body is being read (Starlette: ClientDisconnect).
-var ErrClientDisconnect = core.ErrClientDisconnect
+var ErrClientDisconnect = responses.ErrClientDisconnect

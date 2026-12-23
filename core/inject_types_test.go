@@ -4,6 +4,9 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
 
@@ -21,9 +24,9 @@ func TestInjectedTypesAreRecognisedByReflectx(t *testing.T) {
 		{"*Request", reflect.TypeFor[*Request](), reflectx.InjectRequest},
 		{"*WebSocket", reflect.TypeFor[*WebSocket](), reflectx.InjectWebSocket},
 		{"HTTPConnection", reflect.TypeFor[HTTPConnection](), reflectx.InjectHTTPConnection},
-		{"*Response", reflect.TypeFor[*Response](), reflectx.InjectResponse},
-		{"*BackgroundTasks", reflect.TypeFor[*BackgroundTasks](), reflectx.InjectBackgroundTasks},
-		{"SecurityScopes", reflect.TypeFor[SecurityScopes](), reflectx.InjectSecurityScopes},
+		{"*Response", reflect.TypeFor[*responses.Response](), reflectx.InjectResponse},
+		{"*BackgroundTasks", reflect.TypeFor[*responses.BackgroundTasks](), reflectx.InjectBackgroundTasks},
+		{"SecurityScopes", reflect.TypeFor[di.SecurityScopes](), reflectx.InjectSecurityScopes},
 	}
 	for _, c := range tests {
 		if got := reflectx.DefaultInject(c.typ); got != c.want {
@@ -35,10 +38,10 @@ func TestInjectedTypesAreRecognisedByReflectx(t *testing.T) {
 func TestMessageTypeNamesUseThePublicPackageName(t *testing.T) {
 	t.Parallel()
 	for typ, want := range map[reflect.Type]string{
-		reflect.TypeFor[Cleanup]():            "fastapi.Cleanup",
-		reflect.TypeFor[*Request]():           "*fastapi.Request",
-		reflect.TypeFor[[]*UploadFile]():      "[]*fastapi.UploadFile",
-		reflect.TypeFor[map[string]Headers](): "map[string]fastapi.Headers",
+		reflect.TypeFor[di.Cleanup]():                        "fastapi.Cleanup",
+		reflect.TypeFor[*Request]():                          "*fastapi.Request",
+		reflect.TypeFor[[]*datastructures.UploadFile]():      "[]*fastapi.UploadFile",
+		reflect.TypeFor[map[string]datastructures.Headers](): "map[string]fastapi.Headers",
 	} {
 		if got := reflectx.TypeString(typ); got != want {
 			t.Errorf("TypeString(%v) = %q, want %q", typ, got, want)

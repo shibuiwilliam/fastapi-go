@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
 
@@ -72,7 +74,7 @@ type routePlan struct {
 	// class is the response class that renders a result that is not a Responder.
 	class *classPlan
 	// endpoint identifies the route in ResponseValidationError.
-	endpoint EndpointContext
+	endpoint exceptions.EndpointContext
 	// graph caches the compiled dependency graph of the route for one generation of
 	// the App's overrides (see graphFor).
 	graph atomic.Pointer[planGraph]
@@ -93,7 +95,7 @@ func (a *App) newRoutePlan(rr *resolvedRoute) (*routePlan, error) {
 	e := rr.entry
 	p := &routePlan{
 		app: a, rr: rr, entry: e, dep: rr.dep, label: e.label(), status: rr.status,
-		endpoint: EndpointContext{Function: e.funcName(), Path: e.label()},
+		endpoint: exceptions.EndpointContext{Function: e.funcName(), Path: e.label()},
 	}
 	if p.dep == nil {
 		dep, err := dependantOf(e.inType)
@@ -147,10 +149,10 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	iv.request = req
 	if p.needResp {
 		// FastAPI: the sub-response of solve_dependencies, a Response without a status.
-		iv.response = &Response{Headers: http.Header{}}
+		iv.response = &responses.Response{Headers: http.Header{}}
 	}
 	if p.needBG {
-		iv.bg = NewBackgroundTasks()
+		iv.bg = responses.NewBackgroundTasks()
 	}
 
 	// The body is read before any dependency runs (FastAPI order), so a body that

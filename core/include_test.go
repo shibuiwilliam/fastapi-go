@@ -12,6 +12,10 @@ import (
 	"sync/atomic"
 	"testing"
 	"weak"
+
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 )
 
 // Expectations come from the reference implementation:
@@ -27,12 +31,12 @@ import (
 // Response classes and dependency markers of the five-level matrix. The level
 // is in the name; ResponseClass makes the level observable.
 type (
-	incRC0 struct{ JSONResponse }
-	incRC1 struct{ JSONResponse }
-	incRC2 struct{ JSONResponse }
-	incRC3 struct{ JSONResponse }
-	incRC4 struct{ JSONResponse }
-	incRC5 struct{ JSONResponse }
+	incRC0 struct{ responses.JSONResponse }
+	incRC1 struct{ responses.JSONResponse }
+	incRC2 struct{ responses.JSONResponse }
+	incRC3 struct{ responses.JSONResponse }
+	incRC4 struct{ responses.JSONResponse }
+	incRC5 struct{ responses.JSONResponse }
 
 	incD0 struct{}
 	incD1 struct{}
@@ -51,8 +55,8 @@ var (
 		reflect.TypeFor[incRC0](), reflect.TypeFor[incRC1](), reflect.TypeFor[incRC2](),
 		reflect.TypeFor[incRC3](), reflect.TypeFor[incRC4](), reflect.TypeFor[incRC5](),
 	}
-	incDepOf = []Dependency{
-		Dep[incD0](), Dep[incD1](), Dep[incD2](), Dep[incD3](), Dep[incD4](), Dep[incD5](),
+	incDepOf = []di.Dependency{
+		di.Dep[incD0](), di.Dep[incD1](), di.Dep[incD2](), di.Dep[incD3](), di.Dep[incD4](), di.Dep[incD5](),
 	}
 )
 
@@ -106,9 +110,9 @@ func incPaths(rrs []*resolvedRoute) (out []string) {
 	return out
 }
 
-func depTypes(deps []Dependency) (out []reflect.Type) {
+func depTypes(deps []di.Dependency) (out []reflect.Type) {
 	for _, d := range deps {
-		out = append(out, d.typ)
+		out = append(out, di.SpecOf(d).Type)
 	}
 	return out
 }
@@ -1147,7 +1151,7 @@ func TestIncludeErrorsAreAggregated(t *testing.T) {
 	app.IncludeRouter(a, Prefix("noslash"))
 	app.IncludeRouter(a)
 	app.IncludeRouter(b)
-	var be *BuildError
+	var be *exceptions.BuildError
 	err := app.Build()
 	if err == nil {
 		t.Fatal("Build() = nil")
@@ -1157,8 +1161,8 @@ func TestIncludeErrorsAreAggregated(t *testing.T) {
 	}
 }
 
-func asBuildError(err error, target **BuildError) bool {
-	be, ok := err.(*BuildError)
+func asBuildError(err error, target **exceptions.BuildError) bool {
+	be, ok := err.(*exceptions.BuildError)
 	if ok {
 		*target = be
 	}

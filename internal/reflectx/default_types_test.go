@@ -21,19 +21,22 @@ import (
 // (layout.md §3.5 T6).
 func TestInjectTypesLiveInImplementationPackage(t *testing.T) {
 	t.Parallel()
-	for name, typ := range map[string]reflect.Type{
-		"Request":         reflect.TypeFor[fastapi.Request](),
-		"WebSocket":       reflect.TypeFor[fastapi.WebSocket](),
-		"HTTPConnection":  reflect.TypeFor[fastapi.HTTPConnection](),
-		"Response":        reflect.TypeFor[fastapi.Response](),
-		"BackgroundTasks": reflect.TypeFor[fastapi.BackgroundTasks](),
-		"SecurityScopes":  reflect.TypeFor[fastapi.SecurityScopes](),
+	for name, c := range map[string]struct {
+		typ reflect.Type
+		pkg string
+	}{
+		"Request":         {reflect.TypeFor[fastapi.Request](), reflectx.CorePkg},
+		"WebSocket":       {reflect.TypeFor[fastapi.WebSocket](), reflectx.CorePkg},
+		"HTTPConnection":  {reflect.TypeFor[fastapi.HTTPConnection](), reflectx.CorePkg},
+		"Response":        {reflect.TypeFor[fastapi.Response](), reflectx.CorePkg + "/responses"},
+		"BackgroundTasks": {reflect.TypeFor[fastapi.BackgroundTasks](), reflectx.CorePkg + "/responses"},
+		"SecurityScopes":  {reflect.TypeFor[fastapi.SecurityScopes](), reflectx.CorePkg + "/di"},
 	} {
-		if typ.Name() != name {
-			t.Errorf("fastapi.%s is the type %q", name, typ.Name())
+		if c.typ.Name() != name {
+			t.Errorf("fastapi.%s is the type %q", name, c.typ.Name())
 		}
-		if got, want := typ.PkgPath(), reflectx.CorePkg; got != want {
-			t.Errorf("fastapi.%s lives in %q, but reflectx expects %q", name, got, want)
+		if got := c.typ.PkgPath(); got != c.pkg {
+			t.Errorf("fastapi.%s lives in %q, but reflectx expects %q", name, got, c.pkg)
 		}
 	}
 	if reflectx.CorePkg != reflectx.RootPkg+"/core" {
@@ -48,6 +51,10 @@ func TestTypeStringRealTypes(t *testing.T) {
 		want string
 	}{
 		{reflect.TypeFor[fastapi.Cleanup](), "fastapi.Cleanup"},
+		{reflect.TypeFor[fastapi.Headers](), "fastapi.Headers"},
+		{reflect.TypeFor[*fastapi.BackgroundTasks](), "*fastapi.BackgroundTasks"},
+		{reflect.TypeFor[fastapi.HTTPException](), "fastapi.HTTPException"},
+		{reflect.TypeFor[map[string]fastapi.URL](), "map[string]fastapi.URL"},
 		{reflect.TypeFor[*fastapi.Request](), "*fastapi.Request"},
 		{reflect.TypeFor[fastapi.HTTPConnection](), "fastapi.HTTPConnection"},
 		{reflect.TypeFor[[]*fastapi.UploadFile](), "[]*fastapi.UploadFile"},

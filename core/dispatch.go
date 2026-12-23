@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 	"github.com/shibuiwilliam/fastapi-go/internal/urlx"
 )
@@ -79,8 +80,8 @@ type dispatchItem struct {
 	child urlReverser
 
 	// Computed by newDispatcher.
-	names      []string  // parameter names of the pattern
-	notAllowed *Response // the 405 answer of an itemRoute
+	names      []string            // parameter names of the pattern
+	notAllowed *responses.Response // the 405 answer of an itemRoute
 }
 
 // dispatcher is the compiled router: an immutable value, safe for concurrent use.
@@ -88,7 +89,7 @@ type dispatcher struct {
 	seq             *routing.Sequence
 	items           []dispatchItem
 	redirectSlashes bool
-	notFoundJSON    *Response
+	notFoundJSON    *responses.Response
 }
 
 // newDispatcher compiles items, which are copied. Item i of the result is item i
@@ -148,8 +149,8 @@ func newDispatcher(items []dispatchItem, redirectSlashes bool) (*dispatcher, err
 }
 
 // detailResponse is the default HTTPException response: {"detail": detail}.
-func detailResponse(status int, detail string, headers http.Header) *Response {
-	r := NewResponse(status, []byte(`{"detail":"`+detail+`"}`), "application/json")
+func detailResponse(status int, detail string, headers http.Header) *responses.Response {
+	r := responses.NewResponse(status, []byte(`{"detail":"`+detail+`"}`), "application/json")
 	r.Headers = headers
 	return r
 }
@@ -312,7 +313,7 @@ func (d *dispatcher) redirect(w http.ResponseWriter, r *http.Request, ci *connIn
 		Host:    r.Host,
 		HasHost: r.Host != "",
 	})
-	_ = NewRedirectResponse(loc).WriteResponse(w, r)
+	_ = responses.NewRedirectResponse(loc).WriteResponse(w, r)
 }
 
 // notFound is HTTPException(404) for an HTTP request (P2-09: raise it).

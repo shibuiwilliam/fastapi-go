@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
 
@@ -93,7 +94,7 @@ type nodeKey struct {
 	// empty unless the node uses scopes.
 	scopes string
 	// scope is the computed scope.
-	scope Scope
+	scope di.Scope
 }
 
 // fieldKey identifies the declaration of a depends or security field: the input
@@ -130,7 +131,7 @@ type depNode struct {
 	// provider's ProvideScope (an override inherits the one of the provider it
 	// replaces); empty if none was declared. computed is scope or, for a dependency
 	// with teardown, request (FastAPI: _get_computed_scope).
-	scope, computed Scope
+	scope, computed di.Scope
 	// cleanup: the node has teardown (ProvideWithCleanup, a CleanupHook).
 	cleanup bool
 	// useCache is false for a `nocache` use (FastAPI: use_cache=False): the node runs
@@ -170,7 +171,7 @@ type depEdge struct {
 	// noCache: the use is `nocache` / UseCache(false).
 	noCache bool
 	// scope is the scope given at this use, "" if none.
-	scope Scope
+	scope di.Scope
 	// scopes are the OAuth2 scopes of this use alone (a security tag or Security[T]).
 	scopes []string
 	// maxConcurrency is the `max_concurrency=N` of a tag, 0 if none; limit
@@ -364,7 +365,7 @@ func (a *App) compileGraph(rr *resolvedRoute) (*depGraph, []depProblem) {
 	root := &depNode{
 		kind: nodeRoot, dep: rr.dep, index: -1, cacheSlot: -1, useCache: true,
 		// The handler is function scoped (FastAPI: get_dependant(scope="function")).
-		scope: ScopeFunction, computed: ScopeFunction,
+		scope: di.ScopeFunction, computed: di.ScopeFunction,
 		desc: "the handler of " + c.label,
 	}
 	if rr.dep != nil {
@@ -444,7 +445,7 @@ type edgeSpec struct {
 	ref            *depRef
 	desc           string
 	noCache        bool
-	scope          Scope
+	scope          di.Scope
 	scopes         []string
 	maxConcurrency int
 	limit          fieldKey
@@ -453,25 +454,27 @@ type edgeSpec struct {
 func refSpec(ref *depRef, owner *dependant) edgeSpec {
 	return edgeSpec{
 		typ: ref.typ, ref: ref, desc: ref.desc, noCache: ref.opts.NoCache,
-		scope: Scope(ref.opts.Scope.String()), scopes: ref.scopes,
+		scope: di.Scope(ref.opts.Scope.String()), scopes: ref.scopes,
 		maxConcurrency: ref.opts.MaxConcurrency, limit: fieldKey{owner.typ, ref.goName},
 	}
 }
 
-func depDesc(d Dependency) string {
+func depDesc(d di.Dependency) string {
+	spec := di.SpecOf(d)
 	switch {
-	case d.typ == nil:
+	case spec.Type == nil:
 		return "Dependencies(<zero Dependency>)"
-	case len(d.scopes) > 0:
-		return fmt.Sprintf("Dependencies(Security[%s])", reflectx.TypeString(d.typ))
+	case len(spec.Scopes) > 0:
+		return fmt.Sprintf("Dependencies(Security[%s])", reflectx.TypeString(spec.Type))
 	}
-	return fmt.Sprintf("Dependencies(Dep[%s])", reflectx.TypeString(d.typ))
+	return fmt.Sprintf("Dependencies(Dep[%s])", reflectx.TypeString(spec.Type))
 }
 
 // dependencySpec converts a Dependencies entry; it reports the entries that cannot
 // be used.
-func (c *graphCompiler) dependencySpec(d Dependency) (edgeSpec, bool) {
-	if d.typ == nil {
+func (c *graphCompiler) dependencySpec(d di.Dependency) (edgeSpec, bool) {
+	spec := di.SpecOf(d)
+	if spec.Type == nil {
 		c.problem(depProblem{
 			kind: probUse, msg: "Dependencies got a zero Dependency: create it with Dep[T]() or Security[T](scopes...)",
 			req: requirer{route: c.label, field: depDesc(d)},
@@ -479,8 +482,8 @@ func (c *graphCompiler) dependencySpec(d Dependency) (edgeSpec, bool) {
 		return edgeSpec{}, false
 	}
 	return edgeSpec{
-		typ: d.typ, desc: depDesc(d), noCache: d.cfg.useCache != nil && !*d.cfg.useCache,
-		scope: d.cfg.scope, scopes: d.scopes,
+		typ: spec.Type, desc: depDesc(d), noCache: spec.UseCache != nil && !*spec.UseCache,
+		scope: spec.Scope, scopes: spec.Scopes,
 	}, true
 }
 
@@ -499,12 +502,12 @@ func (c *graphCompiler) resolve(t reflect.Type) resolution {
 // providerScope is the scope a provider declares. An override that declares none
 // takes the one of the provider it replaces, so that overriding a lifespan
 // dependency in a test keeps it a lifespan dependency.
-func (c *graphCompiler) providerScope(p *provider, t reflect.Type) Scope {
-	if p.cfg.scope != "" || !p.override {
-		return p.cfg.scope
+func (c *graphCompiler) providerScope(p *provider, t reflect.Type) di.Scope {
+	if p.cfg.Scope != "" || !p.override {
+		return p.cfg.Scope
 	}
 	if orig := c.chain.lookup(t); orig != nil {
-		return orig.cfg.scope
+		return orig.cfg.Scope
 	}
 	return ""
 }
@@ -587,9 +590,9 @@ func scopesKey(scopes []string) string {
 }
 
 // validScope reports whether s is a scope a use site may give.
-func validScope(s Scope) bool {
+func validScope(s di.Scope) bool {
 	switch s {
-	case "", ScopeFunction, ScopeRequest, ScopeLifespan:
+	case "", di.ScopeFunction, di.ScopeRequest, di.ScopeLifespan:
 		return true
 	}
 	return false
@@ -659,7 +662,7 @@ func (c *graphCompiler) edge(parent *depNode, s edgeSpec, via string) *depEdge {
 	if !validScope(scope) {
 		c.problem(depProblem{
 			kind: probUse, req: req,
-			msg: fmt.Sprintf("invalid scope %q for %s (want %q, %q or %q)", scope, reflectx.TypeString(t), ScopeFunction, ScopeRequest, ScopeLifespan),
+			msg: fmt.Sprintf("invalid scope %q for %s (want %q, %q or %q)", scope, reflectx.TypeString(t), di.ScopeFunction, di.ScopeRequest, di.ScopeLifespan),
 		})
 		scope = ""
 	}
@@ -669,25 +672,25 @@ func (c *graphCompiler) edge(parent *depNode, s edgeSpec, via string) *depEdge {
 	cleanup := (p != nil && p.cleanup) || (p == nil && dep != nil && dep.hasCleanup)
 	computed := scope
 	if computed == "" && cleanup {
-		computed = ScopeRequest
+		computed = di.ScopeRequest
 	}
 
 	// DependencyScopeError (get_dependant).
 	if parent.kind != nodeRoot {
-		if parent.scope == ScopeLifespan && scope != ScopeLifespan && kind != nodeValue {
+		if parent.scope == di.ScopeLifespan && scope != di.ScopeLifespan && kind != nodeValue {
 			c.problem(depProblem{kind: probScope, req: req, msg: lifespanRequires(parent, s.desc)})
 		}
-		if parent.cleanup && parent.computed == ScopeRequest && scope == ScopeFunction {
+		if parent.cleanup && parent.computed == di.ScopeRequest && scope == di.ScopeFunction {
 			c.problem(depProblem{kind: probScope, req: req, msg: fmt.Sprintf(
 				"the dependency %s has a scope of \"request\", it cannot depend on %s, which has scope \"function\" (FastAPI: DependencyScopeError)",
 				parent.desc, desc)})
 		}
 	}
-	if scope == ScopeLifespan && s.noCache {
+	if scope == di.ScopeLifespan && s.noCache {
 		c.problem(depProblem{kind: probScope, req: req, msg: fmt.Sprintf(
 			"%s has scope \"lifespan\" and cannot disable the cache (nocache, UseCache(false)) (FastAPI: Depends(scope=\"lifespan\") requires use_cache=True)", desc)})
 	}
-	if scope == ScopeLifespan && kind == nodeSecurity {
+	if scope == di.ScopeLifespan && kind == nodeSecurity {
 		c.problem(depProblem{kind: probScope, req: req, msg: fmt.Sprintf(
 			"%s reads the request, so a security scheme cannot have scope \"lifespan\" (FastAPI: DependencyScopeError)", desc)})
 	}
@@ -722,7 +725,7 @@ func (c *graphCompiler) edge(parent *depNode, s edgeSpec, via string) *depEdge {
 		scopes: scopes, usesScopes: uses, key: key, desc: desc,
 	}
 	if p != nil {
-		n.concurrent, n.maxConcurrency = p.cfg.concurrent, p.cfg.maxConcurrency
+		n.concurrent, n.maxConcurrency = p.cfg.Concurrent, p.cfg.MaxConcurrency
 	}
 	if dep != nil {
 		c.expand(n, via)
@@ -748,7 +751,7 @@ func (c *graphCompiler) expand(n *depNode, via string) {
 			})
 		}
 	}
-	if n.scope == ScopeLifespan {
+	if n.scope == di.ScopeLifespan {
 		c.lifespanParams(n)
 	}
 	if n.kind == nodeFunc || n.kind == nodeSecurity {

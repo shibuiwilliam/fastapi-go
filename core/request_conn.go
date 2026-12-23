@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/internal/urlx"
 )
 
@@ -89,7 +90,7 @@ type connInfo struct {
 	// route of a mounted app is reached as "mount:name" whatever app serves it.
 	rootApp *App
 	// state is the per-request state (a shallow copy of the lifespan state).
-	state State
+	state datastructures.State
 	// path is the original request path (scope["path"], including the root path).
 	// A router that strips a mount prefix from r.URL.Path must set it so that
 	// AbsoluteURL and URLFor keep the full path; if empty, r.URL.Path is used.
@@ -106,7 +107,7 @@ type connInfo struct {
 	// scheme, client and server override what net/http reports (uvicorn's proxy
 	// headers support rewrites scope["scheme"], ["client"] and ["server"]).
 	scheme string
-	client *Address
+	client *datastructures.Address
 	server *urlx.Server
 	// pathParams are the matched path parameters (scope["path_params"]).
 	pathParams map[string]string
@@ -126,7 +127,7 @@ type connInfo struct {
 	formLimits formLimits
 	// urlPathFor builds the path of a named route (scope["router"].url_path_for);
 	// when nil, app.URLPathFor is used if there is an app.
-	urlPathFor func(name string, params map[string]string) (URLPath, error)
+	urlPathFor func(name string, params map[string]string) (datastructures.URLPath, error)
 }
 
 // hasAppRoot reports whether app_root_path was set (by the first mount).
@@ -196,7 +197,7 @@ func requestServer(r *http.Request, ci *connInfo) urlx.Server {
 }
 
 // requestClient is scope["client"].
-func requestClient(r *http.Request, ci *connInfo) Address {
+func requestClient(r *http.Request, ci *connInfo) datastructures.Address {
 	if ci != nil && ci.client != nil {
 		return *ci.client
 	}
@@ -204,15 +205,15 @@ func requestClient(r *http.Request, ci *connInfo) Address {
 	// uvicorn's scope["client"] = None.
 	host, port, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return Address{}
+		return datastructures.Address{}
 	}
 	p, _ := strconv.Atoi(port)
-	return Address{Host: host, Port: p}
+	return datastructures.Address{Host: host, Port: p}
 }
 
 // absoluteURLOf is request.url: the URL built from the scope (Starlette:
 // URL(scope=...)).
-func absoluteURLOf(r *http.Request, ci *connInfo, websocket bool) URL {
+func absoluteURLOf(r *http.Request, ci *connInfo, websocket bool) datastructures.URL {
 	var path, query string
 	if r.URL != nil {
 		path, query = r.URL.Path, r.URL.RawQuery
@@ -220,18 +221,18 @@ func absoluteURLOf(r *http.Request, ci *connInfo, websocket bool) URL {
 	if ci != nil && ci.path != "" {
 		path = ci.path
 	}
-	return URL{s: urlx.FromScope(urlx.ScopeURL{
+	return datastructures.NewURL(urlx.FromScope(urlx.ScopeURL{
 		Scheme:  requestScheme(r, ci, websocket),
 		Server:  requestServer(r, ci),
 		Path:    path,
 		Query:   query,
 		Host:    r.Host,
 		HasHost: r.Host != "",
-	})}
+	}))
 }
 
 // baseURLOf is request.base_url: the top level app's root path plus "/".
-func baseURLOf(r *http.Request, ci *connInfo, websocket bool) URL {
+func baseURLOf(r *http.Request, ci *connInfo, websocket bool) datastructures.URL {
 	root := ""
 	if ci != nil {
 		root = ci.appRoot()
@@ -239,38 +240,39 @@ func baseURLOf(r *http.Request, ci *connInfo, websocket bool) URL {
 	if !strings.HasSuffix(root, "/") {
 		root += "/"
 	}
-	return URL{s: urlx.FromScope(urlx.ScopeURL{
+	return datastructures.NewURL(urlx.FromScope(urlx.ScopeURL{
 		Scheme:  requestScheme(r, ci, websocket),
 		Server:  requestServer(r, ci),
 		Path:    root,
 		Host:    r.Host,
 		HasHost: r.Host != "",
-	})}
+	}))
 }
 
 // headersOf is request.headers.
-func headersOf(r *http.Request) Headers {
-	return headersFromHTTP(r.Host, r.Header, r.TransferEncoding)
+func headersOf(r *http.Request) datastructures.Headers {
+	return datastructures.HeadersFromRequest(r.Host, r.Header, r.TransferEncoding)
 }
 
 // cookiesOf is request.cookies: every Cookie header merged, later cookies of the
 // same name replacing earlier ones.
-func cookiesOf(h Headers) map[string]string {
+func cookiesOf(h datastructures.Headers) map[string]string {
 	cookies := map[string]string{}
-	for i := range h.items {
-		if h.items[i].Key != "cookie" {
+	items := datastructures.HeaderItems(h)
+	for i := range items {
+		if items[i].Key != "cookie" {
 			continue
 		}
-		urlx.CookieParse(h.items[i].Value, func(name, value string) { cookies[name] = value })
+		urlx.CookieParse(items[i].Value, func(name, value string) { cookies[name] = value })
 	}
 	return cookies
 }
 
 // queryOf is request.query_params.
-func queryOf(r *http.Request) QueryParams {
+func queryOf(r *http.Request) datastructures.QueryParams {
 	if r.URL == nil || r.URL.RawQuery == "" {
-		return QueryParams{}
+		return datastructures.QueryParams{}
 	}
 	// Starlette decodes the raw query bytes as latin-1 before parsing.
-	return ParseQueryParams(urlx.Latin1(r.URL.RawQuery))
+	return datastructures.ParseQueryParams(urlx.Latin1(r.URL.RawQuery))
 }

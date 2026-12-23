@@ -10,6 +10,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 )
 
 // Expectations come from docs/design/api.md §5 (D-030) and from the reference
@@ -67,7 +70,7 @@ func pvMakeDB2(context.Context, struct{}) (*pvDB, error)     { return &pvDB{name
 func pvMakeUser(context.Context, struct{}) (PvUser, error)   { return PvUser{Name: "u"}, nil }
 func pvMakeConf(context.Context, struct{}) (pvConf, error)   { return pvConf{"c"}, nil }
 func pvMakeTxFor(context.Context, struct{}) (*pvTx, error)   { return &pvTx{}, nil }
-func pvMakeTxCleanup(context.Context, struct{}) (*pvTx, Cleanup, error) {
+func pvMakeTxCleanup(context.Context, struct{}) (*pvTx, di.Cleanup, error) {
 	return &pvTx{}, func(context.Context, error) error { return nil }, nil
 }
 
@@ -119,7 +122,7 @@ func pvBuildErrors(t *testing.T, a *App) []string {
 	if err == nil {
 		return nil
 	}
-	var be *BuildError
+	var be *exceptions.BuildError
 	if !errors.As(err, &be) {
 		t.Fatalf("Build error is %T, want *BuildError", err)
 	}
@@ -352,7 +355,7 @@ func TestProviderCallAndCleanup(t *testing.T) {
 	var gotIn in
 	var cleaned error
 	a := New()
-	ProvideWithCleanup(a, func(_ context.Context, i in) (*pvTx, Cleanup, error) {
+	ProvideWithCleanup(a, func(_ context.Context, i in) (*pvTx, di.Cleanup, error) {
 		gotIn = i
 		return &pvTx{}, func(_ context.Context, err error) error { cleaned = err; return nil }, nil
 	})
@@ -387,26 +390,26 @@ func TestProviderCallAndCleanup(t *testing.T) {
 func TestProvideOptionsAreKept(t *testing.T) {
 	t.Parallel()
 	a := New()
-	Provide(a, pvMakeDB, ProvideScope(ScopeLifespan), Concurrent(true), MaxConcurrency(3))
+	Provide(a, pvMakeDB, di.ProvideScope(di.ScopeLifespan), di.Concurrent(true), di.MaxConcurrency(3))
 	Provide(a, pvMakeConf)
 	ProvideWithCleanup(a, pvMakeTxCleanup)
-	ProvideWithCleanup(a, func(context.Context, struct{}) (PvUser, Cleanup, error) { return PvUser{}, nil, nil }, ProvideScope(ScopeFunction))
+	ProvideWithCleanup(a, func(context.Context, struct{}) (PvUser, di.Cleanup, error) { return PvUser{}, nil, nil }, di.ProvideScope(di.ScopeFunction))
 	tab := a.router.providers.load()
 	if len(tab.errs) != 0 {
 		t.Fatal(tab.errs)
 	}
 	db := tab.byType[pvTypeOf[*pvDB]()]
-	if db.cfg.scope != ScopeLifespan || !db.cfg.concurrent || db.cfg.maxConcurrency != 3 {
+	if db.cfg.Scope != di.ScopeLifespan || !db.cfg.Concurrent || db.cfg.MaxConcurrency != 3 {
 		t.Errorf("db cfg = %+v", db.cfg)
 	}
 	tests := []struct {
 		typ  reflect.Type
-		want Scope
+		want di.Scope
 	}{
-		{pvTypeOf[*pvDB](), ScopeLifespan},
-		{pvTypeOf[pvConf](), ""},            // no cleanup: unscoped
-		{pvTypeOf[*pvTx](), ScopeRequest},   // cleanup: request
-		{pvTypeOf[PvUser](), ScopeFunction}, // explicit
+		{pvTypeOf[*pvDB](), di.ScopeLifespan},
+		{pvTypeOf[pvConf](), ""},               // no cleanup: unscoped
+		{pvTypeOf[*pvTx](), di.ScopeRequest},   // cleanup: request
+		{pvTypeOf[PvUser](), di.ScopeFunction}, // explicit
 	}
 	for _, tc := range tests {
 		if got := tab.byType[tc.typ].defaultScope(); got != tc.want {
@@ -511,7 +514,7 @@ func TestInvalidProviderDefinitions(t *testing.T) {
 			Provide(a, func(context.Context, struct{}) (context.Context, error) { return nil, nil })
 		}, "cannot provide context.Context"},
 		{"Cleanup type", func(a *App) {
-			Provide(a, func(context.Context, struct{}) (Cleanup, error) { return nil, nil })
+			Provide(a, func(context.Context, struct{}) (di.Cleanup, error) { return nil, nil })
 		}, "cannot provide fastapi.Cleanup"},
 		{"injected type", func(a *App) {
 			Provide(a, func(context.Context, struct{}) (*Request, error) { return nil, nil })
@@ -528,9 +531,9 @@ func TestInvalidProviderDefinitions(t *testing.T) {
 		{"bad tag in In", func(a *App) {
 			Provide(a, func(context.Context, pvBadTag) (pvConf, error) { return pvConf{}, nil })
 		}, "pvBadTag"},
-		{"scope", func(a *App) { Provide(a, pvMakeConf, ProvideScope("forever")) }, `invalid scope "forever"`},
-		{"max concurrency zero", func(a *App) { Provide(a, pvMakeConf, MaxConcurrency(0)) }, "MaxConcurrency must be at least 1"},
-		{"max concurrency negative", func(a *App) { Provide(a, pvMakeConf, MaxConcurrency(-2)) }, "MaxConcurrency must be at least 1"},
+		{"scope", func(a *App) { Provide(a, pvMakeConf, di.ProvideScope("forever")) }, `invalid scope "forever"`},
+		{"max concurrency zero", func(a *App) { Provide(a, pvMakeConf, di.MaxConcurrency(0)) }, "MaxConcurrency must be at least 1"},
+		{"max concurrency negative", func(a *App) { Provide(a, pvMakeConf, di.MaxConcurrency(-2)) }, "MaxConcurrency must be at least 1"},
 		{"value of a forbidden type", func(a *App) { ProvideValue[error](a, errors.New("x")) }, "cannot provide"},
 	}
 	for _, tc := range tests {
@@ -678,7 +681,7 @@ func TestStructDependencyWithoutProvidersNeedsNone(t *testing.T) {
 
 func TestSideEffectDependenciesAreChecked(t *testing.T) {
 	t.Parallel()
-	a := New(Dependencies(Dep[*pvDB]()))
+	a := New(Dependencies(di.Dep[*pvDB]()))
 	Get(a, "/page", pvPaged)
 	errs := pvBuildErrors(t, a)
 	if len(errs) != 1 || !strings.Contains(errs[0], "no provider for type *fastapi.pvDB") ||

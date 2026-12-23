@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 )
 
 func TestBuildNoErrors(t *testing.T) {
@@ -65,7 +67,7 @@ func TestBuildAggregatesErrors(t *testing.T) {
 			t.Errorf("errors.Is(%v) = false; err = %v", e, err)
 		}
 	}
-	var be *BuildError
+	var be *exceptions.BuildError
 	if !errors.As(err, &be) || len(be.Errs) != 4 {
 		t.Fatalf("errors.As(*BuildError) failed or wrong count: %v", err)
 	}
@@ -267,22 +269,22 @@ func TestCheckRegisteredAfterBuildRebuilds(t *testing.T) {
 
 func TestBuildErrorMessage(t *testing.T) {
 	t.Parallel()
-	be := &BuildError{Errs: []error{errors.New("one"), errors.New("two\nline2")}}
+	be := &exceptions.BuildError{Errs: []error{errors.New("one"), errors.New("two\nline2")}}
 	want := "Build failed with 2 error(s):\n  - one\n  - two\n    line2"
 	if be.Error() != want {
 		t.Fatalf("Error() = %q, want %q", be.Error(), want)
 	}
-	if (&BuildError{}).Error() != "Build failed with 0 error(s):" {
-		t.Fatalf("empty = %q", (&BuildError{}).Error())
+	if (&exceptions.BuildError{}).Error() != "Build failed with 0 error(s):" {
+		t.Fatalf("empty = %q", (&exceptions.BuildError{}).Error())
 	}
 }
 
 func TestJoinBuildErrorsFlattens(t *testing.T) {
 	t.Parallel()
 	a, b, c := errors.New("a"), errors.New("b"), errors.New("c")
-	nested := &BuildError{Errs: []error{a, errors.Join(b, nil)}}
+	nested := &exceptions.BuildError{Errs: []error{a, errors.Join(b, nil)}}
 	err := joinBuildErrors([]error{nested, nil, c, errors.Join(a)})
-	var be *BuildError
+	var be *exceptions.BuildError
 	if !errors.As(err, &be) {
 		t.Fatalf("%T is not a *BuildError", err)
 	}
@@ -298,7 +300,7 @@ func TestBuildErrorIsTheTypeOfBuild(t *testing.T) {
 	t.Parallel()
 	a := New()
 	a.addBuildCheck(func() error { return errors.New("x") })
-	if _, ok := a.Build().(*BuildError); !ok {
+	if _, ok := a.Build().(*exceptions.BuildError); !ok {
 		t.Fatalf("Build() returned %T", a.Build())
 	}
 }
@@ -359,7 +361,7 @@ func TestReentrantBuildIsAnError(t *testing.T) {
 	if inner == nil || !strings.Contains(inner.Error(), "while the app is being built") {
 		t.Fatalf("inner Build() = %v", inner)
 	}
-	var be *BuildError
+	var be *exceptions.BuildError
 	if !errors.As(inner, &be) {
 		t.Fatalf("inner error is %T", inner)
 	}

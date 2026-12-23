@@ -11,6 +11,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 )
 
 // Expectations come from starlette/routing.py (Mount, Host, Router.app,
@@ -387,7 +391,7 @@ func TestMountMisusePanics(t *testing.T) {
 		{"Host nil", func() { New().Host("x.org", nil) }},
 		{"Mount Tags", func() { New().Mount("/x", h, Tags("a")) }},
 		{"Mount Status", func() { New().Mount("/x", h, Status(201)) }},
-		{"Mount Dependencies", func() { New().Mount("/x", h, Dependencies(Dep[struct{}]())) }},
+		{"Mount Dependencies", func() { New().Mount("/x", h, Dependencies(di.Dep[struct{}]())) }},
 		{"Host Deprecated", func() { New().Host("x.org", h, Deprecated(true)) }},
 		{"router Mount nil", func() { NewRouter().Mount("/x", nil) }},
 	} {
@@ -426,7 +430,7 @@ func TestURLPathForBuildsTheApp(t *testing.T) {
 	app := New()
 	Get(app, "/x", func(_ context.Context, _ struct{}) (map[string]string, error) { return nil, nil }) // a closure without Name
 	_, err := app.URLPathFor("x", nil)
-	var be *BuildError
+	var be *exceptions.BuildError
 	if !errors.As(err, &be) {
 		t.Fatalf("err = %v, want the *BuildError of the build", err)
 	}
@@ -439,17 +443,17 @@ func TestURLPathForRoutesAndProtocols(t *testing.T) {
 	WebSocketRoute(app, "/ws/{room}", func(context.Context, *WebSocket, struct{}) error { return nil }, Name("chat"))
 	app.AddRoute("/raw", nil, dpText("raw"), Name("raw"))
 	p, err := app.URLPathFor("read_item", map[string]string{"item_id": "5"})
-	if err != nil || p != (URLPath{Path: "/items/5", Protocol: "http"}) {
+	if err != nil || p != (datastructures.URLPath{Path: "/items/5", Protocol: "http"}) {
 		t.Errorf("read_item = %+v, %v", p, err)
 	}
 	p, err = app.URLPathFor("chat", map[string]string{"room": "a b"})
-	if err != nil || p != (URLPath{Path: "/ws/a b", Protocol: "websocket"}) {
+	if err != nil || p != (datastructures.URLPath{Path: "/ws/a b", Protocol: "websocket"}) {
 		t.Errorf("chat = %+v, %v", p, err)
 	}
-	if got := p.MakeAbsoluteURL(NewURL("https://example.org/root/")).String(); got != "wss://example.org/root/ws/a b" {
+	if got := p.MakeAbsoluteURL(datastructures.NewURL("https://example.org/root/")).String(); got != "wss://example.org/root/ws/a b" {
 		t.Errorf("absolute = %q", got)
 	}
-	if got := p.MakeAbsoluteURL(NewURL("http://example.org")).String(); got != "ws://example.org/ws/a b" {
+	if got := p.MakeAbsoluteURL(datastructures.NewURL("http://example.org")).String(); got != "ws://example.org/ws/a b" {
 		t.Errorf("absolute = %q", got)
 	}
 	for _, tc := range []struct {
@@ -462,7 +466,7 @@ func TestURLPathForRoutesAndProtocols(t *testing.T) {
 		{"nope", nil},
 	} {
 		_, err := app.URLPathFor(tc.name, tc.params)
-		var nm *NoMatchFoundError
+		var nm *datastructures.NoMatchFoundError
 		if !errors.As(err, &nm) || nm.Name != tc.name {
 			t.Errorf("URLPathFor(%q, %v) = %v, want NoMatchFound", tc.name, tc.params, err)
 		}
@@ -668,7 +672,7 @@ func TestMountedAppDefinitionErrorsReachTheParent(t *testing.T) {
 	parent := New()
 	parent.Mount("/s", sub)
 	err := parent.Build()
-	var be *BuildError
+	var be *exceptions.BuildError
 	if !errors.As(err, &be) || !strings.Contains(err.Error(), `mounted app at "/s"`) || !strings.Contains(err.Error(), "use fastapi.Name") {
 		t.Fatalf("parent Build = %v, want the error of the sub-app with the mount path", err)
 	}
@@ -789,9 +793,9 @@ func TestMountedAppLifespanIsNotStarted(t *testing.T) {
 	// Starlette's Mount does not run the lifespan of the mounted app, and neither
 	// does the parent's Startup; the caller starts it.
 	var started, stopped int
-	sub := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	sub := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		started++
-		return State{"from": "sub"}, func(context.Context) error { stopped++; return nil }, nil
+		return datastructures.State{"from": "sub"}, func(context.Context) error { stopped++; return nil }, nil
 	}))
 	sub.AddRoute("/state", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v, _ := NewRequest(r).State()["from"].(string)

@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"sync"
 	"sync/atomic"
+
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 )
 
 // App is a FastAPI Go application (FastAPI: fastapi.FastAPI). It implements
@@ -30,7 +32,7 @@ type App struct {
 	cfg      appConfig
 	router   *APIRouter
 	webhooks *APIRouter
-	state    State
+	state    datastructures.State
 
 	// overrides is the dependency override registry (FastAPI:
 	// app.dependency_overrides).
@@ -131,7 +133,7 @@ func New(opts ...AppOption) *App {
 			separateInputOutputSchemas: true,
 		},
 		router: &APIRouter{},
-		state:  State{},
+		state:  datastructures.State{},
 	}
 	for _, o := range opts {
 		if o != nil {
@@ -249,7 +251,7 @@ func (a *App) ClearOverrides() { a.overrides.clear() }
 // application, created by New. It is not synchronised; fill it before serving or
 // guard your own writes. Request.State is a different thing: a per-request copy
 // of the state returned by the lifespan function.
-func (a *App) State() State { return a.state }
+func (a *App) State() datastructures.State { return a.state }
 
 // Routes iterates the effective routes, including routes behind included routers
 // (FastAPI: fastapi.routing.iter_route_contexts).

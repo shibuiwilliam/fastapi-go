@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/multipart"
 	"github.com/shibuiwilliam/fastapi-go/schema"
@@ -138,9 +140,9 @@ func bgBaseType(f bgField) reflect.Type {
 	var base reflect.Type
 	switch {
 	case t == "upload":
-		return reflect.TypeFor[*UploadFile]()
+		return reflect.TypeFor[*datastructures.UploadFile]()
 	case t == "uploads":
-		base = reflect.TypeFor[[]*UploadFile]()
+		base = reflect.TypeFor[[]*datastructures.UploadFile]()
 	case t == "bytes":
 		base = reflect.TypeFor[[]byte]()
 	case t == "bytes_list":
@@ -324,9 +326,9 @@ func bgValue(t *testing.T, f bgField, v reflect.Value) any {
 		v = v.Elem()
 	}
 	switch x := v.Interface().(type) {
-	case UploadFile:
+	case datastructures.UploadFile:
 		return bgUpload(&x)
-	case []*UploadFile:
+	case []*datastructures.UploadFile:
 		out := make([]any, len(x))
 		for i, f := range x {
 			out[i] = bgUpload(f)
@@ -349,14 +351,14 @@ func bgValue(t *testing.T, f bgField, v reflect.Value) any {
 	return v.Interface()
 }
 
-func bgUpload(f *UploadFile) map[string]any {
+func bgUpload(f *datastructures.UploadFile) map[string]any {
 	return map[string]any{"filename": f.Filename, "size": f.Size, "content_type": f.ContentType()}
 }
 
 // bgMultipartForm parses the recorded multipart body with internal/multipart (the
 // request's own FormData cannot until P5-01) and builds the FormData the binder
 // takes.
-func bgMultipartForm(t *testing.T, s bgSent) *FormData {
+func bgMultipartForm(t *testing.T, s bgSent) *datastructures.FormData {
 	t.Helper()
 	var ct string
 	for _, h := range s.Headers {
@@ -373,17 +375,17 @@ func bgMultipartForm(t *testing.T, s bgSent) *FormData {
 		t.Fatalf("multipart.Parse: %v", err)
 	}
 	t.Cleanup(func() { form.Close() })
-	var items []FormItem
+	var items []datastructures.FormItem
 	for _, it := range form.Items {
 		if it.File == nil {
-			items = append(items, FormItem{Key: it.Name, Value: it.Value})
+			items = append(items, datastructures.FormItem{Key: it.Name, Value: it.Value})
 			continue
 		}
 		h := textproto.MIMEHeader{}
 		for _, hh := range it.File.Headers() {
 			h.Add(hh.Name, hh.Value)
 		}
-		uf := NewUploadFile(it.File.Filename, h)
+		uf := datastructures.NewUploadFile(it.File.Filename, h)
 		data, err := io.ReadAll(it.File)
 		if err != nil {
 			t.Fatal(err)
@@ -392,9 +394,9 @@ func bgMultipartForm(t *testing.T, s bgSent) *FormData {
 			t.Fatal(err)
 		}
 		_, _ = uf.Seek(0, io.SeekStart)
-		items = append(items, FormItem{Key: it.Name, File: uf})
+		items = append(items, datastructures.FormItem{Key: it.Name, File: uf})
 	}
-	return NewFormData(items...)
+	return datastructures.NewFormData(items...)
 }
 
 // bgMaskFiles replaces the uploaded files in the inputs of errors by "<file>": FastAPI's
@@ -410,7 +412,7 @@ func bgMaskFiles(errs []schema.ErrorDetail) []schema.ErrorDetail {
 
 func bgMaskInput(v any) any {
 	switch x := v.(type) {
-	case *UploadFile:
+	case *datastructures.UploadFile:
 		return "<file>"
 	case *jsonx.Object:
 		m := map[string]any{}
@@ -571,7 +573,7 @@ func TestBindGolden(t *testing.T) {
 				name := ep.ID + "/" + r.Name
 				var status int
 				var got any
-				var herr *HTTPException
+				var herr *exceptions.HTTPException
 				var jerr *bodyJSONError
 				switch {
 				case errors.As(err, &jerr):

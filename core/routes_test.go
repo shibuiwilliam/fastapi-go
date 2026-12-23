@@ -9,6 +9,10 @@ import (
 	"strings"
 	"testing"
 	"unsafe"
+
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 )
 
 // Expectations come from the reference implementation:
@@ -36,8 +40,8 @@ func readFile(_ context.Context, _ struct{}) (string, error)    { return "", nil
 func postRoot(_ context.Context, _ struct{}) (rtItem, error)    { return rtItem{}, nil }
 func postSecond(_ context.Context, _ struct{}) (rtItem, error)  { return rtItem{}, nil }
 func anyOut(_ context.Context, _ struct{}) (any, error)         { return nil, nil }
-func responderOut(_ context.Context, _ struct{}) (*JSONResponse, error) {
-	return NewJSONResponse(200, nil), nil
+func responderOut(_ context.Context, _ struct{}) (*responses.JSONResponse, error) {
+	return responses.NewJSONResponse(200, nil), nil
 }
 func emptyOut(_ context.Context, _ struct{}) (struct{}, error) { return struct{}{}, nil }
 func ptrOut(_ context.Context, _ struct{}) (*rtItem, error)    { return nil, nil }
@@ -285,7 +289,7 @@ func TestRegistrationDefinitionErrors(t *testing.T) {
 			if !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error %q does not contain %q", err, tc.want)
 			}
-			var be *BuildError
+			var be *exceptions.BuildError
 			if !errors.As(err, &be) {
 				t.Fatalf("error %T is not a *BuildError", err)
 			}
@@ -313,7 +317,7 @@ func TestBuildAggregatesRouteErrors(t *testing.T) {
 	Get(app, "/also/{id:nope}", readItem)
 	Get(app, "/c", func(context.Context, struct{}) (rtItem, error) { return rtItem{}, nil })
 	err := app.Build()
-	var be *BuildError
+	var be *exceptions.BuildError
 	if !errors.As(err, &be) {
 		t.Fatalf("Build() = %v, want a *BuildError", err)
 	}
@@ -363,7 +367,9 @@ func rtSeq(context.Context, struct{}) (iter.Seq[rtItem], error)         { return
 func rtSeq2(context.Context, struct{}) (iter.Seq2[*rtItem, error], error) {
 	return nil, nil
 }
-func rtSSESeq(context.Context, struct{}) (iter.Seq[ServerSentEvent], error) { return nil, nil }
+func rtSSESeq(context.Context, struct{}) (iter.Seq[responses.ServerSentEvent], error) {
+	return nil, nil
+}
 
 func rtWS(_ context.Context, _ *WebSocket, _ struct{}) error { return nil }
 
@@ -372,7 +378,7 @@ func TestWebSocketRouteRegistration(t *testing.T) {
 	app := New()
 	ProvideValue(app, rtItem{}) // Dep[rtItem] needs a provider (P3-01)
 	WebSocketRoute(app, "/ws/{client_id}", rtWS)
-	WebSocketRoute(app, "/ws2", rtWS, Name("chat"), Dependencies(Dep[rtItem]()))
+	WebSocketRoute(app, "/ws2", rtWS, Name("chat"), Dependencies(di.Dep[rtItem]()))
 	es := app.router.snapshot()
 	if len(es) != 2 {
 		t.Fatalf("got %d routes", len(es))
@@ -395,7 +401,7 @@ func TestWebSocketRouteRegistration(t *testing.T) {
 	bad := New()
 	WebSocketRoute(bad, "ws", rtWS)
 	WebSocketRoute(bad, "/c", func(context.Context, *WebSocket, struct{}) error { return nil })
-	var be *BuildError
+	var be *exceptions.BuildError
 	if !errors.As(bad.Build(), &be) || len(be.Errs) != 2 {
 		t.Fatalf("Build() = %v, want 2 errors", bad.Build())
 	}
@@ -465,10 +471,10 @@ func TestOutAnalysis(t *testing.T) {
 		{"explicit any disables the model", func(r Registrar) { Get(r, "/x", readItem, ResponseModel[any]()) }, nil, nil, nil, streamNone},
 		{"Seq is JSON Lines", func(r Registrar) { Get(r, "/x", seq) }, nil, nil, reflect.TypeFor[rtItem](), streamJSONL},
 		{"Seq2 item is dereferenced", func(r Registrar) { Get(r, "/x", seq2) }, nil, nil, reflect.TypeFor[rtItem](), streamJSONL},
-		{"Seq with SSE class", func(r Registrar) { Get(r, "/x", seq, ResponseClass[EventSourceResponse]()) }, nil, nil, reflect.TypeFor[rtItem](), streamSSE},
-		{"SSE class from an outer level", func(r Registrar) { Get(r, "/x", seq) }, []commonConfig{{responseClass: reflect.TypeFor[EventSourceResponse]()}}, nil, reflect.TypeFor[rtItem](), streamSSE},
-		{"SSE of ServerSentEvent has no item type", func(r Registrar) { Get(r, "/x", sseSeq, ResponseClass[EventSourceResponse]()) }, nil, nil, nil, streamSSE},
-		{"Seq with another class is a raw stream", func(r Registrar) { Get(r, "/x", seq, ResponseClass[StreamingResponse]()) }, nil, nil, nil, streamRaw},
+		{"Seq with SSE class", func(r Registrar) { Get(r, "/x", seq, ResponseClass[responses.EventSourceResponse]()) }, nil, nil, reflect.TypeFor[rtItem](), streamSSE},
+		{"SSE class from an outer level", func(r Registrar) { Get(r, "/x", seq) }, []commonConfig{{responseClass: reflect.TypeFor[responses.EventSourceResponse]()}}, nil, reflect.TypeFor[rtItem](), streamSSE},
+		{"SSE of ServerSentEvent has no item type", func(r Registrar) { Get(r, "/x", sseSeq, ResponseClass[responses.EventSourceResponse]()) }, nil, nil, nil, streamSSE},
+		{"Seq with another class is a raw stream", func(r Registrar) { Get(r, "/x", seq, ResponseClass[responses.StreamingResponse]()) }, nil, nil, nil, streamRaw},
 		{"explicit model on a stream", func(r Registrar) { Get(r, "/x", seq, ResponseModel[rtItem]()) }, nil, reflect.TypeFor[rtItem](), nil, streamJSONL},
 	}
 	for _, tc := range tests {
@@ -631,7 +637,7 @@ func TestBodyAllowedForStatus(t *testing.T) {
 	}
 }
 
-type rtSSE struct{ EventSourceResponse }
+type rtSSE struct{ responses.EventSourceResponse }
 type rtSSEPtr struct{ *rtSSE }
 type rtCycle struct{ *rtCycle }
 
@@ -642,12 +648,12 @@ func TestEventSourceClassDetection(t *testing.T) {
 		typ  reflect.Type
 		want bool
 	}{
-		{"EventSourceResponse", reflect.TypeFor[EventSourceResponse](), true},
+		{"EventSourceResponse", reflect.TypeFor[responses.EventSourceResponse](), true},
 		{"embedding it", reflect.TypeFor[rtSSE](), true},
 		{"embedding a pointer to an embedder", reflect.TypeFor[rtSSEPtr](), true},
 		{"pointer", reflect.TypeFor[*rtSSE](), true},
-		{"StreamingResponse", reflect.TypeFor[StreamingResponse](), false},
-		{"HTMLResponse", reflect.TypeFor[HTMLResponse](), false},
+		{"StreamingResponse", reflect.TypeFor[responses.StreamingResponse](), false},
+		{"HTMLResponse", reflect.TypeFor[responses.HTMLResponse](), false},
 		{"a self-embedding type terminates", reflect.TypeFor[rtCycle](), false},
 		{"nil", nil, false},
 	}

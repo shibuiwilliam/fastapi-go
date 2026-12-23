@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -32,7 +35,7 @@ type requestBody struct {
 	kind  bodyKind
 	value any // bodyValue: the parsed JSON (*jsonx.Object, []any, string, int64, ...)
 	raw   []byte
-	form  *FormData
+	form  *datastructures.FormData
 }
 
 // Value returns the body for RequestValidationError.Body: the parsed JSON, the
@@ -72,8 +75,8 @@ func (e *bodyJSONError) Error() string {
 }
 
 // errParsingBody is HTTPException(400, "There was an error parsing the body").
-func errParsingBody() *HTTPException {
-	return NewHTTPException(http.StatusBadRequest, "There was an error parsing the body")
+func errParsingBody() *exceptions.HTTPException {
+	return exceptions.NewHTTPException(http.StatusBadRequest, "There was an error parsing the body")
 }
 
 // isJSONContentType reports whether a Content-Type header value names a JSON body:
@@ -149,9 +152,9 @@ func readBody(req *Request, media bodyMedia, lenient bool) (*requestBody, error)
 // client disconnect are not "an error parsing the body": they pass through for the
 // layers that own them (413, aborting the request).
 func bodyReadError(err error) error {
-	var he *HTTPException
+	var he *exceptions.HTTPException
 	var mbe *http.MaxBytesError
-	if errors.As(err, &he) || errors.As(err, &mbe) || errors.Is(err, ErrClientDisconnect) {
+	if errors.As(err, &he) || errors.As(err, &mbe) || errors.Is(err, responses.ErrClientDisconnect) {
 		return err
 	}
 	return errParsingBody()
@@ -165,7 +168,7 @@ func (b *binder) bindBody(dep *dependant, body *requestBody, o bindOptions) {
 	}
 	switch dep.media {
 	case bodyForm, bodyMultipart:
-		var form *FormData
+		var form *datastructures.FormData
 		if body != nil {
 			form = body.form
 		}
@@ -232,9 +235,9 @@ func (b *binder) decode(p *param, dst reflect.Value, v any, loc schema.Loc) {
 }
 
 // bindForm binds the form and file parameters from the parsed form.
-func (b *binder) bindForm(ps []*param, form *FormData) {
+func (b *binder) bindForm(ps []*param, form *datastructures.FormData) {
 	if form == nil {
-		form = NewFormData()
+		form = datastructures.NewFormData()
 	}
 	md := multiDict{kind: mdForm, req: b.req, f: form}
 	var texts []*param
@@ -271,7 +274,7 @@ func uploadExpected(loc schema.Loc, s string) schema.ErrorDetail {
 // same name is text, which a bytes parameter accepts and an UploadFile does not.
 // Empty file inputs (what browsers send when no file was chosen) and empty strings
 // are absent.
-func (b *binder) bindFile(p *param, form *FormData) {
+func (b *binder) bindFile(p *param, form *datastructures.FormData) {
 	loc := p.bind.loc
 	dst := p.of(b.root)
 	switch p.file {
@@ -287,7 +290,7 @@ func (b *binder) bindFile(p *param, form *FormData) {
 		}
 		dst.Set(reflect.ValueOf(it.File))
 	case fileUploads:
-		var files []*UploadFile
+		var files []*datastructures.UploadFile
 		var bad []schema.ErrorDetail
 		for _, it := range form.GetList(p.alias) {
 			if isEmptyFile(it.File) {
@@ -340,7 +343,7 @@ func (b *binder) bindFile(p *param, form *FormData) {
 
 // formBytesInput is the value a bytes parameter validates for a form item: the
 // file's contents, or the text.
-func formBytesInput(it FormItem) any {
+func formBytesInput(it datastructures.FormItem) any {
 	if it.File == nil {
 		return it.Value
 	}

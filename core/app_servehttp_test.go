@@ -13,6 +13,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -142,10 +145,10 @@ func TestConnInfoZeroFormLimitsMeanDefaults(t *testing.T) {
 
 func TestConnInfoPerRequestStateIsShallowCopy(t *testing.T) {
 	t.Parallel()
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
-		return State{"db": "pool"}, nil, nil
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
+		return datastructures.State{"db": "pool"}, nil, nil
 	}))
-	var seen []State
+	var seen []datastructures.State
 	var mu sync.Mutex
 	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) {
 		st := NewRequest(r).State()
@@ -182,7 +185,7 @@ func TestConnInfoReusesOuterOverrides(t *testing.T) {
 	a := New()
 	var got *connInfo
 	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) { got = connInfoOf(r) }))
-	outer := &connInfo{scheme: "https", rootPath: "/api", client: &Address{Host: "1.2.3.4", Port: 9}}
+	outer := &connInfo{scheme: "https", rootPath: "/api", client: &datastructures.Address{Host: "1.2.3.4", Port: 9}}
 	req := withConnInfo(httptest.NewRequest("GET", "/", nil), outer)
 	a.ServeHTTP(httptest.NewRecorder(), req)
 	if got == nil || got.app != a {
@@ -475,9 +478,9 @@ func TestServerErrorCustomHandler(t *testing.T) {
 	a := New()
 	var gotErr error
 	var gotApp *App
-	a.serverError = func(ctx context.Context, r *Request, err error) (Responder, error) {
+	a.serverError = func(ctx context.Context, r *Request, err error) (responses.Responder, error) {
 		gotErr, gotApp = err, r.App()
-		return NewJSONResponse(500, map[string]string{"message": "oops"}), nil
+		return responses.NewJSONResponse(500, map[string]string{"message": "oops"}), nil
 	}
 	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) { panic(errors.New("inner")) }))
 	rec := do(a, "GET", "/")
@@ -494,10 +497,12 @@ func TestServerErrorCustomHandler(t *testing.T) {
 
 func TestServerErrorCustomHandlerFailureFallsBack(t *testing.T) {
 	t.Parallel()
-	for name, h := range map[string]func(context.Context, *Request, error) (Responder, error){
-		"error":         func(context.Context, *Request, error) (Responder, error) { return nil, errors.New("handler failed") },
-		"nil responder": func(context.Context, *Request, error) (Responder, error) { return nil, nil },
-		"panic":         func(context.Context, *Request, error) (Responder, error) { panic("handler panicked") },
+	for name, h := range map[string]func(context.Context, *Request, error) (responses.Responder, error){
+		"error": func(context.Context, *Request, error) (responses.Responder, error) {
+			return nil, errors.New("handler failed")
+		},
+		"nil responder": func(context.Context, *Request, error) (responses.Responder, error) { return nil, nil },
+		"panic":         func(context.Context, *Request, error) (responses.Responder, error) { panic("handler panicked") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -520,7 +525,7 @@ func TestServerErrorDebugPages(t *testing.T) {
 	t.Parallel()
 	mk := func() *App {
 		a := New(Debug(true))
-		a.serverError = func(context.Context, *Request, error) (Responder, error) {
+		a.serverError = func(context.Context, *Request, error) (responses.Responder, error) {
 			t.Error("debug mode must not call the custom handler (Starlette checks debug first)")
 			return nil, nil
 		}
@@ -639,8 +644,8 @@ func TestWriterWrapperUnwrap(t *testing.T) {
 
 func TestServeHTTPConcurrent(t *testing.T) {
 	t.Parallel()
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
-		return State{"k": "v"}, nil, nil
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
+		return datastructures.State{"k": "v"}, nil, nil
 	}))
 	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) {
 		st := NewRequest(r).State()
@@ -808,7 +813,7 @@ func TestFormDataExplicitZeroFieldLimit(t *testing.T) {
 	req := httptest.NewRequest("POST", "/", strings.NewReader("a=1"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	a.ServeHTTP(httptest.NewRecorder(), req)
-	var he *HTTPException
+	var he *exceptions.HTTPException
 	if !errors.As(err, &he) || he.StatusCode != 400 || he.Detail != "Too many fields. Maximum number of fields is 0." {
 		t.Fatalf("FormData error = %#v", err)
 	}

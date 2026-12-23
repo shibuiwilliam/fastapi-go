@@ -23,8 +23,12 @@ const CorePkg = RootPkg + "/core"
 // this table (layout.md §3.5 T6).
 func injectPkg(name string) string {
 	switch name {
-	case "Request", "WebSocket", "HTTPConnection", "Response", "BackgroundTasks", "SecurityScopes":
+	case "Request", "WebSocket", "HTTPConnection":
 		return CorePkg
+	case "Response", "BackgroundTasks":
+		return CorePkg + "/responses"
+	case "SecurityScopes":
+		return CorePkg + "/di"
 	}
 	return ""
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	ttemplate "text/template"
 
+	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
 
@@ -65,15 +66,15 @@ type (
 	}
 )
 
-func grProv[T, In any](r Registrar, opts ...ProvideOption) {
+func grProv[T, In any](r Registrar, opts ...di.ProvideOption) {
 	Provide(r, func(context.Context, In) (T, error) {
 		var z T
 		return z, nil
 	}, opts...)
 }
 
-func grProvC[T, In any](r Registrar, opts ...ProvideOption) {
-	ProvideWithCleanup(r, func(context.Context, In) (T, Cleanup, error) {
+func grProvC[T, In any](r Registrar, opts ...di.ProvideOption) {
+	ProvideWithCleanup(r, func(context.Context, In) (T, di.Cleanup, error) {
 		var z T
 		return z, nil, nil
 	}, opts...)
@@ -325,14 +326,14 @@ func TestGraphStructDependencies(t *testing.T) {
 
 func TestDependenciesOrder(t *testing.T) {
 	t.Parallel()
-	a := New(Dependencies(Dep[*grA]()))
+	a := New(Dependencies(di.Dep[*grA]()))
 	grProv[*grA, struct{}](a)
 	grProv[*grB, struct{}](a)
 	grProv[*grC, struct{}](a)
 	grProv[*grD, struct{}](a)
-	child := NewRouter(Dependencies(Dep[*grC]()))
-	Get(child, "/x", grH[grInAB], Name("x"), Dependencies(Dep[*grD]()))
-	a.IncludeRouter(child, Dependencies(Dep[*grB]()))
+	child := NewRouter(Dependencies(di.Dep[*grC]()))
+	Get(child, "/x", grH[grInAB], Name("x"), Dependencies(di.Dep[*grD]()))
+	a.IncludeRouter(child, Dependencies(di.Dep[*grB]()))
 	g := grGraphs(t, a)["GET /x"]
 	// app, include, router, route, then the input struct's own fields.
 	var order []string
@@ -360,10 +361,10 @@ func TestDependenciesOrder(t *testing.T) {
 
 func TestDependenciesSameTypeAtTwoLevels(t *testing.T) {
 	t.Parallel()
-	a := New(Dependencies(Dep[*grA]()))
+	a := New(Dependencies(di.Dep[*grA]()))
 	grProv[*grA, struct{}](a)
-	Get(a, "/x", grH[struct{}], Name("x"), Dependencies(Dep[*grA]()))
-	Get(a, "/y", grH[struct{}], Name("y"), Dependencies(Dep[*grA](UseCache(false))))
+	Get(a, "/x", grH[struct{}], Name("x"), Dependencies(di.Dep[*grA]()))
+	Get(a, "/y", grH[struct{}], Name("y"), Dependencies(di.Dep[*grA](di.UseCache(false))))
 	gs := grGraphs(t, a)
 	g := gs["GET /x"]
 	if len(g.root.edges) != 2 || g.root.edges[0].to != g.root.edges[1].to || len(g.nodes) != 1 {
@@ -381,11 +382,11 @@ func TestDependenciesThroughNestedIncludes(t *testing.T) {
 	grProv[*grA, struct{}](a)
 	grProv[*grB, struct{}](a)
 	grProv[*grC, struct{}](a)
-	inner := NewRouter(Dependencies(Dep[*grC]()))
+	inner := NewRouter(Dependencies(di.Dep[*grC]()))
 	Get(inner, "/leaf", grH[struct{}], Name("leaf"))
-	mid := NewRouter(Dependencies(Dep[*grB]()))
+	mid := NewRouter(Dependencies(di.Dep[*grB]()))
 	mid.IncludeRouter(inner, Prefix("/inner"))
-	a.IncludeRouter(mid, Prefix("/mid"), Dependencies(Dep[*grA]()))
+	a.IncludeRouter(mid, Prefix("/mid"), Dependencies(di.Dep[*grA]()))
 	g := grGraphs(t, a)["GET /leaf"]
 	var order []string
 	for _, e := range g.root.edges {
@@ -398,7 +399,7 @@ func TestDependenciesThroughNestedIncludes(t *testing.T) {
 
 func TestDependenciesOnWebSocketAndWebhooks(t *testing.T) {
 	t.Parallel()
-	a := New(Dependencies(Dep[*grA]()))
+	a := New(Dependencies(di.Dep[*grA]()))
 	grProv[*grA, struct{}](a)
 	WebSocketRoute(a, "/ws", func(context.Context, *WebSocket, struct{}) error { return nil }, Name("ws"))
 	g := grGraphs(t, a)["WEBSOCKET /ws"]
@@ -410,7 +411,7 @@ func TestDependenciesOnWebSocketAndWebhooks(t *testing.T) {
 func TestZeroDependencyIsAnError(t *testing.T) {
 	t.Parallel()
 	a := New()
-	Get(a, "/x", grH[struct{}], Name("x"), Dependencies(Dependency{}))
+	Get(a, "/x", grH[struct{}], Name("x"), Dependencies(di.Dependency{}))
 	errs := grErrs(t, a)
 	if len(errs) != 1 || !strings.Contains(errs[0], "Dep[T]()") {
 		t.Fatalf("errors = %q", errs)
@@ -566,7 +567,7 @@ func TestCyclesAreBuildErrors(t *testing.T) {
 	t.Run("through Dependencies", func(t *testing.T) {
 		t.Parallel()
 		a := New()
-		Get(a, "/x", grH[struct{}], Name("x"), Dependencies(Dep[*grSelf]()))
+		Get(a, "/x", grH[struct{}], Name("x"), Dependencies(di.Dep[*grSelf]()))
 		errs := grErrs(t, a)
 		if len(errs) != 1 || !strings.Contains(errs[0], "*fastapi.grSelf -> *fastapi.grSelf") ||
 			!strings.Contains(errs[0], "Dependencies") {
@@ -671,7 +672,7 @@ func TestScopeRules(t *testing.T) {
 		{
 			name: "lifespan provider with a query parameter",
 			setup: func(a *App) {
-				grProv[*grA, grInQ](a, ProvideScope(ScopeLifespan))
+				grProv[*grA, grInQ](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 			want: []string{"lifespan dependency", "requires", `scope "lifespan"`, "grInQ.Q"},
@@ -681,7 +682,7 @@ func TestScopeRules(t *testing.T) {
 			setup: func(a *App) {
 				grProv[*grA, struct {
 					ID string `path:"id"`
-				}](a, ProvideScope(ScopeLifespan))
+				}](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 			want: []string{"lifespan dependency", "path"},
@@ -691,7 +692,7 @@ func TestScopeRules(t *testing.T) {
 			setup: func(a *App) {
 				grProv[*grA, struct {
 					H string `header:"x-h"`
-				}](a, ProvideScope(ScopeLifespan))
+				}](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 			want: []string{"lifespan dependency", "header"},
@@ -701,7 +702,7 @@ func TestScopeRules(t *testing.T) {
 			setup: func(a *App) {
 				grProv[*grA, struct {
 					C string `cookie:"c"`
-				}](a, ProvideScope(ScopeLifespan))
+				}](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 			want: []string{"lifespan dependency", "cookie"},
@@ -711,7 +712,7 @@ func TestScopeRules(t *testing.T) {
 			setup: func(a *App) {
 				grProv[*grA, struct {
 					B grBodyV `body:"b"`
-				}](a, ProvideScope(ScopeLifespan))
+				}](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 			want: []string{"lifespan dependency", "body"},
@@ -719,7 +720,7 @@ func TestScopeRules(t *testing.T) {
 		{
 			name: "lifespan provider with injected SecurityScopes",
 			setup: func(a *App) {
-				grProv[*grA, grScopedIn](a, ProvideScope(ScopeLifespan))
+				grProv[*grA, grScopedIn](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 			want: []string{"lifespan dependency", "Scopes"},
@@ -753,24 +754,24 @@ func TestScopeRules(t *testing.T) {
 				grProv[*grA, grInB](a)
 			},
 			in: func(a *App) {
-				Get(a, "/x", grH[struct{}], Name("x"), Dependencies(Dep[*grA](DepScope(ScopeLifespan))))
+				Get(a, "/x", grH[struct{}], Name("x"), Dependencies(di.Dep[*grA](di.DepScope(di.ScopeLifespan))))
 			},
 			want: []string{"lifespan dependency", "grInB.B"},
 		},
 		{
 			name: "lifespan entry of Dependencies with lifespan children",
 			setup: func(a *App) {
-				grProv[*grB, struct{}](a, ProvideScope(ScopeLifespan))
+				grProv[*grB, struct{}](a, di.ProvideScope(di.ScopeLifespan))
 				grProv[*grA, grInB](a)
 			},
 			in: func(a *App) {
-				Get(a, "/x", grH[struct{}], Name("x"), Dependencies(Dep[*grA](DepScope(ScopeLifespan))))
+				Get(a, "/x", grH[struct{}], Name("x"), Dependencies(di.Dep[*grA](di.DepScope(di.ScopeLifespan))))
 			},
 		},
 		{
 			name: "lifespan provider with an injected request",
 			setup: func(a *App) {
-				grProv[*grA, struct{ R *Request }](a, ProvideScope(ScopeLifespan))
+				grProv[*grA, struct{ R *Request }](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 			want: []string{"lifespan dependency", "R"},
@@ -779,7 +780,7 @@ func TestScopeRules(t *testing.T) {
 			name: "lifespan provider on a dependency without scope",
 			setup: func(a *App) {
 				grProv[*grB, struct{}](a)
-				grProv[*grA, grInB](a, ProvideScope(ScopeLifespan))
+				grProv[*grA, grInB](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 			want: []string{"lifespan dependency", "*fastapi.grA", "grInB.B"},
@@ -787,8 +788,8 @@ func TestScopeRules(t *testing.T) {
 		{
 			name: "lifespan provider on lifespan providers",
 			setup: func(a *App) {
-				grProv[*grB, struct{}](a, ProvideScope(ScopeLifespan))
-				grProv[*grA, grInB](a, ProvideScope(ScopeLifespan))
+				grProv[*grB, struct{}](a, di.ProvideScope(di.ScopeLifespan))
+				grProv[*grA, grInB](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in: func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 		},
@@ -796,7 +797,7 @@ func TestScopeRules(t *testing.T) {
 			name: "lifespan provider on a value",
 			setup: func(a *App) {
 				ProvideValue(a, &grB{})
-				grProv[*grA, grInB](a, ProvideScope(ScopeLifespan))
+				grProv[*grA, grInB](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in: func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 		},
@@ -804,7 +805,7 @@ func TestScopeRules(t *testing.T) {
 			name: "lifespan provider on a dependency that the use site makes lifespan",
 			setup: func(a *App) {
 				grProv[*grB, struct{}](a)
-				grProv[*grA, inLifeB](a, ProvideScope(ScopeLifespan))
+				grProv[*grA, inLifeB](a, di.ProvideScope(di.ScopeLifespan))
 			},
 			in: func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 		},
@@ -832,14 +833,14 @@ func TestScopeRules(t *testing.T) {
 				grProv[*grA, struct{}](a)
 			},
 			in: func(a *App) {
-				Get(a, "/x", grH[struct{}], Name("x"), Dependencies(Dep[*grA](DepScope(ScopeLifespan), UseCache(false))))
+				Get(a, "/x", grH[struct{}], Name("x"), Dependencies(di.Dep[*grA](di.DepScope(di.ScopeLifespan), di.UseCache(false))))
 			},
 			want: []string{"lifespan", "UseCache(false)"},
 		},
 		{
 			name: "a security scheme cannot be lifespan",
 			setup: func(a *App) {
-				ProvideSecurity(a, pvScheme{name: "s"}, ProvideScope(ScopeLifespan))
+				ProvideSecurity(a, pvScheme{name: "s"}, di.ProvideScope(di.ScopeLifespan))
 			},
 			in:   func(a *App) { Get(a, "/x", grH[pvTokenIn], Name("x")) },
 			want: []string{"security scheme", "lifespan"},
@@ -856,7 +857,7 @@ func TestScopeRules(t *testing.T) {
 		{
 			name: "request provider on a provider that declares function",
 			setup: func(a *App) {
-				grProv[*grB, struct{}](a, ProvideScope(ScopeFunction))
+				grProv[*grB, struct{}](a, di.ProvideScope(di.ScopeFunction))
 				grProvC[*grA, grInB](a)
 			},
 			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
@@ -866,7 +867,7 @@ func TestScopeRules(t *testing.T) {
 			name: "function-scoped cleanup provider on a function-scoped dependency",
 			setup: func(a *App) {
 				grProv[*grB, struct{}](a)
-				grProvC[*grA, inFnB](a, ProvideScope(ScopeFunction))
+				grProvC[*grA, inFnB](a, di.ProvideScope(di.ScopeFunction))
 			},
 			in: func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
 		},
@@ -924,7 +925,7 @@ func TestScopeRules(t *testing.T) {
 				grProv[*grA, struct{}](a)
 			},
 			in: func(a *App) {
-				Get(a, "/x", grH[struct{}], Name("x"), Dependencies(Dep[*grA](DepScope("forever"))))
+				Get(a, "/x", grH[struct{}], Name("x"), Dependencies(di.Dep[*grA](di.DepScope("forever"))))
 			},
 			want: []string{`invalid scope "forever"`},
 		},
@@ -981,7 +982,7 @@ type grHookIn struct {
 func TestScopeErrorsAreReportedOnceForManyRoutes(t *testing.T) {
 	t.Parallel()
 	a := New()
-	grProv[*grA, grInQ](a, ProvideScope(ScopeLifespan))
+	grProv[*grA, grInQ](a, di.ProvideScope(di.ScopeLifespan))
 	for _, p := range []string{"/a", "/b", "/c"} {
 		Get(a, p, grH[grInA], Name("h"+p[1:]))
 	}
@@ -1007,26 +1008,26 @@ func TestScopeOfTheNode(t *testing.T) {
 	a := New()
 	grProv[*grA, struct{}](a)
 	grProvC[*grB, struct{}](a)
-	grProv[*grC, struct{}](a, ProvideScope(ScopeLifespan))
-	grProvC[*grD, struct{}](a, ProvideScope(ScopeFunction))
+	grProv[*grC, struct{}](a, di.ProvideScope(di.ScopeLifespan))
+	grProvC[*grD, struct{}](a, di.ProvideScope(di.ScopeFunction))
 	Get(a, "/x", grH[in], Name("x"))
 	g := grGraphs(t, a)["GET /x"]
 	for _, tc := range []struct {
 		typ              reflect.Type
-		scope, computed  Scope
+		scope, computed  di.Scope
 		cleanup, lifeish bool
 	}{
-		{pvTypeOf[*grA](), ScopeFunction, ScopeFunction, false, false},
-		{pvTypeOf[*grB](), "", ScopeRequest, true, false},
-		{pvTypeOf[*grC](), ScopeLifespan, ScopeLifespan, false, true},
-		{pvTypeOf[*grD](), ScopeFunction, ScopeFunction, true, false},
+		{pvTypeOf[*grA](), di.ScopeFunction, di.ScopeFunction, false, false},
+		{pvTypeOf[*grB](), "", di.ScopeRequest, true, false},
+		{pvTypeOf[*grC](), di.ScopeLifespan, di.ScopeLifespan, false, true},
+		{pvTypeOf[*grD](), di.ScopeFunction, di.ScopeFunction, true, false},
 	} {
 		n := grNodeOf(t, g, tc.typ)
 		if n.scope != tc.scope || n.computed != tc.computed || n.cleanup != tc.cleanup {
 			t.Errorf("%v: scope %q computed %q cleanup %v, want %q %q %v", tc.typ, n.scope, n.computed, n.cleanup, tc.scope, tc.computed, tc.cleanup)
 		}
 	}
-	if g.root.computed != ScopeFunction {
+	if g.root.computed != di.ScopeFunction {
 		t.Errorf("the handler is function scoped (FastAPI: get_dependant(scope=\"function\")), got %q", g.root.computed)
 	}
 }
@@ -1052,11 +1053,11 @@ func TestSameTypeWithDifferentScopesIsTwoNodes(t *testing.T) {
 func TestOverrideInheritsTheScopeOfTheProvider(t *testing.T) {
 	t.Parallel()
 	a := New()
-	grProv[*grA, struct{}](a, ProvideScope(ScopeLifespan))
+	grProv[*grA, struct{}](a, di.ProvideScope(di.ScopeLifespan))
 	Override(a, func(context.Context, struct{}) (*grA, error) { return &grA{}, nil })
 	Get(a, "/x", grH[grInA], Name("x"))
 	n := grGraphs(t, a)["GET /x"].root.edges[0].to
-	if n.scope != ScopeLifespan {
+	if n.scope != di.ScopeLifespan {
 		t.Fatalf("scope = %q", n.scope)
 	}
 }
@@ -1068,7 +1069,7 @@ type (
 	grUser struct{ Name string }
 	// grScoped reads the scopes it was requested with.
 	grScopedIn struct {
-		Scopes SecurityScopes
+		Scopes di.SecurityScopes
 	}
 	grScoped struct{ N int }
 	grTokIn  struct {
@@ -1175,7 +1176,7 @@ func TestSecurityScopesInTheCacheKey(t *testing.T) {
 		t.Parallel()
 		a := New()
 		grProv[*grScoped, grScopedIn](a)
-		Get(a, "/x", grH[struct{}], Name("x"), Dependencies(Security[*grScoped]("one", "two")))
+		Get(a, "/x", grH[struct{}], Name("x"), Dependencies(di.Security[*grScoped]("one", "two")))
 		g := grGraphs(t, a)["GET /x"]
 		if n := g.root.edges[0].to; !slices.Equal(n.scopes, []string{"one", "two"}) || !slices.Equal(g.root.edges[0].scopes, []string{"one", "two"}) {
 			t.Fatalf("node = %+v", n)
@@ -1266,7 +1267,7 @@ func TestGraphBodyEmbedding(t *testing.T) {
 		{"the same name in two dependencies", func(a *App) { Get(a, "/x", grH[inYY], Name("x")) }, false, bodyJSON},
 		{"form in a dependency, body in the handler", func(a *App) { Get(a, "/x", grH[inForm], Name("x")) }, true, bodyForm},
 		{"body in Dependencies", func(a *App) {
-			Get(a, "/x", grH[inX], Name("x"), Dependencies(Dep[*grDepY]()))
+			Get(a, "/x", grH[inX], Name("x"), Dependencies(di.Dep[*grDepY]()))
 		}, true, bodyJSON},
 	}
 	for _, tc := range cases {
@@ -1404,9 +1405,9 @@ func TestGraphIsStableAcrossCompiles(t *testing.T) {
 func TestSameTypeFromTwoProvidersIsTwoKeys(t *testing.T) {
 	t.Parallel()
 	a := New()
-	grProv[*grA, struct{}](a, ProvideScope(ScopeLifespan))
+	grProv[*grA, struct{}](a, di.ProvideScope(di.ScopeLifespan))
 	r := NewRouter()
-	grProv[*grA, struct{}](r, ProvideScope(ScopeLifespan))
+	grProv[*grA, struct{}](r, di.ProvideScope(di.ScopeLifespan))
 	Get(a, "/app", grH[grInA], Name("app"))
 	Get(r, "/router", grH[grInA], Name("router"))
 	a.IncludeRouter(r)

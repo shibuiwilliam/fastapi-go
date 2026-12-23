@@ -14,10 +14,6 @@ func AcceptConfig(cfg WebSocketConfig) AcceptOption
 func AcceptHeaders(h http.Header) AcceptOption
 type AcceptOption interface sealed
 func AcceptSubprotocol(p string) AcceptOption
-type Address struct
-field Address.Host string
-field Address.Port int
-method (Address) String() string
 type App struct
 method (*App) AddMiddleware(mw Middleware)
 method (*App) AddRoute(path string, methods []string, h http.Handler, opts ...RouteOption)
@@ -32,80 +28,231 @@ method (*App) Routes() iter.Seq[RouteContext]
 method (*App) ServeHTTP(w http.ResponseWriter, r *http.Request)
 method (*App) Shutdown(ctx context.Context) error
 method (*App) Startup(ctx context.Context) error
-method (*App) State() State
-method (*App) URLPathFor(name string, params map[string]string) (URLPath, error)
+method (*App) State() datastructures.State
+method (*App) URLPathFor(name string, params map[string]string) (datastructures.URLPath, error)
 method (*App) Webhooks() *APIRouter
 type AppOption interface sealed
-type BackgroundError struct
-field BackgroundError.Err error
-field BackgroundError.Panic any
-field BackgroundError.Stack []byte
-method (*BackgroundError) Error() string
-method (*BackgroundError) Unwrap() error
-type BackgroundTasks struct
-method (*BackgroundTasks) AddTask(fn func(ctx context.Context) error)
-type BuildError struct
-field BuildError.Errs []error
-method (*BuildError) Error() string
-method (*BuildError) Unwrap() []error
-type CallNext func(ctx context.Context, r *Request) (*StreamingResponse, error)
+type CallNext func(ctx context.Context, r *Request) (*responses.StreamingResponse, error)
 func Callbacks(routers ...*APIRouter) Option
-type Cleanup func(ctx context.Context, err error) error
-type CleanupHook interface
-imethod CleanupHook.Cleanup(ctx context.Context, err error) error
 func ClearOverride[T any](app *App)
-func Concurrent(enabled bool) ProvideOption
 func Contact(c openapi.Contact) AppOption
-func CookieHTTPOnly() CookieOption
-type CookieOption func(*http.Cookie)
-func CookiePartitioned() CookieOption
-func CookieSameSite(s http.SameSite) CookieOption
-func CookieSecure() CookieOption
 func Debug(debug bool) AppOption
 func Delete[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
-func Dep[T any](opts ...DepOption) Dependency
-type DepOption interface sealed
-func DepScope(s Scope) DepOption
-func Dependencies(deps ...Dependency) Option
-type Dependency struct
-type DependencyScopeError struct
-field DependencyScopeError.Message string
-method (*DependencyScopeError) Error() string
+func Dependencies(deps ...di.Dependency) Option
 func Deprecated(deprecated bool) Option
 func Description(s string) DocOption
 type DocOption interface
 iembed DocOption AppOption
 iembed DocOption RouteOption
 func DocsURL(path string) AppOption
-type EndpointContext struct
-field EndpointContext.Function string
-field EndpointContext.Path string
-field EndpointContext.File string
-field EndpointContext.Line int
-var ErrClientDisconnect
 var ErrMultipartNotImplemented
 var ErrStreamConsumed
 var ErrWebSocketDisconnected
 var ErrWebSocketMessageType
 var ErrWebSocketUsage
-type EventSourceResponse struct
-method (EventSourceResponse) ResponseClass() ResponseClassInfo
-func ExceptionHandler[E error](app *App, h func(ctx context.Context, r *Request, err E) (Responder, error))
-func FileETag(info fs.FileInfo) string
-func FileLastModified(info fs.FileInfo) string
-type FileResponse struct
-field FileResponse.Path string
-field FileResponse.FS fs.FS
-field FileResponse.Filename string
-field FileResponse.MediaType string
-field FileResponse.StatusCode int
-field FileResponse.Headers http.Header
-field FileResponse.Background *BackgroundTasks
-field FileResponse.ContentDispositionType string
-field FileResponse.Stat fs.FileInfo
-method (*FileResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
-method (*FileResponse) SetCookie(c *http.Cookie)
-method (*FileResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
+func ExceptionHandler[E error](app *App, h func(ctx context.Context, r *Request, err E) (responses.Responder, error))
+func GenerateUniqueID(fn func(rc RouteContext) string) Option
+func Get[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+type GroupOption interface
+iembed GroupOption RouterOption
+iembed GroupOption IncludeOption
+type HTTPConnection interface
+imethod HTTPConnection.HTTPRequest() *http.Request
+imethod HTTPConnection.App() *App
+imethod HTTPConnection.State() datastructures.State
+imethod HTTPConnection.Client() datastructures.Address
+imethod HTTPConnection.Headers() datastructures.Headers
+imethod HTTPConnection.QueryParams() datastructures.QueryParams
+imethod HTTPConnection.CookieMap() map[string]string
+imethod HTTPConnection.AbsoluteURL() datastructures.URL
+imethod HTTPConnection.BaseURL() datastructures.URL
+imethod HTTPConnection.PathParams() map[string]string
+imethod HTTPConnection.URLFor(name string, params map[string]string) (datastructures.URL, error)
+func HTTPExceptionHandler(ctx context.Context, r *Request, err *exceptions.HTTPException) (responses.Responder, error)
+func HTTPMiddleware(fn func(ctx context.Context, r *Request, next CallNext) (responses.Responder, error)) Middleware
+func Head[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+func IncludeInSchema(include bool) Option
+type IncludeOption interface sealed
+func IterJSON[T any](ctx context.Context, ws *WebSocket) iter.Seq2[T, error]
+func JSONableEncoder(v any, opts ...schema.DumpOption) (any, error)
+func License(l openapi.License) AppOption
+func Lifespan(fn LifespanFunc) AppOption
+type LifespanFunc func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error)
+func MaxBodySize(n int64) Option
+func MaxFormFields(n int) Option
+func MaxFormFiles(n int) Option
+func MaxFormPartSize(n int64) Option
+type Middleware = func(http.Handler) http.Handler
+func Name(name string) RouteOption
+func New(opts ...AppOption) *App
+func NewRequest(r *http.Request) *Request
+func NewRouter(opts ...RouterOption) *APIRouter
+func NewWebSocket(w http.ResponseWriter, r *http.Request) *WebSocket
+func OpenAPIExternalDocs(d openapi.ExternalDocumentation) AppOption
+func OpenAPIExtra(m map[string]any) RouteOption
+func OpenAPITags(tags ...openapi.Tag) AppOption
+func OpenAPIURL(path string) AppOption
+func OperationID(id string) RouteOption
+type Opt[T any] = schema.Opt[T]
+type Option interface
+iembed Option AppOption
+iembed Option RouterOption
+iembed Option RouteOption
+iembed Option IncludeOption
+func Options[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+func Override[T, In any](app *App, fn func(ctx context.Context, in In) (T, error))
+func OverrideValue[T any](app *App, v T)
+func OverrideWithCleanup[T, In any](app *App, fn func(ctx context.Context, in In) (T, di.Cleanup, error))
+func ParallelDependencies(enabled bool) Option
+func Patch[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+func Post[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+func Prefix(prefix string) GroupOption
+func Provide[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, error), opts ...di.ProvideOption)
+func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...di.ProvideOption)
+func ProvideValue[T any](r Registrar, v T)
+func ProvideWithCleanup[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, di.Cleanup, error), opts ...di.ProvideOption)
+func Put[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+func RedirectSlashes(enabled bool) AppOption
+func RedocURL(path string) AppOption
+type Registrar interface sealed
+type Request struct
+embed Request *http.Request
+method (*Request) AbsoluteURL() datastructures.URL
+method (*Request) App() *App
+method (*Request) BaseURL() datastructures.URL
+method (*Request) BodyBytes() ([]byte, error)
+method (*Request) Client() datastructures.Address
+method (*Request) Close() error
+method (*Request) CookieMap() map[string]string
+method (*Request) FormData() (*datastructures.FormData, error)
+method (*Request) HTTPRequest() *http.Request
+method (*Request) Headers() datastructures.Headers
+method (*Request) IsDisconnected() bool
+method (*Request) JSON(v any) error
+method (*Request) PathParams() map[string]string
+method (*Request) QueryParams() datastructures.QueryParams
+method (*Request) RootPath() string
+method (*Request) State() datastructures.State
+method (*Request) Stream() iter.Seq2[[]byte, error]
+method (*Request) URLFor(name string, params map[string]string) (datastructures.URL, error)
+func RequestValidationExceptionHandler(ctx context.Context, r *Request, err *exceptions.RequestValidationError) (responses.Responder, error)
+func ResponseClass[R responses.ResponseClassType]() Option
+func ResponseDescription(s string) RouteOption
+func ResponseModel[T any]() RouteOption
+func ResponseModelExclude(fields ...string) RouteOption
+func ResponseModelExcludeDefaults(enabled bool) RouteOption
+func ResponseModelExcludeNone(enabled bool) RouteOption
+func ResponseModelExcludeUnset(enabled bool) RouteOption
+func ResponseModelInclude(fields ...string) RouteOption
+type ResponseSpec struct
+field ResponseSpec.Description string
+field ResponseSpec.Model reflect.Type
+field ResponseSpec.Content map[string]any
+field ResponseSpec.Extra map[string]any
+func Responses(m map[string]ResponseSpec) Option
+func RootPathInServers(enabled bool) AppOption
+type RouteContext struct
+field RouteContext.Name string
+field RouteContext.Path string
+field RouteContext.PathFormat string
+field RouteContext.Methods []string
+field RouteContext.Tags []string
+field RouteContext.OperationID string
+field RouteContext.Summary string
+field RouteContext.Deprecated bool
+field RouteContext.IncludeInSchema bool
+type RouteOption interface sealed
+type RouterOption interface sealed
+type SecurityScheme[T any] interface
+imethod SecurityScheme.Authenticate(ctx context.Context, conn HTTPConnection) (T, error)
+imethod SecurityScheme.SecuritySchemeName() string
+imethod SecurityScheme.OpenAPISecurityScheme() SecuritySchemeObject
+type SecuritySchemeObject = map[string]any
+func SeparateInputOutputSchemas(enabled bool) AppOption
+func Servers(servers ...openapi.Server) AppOption
+type ShutdownFunc func(ctx context.Context) error
+func Status(code int) RouteOption
+func StatusExceptionHandler(app *App, status int, h func(ctx context.Context, r *Request, err *exceptions.HTTPException) (responses.Responder, error))
+func StrictContentType(strict bool) Option
+func Summary(s string) DocOption
+func SwaggerUIInitOAuth(m map[string]any) AppOption
+func SwaggerUIOAuth2RedirectURL(path string) AppOption
+func SwaggerUIParameters(m map[string]any) AppOption
+func Tags(tags ...string) Option
+func TermsOfService(url string) AppOption
+func Title(title string) AppOption
+func Trace[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+func Version(version string) AppOption
+type WebSocket struct
+method (*WebSocket) Abort()
+method (*WebSocket) AbsoluteURL() datastructures.URL
+method (*WebSocket) Accept(ctx context.Context, opts ...AcceptOption) error
+method (*WebSocket) App() *App
+method (*WebSocket) ApplicationState() WebSocketState
+method (*WebSocket) BaseURL() datastructures.URL
+method (*WebSocket) Client() datastructures.Address
+method (*WebSocket) ClientState() WebSocketState
+method (*WebSocket) Close(ctx context.Context, code int, reason string) error
+method (*WebSocket) CookieMap() map[string]string
+method (*WebSocket) HTTPRequest() *http.Request
+method (*WebSocket) Headers() datastructures.Headers
+method (*WebSocket) IterBytes(ctx context.Context) iter.Seq2[[]byte, error]
+method (*WebSocket) IterJSON(ctx context.Context) iter.Seq2[any, error]
+method (*WebSocket) IterText(ctx context.Context) iter.Seq2[string, error]
+method (*WebSocket) PathParams() map[string]string
+method (*WebSocket) QueryParams() datastructures.QueryParams
+method (*WebSocket) ReceiveBytes(ctx context.Context) ([]byte, error)
+method (*WebSocket) ReceiveJSON(ctx context.Context, v any) error
+method (*WebSocket) ReceiveJSONMode(ctx context.Context, v any, mode WebSocketMode) error
+method (*WebSocket) ReceiveText(ctx context.Context) (string, error)
+method (*WebSocket) RootPath() string
+method (*WebSocket) SendBytes(ctx context.Context, b []byte) error
+method (*WebSocket) SendDenialResponse(ctx context.Context, resp responses.Responder) error
+method (*WebSocket) SendJSON(ctx context.Context, v any) error
+method (*WebSocket) SendJSONMode(ctx context.Context, v any, mode WebSocketMode) error
+method (*WebSocket) SendText(ctx context.Context, s string) error
+method (*WebSocket) Shutdown(code int, reason string) error
+method (*WebSocket) State() datastructures.State
+method (*WebSocket) Subprotocols() []string
+method (*WebSocket) URLFor(name string, params map[string]string) (datastructures.URL, error)
+type WebSocketConfig struct
+field WebSocketConfig.MaxMessageSize int64
+field WebSocketConfig.MaxQueue int
+field WebSocketConfig.PingInterval time.Duration
+field WebSocketConfig.PingTimeout time.Duration
+field WebSocketConfig.CloseTimeout time.Duration
+field WebSocketConfig.Deflate *WebSocketDeflate
+field WebSocketConfig.CheckOrigin func(r *http.Request) bool
+field WebSocketConfig.Header http.Header
+field WebSocketConfig.Track func(ws *WebSocket) (untrack func())
+method (WebSocketConfig) Validate() error
+const WebSocketConnected WebSocketState
+const WebSocketConnecting WebSocketState = iota
+type WebSocketDeflate struct
+field WebSocketDeflate.Level int
+field WebSocketDeflate.ServerNoContextTakeover bool
+field WebSocketDeflate.ClientNoContextTakeover bool
+field WebSocketDeflate.Threshold int
+type WebSocketDisconnect struct
+field WebSocketDisconnect.Code int
+field WebSocketDisconnect.Reason string
+method (*WebSocketDisconnect) Error() string
+const WebSocketDisconnected WebSocketState
+type WebSocketMode int
+const WebSocketModeBinary WebSocketMode
+const WebSocketModeText WebSocketMode = iota
+const WebSocketResponse WebSocketState
+func WebSocketRoute[In any](r Registrar, path string, h func(ctx context.Context, ws *WebSocket, in In) error, opts ...RouteOption)
+type WebSocketState int
+method (WebSocketState) String() string
+func Webhooks(r *APIRouter) AppOption
+func WithWebSocketConfig(r *http.Request, cfg WebSocketConfig) *http.Request
+
+package core/datastructures
+type Address struct
+field Address.Host string
+field Address.Port int
+method (Address) String() string
 type FormData struct
 method (*FormData) Close() error
 method (*FormData) Equal(o *FormData) bool
@@ -123,41 +270,8 @@ type FormItem struct
 field FormItem.Key string
 field FormItem.Value string
 field FormItem.File *UploadFile
-func GenerateUniqueID(fn func(rc RouteContext) string) Option
-func Get[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
-type GroupOption interface
-iembed GroupOption RouterOption
-iembed GroupOption IncludeOption
-type HTMLResponse struct
-field HTMLResponse.StatusCode int
-field HTMLResponse.Content string
-field HTMLResponse.MediaType string
-field HTMLResponse.Headers http.Header
-field HTMLResponse.Background *BackgroundTasks
-method (*HTMLResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
-method (HTMLResponse) ResponseClass() ResponseClassInfo
-method (*HTMLResponse) SetCookie(c *http.Cookie)
-method (*HTMLResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
-type HTTPConnection interface
-imethod HTTPConnection.HTTPRequest() *http.Request
-imethod HTTPConnection.App() *App
-imethod HTTPConnection.State() State
-imethod HTTPConnection.Client() Address
-imethod HTTPConnection.Headers() Headers
-imethod HTTPConnection.QueryParams() QueryParams
-imethod HTTPConnection.CookieMap() map[string]string
-imethod HTTPConnection.AbsoluteURL() URL
-imethod HTTPConnection.BaseURL() URL
-imethod HTTPConnection.PathParams() map[string]string
-imethod HTTPConnection.URLFor(name string, params map[string]string) (URL, error)
-type HTTPException struct
-field HTTPException.StatusCode int
-field HTTPException.Detail any
-field HTTPException.Headers map[string]string
-method (*HTTPException) Error() string
-func HTTPExceptionHandler(ctx context.Context, r *Request, err *HTTPException) (Responder, error)
-func HTTPMiddleware(fn func(ctx context.Context, r *Request, next CallNext) (Responder, error)) Middleware
-func Head[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+func FormItems(f *FormData) []FormItem [internal]
+func HeaderItems(h Headers) []KeyValue [internal]
 type Headers struct
 method (Headers) Equal(o Headers) bool
 method (Headers) Get(name string) (value string, ok bool)
@@ -169,94 +283,20 @@ method (Headers) Len() int
 method (Headers) Map() map[string]string
 method (Headers) Values() []string
 func HeadersFromHTTP(h http.Header) Headers
-func IncludeInSchema(include bool) Option
-type IncludeOption interface sealed
-func IsNotModified(respHeader, reqHeader http.Header) bool
-func IterJSON[T any](ctx context.Context, ws *WebSocket) iter.Seq2[T, error]
-type JSONResponse struct
-field JSONResponse.StatusCode int
-field JSONResponse.Content any
-field JSONResponse.MediaType string
-field JSONResponse.Headers http.Header
-field JSONResponse.Background *BackgroundTasks
-method (*JSONResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
-method (JSONResponse) ResponseClass() ResponseClassInfo
-method (*JSONResponse) SetCookie(c *http.Cookie)
-method (*JSONResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
-func JSONableEncoder(v any, opts ...schema.DumpOption) (any, error)
+func HeadersFromRequest(host string, h http.Header, transferEncoding []string) Headers [internal]
 type KeyValue struct
 field KeyValue.Key string
 field KeyValue.Value string
-func License(l openapi.License) AppOption
-func Lifespan(fn LifespanFunc) AppOption
-type LifespanFunc func(ctx context.Context, app *App) (State, ShutdownFunc, error)
-func MaxBodySize(n int64) Option
-func MaxConcurrency(n int) ProvideOption
-func MaxFormFields(n int) Option
-func MaxFormFiles(n int) Option
-func MaxFormPartSize(n int64) Option
-type Middleware = func(http.Handler) http.Handler
-func Name(name string) RouteOption
-func New(opts ...AppOption) *App
-func NewBackgroundTasks() *BackgroundTasks
-func NewFileResponse(path string) *FileResponse
-func NewFileResponseFS(fsys fs.FS, name string) *FileResponse
 func NewFormData(items ...FormItem) *FormData
-func NewHTMLResponse(status int, content string) *HTMLResponse
-func NewHTTPException(status int, detail any) *HTTPException
 func NewHeaders(pairs ...KeyValue) Headers
-func NewJSONResponse(status int, content any) *JSONResponse
-func NewNotModifiedResponse(respHeader http.Header) *Response
-func NewPlainTextResponse(status int, content string) *PlainTextResponse
 func NewQueryParams(pairs ...KeyValue) QueryParams
-func NewRedirectResponse(url string) *RedirectResponse
-func NewRequest(r *http.Request) *Request
-func NewResponse(status int, content []byte, mediaType string) *Response
-func NewRouter(opts ...RouterOption) *APIRouter
-func NewStreamingResponse(content iter.Seq2[[]byte, error], mediaType string) *StreamingResponse
 func NewURL(raw string) URL
+func NewURLPath(path, protocol, host string) URLPath [internal]
 func NewUploadFile(filename string, header textproto.MIMEHeader, opts ...UploadFileOption) *UploadFile
-func NewWebSocket(w http.ResponseWriter, r *http.Request) *WebSocket
-func NewWebSocketException(code int, reason string) *WebSocketException
 type NoMatchFoundError = routing.NoMatchFound
-func OpenAPIExternalDocs(d openapi.ExternalDocumentation) AppOption
-func OpenAPIExtra(m map[string]any) RouteOption
-func OpenAPITags(tags ...openapi.Tag) AppOption
-func OpenAPIURL(path string) AppOption
-func OperationID(id string) RouteOption
-type Opt[T any] = schema.Opt[T]
-type Option interface
-iembed Option AppOption
-iembed Option RouterOption
-iembed Option RouteOption
-iembed Option IncludeOption
-func Options[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
-func Override[T, In any](app *App, fn func(ctx context.Context, in In) (T, error))
-func OverrideValue[T any](app *App, v T)
-func OverrideWithCleanup[T, In any](app *App, fn func(ctx context.Context, in In) (T, Cleanup, error))
-func ParallelDependencies(enabled bool) Option
 func ParseQueryParams(query string) QueryParams
-func Patch[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
 type PathParamError = routing.ParamError
-type PlainTextResponse struct
-field PlainTextResponse.StatusCode int
-field PlainTextResponse.Content string
-field PlainTextResponse.MediaType string
-field PlainTextResponse.Headers http.Header
-field PlainTextResponse.Background *BackgroundTasks
-method (*PlainTextResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
-method (PlainTextResponse) ResponseClass() ResponseClassInfo
-method (*PlainTextResponse) SetCookie(c *http.Cookie)
-method (*PlainTextResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
-func Post[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
-func Prefix(prefix string) GroupOption
-func Provide[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, error), opts ...ProvideOption)
-type ProvideOption interface sealed
-func ProvideScope(s Scope) ProvideOption
-func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...ProvideOption)
-func ProvideValue[T any](r Registrar, v T)
-func ProvideWithCleanup[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, Cleanup, error), opts ...ProvideOption)
-func Put[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+func QueryItems(q QueryParams) []KeyValue [internal]
 type QueryParams struct
 method (QueryParams) Equal(o QueryParams) bool
 method (QueryParams) Get(key string) (value string, ok bool)
@@ -270,148 +310,8 @@ method (QueryParams) String() string
 method (QueryParams) URLValues() url.Values
 method (QueryParams) Values() []string
 func QueryParamsFromValues(v url.Values) QueryParams
-type RedirectResponse struct
-field RedirectResponse.URL string
-field RedirectResponse.StatusCode int
-field RedirectResponse.Headers http.Header
-field RedirectResponse.Background *BackgroundTasks
-method (*RedirectResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
-method (*RedirectResponse) SetCookie(c *http.Cookie)
-method (*RedirectResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
-func RedirectSlashes(enabled bool) AppOption
-func RedocURL(path string) AppOption
-type Registrar interface sealed
-type Request struct
-embed Request *http.Request
-method (*Request) AbsoluteURL() URL
-method (*Request) App() *App
-method (*Request) BaseURL() URL
-method (*Request) BodyBytes() ([]byte, error)
-method (*Request) Client() Address
-method (*Request) Close() error
-method (*Request) CookieMap() map[string]string
-method (*Request) FormData() (*FormData, error)
-method (*Request) HTTPRequest() *http.Request
-method (*Request) Headers() Headers
-method (*Request) IsDisconnected() bool
-method (*Request) JSON(v any) error
-method (*Request) PathParams() map[string]string
-method (*Request) QueryParams() QueryParams
-method (*Request) RootPath() string
-method (*Request) State() State
-method (*Request) Stream() iter.Seq2[[]byte, error]
-method (*Request) URLFor(name string, params map[string]string) (URL, error)
-type RequestValidationError struct
-field RequestValidationError.Body any
-field RequestValidationError.Endpoint EndpointContext
-method (*RequestValidationError) Error() string
-method (*RequestValidationError) Errors() []schema.ErrorDetail
-func RequestValidationExceptionHandler(ctx context.Context, r *Request, err *RequestValidationError) (Responder, error)
-type ResolveHook interface
-imethod ResolveHook.Resolve(ctx context.Context) error
-type Responder interface
-imethod Responder.WriteResponse(w http.ResponseWriter, r *http.Request) error
-type ResponderFunc func(w http.ResponseWriter, r *http.Request) error
-method (ResponderFunc) WriteResponse(w http.ResponseWriter, r *http.Request) error
-type Response struct
-field Response.StatusCode int
-field Response.Content []byte
-field Response.MediaType string
-field Response.Headers http.Header
-field Response.Background *BackgroundTasks
-method (*Response) DeleteCookie(name, path, domain string, opts ...CookieOption)
-method (Response) ResponseClass() ResponseClassInfo
-method (*Response) SetCookie(c *http.Cookie)
-method (*Response) WriteResponse(w http.ResponseWriter, req *http.Request) error
-func ResponseClass[R ResponseClassType]() Option
-type ResponseClassInfo struct
-field ResponseClassInfo.MediaType string
-field ResponseClassInfo.Render func(status int, content any) (Responder, error)
-type ResponseClassType interface
-imethod ResponseClassType.ResponseClass() ResponseClassInfo
-func ResponseDescription(s string) RouteOption
-func ResponseModel[T any]() RouteOption
-func ResponseModelExclude(fields ...string) RouteOption
-func ResponseModelExcludeDefaults(enabled bool) RouteOption
-func ResponseModelExcludeNone(enabled bool) RouteOption
-func ResponseModelExcludeUnset(enabled bool) RouteOption
-func ResponseModelInclude(fields ...string) RouteOption
-type ResponseSpec struct
-field ResponseSpec.Description string
-field ResponseSpec.Model reflect.Type
-field ResponseSpec.Content map[string]any
-field ResponseSpec.Extra map[string]any
-type ResponseValidationError struct
-field ResponseValidationError.Body any
-field ResponseValidationError.Endpoint EndpointContext
-method (*ResponseValidationError) Error() string
-method (*ResponseValidationError) Errors() []schema.ErrorDetail
-func Responses(m map[string]ResponseSpec) Option
-func RootPathInServers(enabled bool) AppOption
-type RouteContext struct
-field RouteContext.Name string
-field RouteContext.Path string
-field RouteContext.PathFormat string
-field RouteContext.Methods []string
-field RouteContext.Tags []string
-field RouteContext.OperationID string
-field RouteContext.Summary string
-field RouteContext.Deprecated bool
-field RouteContext.IncludeInSchema bool
-type RouteOption interface sealed
-type RouterOption interface sealed
-type Scope string
-const ScopeFunction Scope = "function"
-const ScopeLifespan Scope = "lifespan"
-const ScopeRequest Scope = "request"
-func Security[T any](scopes ...string) Dependency
-type SecurityScheme[T any] interface
-imethod SecurityScheme.Authenticate(ctx context.Context, conn HTTPConnection) (T, error)
-imethod SecurityScheme.SecuritySchemeName() string
-imethod SecurityScheme.OpenAPISecurityScheme() SecuritySchemeObject
-type SecuritySchemeObject = map[string]any
-type SecurityScopes struct
-field SecurityScopes.Scopes []string
-method (SecurityScopes) ScopeStr() string
-func SeparateInputOutputSchemas(enabled bool) AppOption
-type ServerSentEvent struct
-field ServerSentEvent.Data any
-field ServerSentEvent.RawData string
-field ServerSentEvent.Event string
-field ServerSentEvent.ID string
-field ServerSentEvent.Retry *int
-field ServerSentEvent.Comment string
-func Servers(servers ...openapi.Server) AppOption
-type ShutdownFunc func(ctx context.Context) error
 type State map[string]any
 method (State) Clone() State
-func Status(code int) RouteOption
-func StatusExceptionHandler(app *App, status int, h func(ctx context.Context, r *Request, err *HTTPException) (Responder, error))
-func StreamChan[T ~string | ~[]byte](ctx context.Context, ch <-chan T) iter.Seq2[[]byte, error]
-func StreamChunks[T ~string | ~[]byte](seq iter.Seq[T]) iter.Seq2[[]byte, error]
-func StreamChunksErr[T ~string | ~[]byte](seq iter.Seq2[T, error]) iter.Seq2[[]byte, error]
-func StreamReader(ctx context.Context, r io.Reader, opts ...StreamReaderOption) iter.Seq2[[]byte, error]
-func StreamReaderKeepOpen() StreamReaderOption
-type StreamReaderOption func(*streamReaderConfig)
-type StreamingResponse struct
-field StreamingResponse.StatusCode int
-field StreamingResponse.Content iter.Seq2[[]byte, error]
-field StreamingResponse.MediaType string
-field StreamingResponse.Headers http.Header
-field StreamingResponse.Background *BackgroundTasks
-method (*StreamingResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
-method (StreamingResponse) ResponseClass() ResponseClassInfo
-method (*StreamingResponse) SetCookie(c *http.Cookie)
-method (*StreamingResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
-func StrictContentType(strict bool) Option
-func Summary(s string) DocOption
-func SwaggerUIInitOAuth(m map[string]any) AppOption
-func SwaggerUIOAuth2RedirectURL(path string) AppOption
-func SwaggerUIParameters(m map[string]any) AppOption
-func Tags(tags ...string) Option
-func TermsOfService(url string) AppOption
-func Title(title string) AppOption
-func Trace[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
 type URL struct
 method (URL) AppendQueryParams(pairs ...KeyValue) URL
 method (URL) Fragment() string
@@ -471,78 +371,216 @@ method (*UploadFile) Write(p []byte) (int, error)
 type UploadFileOption func(*UploadFile)
 func UploadSpoolDir(dir string) UploadFileOption
 func UploadSpoolMax(n int64) UploadFileOption
+
+package core/di
+type Cleanup func(ctx context.Context, err error) error
+type CleanupHook interface
+imethod CleanupHook.Cleanup(ctx context.Context, err error) error
+func Concurrent(enabled bool) ProvideOption
+func Dep[T any](opts ...DepOption) Dependency
+type DepOption interface sealed
+func DepScope(s Scope) DepOption
+type Dependency struct
+type DependencySpec struct [internal]
+field DependencySpec.Type reflect.Type
+field DependencySpec.Scopes []string
+field DependencySpec.Scope Scope
+field DependencySpec.UseCache *bool
+func MaxConcurrency(n int) ProvideOption
+type ProvideConfig struct [internal]
+field ProvideConfig.Scope Scope
+field ProvideConfig.MaxConcurrency int
+field ProvideConfig.MaxConcurrencySet bool
+field ProvideConfig.Concurrent bool
+type ProvideOption interface sealed
+func ProvideScope(s Scope) ProvideOption
+func ProvideSettings(opts []ProvideOption) ProvideConfig [internal]
+type ResolveHook interface
+imethod ResolveHook.Resolve(ctx context.Context) error
+type Scope string
+const ScopeFunction Scope = "function"
+const ScopeLifespan Scope = "lifespan"
+const ScopeRequest Scope = "request"
+func Security[T any](scopes ...string) Dependency
+type SecurityScopes struct
+field SecurityScopes.Scopes []string
+method (SecurityScopes) ScopeStr() string
+func SpecOf(d Dependency) DependencySpec [internal]
 func UseCache(enabled bool) DepOption
-func ValidCookieName(name string) bool
-func Version(version string) AppOption
-type WebSocket struct
-method (*WebSocket) Abort()
-method (*WebSocket) AbsoluteURL() URL
-method (*WebSocket) Accept(ctx context.Context, opts ...AcceptOption) error
-method (*WebSocket) App() *App
-method (*WebSocket) ApplicationState() WebSocketState
-method (*WebSocket) BaseURL() URL
-method (*WebSocket) Client() Address
-method (*WebSocket) ClientState() WebSocketState
-method (*WebSocket) Close(ctx context.Context, code int, reason string) error
-method (*WebSocket) CookieMap() map[string]string
-method (*WebSocket) HTTPRequest() *http.Request
-method (*WebSocket) Headers() Headers
-method (*WebSocket) IterBytes(ctx context.Context) iter.Seq2[[]byte, error]
-method (*WebSocket) IterJSON(ctx context.Context) iter.Seq2[any, error]
-method (*WebSocket) IterText(ctx context.Context) iter.Seq2[string, error]
-method (*WebSocket) PathParams() map[string]string
-method (*WebSocket) QueryParams() QueryParams
-method (*WebSocket) ReceiveBytes(ctx context.Context) ([]byte, error)
-method (*WebSocket) ReceiveJSON(ctx context.Context, v any) error
-method (*WebSocket) ReceiveJSONMode(ctx context.Context, v any, mode WebSocketMode) error
-method (*WebSocket) ReceiveText(ctx context.Context) (string, error)
-method (*WebSocket) RootPath() string
-method (*WebSocket) SendBytes(ctx context.Context, b []byte) error
-method (*WebSocket) SendDenialResponse(ctx context.Context, resp Responder) error
-method (*WebSocket) SendJSON(ctx context.Context, v any) error
-method (*WebSocket) SendJSONMode(ctx context.Context, v any, mode WebSocketMode) error
-method (*WebSocket) SendText(ctx context.Context, s string) error
-method (*WebSocket) Shutdown(code int, reason string) error
-method (*WebSocket) State() State
-method (*WebSocket) Subprotocols() []string
-method (*WebSocket) URLFor(name string, params map[string]string) (URL, error)
-type WebSocketConfig struct
-field WebSocketConfig.MaxMessageSize int64
-field WebSocketConfig.MaxQueue int
-field WebSocketConfig.PingInterval time.Duration
-field WebSocketConfig.PingTimeout time.Duration
-field WebSocketConfig.CloseTimeout time.Duration
-field WebSocketConfig.Deflate *WebSocketDeflate
-field WebSocketConfig.CheckOrigin func(r *http.Request) bool
-field WebSocketConfig.Header http.Header
-field WebSocketConfig.Track func(ws *WebSocket) (untrack func())
-method (WebSocketConfig) Validate() error
-const WebSocketConnected WebSocketState
-const WebSocketConnecting WebSocketState = iota
-type WebSocketDeflate struct
-field WebSocketDeflate.Level int
-field WebSocketDeflate.ServerNoContextTakeover bool
-field WebSocketDeflate.ClientNoContextTakeover bool
-field WebSocketDeflate.Threshold int
-type WebSocketDisconnect struct
-field WebSocketDisconnect.Code int
-field WebSocketDisconnect.Reason string
-method (*WebSocketDisconnect) Error() string
-const WebSocketDisconnected WebSocketState
+
+package core/exceptions
+type BuildError struct
+field BuildError.Errs []error
+method (*BuildError) Error() string
+method (*BuildError) Unwrap() []error
+type DependencyScopeError struct
+field DependencyScopeError.Message string
+method (*DependencyScopeError) Error() string
+type EndpointContext struct
+field EndpointContext.Function string
+field EndpointContext.Path string
+field EndpointContext.File string
+field EndpointContext.Line int
+type HTTPException struct
+field HTTPException.StatusCode int
+field HTTPException.Detail any
+field HTTPException.Headers map[string]string
+method (*HTTPException) Error() string
+func NewHTTPException(status int, detail any) *HTTPException
+func NewWebSocketException(code int, reason string) *WebSocketException
+type RequestValidationError struct
+field RequestValidationError.Body any
+field RequestValidationError.Endpoint EndpointContext
+method (*RequestValidationError) Error() string
+method (*RequestValidationError) Errors() []schema.ErrorDetail
+type ResponseValidationError struct
+field ResponseValidationError.Body any
+field ResponseValidationError.Endpoint EndpointContext
+method (*ResponseValidationError) Error() string
+method (*ResponseValidationError) Errors() []schema.ErrorDetail
 type WebSocketException struct
 field WebSocketException.Code int
 field WebSocketException.Reason string
 method (*WebSocketException) Error() string
-type WebSocketMode int
-const WebSocketModeBinary WebSocketMode
-const WebSocketModeText WebSocketMode = iota
 type WebSocketRequestValidationError struct
 field WebSocketRequestValidationError.Endpoint EndpointContext
 method (*WebSocketRequestValidationError) Error() string
 method (*WebSocketRequestValidationError) Errors() []schema.ErrorDetail
-const WebSocketResponse WebSocketState
-func WebSocketRoute[In any](r Registrar, path string, h func(ctx context.Context, ws *WebSocket, in In) error, opts ...RouteOption)
-type WebSocketState int
-method (WebSocketState) String() string
-func Webhooks(r *APIRouter) AppOption
-func WithWebSocketConfig(r *http.Request, cfg WebSocketConfig) *http.Request
+
+package core/responses
+type BackgroundError struct
+field BackgroundError.Err error
+field BackgroundError.Panic any
+field BackgroundError.Stack []byte
+method (*BackgroundError) Error() string
+method (*BackgroundError) Unwrap() error
+type BackgroundTasks struct
+method (*BackgroundTasks) AddTask(fn func(ctx context.Context) error)
+func CookieHTTPOnly() CookieOption
+type CookieOption func(*http.Cookie)
+func CookiePartitioned() CookieOption
+func CookieSameSite(s http.SameSite) CookieOption
+func CookieSecure() CookieOption
+var ErrClientDisconnect
+type EventSourceResponse struct
+method (EventSourceResponse) ResponseClass() ResponseClassInfo
+func FileETag(info fs.FileInfo) string
+func FileLastModified(info fs.FileInfo) string
+type FileResponse struct
+field FileResponse.Path string
+field FileResponse.FS fs.FS
+field FileResponse.Filename string
+field FileResponse.MediaType string
+field FileResponse.StatusCode int
+field FileResponse.Headers http.Header
+field FileResponse.Background *BackgroundTasks
+field FileResponse.ContentDispositionType string
+field FileResponse.Stat fs.FileInfo
+method (*FileResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
+method (*FileResponse) SetCookie(c *http.Cookie)
+method (*FileResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
+type HTMLResponse struct
+field HTMLResponse.StatusCode int
+field HTMLResponse.Content string
+field HTMLResponse.MediaType string
+field HTMLResponse.Headers http.Header
+field HTMLResponse.Background *BackgroundTasks
+method (*HTMLResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
+method (HTMLResponse) ResponseClass() ResponseClassInfo
+method (*HTMLResponse) SetCookie(c *http.Cookie)
+method (*HTMLResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
+func IsNotModified(respHeader, reqHeader http.Header) bool
+type JSONResponse struct
+field JSONResponse.StatusCode int
+field JSONResponse.Content any
+field JSONResponse.MediaType string
+field JSONResponse.Headers http.Header
+field JSONResponse.Background *BackgroundTasks
+method (*JSONResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
+method (JSONResponse) ResponseClass() ResponseClassInfo
+method (*JSONResponse) SetCookie(c *http.Cookie)
+method (*JSONResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
+func MediaTypeHeader(mediaType string) string [internal]
+func NewBackgroundTasks() *BackgroundTasks
+func NewFileResponse(path string) *FileResponse
+func NewFileResponseFS(fsys fs.FS, name string) *FileResponse
+func NewHTMLResponse(status int, content string) *HTMLResponse
+func NewJSONResponse(status int, content any) *JSONResponse
+func NewNotModifiedResponse(respHeader http.Header) *Response
+func NewPlainTextResponse(status int, content string) *PlainTextResponse
+func NewRedirectResponse(url string) *RedirectResponse
+func NewResponse(status int, content []byte, mediaType string) *Response
+func NewStreamingResponse(content iter.Seq2[[]byte, error], mediaType string) *StreamingResponse
+type Outgoing struct [internal]
+field Outgoing.Status int
+field Outgoing.Body []byte
+field Outgoing.Text string
+field Outgoing.ContentType string
+field Outgoing.Redirect bool
+field Outgoing.Location string
+field Outgoing.Headers http.Header
+field Outgoing.Background *BackgroundTasks
+type PlainTextResponse struct
+field PlainTextResponse.StatusCode int
+field PlainTextResponse.Content string
+field PlainTextResponse.MediaType string
+field PlainTextResponse.Headers http.Header
+field PlainTextResponse.Background *BackgroundTasks
+method (*PlainTextResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
+method (PlainTextResponse) ResponseClass() ResponseClassInfo
+method (*PlainTextResponse) SetCookie(c *http.Cookie)
+method (*PlainTextResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
+type RedirectResponse struct
+field RedirectResponse.URL string
+field RedirectResponse.StatusCode int
+field RedirectResponse.Headers http.Header
+field RedirectResponse.Background *BackgroundTasks
+method (*RedirectResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
+method (*RedirectResponse) SetCookie(c *http.Cookie)
+method (*RedirectResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
+type Responder interface
+imethod Responder.WriteResponse(w http.ResponseWriter, r *http.Request) error
+type ResponderFunc func(w http.ResponseWriter, r *http.Request) error
+method (ResponderFunc) WriteResponse(w http.ResponseWriter, r *http.Request) error
+type Response struct
+field Response.StatusCode int
+field Response.Content []byte
+field Response.MediaType string
+field Response.Headers http.Header
+field Response.Background *BackgroundTasks
+method (*Response) DeleteCookie(name, path, domain string, opts ...CookieOption)
+method (Response) ResponseClass() ResponseClassInfo
+method (*Response) SetCookie(c *http.Cookie)
+method (*Response) WriteResponse(w http.ResponseWriter, req *http.Request) error
+type ResponseClassInfo struct
+field ResponseClassInfo.MediaType string
+field ResponseClassInfo.Render func(status int, content any) (Responder, error)
+type ResponseClassType interface
+imethod ResponseClassType.ResponseClass() ResponseClassInfo
+func RunBackground(w http.ResponseWriter, req *http.Request, b *BackgroundTasks) error [internal]
+type ServerSentEvent struct
+field ServerSentEvent.Data any
+field ServerSentEvent.RawData string
+field ServerSentEvent.Event string
+field ServerSentEvent.ID string
+field ServerSentEvent.Retry *int
+field ServerSentEvent.Comment string
+func StreamChan[T ~string | ~[]byte](ctx context.Context, ch <-chan T) iter.Seq2[[]byte, error]
+func StreamChunks[T ~string | ~[]byte](seq iter.Seq[T]) iter.Seq2[[]byte, error]
+func StreamChunksErr[T ~string | ~[]byte](seq iter.Seq2[T, error]) iter.Seq2[[]byte, error]
+func StreamReader(ctx context.Context, r io.Reader, opts ...StreamReaderOption) iter.Seq2[[]byte, error]
+func StreamReaderKeepOpen() StreamReaderOption
+type StreamReaderOption func(*streamReaderConfig)
+type StreamingResponse struct
+field StreamingResponse.StatusCode int
+field StreamingResponse.Content iter.Seq2[[]byte, error]
+field StreamingResponse.MediaType string
+field StreamingResponse.Headers http.Header
+field StreamingResponse.Background *BackgroundTasks
+method (*StreamingResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
+method (StreamingResponse) ResponseClass() ResponseClassInfo
+method (*StreamingResponse) SetCookie(c *http.Cookie)
+method (*StreamingResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
+func Tasks(b *BackgroundTasks) []func(context.Context) error [internal]
+func ValidCookieName(name string) bool
+func WriteOut(w http.ResponseWriter, req *http.Request, o *Outgoing) error [internal]

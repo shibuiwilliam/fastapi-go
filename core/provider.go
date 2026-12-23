@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
 
@@ -69,7 +70,7 @@ type provider struct {
 	// name describes the registration in messages: the function name, "value" or
 	// the security scheme name.
 	name string
-	cfg  provideConfig
+	cfg  di.ProvideConfig
 	// override is set for a provider stored with Override*.
 	override bool
 	// owner is the router the provider is registered on; nil for an override.
@@ -86,7 +87,7 @@ type provider struct {
 	cleanup bool
 	// newIn returns a new *In. call runs the function; in must be a *In.
 	newIn func() any
-	call  func(ctx context.Context, in any) (any, Cleanup, error)
+	call  func(ctx context.Context, in any) (any, di.Cleanup, error)
 
 	// value is the value of a provValue provider.
 	value any
@@ -100,12 +101,12 @@ type provider struct {
 // defaultScope is the scope of the provider when the use site does not say
 // (docs/design/api.md §5.2): the ProvideScope option, else request for a
 // provider that returns a Cleanup, else "" (unscoped, FastAPI's computed scope).
-func (p *provider) defaultScope() Scope {
+func (p *provider) defaultScope() di.Scope {
 	switch {
-	case p.cfg.scope != "":
-		return p.cfg.scope
+	case p.cfg.Scope != "":
+		return p.cfg.Scope
 	case p.cleanup:
-		return ScopeRequest
+		return di.ScopeRequest
 	}
 	return ""
 }
@@ -121,7 +122,7 @@ func (p *provider) failf(format string, args ...any) {
 
 var (
 	contextType = reflect.TypeFor[context.Context]()
-	cleanupType = reflect.TypeFor[Cleanup]()
+	cleanupType = reflect.TypeFor[di.Cleanup]()
 )
 
 // forbiddenKey returns why T cannot be a dependency type, or "".
@@ -150,19 +151,15 @@ func (p *provider) checkKey() {
 }
 
 // applyOptions applies opts to p.cfg and records the invalid ones.
-func (p *provider) applyOptions(opts []ProvideOption) {
-	for _, o := range opts {
-		if o != nil {
-			o.applyProvide(&p.cfg)
-		}
-	}
-	switch p.cfg.scope {
-	case "", ScopeFunction, ScopeRequest, ScopeLifespan:
+func (p *provider) applyOptions(opts []di.ProvideOption) {
+	p.cfg = di.ProvideSettings(opts)
+	switch p.cfg.Scope {
+	case "", di.ScopeFunction, di.ScopeRequest, di.ScopeLifespan:
 	default:
-		p.failf("invalid scope %q (want %q, %q or %q)", p.cfg.scope, ScopeFunction, ScopeRequest, ScopeLifespan)
+		p.failf("invalid scope %q (want %q, %q or %q)", p.cfg.Scope, di.ScopeFunction, di.ScopeRequest, di.ScopeLifespan)
 	}
-	if p.cfg.maxConcurrencySet && p.cfg.maxConcurrency < 1 {
-		p.failf("MaxConcurrency must be at least 1, got %d", p.cfg.maxConcurrency)
+	if p.cfg.MaxConcurrencySet && p.cfg.MaxConcurrency < 1 {
+		p.failf("MaxConcurrency must be at least 1, got %d", p.cfg.MaxConcurrency)
 	}
 }
 
@@ -176,7 +173,7 @@ func funcLabel(fn any) string {
 
 // newFuncProvider compiles a function provider. fn is the function as the caller
 // wrote it (for its name) and call the type-erasure-free form of it.
-func newFuncProvider[In, T any](fn any, cleanup bool, call func(context.Context, In) (T, Cleanup, error), opts []ProvideOption) *provider {
+func newFuncProvider[In, T any](fn any, cleanup bool, call func(context.Context, In) (T, di.Cleanup, error), opts []di.ProvideOption) *provider {
 	p := &provider{
 		key:     reflect.TypeFor[T](),
 		kind:    provFunc,
@@ -184,7 +181,7 @@ func newFuncProvider[In, T any](fn any, cleanup bool, call func(context.Context,
 		in:      reflect.TypeFor[In](),
 		cleanup: cleanup,
 		newIn:   func() any { return new(In) },
-		call: func(ctx context.Context, in any) (any, Cleanup, error) {
+		call: func(ctx context.Context, in any) (any, di.Cleanup, error) {
 			v, cl, err := call(ctx, *in.(*In))
 			return v, cl, err
 		},
@@ -214,7 +211,7 @@ func newValueProvider[T any](v T) *provider {
 }
 
 // newSecurityProvider compiles a security provider.
-func newSecurityProvider[T any](s SecurityScheme[T], opts []ProvideOption) *provider {
+func newSecurityProvider[T any](s SecurityScheme[T], opts []di.ProvideOption) *provider {
 	p := &provider{key: reflect.TypeFor[T](), kind: provSecurity, name: "a security scheme"}
 	if isNilValue(s) {
 		// A nil *MyScheme in the interface: calling its methods would panic.

@@ -7,6 +7,8 @@ import (
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
+
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 )
 
 // lifespanRuntime runs the LifespanFunc of an App. It is the skeleton of the
@@ -19,12 +21,12 @@ type lifespanRuntime struct {
 	running  bool
 	shutdown ShutdownFunc
 	// st is the State of the running lifespan, read by every request.
-	st atomic.Pointer[State]
+	st atomic.Pointer[datastructures.State]
 }
 
 // state returns the lifespan State, or nil if the app is not running a lifespan
 // that returned one. Callers must not modify it; requests receive a copy.
-func (l *lifespanRuntime) state() State {
+func (l *lifespanRuntime) state() datastructures.State {
 	if p := l.st.Load(); p != nil {
 		return *p
 	}
@@ -39,7 +41,7 @@ func (l *lifespanRuntime) start(ctx context.Context, app *App, fn LifespanFunc) 
 		return errors.New("fastapi: Startup called twice without Shutdown")
 	}
 	var (
-		st  State
+		st  datastructures.State
 		sd  ShutdownFunc
 		err error
 	)
@@ -72,7 +74,7 @@ func (l *lifespanRuntime) stop(ctx context.Context) error {
 	return callShutdown(ctx, sd)
 }
 
-func callLifespan(ctx context.Context, app *App, fn LifespanFunc) (st State, sd ShutdownFunc, err error) {
+func callLifespan(ctx context.Context, app *App, fn LifespanFunc) (st datastructures.State, sd ShutdownFunc, err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			st, sd, err = nil, nil, fmt.Errorf("fastapi: lifespan startup panicked: %v\n%s", v, debug.Stack())

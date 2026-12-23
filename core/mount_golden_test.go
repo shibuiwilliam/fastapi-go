@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 )
 
 // This file replays testdata/mount_golden.json, which testdata/gen_mount_golden.py
@@ -190,7 +192,7 @@ func mgEcho(env *mgEnv, kind, name, label string, urlFor []mgURLQuery) http.Hand
 			urls := map[string]string{}
 			for _, q := range urlFor {
 				u, err := req.URLFor(q.Name, q.Params)
-				var pe *PathParamError
+				var pe *datastructures.PathParamError
 				switch {
 				case errors.As(err, &pe):
 					urls[mgKey(q)] = "AssertionError"
@@ -343,12 +345,12 @@ func TestMountStarletteGolden(t *testing.T) {
 					p, err := app.URLPathFor(q.Name, q.Params)
 					switch {
 					case want.Assertion:
-						var pe *PathParamError
+						var pe *datastructures.PathParamError
 						if !errors.As(err, &pe) {
 							t.Fatalf("err = %v (%+v), want a *PathParamError", err, p)
 						}
 					case want.NoMatch != "":
-						var nm *NoMatchFoundError
+						var nm *datastructures.NoMatchFoundError
 						if !errors.As(err, &nm) {
 							t.Fatalf("err = %v (%+v), want a *NoMatchFoundError", err, p)
 						}
@@ -363,10 +365,10 @@ func TestMountStarletteGolden(t *testing.T) {
 						if p.Path != want.Path || p.Host != want.Host || p.Protocol != want.Protocol {
 							t.Errorf("URLPath = %+v, want path %q host %q protocol %q", p, want.Path, want.Host, want.Protocol)
 						}
-						if got := p.MakeAbsoluteURL(NewURL("https://whatever/base/")).String(); got != want.Abs {
+						if got := p.MakeAbsoluteURL(datastructures.NewURL("https://whatever/base/")).String(); got != want.Abs {
 							t.Errorf("absolute (https base) = %q, want %q", got, want.Abs)
 						}
-						if got := p.MakeAbsoluteURL(NewURL("http://x.test")).String(); got != want.AbsHTTP {
+						if got := p.MakeAbsoluteURL(datastructures.NewURL("http://x.test")).String(); got != want.AbsHTTP {
 							t.Errorf("absolute (http base) = %q, want %q", got, want.AbsHTTP)
 						}
 					}

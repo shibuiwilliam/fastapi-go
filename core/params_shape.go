@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -161,8 +162,8 @@ func shouldEmbedBody(ps []*param) bool {
 }
 
 var (
-	uploadFileType = reflect.TypeFor[*UploadFile]()
-	uploadsType    = reflect.TypeFor[[]*UploadFile]()
+	uploadFileType = reflect.TypeFor[*datastructures.UploadFile]()
+	uploadsType    = reflect.TypeFor[[]*datastructures.UploadFile]()
 	bytesType      = reflect.TypeFor[[]byte]()
 	bytesListType  = reflect.TypeFor[[][]byte]()
 )

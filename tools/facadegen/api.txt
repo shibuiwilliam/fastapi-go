@@ -8,7 +8,8 @@
 # becomes an identifier of the root package.
 #
 #
-# Until P2-21 (layout.md S2) every identifier is defined in core. The groups
+# The identifiers are defined in core and in the lower layers core/datastructures,
+# core/responses, core/exceptions and core/di (layout.md section 3.2). The groups
 # follow layout.md section 2.3: app.go (application, routing, options),
 # di.go (dependency injection and security), requests.go (request, websocket
 # and the data structures), responses.go (responses, exceptions).
@@ -33,8 +34,8 @@ core LifespanFunc ShutdownFunc Middleware HTTPMiddleware CallNext JSONableEncode
 
 [di.go]
 # Declarations of the dependency injection.
-core Scope Cleanup ResolveHook CleanupHook Dependency Dep Security DepOption UseCache DepScope
-core SecurityScopes ProvideOption ProvideScope MaxConcurrency Concurrent
+core/di Scope Cleanup ResolveHook CleanupHook Dependency Dep Security DepOption UseCache DepScope
+core/di SecurityScopes ProvideOption ProvideScope MaxConcurrency Concurrent
 # Providers, overrides and security schemes.
 core Provide ProvideWithCleanup ProvideValue ProvideSecurity
 core Override OverrideValue OverrideWithCleanup ClearOverride
@@ -48,24 +49,25 @@ core WebSocket NewWebSocket WebSocketState WebSocketMode WebSocketConfig WebSock
 core WebSocketDisconnect WithWebSocketConfig AcceptOption AcceptConfig AcceptHeaders AcceptSubprotocol
 core ErrWebSocketDisconnected ErrWebSocketMessageType ErrWebSocketUsage
 # Data structures (Starlette datastructures.py).
-core Headers NewHeaders HeadersFromHTTP QueryParams NewQueryParams ParseQueryParams QueryParamsFromValues
-core FormData FormItem NewFormData KeyValue State Address
-core URL NewURL URLReplace URLPath NoMatchFoundError PathParamError
-core UploadFile NewUploadFile UploadFileOption UploadSpoolDir UploadSpoolMax
-core ErrClientDisconnect
+core/datastructures Headers NewHeaders HeadersFromHTTP QueryParams NewQueryParams ParseQueryParams QueryParamsFromValues
+core/datastructures FormData FormItem NewFormData KeyValue State Address
+core/datastructures URL NewURL URLReplace URLPath NoMatchFoundError PathParamError
+core/datastructures UploadFile NewUploadFile UploadFileOption UploadSpoolDir UploadSpoolMax
+# The error of a request body that the client abandoned.
+core/responses ErrClientDisconnect
 
 [responses.go]
 # Response classes (Starlette responses.py).
-core Responder ResponderFunc Response NewResponse
-core JSONResponse NewJSONResponse HTMLResponse NewHTMLResponse PlainTextResponse NewPlainTextResponse
-core RedirectResponse NewRedirectResponse ResponseClassInfo ResponseClassType
-core FileResponse NewFileResponse NewFileResponseFS FileETag FileLastModified IsNotModified NewNotModifiedResponse
-core StreamingResponse NewStreamingResponse EventSourceResponse ServerSentEvent
-core StreamChan StreamChunks StreamChunksErr StreamReader StreamReaderKeepOpen StreamReaderOption
-core CookieOption CookieHTTPOnly CookiePartitioned CookieSameSite CookieSecure ValidCookieName
-core BackgroundTasks NewBackgroundTasks BackgroundError
+core/responses Responder ResponderFunc Response NewResponse
+core/responses JSONResponse NewJSONResponse HTMLResponse NewHTMLResponse PlainTextResponse NewPlainTextResponse
+core/responses RedirectResponse NewRedirectResponse ResponseClassInfo ResponseClassType
+core/responses FileResponse NewFileResponse NewFileResponseFS FileETag FileLastModified IsNotModified NewNotModifiedResponse
+core/responses StreamingResponse NewStreamingResponse EventSourceResponse ServerSentEvent
+core/responses StreamChan StreamChunks StreamChunksErr StreamReader StreamReaderKeepOpen StreamReaderOption
+core/responses CookieOption CookieHTTPOnly CookiePartitioned CookieSameSite CookieSecure ValidCookieName
+core/responses BackgroundTasks NewBackgroundTasks BackgroundError
 # Exceptions and exception handlers (FastAPI exceptions.py).
-core HTTPException NewHTTPException WebSocketException NewWebSocketException EndpointContext
-core RequestValidationError WebSocketRequestValidationError ResponseValidationError
-core DependencyScopeError BuildError
+core/exceptions HTTPException NewHTTPException WebSocketException NewWebSocketException EndpointContext
+core/exceptions RequestValidationError WebSocketRequestValidationError ResponseValidationError
+core/exceptions DependencyScopeError BuildError
 core ExceptionHandler StatusExceptionHandler HTTPExceptionHandler RequestValidationExceptionHandler

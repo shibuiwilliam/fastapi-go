@@ -3,6 +3,7 @@ package core
 import (
 	"reflect"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/internal/urlx"
@@ -25,10 +26,10 @@ const (
 type multiDict struct {
 	kind mdKind
 	req  *Request
-	q    QueryParams
-	h    Headers
+	q    datastructures.QueryParams
+	h    datastructures.Headers
 	c    map[string]string
-	f    *FormData
+	f    *datastructures.FormData
 }
 
 func newMultiDict(req *Request, kind mdKind) multiDict {
@@ -75,13 +76,15 @@ func (md *multiDict) path(name string) (string, bool) {
 
 // isEmptyFile is _is_empty_file_input: browsers send an empty filename and no
 // content when no file was selected.
-func isEmptyFile(f *UploadFile) bool { return f != nil && f.Filename == "" && f.Size == 0 }
+func isEmptyFile(f *datastructures.UploadFile) bool {
+	return f != nil && f.Filename == "" && f.Size == 0
+}
 
 // fileAt is an uploaded file found among the values of a list parameter, at its
 // position in the combined sequence of values.
 type fileAt struct {
 	idx  int
-	file *UploadFile
+	file *datastructures.UploadFile
 }
 
 // lookup is _get_multidict_value for a text parameter: the value of p, or
@@ -90,7 +93,7 @@ type fileAt struct {
 // first for a header). A file where a text value was expected is returned as
 // file (scalar) or files (list, with the positions it had among the values; many
 // holds the text values only); the caller reports it.
-func (md *multiDict) lookup(p *param) (one string, many []string, file *UploadFile, files []fileAt, present bool) {
+func (md *multiDict) lookup(p *param) (one string, many []string, file *datastructures.UploadFile, files []fileAt, present bool) {
 	name := p.alias
 	if p.multi {
 		switch md.kind {
@@ -196,7 +199,7 @@ func (b *binder) bindFrom(ps []*param, md *multiDict) {
 // fileForTextError is the error of an uploaded file sent for a field that takes
 // text: the file is not a str, int, float or bool for pydantic, and the error type
 // is the one of the field's type (idx is the position in a list, nil for a scalar).
-func fileForTextError(p *param, f *UploadFile, t *schema.Type, idx *int) schema.ErrorDetail {
+func fileForTextError(p *param, f *datastructures.UploadFile, t *schema.Type, idx *int) schema.ErrorDetail {
 	typ := "string_type"
 	if t != nil {
 		n := stripNullable(t)
@@ -372,11 +375,15 @@ func (md *multiDict) addExtras(obj *jsonx.Object, names []string) {
 	}
 	switch md.kind {
 	case mdQuery:
-		groupKV(obj, len(md.q.items), func(i int) (string, any) { return md.q.items[i].Key, md.q.items[i].Value }, own)
+		groupKV(obj, len(datastructures.QueryItems(md.q)), func(i int) (string, any) {
+			return datastructures.QueryItems(md.q)[i].Key, datastructures.QueryItems(md.q)[i].Value
+		}, own)
 	case mdHeader:
-		groupKV(obj, len(md.h.items), func(i int) (string, any) { return md.h.items[i].Key, md.h.items[i].Value }, own)
+		groupKV(obj, len(datastructures.HeaderItems(md.h)), func(i int) (string, any) {
+			return datastructures.HeaderItems(md.h)[i].Key, datastructures.HeaderItems(md.h)[i].Value
+		}, own)
 	case mdForm:
-		items := md.f.items
+		items := datastructures.FormItems(md.f)
 		groupKV(obj, len(items), func(i int) (string, any) {
 			if items[i].File != nil {
 				return items[i].Key, items[i].File
@@ -425,20 +432,21 @@ func groupKV(obj *jsonx.Object, n int, item func(i int) (string, any), own func(
 
 // orderedCookies lists the request's cookies in the order Python's dict has them:
 // a name keeps the place of its first appearance and the value of its last.
-func orderedCookies(h Headers) []KeyValue {
-	var out []KeyValue
+func orderedCookies(h datastructures.Headers) []datastructures.KeyValue {
+	var out []datastructures.KeyValue
 	pos := map[string]int{}
-	for i := range h.items {
-		if h.items[i].Key != "cookie" {
+	items := datastructures.HeaderItems(h)
+	for i := range items {
+		if items[i].Key != "cookie" {
 			continue
 		}
-		urlx.CookieParse(h.items[i].Value, func(name, value string) {
+		urlx.CookieParse(items[i].Value, func(name, value string) {
 			if j, ok := pos[name]; ok {
 				out[j].Value = value
 				return
 			}
 			pos[name] = len(out)
-			out = append(out, KeyValue{Key: name, Value: value})
+			out = append(out, datastructures.KeyValue{Key: name, Value: value})
 		})
 	}
 	return out

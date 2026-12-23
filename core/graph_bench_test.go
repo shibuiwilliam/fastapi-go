@@ -3,19 +3,21 @@ package core
 import (
 	"fmt"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/core/di"
 )
 
 // benchGraphApp is an App with n routes that share a small provider tree: the
 // handler needs A and B, A needs C, B needs C and D (a diamond), plus a struct
 // dependency and two Dependencies entries.
 func benchGraphApp(n int) *App {
-	a := New(Dependencies(Dep[*grD]()))
+	a := New(Dependencies(di.Dep[*grD]()))
 	grProv[*grD, struct{}](a)
 	grProv[*grC, struct{}](a)
 	grProv[*grA, grInC](a)
 	grProv[*grB, grInC](a)
 	for i := range n {
-		Get(a, fmt.Sprintf("/r%d/{id}", i), grH[grBenchIn], Name(fmt.Sprintf("r%d", i)), Dependencies(Dep[*grC]()))
+		Get(a, fmt.Sprintf("/r%d/{id}", i), grH[grBenchIn], Name(fmt.Sprintf("r%d", i)), Dependencies(di.Dep[*grC]()))
 	}
 	return a
 }

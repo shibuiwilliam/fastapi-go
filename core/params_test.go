@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -319,16 +322,16 @@ func TestAnalyzeForm(t *testing.T) {
 }
 
 type ppFiles struct {
-	One      *UploadFile   `file:"one"`
-	OptOne   *UploadFile   `file:"opt_one,optional"`
-	OptRaw   []byte        `file:"opt_raw,optional"`
-	OptMany  []*UploadFile `file:"opt_many,optional"`
-	Many     []*UploadFile `file:"many"`
-	Raw      []byte        `file:"raw"`
-	RawMany  [][]byte      `file:"raw_many"`
-	Caption  string        `form:"caption"`
-	Derived  *UploadFile   `file:""`
-	OptBytes *[]byte       `file:"opt_bytes"`
+	One      *datastructures.UploadFile   `file:"one"`
+	OptOne   *datastructures.UploadFile   `file:"opt_one,optional"`
+	OptRaw   []byte                       `file:"opt_raw,optional"`
+	OptMany  []*datastructures.UploadFile `file:"opt_many,optional"`
+	Many     []*datastructures.UploadFile `file:"many"`
+	Raw      []byte                       `file:"raw"`
+	RawMany  [][]byte                     `file:"raw_many"`
+	Caption  string                       `form:"caption"`
+	Derived  *datastructures.UploadFile   `file:""`
+	OptBytes *[]byte                      `file:"opt_bytes"`
 }
 
 func TestAnalyzeFile(t *testing.T) {
@@ -372,9 +375,9 @@ type ppInject struct {
 	R    *Request
 	WS   *WebSocket
 	C    HTTPConnection
-	Resp *Response
-	BG   *BackgroundTasks
-	S    SecurityScopes
+	Resp *responses.Response
+	BG   *responses.BackgroundTasks
+	S    di.SecurityScopes
 	Q    string `query:"q"`
 }
 
@@ -725,8 +728,8 @@ type (
 		F string `form:"f"`
 	}
 	ppBodyAndFile struct {
-		B ppItem      `body:""`
-		F *UploadFile `file:"f"`
+		B ppItem                     `body:""`
+		F *datastructures.UploadFile `file:"f"`
 	}
 	ppFileString struct {
 		F string `file:"f"`
@@ -735,7 +738,7 @@ type (
 		F []int `file:"f"`
 	}
 	ppFileMin struct {
-		F *UploadFile `file:"f" min_length:"1"`
+		F *datastructures.UploadFile `file:"f" min_length:"1"`
 	}
 	ppFileDefault struct {
 		F []byte `file:"f" default:"abc"`
@@ -771,7 +774,7 @@ type (
 		T schema.Opt[[]int] `header:"t" default:"[1,\"y\"]"`
 	}
 	ppOptionalReq struct {
-		F *UploadFile `file:"f,optional" required:""`
+		F *datastructures.UploadFile `file:"f,optional" required:""`
 	}
 	ppOptionalOnQuery struct {
 		Q string `query:"q,optional"`

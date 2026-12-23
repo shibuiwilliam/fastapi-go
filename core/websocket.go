@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/wsproto"
 )
@@ -232,17 +234,17 @@ type WebSocket struct {
 	handshaking bool
 
 	headersOnce sync.Once
-	headers     Headers
+	headers     datastructures.Headers
 	queryOnce   sync.Once
-	query       QueryParams
+	query       datastructures.QueryParams
 	cookieOnce  sync.Once
 	cookies     map[string]string
 	urlOnce     sync.Once
-	absURL      URL
+	absURL      datastructures.URL
 	baseOnce    sync.Once
-	baseURL     URL
+	baseURL     datastructures.URL
 	stateOnce   sync.Once
-	state       State
+	state       datastructures.State
 	paramsOnce  sync.Once
 	emptyParams map[string]string
 }
@@ -362,31 +364,31 @@ func (ws *WebSocket) App() *App {
 }
 
 // State implements HTTPConnection (Starlette: websocket.state).
-func (ws *WebSocket) State() State {
+func (ws *WebSocket) State() datastructures.State {
 	ws.stateOnce.Do(func() {
 		if ci := ws.info(); ci != nil {
 			if ci.state == nil {
-				ci.state = State{}
+				ci.state = datastructures.State{}
 			}
 			ws.state = ci.state
 			return
 		}
-		ws.state = State{}
+		ws.state = datastructures.State{}
 	})
 	return ws.state
 }
 
 // Client implements HTTPConnection.
-func (ws *WebSocket) Client() Address { return requestClient(ws.req, ws.info()) }
+func (ws *WebSocket) Client() datastructures.Address { return requestClient(ws.req, ws.info()) }
 
 // Headers implements HTTPConnection.
-func (ws *WebSocket) Headers() Headers {
+func (ws *WebSocket) Headers() datastructures.Headers {
 	ws.headersOnce.Do(func() { ws.headers = headersOf(ws.req) })
 	return ws.headers
 }
 
 // QueryParams implements HTTPConnection.
-func (ws *WebSocket) QueryParams() QueryParams {
+func (ws *WebSocket) QueryParams() datastructures.QueryParams {
 	ws.queryOnce.Do(func() { ws.query = queryOf(ws.req) })
 	return ws.query
 }
@@ -398,13 +400,13 @@ func (ws *WebSocket) CookieMap() map[string]string {
 }
 
 // AbsoluteURL implements HTTPConnection (scheme ws or wss).
-func (ws *WebSocket) AbsoluteURL() URL {
+func (ws *WebSocket) AbsoluteURL() datastructures.URL {
 	ws.urlOnce.Do(func() { ws.absURL = absoluteURLOf(ws.req, ws.info(), true) })
 	return ws.absURL
 }
 
 // BaseURL implements HTTPConnection.
-func (ws *WebSocket) BaseURL() URL {
+func (ws *WebSocket) BaseURL() datastructures.URL {
 	ws.baseOnce.Do(func() { ws.baseURL = baseURLOf(ws.req, ws.info(), true) })
 	return ws.baseURL
 }
@@ -424,7 +426,7 @@ func (ws *WebSocket) PathParams() map[string]string {
 // has the ws or wss scheme for a WebSocket route. Like Request.URLFor it is built
 // from the Host header of the request: use the TrustedHost middleware before
 // handing such a URL to anyone else.
-func (ws *WebSocket) URLFor(name string, params map[string]string) (URL, error) {
+func (ws *WebSocket) URLFor(name string, params map[string]string) (datastructures.URL, error) {
 	return urlFor(ws.info(), ws.BaseURL(), name, params)
 }
 
@@ -594,7 +596,7 @@ func validHeaderName(name string) bool {
 // the response classes replace the start and body messages). It is only allowed
 // before Accept. The WebSocket is DISCONNECTED afterwards. The connection is
 // closed after the response.
-func (ws *WebSocket) SendDenialResponse(ctx context.Context, resp Responder) error {
+func (ws *WebSocket) SendDenialResponse(ctx context.Context, resp responses.Responder) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

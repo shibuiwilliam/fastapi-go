@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -182,7 +184,7 @@ func joinBuildErrors(errs []error) error {
 	if len(flat) == 0 {
 		return nil
 	}
-	return &BuildError{Errs: flat}
+	return &exceptions.BuildError{Errs: flat}
 }
 
 // validate checks the configuration given to New and returns every problem.
@@ -276,5 +278,5 @@ func (a *App) serveBuildFailure(w http.ResponseWriter, r *http.Request, b *built
 	if !srverr.Report(r.Context(), b.err) && b.logged.CompareAndSwap(false, true) {
 		slog.ErrorContext(r.Context(), "fastapi: the app failed to build and cannot serve requests", "error", b.err)
 	}
-	_ = NewPlainTextResponse(http.StatusInternalServerError, "Internal Server Error").WriteResponse(w, r)
+	_ = responses.NewPlainTextResponse(http.StatusInternalServerError, "Internal Server Error").WriteResponse(w, r)
 }

@@ -8,4 +8,12 @@
 // names (fastapi.App is the same type as App). The package has no
 // compatibility guarantee. The methods and fields of the re-exported types are
 // documented here, because the root package only declares type aliases.
+//
+// The lower layers are separate implementation packages, which package core
+// imports: core/datastructures (Headers, URL, UploadFile and the other
+// Starlette data structures), core/responses (the response classes, cookies and
+// BackgroundTasks), core/exceptions (the exception types) and core/di (the
+// declarations of dependency injection: scopes, Dep, Security and the provider
+// options). Providers, overrides, the dependency graph and the exception
+// handler registration stay in this package.
 package core

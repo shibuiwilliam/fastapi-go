@@ -67,9 +67,16 @@ func TestIsFrameworkPkg(t *testing.T) {
 
 func TestInjectPkgTable(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"Request", "WebSocket", "HTTPConnection", "Response", "BackgroundTasks", "SecurityScopes"} {
-		if got := injectPkg(name); got != CorePkg {
-			t.Errorf("injectPkg(%q) = %q", name, got)
+	for name, want := range map[string]string{
+		"Request":         CorePkg,
+		"WebSocket":       CorePkg,
+		"HTTPConnection":  CorePkg,
+		"Response":        CorePkg + "/responses",
+		"BackgroundTasks": CorePkg + "/responses",
+		"SecurityScopes":  CorePkg + "/di",
+	} {
+		if got := injectPkg(name); got != want {
+			t.Errorf("injectPkg(%q) = %q, want %q", name, got, want)
 		}
 	}
 	if got := injectPkg("Other"); got != "" {

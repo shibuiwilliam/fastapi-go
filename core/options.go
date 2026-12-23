@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
@@ -60,7 +62,7 @@ type DocOption interface {
 // commonConfig holds the settings that exist at every level.
 type commonConfig struct {
 	tags         []string
-	dependencies []Dependency
+	dependencies []di.Dependency
 	responses    map[string]ResponseSpec
 	// responseOrder lists the keys of responses in insertion order, as a Python
 	// dict ({**app, **router, **include, **child, **route}) keeps them: a key set
@@ -188,7 +190,7 @@ func Tags(tags ...string) Option {
 // Dependencies adds dependencies that run for their side effects only and whose
 // values are not passed to the handler (FastAPI: dependencies=[Depends(...)]).
 // They run in the order app, parent router, include, router, route.
-func Dependencies(deps ...Dependency) Option {
+func Dependencies(deps ...di.Dependency) Option {
 	return commonOption(func(c *commonConfig) { c.dependencies = append(c.dependencies, deps...) })
 }
 
@@ -298,7 +300,7 @@ func MaxFormPartSize(n int64) Option {
 // documents. For example ResponseClass[HTMLResponse]() renders a string result
 // as text/html, and ResponseClass[EventSourceResponse]() streams an iter.Seq
 // result as Server-Sent Events.
-func ResponseClass[R ResponseClassType]() Option {
+func ResponseClass[R responses.ResponseClassType]() Option {
 	t := reflect.TypeFor[R]()
 	return commonOption(func(c *commonConfig) { c.responseClass = t })
 }

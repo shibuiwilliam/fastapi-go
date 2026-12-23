@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
@@ -351,7 +352,7 @@ func isHTTPToken(s string) bool {
 }
 
 var (
-	responderType = reflect.TypeFor[Responder]()
+	responderType = reflect.TypeFor[responses.Responder]()
 	errorType     = reflect.TypeFor[error]()
 	boolType      = reflect.TypeFor[bool]()
 )

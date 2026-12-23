@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/wsproto"
 )
 
@@ -552,7 +554,7 @@ func TestWebSocketSendDenialResponse(t *testing.T) {
 	wsLeakCheck(t)
 	states := newWSResult[WebSocketState]()
 	srv := newWSServer(t, func(ws *WebSocket) {
-		if err := ws.SendDenialResponse(wsCtx, NewResponse(404, []byte("foo"), "text/plain")); err != nil {
+		if err := ws.SendDenialResponse(wsCtx, responses.NewResponse(404, []byte("foo"), "text/plain")); err != nil {
 			t.Errorf("SendDenialResponse: %v", err)
 		}
 		states.put(ws.ApplicationState())
@@ -574,7 +576,7 @@ func TestWebSocketSendDenialResponse(t *testing.T) {
 func TestWebSocketSendDenialResponseStreaming(t *testing.T) {
 	wsLeakCheck(t)
 	srv := newWSServer(t, func(ws *WebSocket) {
-		err := ws.SendDenialResponse(wsCtx, ResponderFunc(func(w http.ResponseWriter, r *http.Request) error {
+		err := ws.SendDenialResponse(wsCtx, responses.ResponderFunc(func(w http.ResponseWriter, r *http.Request) error {
 			w.WriteHeader(403)
 			_, _ = w.Write([]byte("hello"))
 			w.(http.Flusher).Flush()
@@ -598,7 +600,7 @@ func TestWebSocketSendDenialResponseStreaming(t *testing.T) {
 func TestWebSocketSendDenialResponseHeaders(t *testing.T) {
 	wsLeakCheck(t)
 	srv := newWSServer(t, func(ws *WebSocket) {
-		r := NewResponse(404, []byte("hardbody"), "text/plain")
+		r := responses.NewResponse(404, []byte("hardbody"), "text/plain")
 		r.Headers = http.Header{"Foo": {"bar"}}
 		_ = ws.SendDenialResponse(wsCtx, r)
 	})
@@ -615,9 +617,9 @@ func TestWebSocketDenialThenMisuse(t *testing.T) {
 	wsLeakCheck(t)
 	res := newWSResult[[3]error]()
 	srv := newWSServer(t, func(ws *WebSocket) {
-		_ = ws.SendDenialResponse(wsCtx, NewResponse(404, []byte("foo"), "text/plain"))
+		_ = ws.SendDenialResponse(wsCtx, responses.NewResponse(404, []byte("foo"), "text/plain"))
 		res.put([3]error{
-			ws.SendDenialResponse(wsCtx, NewResponse(404, nil, "")),
+			ws.SendDenialResponse(wsCtx, responses.NewResponse(404, nil, "")),
 			ws.Accept(wsCtx),
 			ws.SendText(wsCtx, "x"),
 		})
@@ -636,7 +638,7 @@ func TestWebSocketDenialAfterAccept(t *testing.T) {
 	res := newWSResult[error]()
 	srv := newWSServer(t, func(ws *WebSocket) {
 		_ = ws.Accept(wsCtx)
-		res.put(ws.SendDenialResponse(wsCtx, NewResponse(404, nil, "")))
+		res.put(ws.SendDenialResponse(wsCtx, responses.NewResponse(404, nil, "")))
 	})
 	c, _ := wsConnect(t, srv, wsDialOpts{})
 	_ = c
@@ -1169,17 +1171,17 @@ func TestWebSocketStateString(t *testing.T) {
 	}
 }
 
-func wsPortOf(u URL) int {
+func wsPortOf(u datastructures.URL) int {
 	p, _ := u.Port()
 	return p
 }
 
-func wsGetQ(q QueryParams, k string) string {
+func wsGetQ(q datastructures.QueryParams, k string) string {
 	v, _ := q.Get(k)
 	return v
 }
 
-func wsGetH(h Headers, k string) string {
+func wsGetH(h datastructures.Headers, k string) string {
 	v, _ := h.Get(k)
 	return v
 }

@@ -15,6 +15,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 )
 
 // Expected values are taken from Starlette's tests/test_requests.py.
@@ -135,11 +139,11 @@ func TestRequestURLFor(t *testing.T) {
 	}
 	r = r.withConn(&connInfo{
 		rootPath: "/root",
-		urlPathFor: func(name string, params map[string]string) (URLPath, error) {
+		urlPathFor: func(name string, params map[string]string) (datastructures.URLPath, error) {
 			if name != "item" {
-				return URLPath{}, errors.New("no route")
+				return datastructures.URLPath{}, errors.New("no route")
 			}
-			return URLPath{Path: "/items/" + params["id"], Protocol: "http"}, nil
+			return datastructures.URLPath{Path: "/items/" + params["id"], Protocol: "http"}, nil
 		},
 	})
 	u, err := r.URLFor("item", map[string]string{"id": "7"})
@@ -208,23 +212,23 @@ func TestRequestClient(t *testing.T) {
 	t.Parallel()
 	r := newTestRequest("GET", "/", "")
 	r.RemoteAddr = "client:42"
-	if got := r.Client(); got != (Address{"client", 42}) {
+	if got := r.Client(); got != (datastructures.Address{Host: "client", Port: 42}) {
 		t.Errorf("Client = %+v", got)
 	}
 	r = newTestRequest("GET", "/", "")
 	r.RemoteAddr = "[::1]:8080"
-	if got := r.Client(); got != (Address{"::1", 8080}) {
+	if got := r.Client(); got != (datastructures.Address{Host: "::1", Port: 8080}) {
 		t.Errorf("Client = %+v", got)
 	}
 	r = newTestRequest("GET", "/", "")
 	r.RemoteAddr = ""
-	if got := r.Client(); got != (Address{}) {
+	if got := r.Client(); got != (datastructures.Address{}) {
 		t.Errorf("Client = %+v, want the zero Address", got)
 	}
 	// A proxy-headers middleware overrides the client (uvicorn: scope["client"]).
 	r = newTestRequest("GET", "/", "")
-	r = r.withConn(&connInfo{client: &Address{"203.0.113.9", 0}})
-	if got := r.Client(); got != (Address{"203.0.113.9", 0}) {
+	r = r.withConn(&connInfo{client: &datastructures.Address{Host: "203.0.113.9", Port: 0}})
+	if got := r.Client(); got != (datastructures.Address{Host: "203.0.113.9", Port: 0}) {
 		t.Errorf("Client = %+v", got)
 	}
 }
@@ -426,7 +430,7 @@ func TestRequestClientDisconnect(t *testing.T) {
 	t.Parallel()
 	r := newTestRequest("POST", "/", "")
 	r.Body = io.NopCloser(errReader{io.ErrUnexpectedEOF})
-	if _, err := r.BodyBytes(); !errors.Is(err, ErrClientDisconnect) {
+	if _, err := r.BodyBytes(); !errors.Is(err, responses.ErrClientDisconnect) {
 		t.Errorf("BodyBytes = %v, want ErrClientDisconnect", err)
 	}
 	if !r.IsDisconnected() {
@@ -442,7 +446,7 @@ func TestRequestClientDisconnect(t *testing.T) {
 	for _, err := range r.Stream() {
 		got = err
 	}
-	if !errors.Is(got, ErrClientDisconnect) {
+	if !errors.Is(got, responses.ErrClientDisconnect) {
 		t.Errorf("Stream = %v, want ErrClientDisconnect", got)
 	}
 
@@ -452,7 +456,7 @@ func TestRequestClientDisconnect(t *testing.T) {
 	r.Body = io.NopCloser(errReader{limit})
 	_, err := r.BodyBytes()
 	var mbe *http.MaxBytesError
-	if !errors.As(err, &mbe) || errors.Is(err, ErrClientDisconnect) {
+	if !errors.As(err, &mbe) || errors.Is(err, responses.ErrClientDisconnect) {
 		t.Errorf("BodyBytes = %v, want the *http.MaxBytesError", err)
 	}
 }
@@ -485,7 +489,7 @@ func TestRequestState(t *testing.T) {
 	}
 	// A server-provided state is a shallow copy of the lifespan state.
 	r = newTestRequest("GET", "/", "")
-	life := State{"db": "pool"}
+	life := datastructures.State{"db": "pool"}
 	r = r.withConn(&connInfo{state: life.Clone()})
 	r.State()["new"] = "v"
 	if _, ok := life["new"]; ok {
@@ -635,14 +639,14 @@ func TestRequestFormOtherContentType(t *testing.T) {
 
 func TestRequestFormLimits(t *testing.T) {
 	t.Parallel()
-	mk := func(body string, li formLimits) (*FormData, error) {
+	mk := func(body string, li formLimits) (*datastructures.FormData, error) {
 		r := newTestRequest("POST", "/", body)
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r = r.withConn(&connInfo{formLimits: li})
 		return r.FormData()
 	}
 	_, err := mk("a=1&b=2&c=3", formLimits{maxFields: 2, maxFiles: 1000, maxPartSize: 1 << 20})
-	var he *HTTPException
+	var he *exceptions.HTTPException
 	if !errors.As(err, &he) || he.StatusCode != 400 || he.Detail != "Too many fields. Maximum number of fields is 2." {
 		t.Errorf("max_fields: %#v", err)
 	}
@@ -674,7 +678,7 @@ func TestRequestChunkedOverHTTP(t *testing.T) {
 	t.Parallel()
 	type seen struct {
 		body, url string
-		client    Address
+		client    datastructures.Address
 	}
 	done := make(chan seen, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, hr *http.Request) {
@@ -748,25 +752,25 @@ func TestRequestDisconnectClassification(t *testing.T) {
 		return e
 	}
 	bg := context.Background()
-	if err := read(context.DeadlineExceeded, bg); errors.Is(err, ErrClientDisconnect) {
+	if err := read(context.DeadlineExceeded, bg); errors.Is(err, responses.ErrClientDisconnect) {
 		t.Error("a server deadline is not a client disconnect")
 	}
-	if err := read(os.ErrDeadlineExceeded, bg); errors.Is(err, ErrClientDisconnect) {
+	if err := read(os.ErrDeadlineExceeded, bg); errors.Is(err, responses.ErrClientDisconnect) {
 		t.Error("a read deadline is not a client disconnect")
 	}
-	if err := read(&net.OpError{Op: "read", Err: timeoutErr{}}, bg); errors.Is(err, ErrClientDisconnect) {
+	if err := read(&net.OpError{Op: "read", Err: timeoutErr{}}, bg); errors.Is(err, responses.ErrClientDisconnect) {
 		t.Error("a network timeout is not a client disconnect")
 	}
 	// A cancelled context with a generic read error is a disconnect ...
 	cctx, cancel := context.WithCancel(bg)
 	cancel()
-	if err := read(errors.New("connection reset"), cctx); !errors.Is(err, ErrClientDisconnect) {
+	if err := read(errors.New("connection reset"), cctx); !errors.Is(err, responses.ErrClientDisconnect) {
 		t.Errorf("cancelled context + read error = %v", err)
 	}
 	// ... but an expired deadline context is not.
 	dctx, dcancel := context.WithTimeout(bg, 0)
 	defer dcancel()
-	if err := read(errors.New("boom"), dctx); errors.Is(err, ErrClientDisconnect) {
+	if err := read(errors.New("boom"), dctx); errors.Is(err, responses.ErrClientDisconnect) {
 		t.Error("an expired deadline context is not a client disconnect")
 	}
 }
@@ -797,7 +801,7 @@ func TestRequestIsDisconnectedConcurrent(t *testing.T) {
 		}
 	}()
 	for _, err := range r.Stream() {
-		if !errors.Is(err, ErrClientDisconnect) {
+		if !errors.Is(err, responses.ErrClientDisconnect) {
 			t.Errorf("Stream = %v", err)
 		}
 	}
@@ -836,7 +840,7 @@ func TestRequestClientUnixSocket(t *testing.T) {
 	for _, ra := range []string{"@", "", "/run/app.sock"} {
 		r := newTestRequest("GET", "/", "")
 		r.RemoteAddr = ra
-		if got := r.Client(); got != (Address{}) {
+		if got := r.Client(); got != (datastructures.Address{}) {
 			t.Errorf("Client(%q) = %+v, want unknown", ra, got)
 		}
 	}

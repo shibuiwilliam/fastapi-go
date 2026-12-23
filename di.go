@@ -6,10 +6,11 @@ import (
 	"context"
 
 	"github.com/shibuiwilliam/fastapi-go/core"
+	"github.com/shibuiwilliam/fastapi-go/core/di"
 )
 
 // Scope is a dependency scope (FastAPI: Depends(scope=...)).
-type Scope = core.Scope
+type Scope = di.Scope
 
 // Dependency scopes. The zero value means "not set": the scope is then
 // ScopeRequest for providers that return a Cleanup and unscoped otherwise,
@@ -23,12 +24,12 @@ type Scope = core.Scope
 const (
 	// ScopeFunction cleans up after the handler returns, before the response
 	// is sent.
-	ScopeFunction = core.ScopeFunction
+	ScopeFunction = di.ScopeFunction
 	// ScopeRequest cleans up after the response is sent.
-	ScopeRequest = core.ScopeRequest
+	ScopeRequest = di.ScopeRequest
 	// ScopeLifespan resolves once at startup, shares the value across requests
 	// and cleans up at shutdown.
-	ScopeLifespan = core.ScopeLifespan
+	ScopeLifespan = di.ScopeLifespan
 )
 
 // Cleanup is the teardown half of a dependency with yield. err is the current
@@ -40,68 +41,69 @@ const (
 // return value leaves the current error unchanged: a cleanup cannot clear an
 // error, just as a FastAPI dependency that swallows an exception still yields a
 // 500. Cleanups run in reverse order of resolution.
-type Cleanup = core.Cleanup
+type Cleanup = di.Cleanup
 
 // ResolveHook is implemented (usually with a pointer receiver) by struct
 // dependencies that need to run code after their fields are populated (FastAPI:
 // the body of a class dependency's __init__ or of a function dependency).
 // Returning an error stops the request like a raised exception.
 //
-// See [core.ResolveHook] for the methods.
-type ResolveHook = core.ResolveHook
+// See [di.ResolveHook] for the methods.
+type ResolveHook = di.ResolveHook
 
 // CleanupHook is implemented by struct dependencies that need teardown
 // (FastAPI: the code after yield). It has the semantics of Cleanup.
 //
-// See [core.CleanupHook] for the methods.
-type CleanupHook = core.CleanupHook
+// See [di.CleanupHook] for the methods.
+type CleanupHook = di.CleanupHook
 
 // Dependency is a dependency used for its side effects (FastAPI: an element of
 // dependencies=[...]). Create it with Dep or Security.
-type Dependency = core.Dependency
+type Dependency = di.Dependency
 
 // Dep declares a side-effect dependency on T (FastAPI: Depends(f) in
 // dependencies=[...]). Example: Dependencies(Dep[VerifyToken]()).
 func Dep[T any](opts ...DepOption) Dependency {
-	return core.Dep[T](opts...)
+	return di.Dep[T](opts...)
 }
 
 // Security declares a side-effect dependency on T that requires OAuth2 scopes
 // (FastAPI: Security(f, scopes=[...]) in dependencies=[...]).
 func Security[T any](scopes ...string) Dependency {
-	return core.Security[T](scopes...)
+	return di.Security[T](scopes...)
 }
 
 // DepOption configures a Dependency.
-type DepOption = core.DepOption
+type DepOption = di.DepOption
 
 // UseCache controls the per-request cache (FastAPI: Depends(use_cache=)). The
 // struct tag equivalent is `depends:"nocache"`.
 func UseCache(enabled bool) DepOption {
-	return core.UseCache(enabled)
+	return di.UseCache(enabled)
 }
 
 // DepScope sets the scope at the use site (FastAPI: Depends(scope=)). The
 // struct tag equivalent is `depends:"scope=function"`.
 func DepScope(s Scope) DepOption {
-	return core.DepScope(s)
+	return di.DepScope(s)
 }
 
 // SecurityScopes is injected into fields of this type (FastAPI:
 // fastapi.security.SecurityScopes). Scopes holds the scopes required by every
 // dependant up the chain, deduplicated in order.
 //
-// See [core.SecurityScopes] for the methods.
-type SecurityScopes = core.SecurityScopes
+// See [di.SecurityScopes] for the methods.
+type SecurityScopes = di.SecurityScopes
 
-// ProvideOption configures a provider registration.
-type ProvideOption = core.ProvideOption
+// ProvideOption configures a provider registration. It is sealed: use
+// [ProvideScope], [MaxConcurrency] and [Concurrent].
+type ProvideOption = di.ProvideOption
 
 // ProvideScope sets the default scope of the provider. A scope given at the use
 // site (`depends:"scope=function"`, DepScope) takes precedence, as in FastAPI
 // where the scope belongs to the Depends() marker.
 func ProvideScope(s Scope) ProvideOption {
-	return core.ProvideScope(s)
+	return di.ProvideScope(s)
 }
 
 // MaxConcurrency limits concurrent executions of the provider across all
@@ -109,13 +111,13 @@ func ProvideScope(s Scope) ProvideOption {
 // Cleanup holds its slot until the cleanup has run. Cache hits do not take a
 // slot.
 func MaxConcurrency(n int) ProvideOption {
-	return core.MaxConcurrency(n)
+	return di.MaxConcurrency(n)
 }
 
 // Concurrent marks the provider as I/O bound so that it may be resolved in
 // parallel with its siblings (FastAPI Go extension, CLAUDE.md §7).
 func Concurrent(enabled bool) ProvideOption {
-	return core.Concurrent(enabled)
+	return di.Concurrent(enabled)
 }
 
 // Provide registers fn as the provider of T on r (FastAPI: a function

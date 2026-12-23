@@ -5,6 +5,9 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
@@ -82,9 +85,9 @@ func TestAppOptions(t *testing.T) {
 	t.Parallel()
 	gen := func(rc RouteContext) string { return "id-" + rc.Name }
 	cb := NewRouter()
-	ls := func(ctx context.Context, app *App) (State, ShutdownFunc, error) { return nil, nil, nil }
+	ls := func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) { return nil, nil, nil }
 	wh := NewRouter()
-	dep := Dependency{}
+	dep := di.Dependency{}
 
 	tests := []struct {
 		name  string
@@ -185,8 +188,8 @@ func TestAppOptions(t *testing.T) {
 		{"MaxFormFields", []AppOption{MaxFormFields(7)}, func(t *testing.T, a *App) { eq(t, *a.cfg.common.maxFormFields, 7) }},
 		{"MaxFormFiles", []AppOption{MaxFormFiles(0)}, func(t *testing.T, a *App) { eq(t, *a.cfg.common.maxFormFiles, 0) }},
 		{"MaxFormPartSize", []AppOption{MaxFormPartSize(99)}, func(t *testing.T, a *App) { eq(t, *a.cfg.common.maxFormPartSize, int64(99)) }},
-		{"ResponseClass", []AppOption{ResponseClass[HTMLResponse]()}, func(t *testing.T, a *App) {
-			eq(t, a.cfg.common.responseClass, reflect.TypeFor[HTMLResponse]())
+		{"ResponseClass", []AppOption{ResponseClass[responses.HTMLResponse]()}, func(t *testing.T, a *App) {
+			eq(t, a.cfg.common.responseClass, reflect.TypeFor[responses.HTMLResponse]())
 		}},
 		{"GenerateUniqueID", []AppOption{GenerateUniqueID(gen)}, func(t *testing.T, a *App) {
 			eq(t, a.cfg.common.generateUniqueID(RouteContext{Name: "n"}), "id-n")

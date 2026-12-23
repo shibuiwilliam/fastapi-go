@@ -18,6 +18,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -59,9 +62,9 @@ func TestPipelineHandlerErrorKinds(t *testing.T) {
 		body   string
 		report bool
 	}{
-		{"http exception", NewHTTPException(404, "gone"), 404, `{"detail":"gone"}`, false},
-		{"wrapped http exception", fmt.Errorf("outer: %w", NewHTTPException(409, "clash")), 409, `{"detail":"clash"}`, false},
-		{"joined http exception", errors.Join(errors.New("x"), NewHTTPException(410, "old")), 410, `{"detail":"old"}`, false},
+		{"http exception", exceptions.NewHTTPException(404, "gone"), 404, `{"detail":"gone"}`, false},
+		{"wrapped http exception", fmt.Errorf("outer: %w", exceptions.NewHTTPException(409, "clash")), 409, `{"detail":"clash"}`, false},
+		{"joined http exception", errors.Join(errors.New("x"), exceptions.NewHTTPException(410, "old")), 410, `{"detail":"old"}`, false},
 		{"plain error", errors.New("boom"), 500, "Internal Server Error", true},
 		{"wrapper of a plain error", wrapped{errors.New("boom")}, 500, "Internal Server Error", true},
 		{"max bytes", &http.MaxBytesError{Limit: 10}, 413, `{"detail":"Content Too Large"}`, false},
@@ -99,7 +102,7 @@ func TestPipelineHTTPExceptionBodyless(t *testing.T) {
 	t.Parallel()
 	a := New()
 	Get(a, "/x", func(context.Context, struct{}) (any, error) {
-		return nil, &HTTPException{StatusCode: 304, Detail: "ignored", Headers: map[string]string{"ETag": "abc"}}
+		return nil, &exceptions.HTTPException{StatusCode: 304, Detail: "ignored", Headers: map[string]string{"ETag": "abc"}}
 	}, Name("x"))
 	rec, _ := plDo(a, "GET", "/x", "")
 	if rec.Code != 304 || rec.Body.Len() != 0 || rec.Header().Get("ETag") != "abc" || rec.Header().Get("Content-Length") != "" {
@@ -351,7 +354,7 @@ func TestPipelinePlanModes(t *testing.T) {
 		t.Errorf("no content has no response model: %+v", p.model)
 	}
 	if p := plan(func(a *App) {
-		Get(a, "/x", func(context.Context, struct{}) (*JSONResponse, error) { return nil, nil }, Name("x"), ResponseModel[plPlain]())
+		Get(a, "/x", func(context.Context, struct{}) (*responses.JSONResponse, error) { return nil, nil }, Name("x"), ResponseModel[plPlain]())
 	}); p.model != nil {
 		t.Errorf("a Responder is never validated: %+v", p.model)
 	}
@@ -379,7 +382,7 @@ func TestPipelineStatusPriority(t *testing.T) {
 		if route != 0 {
 			opts = append(opts, Status(route))
 		}
-		Get(a, "/"+name, func(_ context.Context, in struct{ Resp *Response }) (any, error) {
+		Get(a, "/"+name, func(_ context.Context, in struct{ Resp *responses.Response }) (any, error) {
 			in.Resp.StatusCode = code
 			return pgAB{1}, nil
 		}, append(opts, Name(name))...)
@@ -398,7 +401,7 @@ func TestPipelineStatusPriority(t *testing.T) {
 func TestPipelineInvalidStatusIsServerError(t *testing.T) {
 	t.Parallel()
 	a := New()
-	Get(a, "/x", func(_ context.Context, in struct{ Resp *Response }) (any, error) {
+	Get(a, "/x", func(_ context.Context, in struct{ Resp *responses.Response }) (any, error) {
 		in.Resp.StatusCode = 150
 		return pgAB{1}, nil
 	}, Name("x"))
@@ -425,7 +428,7 @@ func TestPipelineInjectedResponseIsFreshPerRequest(t *testing.T) {
 	t.Parallel()
 	a := New()
 	Get(a, "/x", func(_ context.Context, in struct {
-		Resp *Response
+		Resp *responses.Response
 		Q    int `query:"q"`
 	}) (any, error) {
 		if len(in.Resp.Headers) != 0 || in.Resp.StatusCode != 0 {
@@ -453,32 +456,32 @@ func TestPipelineInjectedResponseIsFreshPerRequest(t *testing.T) {
 
 func TestPipelineResponderResults(t *testing.T) {
 	t.Parallel()
-	shared := &JSONResponse{Content: pgAB{1}}
+	shared := &responses.JSONResponse{Content: pgAB{1}}
 	a := New()
 	// The injected headers and status are not merged into a Responder.
-	Get(a, "/ptr", func(_ context.Context, in struct{ Resp *Response }) (*JSONResponse, error) {
+	Get(a, "/ptr", func(_ context.Context, in struct{ Resp *responses.Response }) (*responses.JSONResponse, error) {
 		in.Resp.Headers.Set("X-Injected", "1")
 		in.Resp.StatusCode = 299
 		return shared, nil
 	}, Name("ptr"))
 	// A Responder by value, whose pointer implements the interface.
-	Get(a, "/value", func(context.Context, struct{}) (JSONResponse, error) {
-		return JSONResponse{StatusCode: 202, Content: pgAB{2}}, nil
+	Get(a, "/value", func(context.Context, struct{}) (responses.JSONResponse, error) {
+		return responses.JSONResponse{StatusCode: 202, Content: pgAB{2}}, nil
 	}, Name("value"))
-	Get(a, "/iface", func(context.Context, struct{}) (Responder, error) {
-		return ResponderFunc(func(w http.ResponseWriter, r *http.Request) error {
+	Get(a, "/iface", func(context.Context, struct{}) (responses.Responder, error) {
+		return responses.ResponderFunc(func(w http.ResponseWriter, r *http.Request) error {
 			w.Header().Set("X-Func", "1")
 			w.WriteHeader(207)
 			return nil
 		}), nil
 	}, Name("iface"))
 	Get(a, "/any", func(context.Context, struct{}) (any, error) {
-		return NewPlainTextResponse(203, "via any"), nil
+		return responses.NewPlainTextResponse(203, "via any"), nil
 	}, Name("any"))
-	Get(a, "/nil_ptr", func(context.Context, struct{}) (*JSONResponse, error) { return nil, nil }, Name("nil_ptr"))
-	Get(a, "/nil_iface", func(context.Context, struct{}) (Responder, error) { return nil, nil }, Name("nil_iface"))
-	Get(a, "/fails", func(context.Context, struct{}) (Responder, error) {
-		return ResponderFunc(func(http.ResponseWriter, *http.Request) error { return errors.New("render failed") }), nil
+	Get(a, "/nil_ptr", func(context.Context, struct{}) (*responses.JSONResponse, error) { return nil, nil }, Name("nil_ptr"))
+	Get(a, "/nil_iface", func(context.Context, struct{}) (responses.Responder, error) { return nil, nil }, Name("nil_iface"))
+	Get(a, "/fails", func(context.Context, struct{}) (responses.Responder, error) {
+		return responses.ResponderFunc(func(http.ResponseWriter, *http.Request) error { return errors.New("render failed") }), nil
 	}, Name("fails"))
 	plBuild(t, a)
 
@@ -510,22 +513,22 @@ func TestPipelineResponderResults(t *testing.T) {
 
 type plRenderClass struct{}
 
-func (plRenderClass) ResponseClass() ResponseClassInfo {
-	return ResponseClassInfo{MediaType: "application/x-custom", Render: func(status int, content any) (Responder, error) {
-		return &Response{StatusCode: status, Content: []byte(fmt.Sprintf("custom:%s", mustJSON(content))), MediaType: "application/x-custom"}, nil
+func (plRenderClass) ResponseClass() responses.ResponseClassInfo {
+	return responses.ResponseClassInfo{MediaType: "application/x-custom", Render: func(status int, content any) (responses.Responder, error) {
+		return &responses.Response{StatusCode: status, Content: []byte(fmt.Sprintf("custom:%s", mustJSON(content))), MediaType: "application/x-custom"}, nil
 	}}
 }
 
 type plBadClass struct{}
 
-func (plBadClass) ResponseClass() ResponseClassInfo {
-	return ResponseClassInfo{MediaType: "image/png"}
+func (plBadClass) ResponseClass() responses.ResponseClassInfo {
+	return responses.ResponseClassInfo{MediaType: "image/png"}
 }
 
 func TestPipelineCustomRenderClass(t *testing.T) {
 	t.Parallel()
 	a := New()
-	Get(a, "/x", func(_ context.Context, in struct{ Resp *Response }) (any, error) {
+	Get(a, "/x", func(_ context.Context, in struct{ Resp *responses.Response }) (any, error) {
 		in.Resp.Headers.Set("X-Merged", "1")
 		in.Resp.StatusCode = 201
 		return map[string]int{"a": 1}, nil
@@ -556,8 +559,8 @@ func TestPipelineResponseClassDefinitionErrors(t *testing.T) {
 func TestPipelineHTMLClassRendersStringsAndBytes(t *testing.T) {
 	t.Parallel()
 	a := New()
-	Get(a, "/bytes", func(context.Context, struct{}) (any, error) { return []byte("<b>b</b>"), nil }, Name("bytes"), ResponseClass[HTMLResponse]())
-	Get(a, "/typed", func(context.Context, struct{}) (string, error) { return "<i>t</i>", nil }, Name("typed"), ResponseClass[HTMLResponse]())
+	Get(a, "/bytes", func(context.Context, struct{}) (any, error) { return []byte("<b>b</b>"), nil }, Name("bytes"), ResponseClass[responses.HTMLResponse]())
+	Get(a, "/typed", func(context.Context, struct{}) (string, error) { return "<i>t</i>", nil }, Name("typed"), ResponseClass[responses.HTMLResponse]())
 	for p, want := range map[string]string{"/bytes": "<b>b</b>", "/typed": "<i>t</i>"} {
 		rec, _ := plDo(a, "GET", p, "")
 		if rec.Code != 200 || rec.Body.String() != want || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" {
@@ -568,9 +571,9 @@ func TestPipelineHTMLClassRendersStringsAndBytes(t *testing.T) {
 
 // ---- background tasks -----------------------------------------------------------
 
-func plBGApp(tasks func(bg *BackgroundTasks)) *App {
+func plBGApp(tasks func(bg *responses.BackgroundTasks)) *App {
 	a := New()
-	Get(a, "/x", func(_ context.Context, in struct{ BG *BackgroundTasks }) (pgAB, error) {
+	Get(a, "/x", func(_ context.Context, in struct{ BG *responses.BackgroundTasks }) (pgAB, error) {
 		tasks(in.BG)
 		return pgAB{1}, nil
 	}, Name("x"))
@@ -590,7 +593,7 @@ func TestPipelineBackgroundRunsAfterTheResponse(t *testing.T) {
 			return nil
 		}
 	}
-	a := plBGApp(func(bg *BackgroundTasks) {
+	a := plBGApp(func(bg *responses.BackgroundTasks) {
 		bg.AddTask(func(ctx context.Context) error {
 			close(started)
 			<-release
@@ -642,7 +645,7 @@ func TestPipelineBackgroundFailureStopsTheRestAndIsReported(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var ran atomic.Int32
-			a := plBGApp(func(bg *BackgroundTasks) {
+			a := plBGApp(func(bg *responses.BackgroundTasks) {
 				bg.AddTask(func(context.Context) error { ran.Add(1); return nil })
 				bg.AddTask(tc.fail)
 				bg.AddTask(func(context.Context) error { ran.Add(100); return nil })
@@ -660,7 +663,7 @@ func TestPipelineBackgroundFailureStopsTheRestAndIsReported(t *testing.T) {
 			}
 			c.mu.Lock()
 			defer c.mu.Unlock()
-			var be *BackgroundError
+			var be *responses.BackgroundError
 			if len(c.errs) != 1 || !errors.As(c.errs[0], &be) || !strings.Contains(be.Error(), tc.want) {
 				t.Fatalf("reported %v", c.errs)
 			}
@@ -671,7 +674,7 @@ func TestPipelineBackgroundFailureStopsTheRestAndIsReported(t *testing.T) {
 func TestPipelineBackgroundContextOutlivesTheRequest(t *testing.T) {
 	t.Parallel()
 	got := make(chan error, 1)
-	a := plBGApp(func(bg *BackgroundTasks) {
+	a := plBGApp(func(bg *responses.BackgroundTasks) {
 		bg.AddTask(func(ctx context.Context) error {
 			time.Sleep(20 * time.Millisecond)
 			got <- ctx.Err()
@@ -691,7 +694,7 @@ func TestShutdownWaitsForBackgroundTasks(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
 	var finished atomic.Bool
-	a := plBGApp(func(bg *BackgroundTasks) {
+	a := plBGApp(func(bg *responses.BackgroundTasks) {
 		bg.AddTask(func(context.Context) error {
 			<-release
 			finished.Store(true)
@@ -714,7 +717,7 @@ func TestShutdownWaitsForBackgroundTasks(t *testing.T) {
 func TestShutdownCancelsTasksWhenTheDeadlineExpires(t *testing.T) {
 	t.Parallel()
 	cancelled := make(chan struct{})
-	a := plBGApp(func(bg *BackgroundTasks) {
+	a := plBGApp(func(bg *responses.BackgroundTasks) {
 		bg.AddTask(func(ctx context.Context) error {
 			<-ctx.Done()
 			close(cancelled)
@@ -743,10 +746,10 @@ func TestPipelineResponderBackgroundIsNotLost(t *testing.T) {
 	t.Parallel()
 	var ran atomic.Int32
 	a := New()
-	Get(a, "/x", func(_ context.Context, in struct{ BG *BackgroundTasks }) (Responder, error) {
+	Get(a, "/x", func(_ context.Context, in struct{ BG *responses.BackgroundTasks }) (responses.Responder, error) {
 		in.BG.AddTask(func(context.Context) error { ran.Add(1); return nil })
 		// A Responder of a user-defined type has no Background field.
-		return ResponderFunc(func(w http.ResponseWriter, r *http.Request) error {
+		return responses.ResponderFunc(func(w http.ResponseWriter, r *http.Request) error {
 			_, err := io.WriteString(w, "custom")
 			return err
 		}), nil
@@ -762,9 +765,9 @@ func TestPipelineResponderBackgroundIsNotLost(t *testing.T) {
 
 func TestPipelineSharedResponderIsNotMutated(t *testing.T) {
 	t.Parallel()
-	shared := NewJSONResponse(0, pgAB{1})
+	shared := responses.NewJSONResponse(0, pgAB{1})
 	a := New()
-	Get(a, "/x", func(_ context.Context, in struct{ BG *BackgroundTasks }) (*JSONResponse, error) {
+	Get(a, "/x", func(_ context.Context, in struct{ BG *responses.BackgroundTasks }) (*responses.JSONResponse, error) {
 		in.BG.AddTask(func(context.Context) error { return nil })
 		return shared, nil
 	}, Name("x"))
@@ -788,8 +791,8 @@ func TestPipelineConcurrentRequests(t *testing.T) {
 		ID  int    `path:"id"`
 		Q   string `query:"q" default:"none"`
 		B   pgBody `body:""`
-		Res *Response
-		BG  *BackgroundTasks
+		Res *responses.Response
+		BG  *responses.BackgroundTasks
 	}) (pgBody, error) {
 		in.Res.Headers.Set("X-Id", itoa(in.ID))
 		in.BG.AddTask(func(context.Context) error { return nil })
@@ -871,21 +874,21 @@ func TestPipelineInvalidUTF8RawBodyIs422(t *testing.T) {
 
 func TestPipelineAttachesTasksToEveryBuiltInResponse(t *testing.T) {
 	t.Parallel()
-	for name, mk := range map[string]func() Responder{
-		"Response":          func() Responder { return NewResponse(200, []byte("x"), "text/plain") },
-		"JSONResponse":      func() Responder { return NewJSONResponse(0, 1) },
-		"HTMLResponse":      func() Responder { return NewHTMLResponse(0, "x") },
-		"PlainTextResponse": func() Responder { return NewPlainTextResponse(0, "x") },
-		"RedirectResponse":  func() Responder { return NewRedirectResponse("/x") },
-		"StreamingResponse": func() Responder {
-			return NewStreamingResponse(StreamChunks(func(yield func([]byte) bool) { yield([]byte("x")) }), "text/plain")
+	for name, mk := range map[string]func() responses.Responder{
+		"Response":          func() responses.Responder { return responses.NewResponse(200, []byte("x"), "text/plain") },
+		"JSONResponse":      func() responses.Responder { return responses.NewJSONResponse(0, 1) },
+		"HTMLResponse":      func() responses.Responder { return responses.NewHTMLResponse(0, "x") },
+		"PlainTextResponse": func() responses.Responder { return responses.NewPlainTextResponse(0, "x") },
+		"RedirectResponse":  func() responses.Responder { return responses.NewRedirectResponse("/x") },
+		"StreamingResponse": func() responses.Responder {
+			return responses.NewStreamingResponse(responses.StreamChunks(func(yield func([]byte) bool) { yield([]byte("x")) }), "text/plain")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var ran atomic.Int32
 			a := New()
-			Get(a, "/x", func(_ context.Context, in struct{ BG *BackgroundTasks }) (Responder, error) {
+			Get(a, "/x", func(_ context.Context, in struct{ BG *responses.BackgroundTasks }) (responses.Responder, error) {
 				in.BG.AddTask(func(context.Context) error { ran.Add(1); return nil })
 				return mk(), nil
 			}, Name("x"))
@@ -1063,11 +1066,11 @@ func TestShutdownWaitsForTasksBeforeTheLifespanShutdown(t *testing.T) {
 	var resource atomic.Bool // open while true
 	var usedAfterClose atomic.Bool
 	release := make(chan struct{})
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		resource.Store(true)
 		return nil, func(context.Context) error { resource.Store(false); return nil }, nil
 	}))
-	Get(a, "/x", func(_ context.Context, in struct{ BG *BackgroundTasks }) (pgAB, error) {
+	Get(a, "/x", func(_ context.Context, in struct{ BG *responses.BackgroundTasks }) (pgAB, error) {
 		in.BG.AddTask(func(context.Context) error {
 			<-release
 			if !resource.Load() {
@@ -1105,7 +1108,7 @@ func TestPipelineBadHTTPExceptionStatusIsServerError(t *testing.T) {
 			t.Parallel()
 			a := New()
 			Get(a, "/x", func(context.Context, struct{}) (any, error) {
-				return nil, &HTTPException{StatusCode: status, Detail: "x"}
+				return nil, &exceptions.HTTPException{StatusCode: status, Detail: "x"}
 			}, Name("x"))
 			rec, c := plDo(a, "GET", "/x", "")
 			if rec.Code != 500 || rec.Body.String() != "Internal Server Error" || len(c.errs) != 1 {
@@ -1115,7 +1118,7 @@ func TestPipelineBadHTTPExceptionStatusIsServerError(t *testing.T) {
 	}
 	// 101 is the one interim status that can be a final response.
 	a := New()
-	Get(a, "/x", func(context.Context, struct{}) (any, error) { return nil, NewHTTPException(101, nil) }, Name("x"))
+	Get(a, "/x", func(context.Context, struct{}) (any, error) { return nil, exceptions.NewHTTPException(101, nil) }, Name("x"))
 	if rec, _ := plDo(a, "GET", "/x", ""); rec.Code != 101 {
 		t.Fatalf("101 = %d", rec.Code)
 	}
@@ -1125,8 +1128,8 @@ func TestPipelineBadHTTPExceptionStatusIsServerError(t *testing.T) {
 
 type plOrderClass struct{}
 
-func (plOrderClass) ResponseClass() ResponseClassInfo {
-	return ResponseClassInfo{MediaType: "text/x-order", Render: func(status int, content any) (Responder, error) {
+func (plOrderClass) ResponseClass() responses.ResponseClassInfo {
+	return responses.ResponseClassInfo{MediaType: "text/x-order", Render: func(status int, content any) (responses.Responder, error) {
 		obj, ok := content.(*schema.Object)
 		if !ok {
 			return nil, fmt.Errorf("content is %T", content)
@@ -1135,7 +1138,7 @@ func (plOrderClass) ResponseClass() ResponseClassInfo {
 		for k := range obj.Keys() {
 			keys = append(keys, k)
 		}
-		return NewPlainTextResponse(status, strings.Join(keys, ",")), nil
+		return responses.NewPlainTextResponse(status, strings.Join(keys, ",")), nil
 	}}
 }
 
@@ -1178,8 +1181,8 @@ func TestPipelineTransportErrorsAreNotReported(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			a := New()
-			Get(a, "/x", func(context.Context, struct{}) (Responder, error) {
-				return ResponderFunc(func(http.ResponseWriter, *http.Request) error { return tc.err }), nil
+			Get(a, "/x", func(context.Context, struct{}) (responses.Responder, error) {
+				return responses.ResponderFunc(func(http.ResponseWriter, *http.Request) error { return tc.err }), nil
 			}, Name("x"))
 			rec, c := plDo(a, "GET", "/x", "")
 			if (len(c.errs) > 0) != tc.report {
@@ -1201,7 +1204,7 @@ func TestPipelineBrokenPipeOnWrite(t *testing.T) {
 	t.Parallel()
 	a := New()
 	Get(a, "/x", func(context.Context, struct{}) (pgAB, error) { return pgAB{1}, nil }, Name("x"))
-	Get(a, "/err", func(context.Context, struct{}) (any, error) { return nil, NewHTTPException(404, "gone") }, Name("err"))
+	Get(a, "/err", func(context.Context, struct{}) (any, error) { return nil, exceptions.NewHTTPException(404, "gone") }, Name("err"))
 	Post(a, "/bad", func(_ context.Context, in struct {
 		B pgBody `body:""`
 	}) (any, error) {

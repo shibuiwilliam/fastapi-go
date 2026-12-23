@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -49,7 +50,7 @@ func (a *App) reportBackground(r *http.Request, err error) {
 	if srverr.Report(r.Context(), err) {
 		return
 	}
-	var be *BackgroundError
+	var be *responses.BackgroundError
 	if errors.As(err, &be) && len(be.Stack) > 0 {
 		slog.ErrorContext(r.Context(), "fastapi: a background task panicked", "error", err.Error(), "stack", string(be.Stack))
 		return
@@ -66,7 +67,7 @@ func logUnhandled(r *http.Request, msg string, err error, stack []byte) {
 	slog.ErrorContext(r.Context(), msg, "error", err)
 }
 
-func isDisconnect(err error) bool { return errors.Is(err, ErrClientDisconnect) }
+func isDisconnect(err error) bool { return errors.Is(err, responses.ErrClientDisconnect) }
 
 // taskRegistry tracks the goroutines that run background tasks, so that Shutdown
 // waits for them (api.md §6) and tests can wait for one request's tasks. Its zero

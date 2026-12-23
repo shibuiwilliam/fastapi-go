@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
@@ -28,8 +29,8 @@ const (
 )
 
 var (
-	eventSourceType    = reflect.TypeFor[EventSourceResponse]()
-	serverSentEventTyp = reflect.TypeFor[ServerSentEvent]()
+	eventSourceType    = reflect.TypeFor[responses.EventSourceResponse]()
+	serverSentEventTyp = reflect.TypeFor[responses.ServerSentEvent]()
 )
 
 // combineCommon merges two adjacent levels of defaults, parent being the

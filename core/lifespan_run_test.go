@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 )
 
 // Lifespan here is the skeleton: the function given to Lifespan runs at Startup,
@@ -36,7 +38,7 @@ func TestStartupBuilds(t *testing.T) {
 func TestStartupBuildFailureDoesNotRunLifespan(t *testing.T) {
 	t.Parallel()
 	ran := false
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		ran = true
 		return nil, nil, nil
 	}))
@@ -51,10 +53,10 @@ func TestLifespanRunsInOrder(t *testing.T) {
 	t.Parallel()
 	var events []string
 	var gotApp *App
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		gotApp = app
 		events = append(events, "startup")
-		return State{"k": 1}, func(ctx context.Context) error {
+		return datastructures.State{"k": 1}, func(ctx context.Context) error {
 			events = append(events, "shutdown")
 			return nil
 		}, nil
@@ -78,7 +80,7 @@ func TestLifespanContextIsPassed(t *testing.T) {
 	t.Parallel()
 	type key struct{}
 	var gotStart, gotStop any
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		gotStart = ctx.Value(key{})
 		return nil, func(ctx context.Context) error { gotStop = ctx.Value(key{}); return nil }, nil
 	}))
@@ -98,9 +100,9 @@ func TestStartupErrorAbortsAndIsReturned(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("cannot connect")
 	shut := false
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		// A shutdown function returned together with an error must not run.
-		return State{"k": 1}, func(context.Context) error { shut = true; return nil }, boom
+		return datastructures.State{"k": 1}, func(context.Context) error { shut = true; return nil }, boom
 	}))
 	if err := a.Startup(context.Background()); !errors.Is(err, boom) {
 		t.Fatalf("Startup() = %v", err)
@@ -118,7 +120,7 @@ func TestStartupErrorAbortsAndIsReturned(t *testing.T) {
 
 func TestStartupPanicBecomesError(t *testing.T) {
 	t.Parallel()
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) { panic("kaboom") }))
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) { panic("kaboom") }))
 	err := a.Startup(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "kaboom") {
 		t.Fatalf("Startup() = %v", err)
@@ -128,7 +130,7 @@ func TestStartupPanicBecomesError(t *testing.T) {
 func TestShutdownErrorIsReturned(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("close failed")
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		return nil, func(context.Context) error { return boom }, nil
 	}))
 	if err := a.Startup(context.Background()); err != nil {
@@ -141,7 +143,7 @@ func TestShutdownErrorIsReturned(t *testing.T) {
 
 func TestShutdownPanicBecomesError(t *testing.T) {
 	t.Parallel()
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		return nil, func(context.Context) error { panic("kaboom") }, nil
 	}))
 	_ = a.Startup(context.Background())
@@ -154,7 +156,7 @@ func TestShutdownPanicBecomesError(t *testing.T) {
 func TestShutdownRunsOnce(t *testing.T) {
 	t.Parallel()
 	n := 0
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		return nil, func(context.Context) error { n++; return nil }, nil
 	}))
 	_ = a.Startup(context.Background())
@@ -186,9 +188,9 @@ func TestStartupTwiceIsAnError(t *testing.T) {
 func TestLifespanCanRestart(t *testing.T) {
 	t.Parallel()
 	starts := 0
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		starts++
-		return State{"n": starts}, nil, nil
+		return datastructures.State{"n": starts}, nil, nil
 	}))
 	for i := 1; i <= 2; i++ {
 		if err := a.Startup(context.Background()); err != nil {
@@ -210,7 +212,7 @@ func TestLifespanConcurrentStartup(t *testing.T) {
 	t.Parallel()
 	var runs int
 	var mu sync.Mutex
-	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		mu.Lock()
 		runs++
 		mu.Unlock()

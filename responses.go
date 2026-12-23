@@ -10,6 +10,8 @@ import (
 	"net/http"
 
 	"github.com/shibuiwilliam/fastapi-go/core"
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 )
 
 // Responder is a response that writes itself (Starlette: Response.__call__). A
@@ -27,80 +29,80 @@ import (
 // return a task's failure as a *BackgroundError. The response is already
 // delivered, so callers must only log it and must not abort the connection.
 //
-// See [core.Responder] for the methods.
-type Responder = core.Responder
+// See [responses.Responder] for the methods.
+type Responder = responses.Responder
 
 // ResponderFunc adapts a function to Responder. Wrap any http.Handler with
 // ResponderFunc(func(w, r) error { h.ServeHTTP(w, r); return nil }).
 //
-// See [core.ResponderFunc] for the methods.
-type ResponderFunc = core.ResponderFunc
+// See [responses.ResponderFunc] for the methods.
+type ResponderFunc = responses.ResponderFunc
 
 // Response is a response with a raw body (Starlette: Response). A field of type
 // *Response in an input struct receives a temporary response whose status,
 // headers and cookies are applied to the final response (FastAPI: a Response
 // parameter).
 //
-// See [core.Response] for the methods.
-type Response = core.Response
+// See [responses.Response] for the methods.
+type Response = responses.Response
 
 // NewResponse returns a *Response with the given status, body and media type.
 func NewResponse(status int, content []byte, mediaType string) *Response {
-	return core.NewResponse(status, content, mediaType)
+	return responses.NewResponse(status, content, mediaType)
 }
 
 // JSONResponse renders Content as compact JSON (Starlette: JSONResponse). NaN and
 // infinities are an error, as with Starlette's allow_nan=False.
 //
-// See [core.JSONResponse] for the methods.
-type JSONResponse = core.JSONResponse
+// See [responses.JSONResponse] for the methods.
+type JSONResponse = responses.JSONResponse
 
 // NewJSONResponse returns a *JSONResponse.
 func NewJSONResponse(status int, content any) *JSONResponse {
-	return core.NewJSONResponse(status, content)
+	return responses.NewJSONResponse(status, content)
 }
 
 // HTMLResponse renders an HTML string (Starlette: HTMLResponse).
 //
-// See [core.HTMLResponse] for the methods.
-type HTMLResponse = core.HTMLResponse
+// See [responses.HTMLResponse] for the methods.
+type HTMLResponse = responses.HTMLResponse
 
 // NewHTMLResponse returns an *HTMLResponse.
 func NewHTMLResponse(status int, content string) *HTMLResponse {
-	return core.NewHTMLResponse(status, content)
+	return responses.NewHTMLResponse(status, content)
 }
 
 // PlainTextResponse renders a text string (Starlette: PlainTextResponse).
 //
-// See [core.PlainTextResponse] for the methods.
-type PlainTextResponse = core.PlainTextResponse
+// See [responses.PlainTextResponse] for the methods.
+type PlainTextResponse = responses.PlainTextResponse
 
 // NewPlainTextResponse returns a *PlainTextResponse.
 func NewPlainTextResponse(status int, content string) *PlainTextResponse {
-	return core.NewPlainTextResponse(status, content)
+	return responses.NewPlainTextResponse(status, content)
 }
 
 // RedirectResponse redirects to URL (Starlette: RedirectResponse). A zero
 // StatusCode means 307.
 //
-// See [core.RedirectResponse] for the methods.
-type RedirectResponse = core.RedirectResponse
+// See [responses.RedirectResponse] for the methods.
+type RedirectResponse = responses.RedirectResponse
 
 // NewRedirectResponse returns a *RedirectResponse with status 307.
 func NewRedirectResponse(url string) *RedirectResponse {
-	return core.NewRedirectResponse(url)
+	return responses.NewRedirectResponse(url)
 }
 
 // ResponseClassInfo describes a response class.
-type ResponseClassInfo = core.ResponseClassInfo
+type ResponseClassInfo = responses.ResponseClassInfo
 
 // ResponseClassType is the constraint of ResponseClass. It is implemented with a
 // value receiver by JSONResponse, HTMLResponse, PlainTextResponse, Response,
 // StreamingResponse and EventSourceResponse, and can be implemented by
 // user-defined response types (FastAPI: custom response classes).
 //
-// See [core.ResponseClassType] for the methods.
-type ResponseClassType = core.ResponseClassType
+// See [responses.ResponseClassType] for the methods.
+type ResponseClassType = responses.ResponseClassType
 
 // FileResponse sends a file with Range, ETag and Last-Modified support
 // (Starlette: FileResponse). See WriteResponse for the exact behaviour.
@@ -111,31 +113,31 @@ type ResponseClassType = core.ResponseClassType
 // NewFileResponseFS to serve a file of an fs.FS such as an embed.FS; names in
 // an fs.FS cannot leave it.
 //
-// See [core.FileResponse] for the methods.
-type FileResponse = core.FileResponse
+// See [responses.FileResponse] for the methods.
+type FileResponse = responses.FileResponse
 
 // NewFileResponse returns a *FileResponse for the operating-system file path.
 func NewFileResponse(path string) *FileResponse {
-	return core.NewFileResponse(path)
+	return responses.NewFileResponse(path)
 }
 
 // NewFileResponseFS returns a *FileResponse for the file name inside fsys, for
 // example an embed.FS.
 func NewFileResponseFS(fsys fs.FS, name string) *FileResponse {
-	return core.NewFileResponseFS(fsys, name)
+	return responses.NewFileResponseFS(fsys, name)
 }
 
 // FileETag returns the ETag that FileResponse sends for a file with this stat
 // (Starlette: FileResponse.set_stat_headers): the quoted MD5 of the modification
 // time and the size. StaticFiles-like handlers use it for conditional requests.
 func FileETag(info fs.FileInfo) string {
-	return core.FileETag(info)
+	return responses.FileETag(info)
 }
 
 // FileLastModified returns the Last-Modified value that FileResponse sends for a
 // file with this stat.
 func FileLastModified(info fs.FileInfo) string {
-	return core.FileLastModified(info)
+	return responses.FileLastModified(info)
 }
 
 // IsNotModified reports whether a 304 can be sent instead of the file
@@ -147,14 +149,14 @@ func FileLastModified(info fs.FileInfo) string {
 // is compared with Last-Modified; the date is read leniently like
 // email.utils.parsedate, which ignores the time zone.
 func IsNotModified(respHeader, reqHeader http.Header) bool {
-	return core.IsNotModified(respHeader, reqHeader)
+	return responses.IsNotModified(respHeader, reqHeader)
 }
 
 // NewNotModifiedResponse returns the 304 response StaticFiles sends in place of
 // a file (Starlette: NotModifiedResponse): no body, and only the Cache-Control,
 // Content-Location, Date, ETag, Expires and Vary headers of respHeader.
 func NewNotModifiedResponse(respHeader http.Header) *Response {
-	return core.NewNotModifiedResponse(respHeader)
+	return responses.NewNotModifiedResponse(respHeader)
 }
 
 // StreamingResponse streams chunks (Starlette: StreamingResponse). Each chunk
@@ -163,12 +165,12 @@ func NewNotModifiedResponse(respHeader http.Header) *Response {
 // disconnects. See WriteResponse for the full contract and StreamChunks,
 // StreamChunksErr and StreamReader for adapters from iter.Seq and io.Reader.
 //
-// See [core.StreamingResponse] for the methods.
-type StreamingResponse = core.StreamingResponse
+// See [responses.StreamingResponse] for the methods.
+type StreamingResponse = responses.StreamingResponse
 
 // NewStreamingResponse returns a *StreamingResponse with status 200.
 func NewStreamingResponse(content iter.Seq2[[]byte, error], mediaType string) *StreamingResponse {
-	return core.NewStreamingResponse(content, mediaType)
+	return responses.NewStreamingResponse(content, mediaType)
 }
 
 // EventSourceResponse is the Server-Sent Events response class (FastAPI:
@@ -178,20 +180,20 @@ func NewStreamingResponse(content iter.Seq2[[]byte, error], mediaType string) *S
 // Cache-Control: no-cache and X-Accel-Buffering: no are set. Items of type
 // ServerSentEvent control the event fields.
 //
-// See [core.EventSourceResponse] for the methods.
-type EventSourceResponse = core.EventSourceResponse
+// See [responses.EventSourceResponse] for the methods.
+type EventSourceResponse = responses.EventSourceResponse
 
 // ServerSentEvent is one SSE event with explicit fields (FastAPI:
 // fastapi.sse.ServerSentEvent). Data is JSON-encoded; RawData is sent as is;
 // they are mutually exclusive.
-type ServerSentEvent = core.ServerSentEvent
+type ServerSentEvent = responses.ServerSentEvent
 
 // StreamChan adapts a channel of chunks to the content of a StreamingResponse:
 // the stream ends when ch is closed, or with the context's error when ctx is
 // cancelled first. Whoever sends on ch must also watch ctx, or the sender
 // blocks forever once the stream stopped reading.
 func StreamChan[T ~string | ~[]byte](ctx context.Context, ch <-chan T) iter.Seq2[[]byte, error] {
-	return core.StreamChan[T](ctx, ch)
+	return responses.StreamChan[T](ctx, ch)
 }
 
 // StreamChunks adapts a sequence of string or []byte chunks to the content of a
@@ -199,13 +201,13 @@ func StreamChan[T ~string | ~[]byte](ctx context.Context, ch <-chan T) iter.Seq2
 // It corresponds to passing a generator to Starlette's StreamingResponse. Chunks
 // are sent untouched; stopping the iteration stops seq.
 func StreamChunks[T ~string | ~[]byte](seq iter.Seq[T]) iter.Seq2[[]byte, error] {
-	return core.StreamChunks[T](seq)
+	return responses.StreamChunks[T](seq)
 }
 
 // StreamChunksErr is StreamChunks for a sequence that can fail: the first
 // non-nil error ends the stream and is returned by WriteResponse.
 func StreamChunksErr[T ~string | ~[]byte](seq iter.Seq2[T, error]) iter.Seq2[[]byte, error] {
-	return core.StreamChunksErr[T](seq)
+	return responses.StreamChunksErr[T](seq)
 }
 
 // StreamReader adapts r to the content of a StreamingResponse, reading it in
@@ -225,7 +227,7 @@ func StreamChunksErr[T ~string | ~[]byte](seq iter.Seq2[T, error]) iter.Seq2[[]b
 // implement io.Closer, and closed by the caller. Close is called at most once.
 // A read error other than io.EOF is yielded and ends the stream.
 func StreamReader(ctx context.Context, r io.Reader, opts ...StreamReaderOption) iter.Seq2[[]byte, error] {
-	return core.StreamReader(ctx, r, opts...)
+	return responses.StreamReader(ctx, r, opts...)
 }
 
 // StreamReaderKeepOpen makes StreamReader leave r alone: it is never closed,
@@ -234,43 +236,43 @@ func StreamReader(ctx context.Context, r io.Reader, opts ...StreamReaderOption) 
 // cancellation; it must return on its own (a deadline on a net.Conn, for
 // example), and the stream waits for it.
 func StreamReaderKeepOpen() StreamReaderOption {
-	return core.StreamReaderKeepOpen()
+	return responses.StreamReaderKeepOpen()
 }
 
 // StreamReaderOption configures StreamReader.
-type StreamReaderOption = core.StreamReaderOption
+type StreamReaderOption = responses.StreamReaderOption
 
 // CookieOption changes an attribute of the cookie written by DeleteCookie
 // (Starlette: the secure, httponly, samesite and partitioned parameters of
 // delete_cookie). SetCookie takes the same attributes from *http.Cookie.
-type CookieOption = core.CookieOption
+type CookieOption = responses.CookieOption
 
 // CookieHTTPOnly adds the HttpOnly attribute.
 func CookieHTTPOnly() CookieOption {
-	return core.CookieHTTPOnly()
+	return responses.CookieHTTPOnly()
 }
 
 // CookiePartitioned adds the Partitioned attribute (CHIPS).
 func CookiePartitioned() CookieOption {
-	return core.CookiePartitioned()
+	return responses.CookiePartitioned()
 }
 
 // CookieSameSite sets the SameSite attribute. http.SameSiteDefaultMode omits it
 // (Starlette: samesite=None); the default is http.SameSiteLaxMode.
 func CookieSameSite(s http.SameSite) CookieOption {
-	return core.CookieSameSite(s)
+	return responses.CookieSameSite(s)
 }
 
 // CookieSecure adds the Secure attribute.
 func CookieSecure() CookieOption {
-	return core.CookieSecure()
+	return responses.CookieSecure()
 }
 
 // ValidCookieName reports whether SetCookie and DeleteCookie accept name: a
 // non-empty run of cookie token characters that is not the name of a cookie
 // attribute (Path, Max-Age, ...), case-insensitively.
 func ValidCookieName(name string) bool {
-	return core.ValidCookieName(name)
+	return responses.ValidCookieName(name)
 }
 
 // BackgroundTasks runs functions after the response has been sent (FastAPI:
@@ -283,13 +285,13 @@ func ValidCookieName(name string) bool {
 // graceful-shutdown timeout expires; the server waits for running tasks during
 // shutdown.
 //
-// See [core.BackgroundTasks] for the methods.
-type BackgroundTasks = core.BackgroundTasks
+// See [responses.BackgroundTasks] for the methods.
+type BackgroundTasks = responses.BackgroundTasks
 
 // NewBackgroundTasks returns an empty task list, for use with a Responder's
 // Background field.
 func NewBackgroundTasks() *BackgroundTasks {
-	return core.NewBackgroundTasks()
+	return responses.NewBackgroundTasks()
 }
 
 // BackgroundError is returned by the WriteResponse of the response classes when
@@ -299,72 +301,72 @@ func NewBackgroundTasks() *BackgroundTasks {
 // background task surfaces after the response is sent). Remaining tasks of the
 // list were not run.
 //
-// See [core.BackgroundError] for the methods.
-type BackgroundError = core.BackgroundError
+// See [responses.BackgroundError] for the methods.
+type BackgroundError = responses.BackgroundError
 
 // HTTPException is an error that produces an HTTP error response (FastAPI:
 // fastapi.HTTPException). The default handler responds with
 // {"detail": Detail}, the status code and the headers; a nil Detail becomes the
 // status phrase ("Not Found"). Return it from handlers, providers and cleanups.
 //
-// See [core.HTTPException] for the methods.
-type HTTPException = core.HTTPException
+// See [exceptions.HTTPException] for the methods.
+type HTTPException = exceptions.HTTPException
 
 // NewHTTPException returns an *HTTPException. Set Headers on the result, or use
 // a composite literal, to add headers such as WWW-Authenticate.
 func NewHTTPException(status int, detail any) *HTTPException {
-	return core.NewHTTPException(status, detail)
+	return exceptions.NewHTTPException(status, detail)
 }
 
 // WebSocketException closes a WebSocket with Code and Reason (FastAPI:
 // fastapi.WebSocketException).
 //
-// See [core.WebSocketException] for the methods.
-type WebSocketException = core.WebSocketException
+// See [exceptions.WebSocketException] for the methods.
+type WebSocketException = exceptions.WebSocketException
 
 // NewWebSocketException returns a *WebSocketException.
 func NewWebSocketException(code int, reason string) *WebSocketException {
-	return core.NewWebSocketException(code, reason)
+	return exceptions.NewWebSocketException(code, reason)
 }
 
 // EndpointContext identifies the endpoint in validation errors (FastAPI:
 // fastapi.exceptions.EndpointContext).
-type EndpointContext = core.EndpointContext
+type EndpointContext = exceptions.EndpointContext
 
 // RequestValidationError reports invalid request input (FastAPI:
 // RequestValidationError). The default handler responds 422 with
 // {"detail": Errors()}.
 //
-// See [core.RequestValidationError] for the methods.
-type RequestValidationError = core.RequestValidationError
+// See [exceptions.RequestValidationError] for the methods.
+type RequestValidationError = exceptions.RequestValidationError
 
 // WebSocketRequestValidationError reports invalid WebSocket input (FastAPI:
 // WebSocketRequestValidationError). The connection is closed with code 1008.
 //
-// See [core.WebSocketRequestValidationError] for the methods.
-type WebSocketRequestValidationError = core.WebSocketRequestValidationError
+// See [exceptions.WebSocketRequestValidationError] for the methods.
+type WebSocketRequestValidationError = exceptions.WebSocketRequestValidationError
 
 // ResponseValidationError reports a handler result that does not satisfy the
 // response model (FastAPI: ResponseValidationError). It has no default handler
 // and becomes a 500.
 //
-// See [core.ResponseValidationError] for the methods.
-type ResponseValidationError = core.ResponseValidationError
+// See [exceptions.ResponseValidationError] for the methods.
+type ResponseValidationError = exceptions.ResponseValidationError
 
 // DependencyScopeError reports an invalid use of dependency scopes (FastAPI:
 // DependencyScopeError). Static violations are reported by Build; a missing
 // lifespan dependency at request time is reported as this error (500).
 //
-// See [core.DependencyScopeError] for the methods.
-type DependencyScopeError = core.DependencyScopeError
+// See [exceptions.DependencyScopeError] for the methods.
+type DependencyScopeError = exceptions.DependencyScopeError
 
 // BuildError collects every definition error found by Build, so that a wrong
 // app is reported completely at startup instead of one error per run (FastAPI
 // raises the first one). Retrieve it with errors.As; errors.Is and errors.As
 // also look into the collected errors.
 //
-// See [core.BuildError] for the methods.
-type BuildError = core.BuildError
+// See [exceptions.BuildError] for the methods.
+type BuildError = exceptions.BuildError
 
 // ExceptionHandler registers h for errors that match E with errors.As (FastAPI:
 // @app.exception_handler(ExcClass)). E is inferred from h. Registering for E =

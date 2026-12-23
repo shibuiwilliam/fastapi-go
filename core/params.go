@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"sync"
 
+	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -285,8 +286,8 @@ func dependantOf(t reflect.Type) (*dependant, error) {
 }
 
 var (
-	resolveHookType = reflect.TypeFor[ResolveHook]()
-	cleanupHookType = reflect.TypeFor[CleanupHook]()
+	resolveHookType = reflect.TypeFor[di.ResolveHook]()
+	cleanupHookType = reflect.TypeFor[di.CleanupHook]()
 )
 
 // analyzer carries the state of one analysis.

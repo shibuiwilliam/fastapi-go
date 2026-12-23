@@ -3,9 +3,11 @@ package core
 import (
 	"reflect"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 )
 
-func parseURLEncoded(chunks [][]byte, li formLimits) ([]FormItem, error) {
+func parseURLEncoded(chunks [][]byte, li formLimits) ([]datastructures.FormItem, error) {
 	p := urlencodedParser{limits: li.withDefaults()}
 	for _, c := range chunks {
 		if err := p.write(c); err != nil {
@@ -25,7 +27,7 @@ func TestURLEncodedParserChunking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []FormItem{{Key: "a", Value: "1"}, {Key: "b", Value: "€"}, {Key: "flag"}, {Key: "c", Value: "x=y"}, {Key: "", Value: "v"}, {Key: "d", Value: " "}}
+	want := []datastructures.FormItem{{Key: "a", Value: "1"}, {Key: "b", Value: "€"}, {Key: "flag"}, {Key: "c", Value: "x=y"}, {Key: "", Value: "v"}, {Key: "d", Value: " "}}
 	if !reflect.DeepEqual(whole, want) {
 		t.Fatalf("items = %+v", whole)
 	}

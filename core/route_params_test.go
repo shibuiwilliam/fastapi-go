@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 )
 
 // Expectations come from the reference implementation:
@@ -70,7 +73,7 @@ type (
 	rpWSOK struct {
 		ID int `path:"id"`
 		C  HTTPConnection
-		BG *BackgroundTasks
+		BG *responses.BackgroundTasks
 	}
 	rpBroken struct {
 		IDs []int `path:"item_id"`
@@ -97,7 +100,7 @@ func rpWSOKH(_ context.Context, _ *WebSocket, _ rpWSOK) error               { re
 func buildErrors(t *testing.T, a *App) []error {
 	t.Helper()
 	err := a.Build()
-	var be *BuildError
+	var be *exceptions.BuildError
 	if err == nil {
 		return nil
 	}

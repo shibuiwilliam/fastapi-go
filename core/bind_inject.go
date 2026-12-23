@@ -3,6 +3,8 @@ package core
 import (
 	"reflect"
 
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
 
@@ -14,9 +16,9 @@ type injectValues struct {
 	request  *Request
 	conn     HTTPConnection
 	ws       *WebSocket
-	response *Response
-	bg       *BackgroundTasks
-	scopes   SecurityScopes
+	response *responses.Response
+	bg       *responses.BackgroundTasks
+	scopes   di.SecurityScopes
 }
 
 // inject sets the injected fields of root (FastAPI: the request, websocket,
