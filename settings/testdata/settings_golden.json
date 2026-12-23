@@ -11061,6 +11061,2148 @@
    "tags": {
     "min_length": "3"
    }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "ge": "1 minute"
+     },
+     "msg": "Input should be greater than or equal to 1 minute",
+     "type": "greater_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT0S",
+   "ok": false,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "ge": "1 minute"
+     },
+     "msg": "Input should be greater than or equal to 1 minute",
+     "type": "greater_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT1S",
+   "ok": false,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "ge": "1 minute"
+     },
+     "msg": "Input should be greater than or equal to 1 minute",
+     "type": "greater_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT59S",
+   "ok": false,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1M",
+   "ok": true,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT61S",
+   "ok": true,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1H",
+   "ok": true,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "ge": "1 minute"
+     },
+     "msg": "Input should be greater than or equal to 1 minute",
+     "type": "greater_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "-PT1S",
+   "ok": false,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "1 day, 00:00:00",
+   "ok": true,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "P1DT1H",
+   "ok": true,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "00:01:00",
+   "ok": true,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "60",
+   "ok": false,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "59.5",
+   "ok": false,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "invalid digit in duration"
+     },
+     "msg": "Input should be a valid timedelta, invalid digit in duration",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "ge": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "1 minute"
+     },
+     "msg": "Input should be greater than 1 minute",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT0S",
+   "ok": false,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "1 minute"
+     },
+     "msg": "Input should be greater than 1 minute",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT1S",
+   "ok": false,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "1 minute"
+     },
+     "msg": "Input should be greater than 1 minute",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT59S",
+   "ok": false,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "1 minute"
+     },
+     "msg": "Input should be greater than 1 minute",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT1M",
+   "ok": false,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT61S",
+   "ok": true,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1H",
+   "ok": true,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "1 minute"
+     },
+     "msg": "Input should be greater than 1 minute",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "-PT1S",
+   "ok": false,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "1 day, 00:00:00",
+   "ok": true,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "P1DT1H",
+   "ok": true,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "1 minute"
+     },
+     "msg": "Input should be greater than 1 minute",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "00:01:00",
+   "ok": false,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "60",
+   "ok": false,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "59.5",
+   "ok": false,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "invalid digit in duration"
+     },
+     "msg": "Input should be a valid timedelta, invalid digit in duration",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "gt": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT0S",
+   "ok": true,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1S",
+   "ok": true,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT59S",
+   "ok": true,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1M",
+   "ok": true,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "le": "1 minute"
+     },
+     "msg": "Input should be less than or equal to 1 minute",
+     "type": "less_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT61S",
+   "ok": false,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "le": "1 minute"
+     },
+     "msg": "Input should be less than or equal to 1 minute",
+     "type": "less_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT1H",
+   "ok": false,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "-PT1S",
+   "ok": true,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "le": "1 minute"
+     },
+     "msg": "Input should be less than or equal to 1 minute",
+     "type": "less_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "1 day, 00:00:00",
+   "ok": false,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "le": "1 minute"
+     },
+     "msg": "Input should be less than or equal to 1 minute",
+     "type": "less_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "P1DT1H",
+   "ok": false,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "00:01:00",
+   "ok": true,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "60",
+   "ok": false,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "59.5",
+   "ok": false,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "invalid digit in duration"
+     },
+     "msg": "Input should be a valid timedelta, invalid digit in duration",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "le": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT0S",
+   "ok": true,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1S",
+   "ok": true,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT59S",
+   "ok": true,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "1 minute"
+     },
+     "msg": "Input should be less than 1 minute",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT1M",
+   "ok": false,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "1 minute"
+     },
+     "msg": "Input should be less than 1 minute",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT61S",
+   "ok": false,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "1 minute"
+     },
+     "msg": "Input should be less than 1 minute",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT1H",
+   "ok": false,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "-PT1S",
+   "ok": true,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "1 minute"
+     },
+     "msg": "Input should be less than 1 minute",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "1 day, 00:00:00",
+   "ok": false,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "1 minute"
+     },
+     "msg": "Input should be less than 1 minute",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "P1DT1H",
+   "ok": false,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "1 minute"
+     },
+     "msg": "Input should be less than 1 minute",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "00:01:00",
+   "ok": false,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "60",
+   "ok": false,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "59.5",
+   "ok": false,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "invalid digit in duration"
+     },
+     "msg": "Input should be a valid timedelta, invalid digit in duration",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "lt": "60"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "ge": "1 minute"
+     },
+     "msg": "Input should be greater than or equal to 1 minute",
+     "type": "greater_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT0S",
+   "ok": false,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "ge": "1 minute"
+     },
+     "msg": "Input should be greater than or equal to 1 minute",
+     "type": "greater_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT1S",
+   "ok": false,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "ge": "1 minute"
+     },
+     "msg": "Input should be greater than or equal to 1 minute",
+     "type": "greater_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT59S",
+   "ok": false,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1M",
+   "ok": true,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT61S",
+   "ok": true,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "1 hour"
+     },
+     "msg": "Input should be less than 1 hour",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT1H",
+   "ok": false,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "ge": "1 minute"
+     },
+     "msg": "Input should be greater than or equal to 1 minute",
+     "type": "greater_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "-PT1S",
+   "ok": false,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "1 hour"
+     },
+     "msg": "Input should be less than 1 hour",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "1 day, 00:00:00",
+   "ok": false,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "1 hour"
+     },
+     "msg": "Input should be less than 1 hour",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "P1DT1H",
+   "ok": false,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "00:01:00",
+   "ok": true,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "60",
+   "ok": false,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "59.5",
+   "ok": false,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "invalid digit in duration"
+     },
+     "msg": "Input should be a valid timedelta, invalid digit in duration",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "ge": "60",
+    "lt": "3600"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "500000 microseconds"
+     },
+     "msg": "Input should be greater than 500000 microseconds",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "PT0S",
+   "ok": false,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1S",
+   "ok": true,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT59S",
+   "ok": true,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1M",
+   "ok": true,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT61S",
+   "ok": true,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1H",
+   "ok": true,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "500000 microseconds"
+     },
+     "msg": "Input should be greater than 500000 microseconds",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "-PT1S",
+   "ok": false,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "1 day, 00:00:00",
+   "ok": true,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "P1DT1H",
+   "ok": true,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "00:01:00",
+   "ok": true,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "60",
+   "ok": false,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "59.5",
+   "ok": false,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "invalid digit in duration"
+     },
+     "msg": "Input should be a valid timedelta, invalid digit in duration",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "gt": "0.5"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT0S",
+   "ok": true,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1S",
+   "ok": true,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT59S",
+   "ok": true,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1M",
+   "ok": true,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT61S",
+   "ok": true,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "PT1H",
+   "ok": true,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "-PT1S",
+   "ok": true,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "1 day, 00:00:00",
+   "ok": true,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "le": "1 day"
+     },
+     "msg": "Input should be less than or equal to 1 day",
+     "type": "less_than_equal"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "P1DT1H",
+   "ok": false,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "go": "time.Duration",
+   "input": "00:01:00",
+   "ok": true,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "60",
+   "ok": false,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "\"day\" identifier in duration not correctly formatted"
+     },
+     "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "59.5",
+   "ok": false,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "invalid digit in duration"
+     },
+     "msg": "Input should be a valid timedelta, invalid digit in duration",
+     "type": "time_delta_parsing"
+    }
+   ],
+   "go": "time.Duration",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "le": "86400"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be greater than 2020-01-01T00:00:00Z",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2019-12-31T23:59:59Z",
+   "ok": false,
+   "tags": {
+    "gt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be greater than 2020-01-01T00:00:00Z",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:00Z",
+   "ok": false,
+   "tags": {
+    "gt": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:01Z",
+   "ok": true,
+   "tags": {
+    "gt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be greater than 2020-01-01T00:00:00Z",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2020-01-01T01:00:00+01:00",
+   "ok": false,
+   "tags": {
+    "gt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be greater than 2020-01-01T00:00:00Z",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:00+00:00",
+   "ok": false,
+   "tags": {
+    "gt": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2021-06-01T12:00:00Z",
+   "ok": true,
+   "tags": {
+    "gt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be greater than 2020-01-01T00:00:00Z",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "1577836800",
+   "ok": false,
+   "tags": {
+    "gt": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "1577836801",
+   "ok": true,
+   "tags": {
+    "gt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "input is too short"
+     },
+     "msg": "Input should be a valid datetime or date, input is too short",
+     "type": "datetime_from_date_parsing"
+    }
+   ],
+   "go": "time.Time",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "gt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "gt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be greater than 2020-01-01T00:00:00Z",
+     "type": "greater_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2020-01-01 00:00:00Z",
+   "ok": false,
+   "tags": {
+    "gt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "ge": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be greater than or equal to 2020-01-01T00:00:00Z",
+     "type": "greater_than_equal"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2019-12-31T23:59:59Z",
+   "ok": false,
+   "tags": {
+    "ge": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:00Z",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:01Z",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T01:00:00+01:00",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:00+00:00",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2021-06-01T12:00:00Z",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "1577836800",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "1577836801",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "input is too short"
+     },
+     "msg": "Input should be a valid datetime or date, input is too short",
+     "type": "datetime_from_date_parsing"
+    }
+   ],
+   "go": "time.Time",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "ge": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01 00:00:00Z",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2019-12-31T23:59:59Z",
+   "ok": true,
+   "tags": {
+    "lt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than 2020-01-01T00:00:00Z",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:00Z",
+   "ok": false,
+   "tags": {
+    "lt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than 2020-01-01T00:00:00Z",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:01Z",
+   "ok": false,
+   "tags": {
+    "lt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than 2020-01-01T00:00:00Z",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2020-01-01T01:00:00+01:00",
+   "ok": false,
+   "tags": {
+    "lt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than 2020-01-01T00:00:00Z",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:00+00:00",
+   "ok": false,
+   "tags": {
+    "lt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than 2020-01-01T00:00:00Z",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2021-06-01T12:00:00Z",
+   "ok": false,
+   "tags": {
+    "lt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than 2020-01-01T00:00:00Z",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "1577836800",
+   "ok": false,
+   "tags": {
+    "lt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than 2020-01-01T00:00:00Z",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "1577836801",
+   "ok": false,
+   "tags": {
+    "lt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "input is too short"
+     },
+     "msg": "Input should be a valid datetime or date, input is too short",
+     "type": "datetime_from_date_parsing"
+    }
+   ],
+   "go": "time.Time",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "lt": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than 2020-01-01T00:00:00Z",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2020-01-01 00:00:00Z",
+   "ok": false,
+   "tags": {
+    "lt": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2019-12-31T23:59:59Z",
+   "ok": true,
+   "tags": {
+    "le": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:00Z",
+   "ok": true,
+   "tags": {
+    "le": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "le": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than or equal to 2020-01-01T00:00:00Z",
+     "type": "less_than_equal"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:01Z",
+   "ok": false,
+   "tags": {
+    "le": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T01:00:00+01:00",
+   "ok": true,
+   "tags": {
+    "le": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:00+00:00",
+   "ok": true,
+   "tags": {
+    "le": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "le": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than or equal to 2020-01-01T00:00:00Z",
+     "type": "less_than_equal"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2021-06-01T12:00:00Z",
+   "ok": false,
+   "tags": {
+    "le": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "1577836800",
+   "ok": true,
+   "tags": {
+    "le": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "le": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than or equal to 2020-01-01T00:00:00Z",
+     "type": "less_than_equal"
+    }
+   ],
+   "go": "time.Time",
+   "input": "1577836801",
+   "ok": false,
+   "tags": {
+    "le": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "input is too short"
+     },
+     "msg": "Input should be a valid datetime or date, input is too short",
+     "type": "datetime_from_date_parsing"
+    }
+   ],
+   "go": "time.Time",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "le": "1577836800"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01 00:00:00Z",
+   "ok": true,
+   "tags": {
+    "le": "1577836800"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "ge": "2020-01-01T00:00:00Z"
+     },
+     "msg": "Input should be greater than or equal to 2020-01-01T00:00:00Z",
+     "type": "greater_than_equal"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2019-12-31T23:59:59Z",
+   "ok": false,
+   "tags": {
+    "ge": "1577836800",
+    "lt": "1609459200"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:00Z",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800",
+    "lt": "1609459200"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:01Z",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800",
+    "lt": "1609459200"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T01:00:00+01:00",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800",
+    "lt": "1609459200"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01T00:00:00+00:00",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800",
+    "lt": "1609459200"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "lt": "2021-01-01T00:00:00Z"
+     },
+     "msg": "Input should be less than 2021-01-01T00:00:00Z",
+     "type": "less_than"
+    }
+   ],
+   "go": "time.Time",
+   "input": "2021-06-01T12:00:00Z",
+   "ok": false,
+   "tags": {
+    "ge": "1577836800",
+    "lt": "1609459200"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "1577836800",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800",
+    "lt": "1609459200"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "1577836801",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800",
+    "lt": "1609459200"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "error": "input is too short"
+     },
+     "msg": "Input should be a valid datetime or date, input is too short",
+     "type": "datetime_from_date_parsing"
+    }
+   ],
+   "go": "time.Time",
+   "input": "x",
+   "ok": false,
+   "tags": {
+    "ge": "1577836800",
+    "lt": "1609459200"
+   }
+  },
+  {
+   "go": "time.Time",
+   "input": "2020-01-01 00:00:00Z",
+   "ok": true,
+   "tags": {
+    "ge": "1577836800",
+    "lt": "1609459200"
+   }
+  },
+  {
+   "go": "map[string]int",
+   "input": {},
+   "ok": true,
+   "tags": {
+    "max_length": "1"
+   }
+  },
+  {
+   "go": "map[string]int",
+   "input": {
+    "a": 1
+   },
+   "ok": true,
+   "tags": {
+    "max_length": "1"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "actual_length": null,
+      "field_type": "Dictionary",
+      "max_length": 1
+     },
+     "msg": "Dictionary should have at most 1 item after validation, not more",
+     "type": "too_long"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {
+    "a": 1,
+    "b": 2
+   },
+   "ok": false,
+   "tags": {
+    "max_length": "1"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "actual_length": null,
+      "field_type": "Dictionary",
+      "max_length": 1
+     },
+     "msg": "Dictionary should have at most 1 item after validation, not more",
+     "type": "too_long"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {
+    "a": 1,
+    "b": 2,
+    "c": 3
+   },
+   "ok": false,
+   "tags": {
+    "max_length": "1"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {},
+     "msg": "Input should be a valid integer, unable to parse string as an integer",
+     "type": "int_parsing"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {
+    "a": "x"
+   },
+   "ok": false,
+   "tags": {
+    "max_length": "1"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "actual_length": null,
+      "field_type": "Dictionary",
+      "max_length": 1
+     },
+     "msg": "Dictionary should have at most 1 item after validation, not more",
+     "type": "too_long"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {
+    "a": 1,
+    "b": "x",
+    "c": 3
+   },
+   "ok": false,
+   "tags": {
+    "max_length": "1"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "actual_length": 0,
+      "field_type": "Dictionary",
+      "min_length": 2
+     },
+     "msg": "Dictionary should have at least 2 items after validation, not 0",
+     "type": "too_short"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {},
+   "ok": false,
+   "tags": {
+    "min_length": "2"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "actual_length": 1,
+      "field_type": "Dictionary",
+      "min_length": 2
+     },
+     "msg": "Dictionary should have at least 2 items after validation, not 1",
+     "type": "too_short"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {
+    "a": 1
+   },
+   "ok": false,
+   "tags": {
+    "min_length": "2"
+   }
+  },
+  {
+   "go": "map[string]int",
+   "input": {
+    "a": 1,
+    "b": 2
+   },
+   "ok": true,
+   "tags": {
+    "min_length": "2"
+   }
+  },
+  {
+   "go": "map[string]int",
+   "input": {
+    "a": 1,
+    "b": 2,
+    "c": 3
+   },
+   "ok": true,
+   "tags": {
+    "min_length": "2"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {},
+     "msg": "Input should be a valid integer, unable to parse string as an integer",
+     "type": "int_parsing"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {
+    "a": "x"
+   },
+   "ok": false,
+   "tags": {
+    "min_length": "2"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {},
+     "msg": "Input should be a valid integer, unable to parse string as an integer",
+     "type": "int_parsing"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {
+    "a": 1,
+    "b": "x",
+    "c": 3
+   },
+   "ok": false,
+   "tags": {
+    "min_length": "2"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "actual_length": 0,
+      "field_type": "Dictionary",
+      "min_length": 1
+     },
+     "msg": "Dictionary should have at least 1 item after validation, not 0",
+     "type": "too_short"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {},
+   "ok": false,
+   "tags": {
+    "max_length": "2",
+    "min_length": "1"
+   }
+  },
+  {
+   "go": "map[string]int",
+   "input": {
+    "a": 1
+   },
+   "ok": true,
+   "tags": {
+    "max_length": "2",
+    "min_length": "1"
+   }
+  },
+  {
+   "go": "map[string]int",
+   "input": {
+    "a": 1,
+    "b": 2
+   },
+   "ok": true,
+   "tags": {
+    "max_length": "2",
+    "min_length": "1"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {
+      "actual_length": null,
+      "field_type": "Dictionary",
+      "max_length": 2
+     },
+     "msg": "Dictionary should have at most 2 items after validation, not more",
+     "type": "too_long"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {
+    "a": 1,
+    "b": 2,
+    "c": 3
+   },
+   "ok": false,
+   "tags": {
+    "max_length": "2",
+    "min_length": "1"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {},
+     "msg": "Input should be a valid integer, unable to parse string as an integer",
+     "type": "int_parsing"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {
+    "a": "x"
+   },
+   "ok": false,
+   "tags": {
+    "max_length": "2",
+    "min_length": "1"
+   }
+  },
+  {
+   "errors": [
+    {
+     "ctx": {},
+     "msg": "Input should be a valid integer, unable to parse string as an integer",
+     "type": "int_parsing"
+    }
+   ],
+   "go": "map[string]int",
+   "input": {
+    "a": 1,
+    "b": "x",
+    "c": 3
+   },
+   "ok": false,
+   "tags": {
+    "max_length": "2",
+    "min_length": "1"
+   }
   }
  ],
  "dotenv": [

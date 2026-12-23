@@ -34,13 +34,13 @@
     - エラー型: `missing`、`extra_forbidden`、型エラー各種、`json_invalid`（`ctx.error` を含む）、`model_attributes_type`。
     - 最初は 2 パス方式（トークナイズしてから代入）で実装し、最適化は P13-02 で行う。
   - DoD: エラーの loc / type / msg / input が Pydantic と一致する。
-- [ ] **P1-05** `schema`: 制約の検証と Pydantic 互換のエラー文言 — deps: P1-04, P0-08 — agent: `impl`
+- [x] **P1-05** `schema`: 制約の検証と Pydantic 互換のエラー文言 — deps: P1-04, P0-08 — agent: `impl`（2026-12-23 完了。約 6960 件の golden と一致。レビュー待ち。定義エラーは Decoder() で出る）
   - 内容:
     - 制約: gt、ge、lt、le、multiple_of、min_length / max_length（文字列とシーケンス）、pattern、enum。
     - エラーの `ctx` を付ける。
     - メッセージ表を一元管理する（例: `greater_than_equal` → "Input should be greater than or equal to 1"）。
   - DoD: 全エラー型について文言が一致する（golden）。
-- [ ] **P1-06** `schema`: モデルのフック — deps: P1-04 — agent: `impl`
+- [x] **P1-06** `schema`: モデルのフック — deps: P1-04 — agent: `impl`（2026-12-23 完了。Validate フック本実装。JSON Schema フック（JSONSchemaer/Extender）の接続は P1-07）
   - 内容:
     - `Validate() error`（after validator）。エラーは `value_error` として loc を付ける。
     - `encoding.TextUnmarshaler`、`json.Unmarshaler` / `Marshaler` を尊重する。

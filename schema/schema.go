@@ -7,11 +7,72 @@ import (
 
 // Validator is implemented by models and named types that validate themselves
 // after decoding (pydantic: model_validator(mode="after") and AfterValidator).
-// A plain error becomes a value_error ("Value error, <msg>"); a *CustomError
-// keeps its type and message; a *ValidationError is merged with its locations
-// made relative to the field.
+// The method may have a value or a pointer receiver. It is called on a decoded
+// value that has passed its constraint tags, and only if no error was found in the
+// value or anything inside it. What it returns becomes validation errors, located
+// at the path of the value (for a model, the model's own path, as pydantic reports
+// an after validator):
+//
+//   - a plain error is a value_error, "Value error, <msg>", whose ctx.error is the
+//     error (pydantic: a ValueError);
+//   - a *CustomError keeps its type, message and ctx (PydanticCustomError);
+//   - a *ValidationError contributes its errors, each located below the value
+//     (a ValidationError raised inside the validator);
+//   - errors.Join (or fmt.Errorf with several %w) reports each of its errors in
+//     order; an error that wraps one of the above is read as the error it wraps.
+//
+// The input of the errors it creates is the input the value was decoded from. A
+// panic in Validate is not recovered (pydantic lets exceptions other than
+// ValueError and AssertionError propagate); the server's recovery answers 500.
+// A default value is not validated. See decode_validate.go.
 type Validator interface {
 	Validate() error
+}
+
+// JSONSchemaer is implemented by a type that provides its own JSON Schema, which
+// replaces the one generated from its structure (pydantic: a
+// __get_pydantic_json_schema__ that does not call the handler, or WithJsonSchema).
+// The schema generator (P1-07) calls it on a zero value of the type, for the
+// given mode, and uses the returned object as the schema of the type, with the
+// title, description, default and the other keywords of a field added around it as
+// for any other type. The map is a JSON Schema object (nested values are
+// map[string]any, []any, strings, numbers and bools); the generator writes its
+// keys in sorted order. The method may have a value or a pointer receiver and must
+// not depend on the value's fields.
+type JSONSchemaer interface {
+	JSONSchema(mode Mode) map[string]any
+}
+
+// JSONSchemaExtender is implemented by a type that adds keywords to the JSON
+// Schema generated for it (pydantic: json_schema_extra, and a
+// __get_pydantic_json_schema__ that modifies what the handler returns). The
+// generator calls it on a zero value of the type, for the given mode, and merges
+// the returned keywords into the generated object: in sorted key order, a keyword
+// that already exists is replaced in place and a new one is appended after the
+// generated ones (dict.update). If the type also implements JSONSchemaer, the
+// keywords are merged into the schema it returned. The method may have a value or
+// a pointer receiver and must not depend on the value's fields.
+//
+// For example a secret string, which pydantic documents as
+// {"type": "string", "format": "password", "writeOnly": true}, extends the
+// generated {"type": "string"} with:
+//
+//	func (Secret) JSONSchemaExtra(schema.Mode) map[string]any {
+//		return map[string]any{"format": "password", "writeOnly": true}
+//	}
+type JSONSchemaExtender interface {
+	JSONSchemaExtra(mode Mode) map[string]any
+}
+
+// jsonSchemaHooks returns the JSON Schema hooks of the type of t, called on a zero
+// value: the replacement schema and the extension, each nil when the type (value
+// or pointer receiver) does not have it. Types that have a built-in JSON Schema
+// (see the generator) are not exempt: a hook wins.
+func jsonSchemaHooks(t *Type) (JSONSchemaer, JSONSchemaExtender) {
+	p := reflect.New(t.GoType).Interface()
+	r, _ := p.(JSONSchemaer)
+	e, _ := p.(JSONSchemaExtender)
+	return r, e
 }
 
 // Enum is implemented by named types that behave like a Python Enum: invalid

@@ -22,6 +22,7 @@ same as ../../schema/testdata/gen_lax_golden.py):
 The output is deterministic (fixed seed, sorted keys), so regenerating gives the
 same bytes.
 """
+import datetime as dt
 import importlib.util
 import json
 import os
@@ -45,6 +46,7 @@ def number(s):
 
 
 PY_TYPES = {
+    "time.Duration": dt.timedelta, "time.Time": dt.datetime, "map[string]int": dict[str, int],
     "int": int, "float64": float, "string": str,
     "[]int": list[int], "[]string": list[str], "[]float64": list[float], "[]bool": list[bool],
     "bool": bool, "map[string]int": dict[str, int], "map[string]string": dict[str, str],
@@ -56,23 +58,23 @@ def outcome(adapter, value):
         adapter.validate_python(value)
         return {"ok": True}
     except ValidationError as e:
+        # e.json() renders ctx as JSON (a datetime bound as 2020-01-01T00:00:00Z,
+        # a float bound as 0.0), which is what FastAPI sends.
         return {"ok": False, "errors": [
-            {"type": d["type"], "msg": d["msg"], "ctx": jsonable(d.get("ctx", {}))}
-            for d in e.errors(include_url=False)
+            {"type": d["type"], "msg": d["msg"], "ctx": d.get("ctx", {})}
+            for d in json.loads(e.json(include_url=False))
         ]}
-
-
-def jsonable(ctx):
-    out = {}
-    for k, v in ctx.items():
-        out[k] = v if isinstance(v, (int, float, str, bool)) or v is None else str(v)
-    return out
 
 
 def constraint_case(go, tags, inp):
     kw = {}
     for k, v in tags.items():
-        kw[k] = v if k == "pattern" else number(v) if k in ("gt", "ge", "lt", "le", "multiple_of") else int(v)
+        if go == "time.Duration" and k in ("gt", "ge", "lt", "le"):
+            kw[k] = dt.timedelta(seconds=number(v))  # the tag is in seconds
+        elif go == "time.Time" and k in ("gt", "ge", "lt", "le"):
+            kw[k] = dt.datetime.fromtimestamp(number(v), tz=dt.timezone.utc)  # Unix seconds
+        else:
+            kw[k] = v if k == "pattern" else number(v) if k in ("gt", "ge", "lt", "le", "multiple_of") else int(v)
     t = Annotated[PY_TYPES[go], Field(**kw)]
     value = inp
     if go.startswith("[]"):
@@ -125,6 +127,19 @@ def constraints():
     for tags in [{"min_length": "1"}, {"max_length": "2"}, {"min_length": "2", "max_length": "3"}, {"min_length": "3"}]:
         for l in lists:
             cases.append(constraint_case("[]int", tags, l))
+    durations = ["PT0S", "PT1S", "PT59S", "PT1M", "PT61S", "PT1H", "-PT1S", "1 day, 00:00:00", "P1DT1H", "00:01:00", "60", "59.5", "x"]
+    for tags in [{"ge": "60"}, {"gt": "60"}, {"le": "60"}, {"lt": "60"}, {"ge": "60", "lt": "3600"}, {"gt": "0.5"}, {"le": "86400"}]:
+        for x in durations:
+            cases.append(constraint_case("time.Duration", tags, x))
+    times = ["2019-12-31T23:59:59Z", "2020-01-01T00:00:00Z", "2020-01-01T00:00:01Z", "2020-01-01T01:00:00+01:00",
+             "2020-01-01T00:00:00+00:00", "2021-06-01T12:00:00Z", "1577836800", "1577836801", "x", "2020-01-01 00:00:00Z"]
+    for tags in [{"gt": "1577836800"}, {"ge": "1577836800"}, {"lt": "1577836800"}, {"le": "1577836800"}, {"ge": "1577836800", "lt": "1609459200"}]:
+        for x in times:
+            cases.append(constraint_case("time.Time", tags, x))
+    # a dict: max_length first (the items are dropped), min_length after the items
+    for tags in [{"max_length": "1"}, {"min_length": "2"}, {"min_length": "1", "max_length": "2"}]:
+        for text in ["{}", '{"a": 1}', '{"a": 1, "b": 2}', '{"a": 1, "b": 2, "c": 3}', '{"a": "x"}', '{"a": 1, "b": "x", "c": 3}']:
+            cases.append(constraint_case("map[string]int", tags, json.loads(text)))
     return cases
 
 

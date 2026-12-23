@@ -1,13 +1,16 @@
 package settings
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -29,9 +32,9 @@ type goldenCase struct {
 	Input  json.RawMessage   `json:"input"`
 	OK     bool              `json:"ok"`
 	Errors []struct {
-		Type string         `json:"type"`
-		Msg  string         `json:"msg"`
-		Ctx  map[string]any `json:"ctx"`
+		Type string          `json:"type"`
+		Msg  string          `json:"msg"`
+		Ctx  json.RawMessage `json:"ctx"`
 	} `json:"errors"`
 }
 
@@ -53,21 +56,70 @@ var goldenTypes = map[string]reflect.Type{
 	"[]int": reflect.TypeFor[[]int64](), "[]string": reflect.TypeFor[[]string](), "[]float64": reflect.TypeFor[[]float64](),
 	"[]bool": reflect.TypeFor[[]bool](), "bool": reflect.TypeFor[bool](),
 	"map[string]int": reflect.TypeFor[map[string]int64](), "map[string]string": reflect.TypeFor[map[string]string](),
+	"time.Duration": reflect.TypeFor[time.Duration](), "time.Time": reflect.TypeFor[time.Time](),
 }
 
-// jsonNormal round-trips v through JSON, so that Go and Python ctx values (int
-// and float bounds, ints in a list) compare equal.
-func jsonNormal(t *testing.T, v any) any {
+// ctxEqual compares the ctx of a Go error with the one pydantic produced
+// (decoded with UseNumber), keeping the difference between an integer and a float
+// bound: ge=1 and ge=1.0 are different in pydantic's JSON.
+func ctxEqual(got map[string]any, want map[string]json.Number, wantOther map[string]any) bool {
+	if len(got) != len(want)+len(wantOther) {
+		return false
+	}
+	for k, w := range want {
+		g, ok := got[k]
+		if !ok {
+			return false
+		}
+		isFloat := strings.ContainsAny(string(w), ".eE")
+		switch v := g.(type) {
+		case int:
+			if isFloat || strconv.Itoa(v) != string(w) {
+				return false
+			}
+		case int64:
+			if isFloat || strconv.FormatInt(v, 10) != string(w) {
+				return false
+			}
+		case float64:
+			f, err := w.Float64()
+			if !isFloat || err != nil || f != v {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	for k, w := range wantOther {
+		if !reflect.DeepEqual(got[k], w) {
+			return false
+		}
+	}
+	return true
+}
+
+// splitCtx separates the numbers of a decoded ctx from the other values.
+func splitCtx(t *testing.T, raw json.RawMessage) (map[string]json.Number, map[string]any) {
 	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
+	nums := map[string]json.Number{}
+	other := map[string]any{}
+	if len(raw) == 0 || string(raw) == "null" {
+		return nums, other
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var m map[string]any
+	if err := dec.Decode(&m); err != nil {
 		t.Fatal(err)
 	}
-	var out any
-	if err := json.Unmarshal(b, &out); err != nil {
-		t.Fatal(err)
+	for k, v := range m {
+		if n, ok := v.(json.Number); ok {
+			nums[k] = n
+		} else {
+			other[k] = v
+		}
 	}
-	return out
+	return nums, other
 }
 
 // replay loads the single field V of type typ with the given tags from env and
@@ -99,16 +151,9 @@ func replay(t *testing.T, c *goldenCase, tag string, env string) {
 	}
 	for i, w := range c.Errors {
 		g := got[i]
-		ctx := g.Ctx
-		if ctx == nil {
-			ctx = map[string]any{}
-		}
-		wctx := w.Ctx
-		if wctx == nil {
-			wctx = map[string]any{}
-		}
-		if g.Type != w.Type || g.Msg != w.Msg || !reflect.DeepEqual(jsonNormal(t, ctx), jsonNormal(t, wctx)) {
-			t.Errorf("%s: error %d = {%s %q %v}, want {%s %q %v}", label, i, g.Type, g.Msg, ctx, w.Type, w.Msg, wctx)
+		nums, other := splitCtx(t, w.Ctx)
+		if g.Type != w.Type || g.Msg != w.Msg || !ctxEqual(g.Ctx, nums, other) {
+			t.Errorf("%s: error %d = {%s %q %#v}, want {%s %q %s}", label, i, g.Type, g.Msg, g.Ctx, w.Type, w.Msg, w.Ctx)
 		}
 	}
 }
@@ -127,16 +172,17 @@ func tagString(tags map[string]string) string {
 func TestGoldenConstraints(t *testing.T) {
 	t.Parallel()
 	g := loadGolden(t)
-	if len(g.Constraints) < 700 {
+	if len(g.Constraints) < 900 {
 		t.Fatalf("only %d cases", len(g.Constraints))
 	}
 	for i := range g.Constraints {
 		c := &g.Constraints[i]
-		var env string
-		if strings.HasPrefix(c.Go, "[]") {
-			env = string(c.Input) // a JSON array of strings
-		} else if err := json.Unmarshal(c.Input, &env); err != nil {
-			t.Fatal(err)
+		// a string input is the text of the variable; a list or a dict is its JSON
+		env := string(c.Input)
+		if len(c.Input) > 0 && c.Input[0] == '"' {
+			if err := json.Unmarshal(c.Input, &env); err != nil {
+				t.Fatal(err)
+			}
 		}
 		replay(t, c, tagString(c.Tags), env)
 	}

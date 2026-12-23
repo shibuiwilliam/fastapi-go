@@ -65,6 +65,15 @@ import (
 //   - a struct, map, slice or array cannot come from one string: model_attributes_type,
 //     dict_type, list_type and tuple_type (use SetFromStrings for a slice or array).
 //
+// The constraint tags of the node (gt, ge, lt, le, multiple_of, min_length,
+// max_length, pattern; P1-05) are checked on the converted value, in pydantic's
+// order, and a violation is the error pydantic reports with the string as its
+// Input (a Literal has none: see above). The range of a fixed-width integer or
+// float32 is one of the bounds, so an `int8` with `ge:"1"` given "-200" is
+// greater_than_equal with ge 1. A definition mistake in the tags is reported by
+// (*Type).Decoder, not here. The Validate hook is not called: use ValidateHook or
+// ValidateValue for that. SetFromStringUnchecked converts without the checks.
+//
 // It returns nil on success. On failure the error has an empty Loc, the string
 // as Input and pydantic's type, message and ctx. dst is not modified on failure.
 func (t *Type) SetFromString(dst reflect.Value, s string) *ErrorDetail {
@@ -121,6 +130,13 @@ func (t *Type) setStrings(dst reflect.Value, ss []string) []ErrorDetail {
 		return nil
 	case KindSlice:
 		n := len(ss)
+		p := t.consPlan()
+		if p != nil && p.maxLen >= 0 && n > p.maxLen {
+			// too_long is the only error: pydantic stops at the first item beyond it
+			e := p.tooLong("List", n)
+			e.Input = ss
+			return []ErrorDetail{*e}
+		}
 		out := reflect.MakeSlice(t.GoType, n, n)
 		var errs []ErrorDetail
 		for i, s := range ss {
@@ -131,6 +147,11 @@ func (t *Type) setStrings(dst reflect.Value, ss []string) []ErrorDetail {
 		}
 		if errs != nil {
 			return errs
+		}
+		if p != nil && p.minLen >= 0 && n < p.minLen {
+			e := p.tooShort("List", n)
+			e.Input = ss
+			return []ErrorDetail{*e}
 		}
 		dst.Set(out)
 		return nil
@@ -179,7 +200,47 @@ func (t *Type) setPtrStrings(dst reflect.Value, ss []string) []ErrorDetail {
 	return nil
 }
 
+// setString converts s and checks the constraint tags of the node and of what it
+// points to (P1-05), in the order pydantic does (constraint_lax.go).
 func (t *Type) setString(dst reflect.Value, s string) *ErrorDetail {
+	switch {
+	case t.Kind == KindPtr:
+		tmp := reflect.New(t.Elem.GoType)
+		if e := t.Elem.setString(tmp.Elem(), s); e != nil {
+			return e
+		}
+		dst.Set(tmp)
+		return nil
+	case t.Kind == KindOpt:
+		acc, ok := optAccess(dst)
+		if !ok {
+			return errDetail("model_attributes_type", s)
+		}
+		tmp := reflect.New(t.Elem.GoType).Elem()
+		if e := t.Elem.setString(tmp, s); e != nil {
+			return e
+		}
+		acc.optSetState(optValue)
+		reflect.ValueOf(acc.optValuePtr()).Elem().Set(tmp)
+		return nil
+	case t.Constraints == nil || t.Literal != nil:
+		return t.convertString(dst, s)
+	}
+	return t.setStringChecked(dst, s)
+}
+
+// SetFromStringUnchecked is SetFromString without the constraint tags: it converts s
+// and stores it, whatever gt, ge, lt, le, multiple_of, min_length, max_length and
+// pattern say about the value. It is for what pydantic does not validate: a default
+// value is used as it is. The conversion errors (int_parsing and the like) are the
+// same as SetFromString's. This API is unstable.
+func (t *Type) SetFromStringUnchecked(dst reflect.Value, s string) *ErrorDetail {
+	return t.convertString(dst, s)
+}
+
+// convertString converts s to the type of the node and stores it, without checking
+// any constraint tag, of the node or of what it points to.
+func (t *Type) convertString(dst reflect.Value, s string) *ErrorDetail {
 	if t.Literal != nil {
 		return t.setLiteral(dst, s)
 	}
@@ -290,7 +351,7 @@ func (t *Type) setString(dst reflect.Value, s string) *ErrorDetail {
 		return t.setEnum(dst, s)
 	case KindPtr:
 		tmp := reflect.New(t.Elem.GoType)
-		if e := t.Elem.setString(tmp.Elem(), s); e != nil {
+		if e := t.Elem.convertString(tmp.Elem(), s); e != nil {
 			return e
 		}
 		dst.Set(tmp)
@@ -300,7 +361,7 @@ func (t *Type) setString(dst reflect.Value, s string) *ErrorDetail {
 			return errDetail("model_attributes_type", s)
 		}
 		tmp := reflect.New(t.Elem.GoType).Elem()
-		if e := t.Elem.setString(tmp, s); e != nil {
+		if e := t.Elem.convertString(tmp, s); e != nil {
 			return e
 		}
 		acc.optSetState(optValue)

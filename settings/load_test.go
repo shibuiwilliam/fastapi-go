@@ -392,8 +392,8 @@ func TestLoadConstraints(t *testing.T) {
 	}{
 		{with("PORT", "0"), "PORT", "greater_than_equal", "Input should be greater than or equal to 1", map[string]any{"ge": int64(1)}},
 		{with("PORT", "70000"), "PORT", "less_than_equal", "Input should be less than or equal to 65535", map[string]any{"le": int64(65535)}},
-		{with("RATIO", "1"), "RATIO", "less_than", "Input should be less than 1", map[string]any{"lt": int64(1)}},
-		{with("RATIO", "0"), "RATIO", "greater_than", "Input should be greater than 0", map[string]any{"gt": int64(0)}},
+		{with("RATIO", "1"), "RATIO", "less_than", "Input should be less than 1", map[string]any{"lt": float64(1)}},
+		{with("RATIO", "0"), "RATIO", "greater_than", "Input should be greater than 0", map[string]any{"gt": float64(0)}},
 		{with("EVEN", "3"), "EVEN", "multiple_of", "Input should be a multiple of 2", map[string]any{"multiple_of": int64(2)}},
 		{with("NAME", "a"), "NAME", "string_too_short", "String should have at least 2 characters", map[string]any{"min_length": 2}},
 		{with("NAME", "abcde"), "NAME", "string_too_long", "String should have at most 4 characters", map[string]any{"max_length": 4}},

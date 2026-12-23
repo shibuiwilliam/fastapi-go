@@ -113,7 +113,7 @@ func loadType(rt reflect.Type, opts []Option) (reflect.Value, error) {
 	out := reflect.New(rt).Elem()
 	errs := fl.fillFields(typ, out, fl.topGetter(), nil)
 	if len(errs) == 0 {
-		errs = fl.validate(typ, out, nil)
+		errs = fl.hook(typ, out, map[string]any{}, nil)
 	}
 	if len(errs) > 0 {
 		return reflect.Value{}, schema.NewValidationError(errs...)
@@ -195,7 +195,7 @@ func fieldPlan(sf reflect.StructField) namePlan {
 // Load cannot fill (an Opt or an array of a composite type). They are errors of
 // the program, so they fail the first Load on every machine.
 func checkDefinition(typ *schema.Type) error {
-	fl := &filler{cfg: &config{}, skipC: true, noHooks: true}
+	fl := &filler{cfg: &config{}, unchecked: true}
 	var errs []error
 	seen := map[reflect.Type]bool{}
 	var walk func(t *schema.Type, path string)
@@ -242,11 +242,13 @@ func checkDefinition(typ *schema.Type) error {
 
 // filler converts the sources into the destination struct and collects errors.
 type filler struct {
-	cfg     *config
-	plan    []namePlan
-	srcs    []*source // highest priority first
-	skipC   bool      // do not check constraints (a default is not validated)
-	noHooks bool      // do not call Validate (checking the definition runs no user code)
+	cfg  *config
+	plan []namePlan
+	srcs []*source // highest priority first
+	// unchecked converts without constraints and Validate hooks: a default is
+	// used as it is (pydantic: validate_default=False), and checking the
+	// definition runs no user code.
+	unchecked bool
 }
 
 // getter finds the node (a string, or a JSON-like tree) of a field, the name to
@@ -281,10 +283,10 @@ func (fl *filler) fillFields(t *schema.Type, dst reflect.Value, get getter, loc 
 // constraints (pydantic does not either). A default that does not convert was
 // reported by checkDefinition, so errors cannot happen here.
 func (fl *filler) fillDefault(f *schema.Field, fv reflect.Value, loc schema.Loc) {
-	saved := fl.skipC
-	fl.skipC = true
+	saved := fl.unchecked
+	fl.unchecked = true
 	fl.fill(f.Type, fv, *f.Meta.Default, loc)
-	fl.skipC = saved
+	fl.unchecked = saved
 }
 
 func appendLoc(loc schema.Loc, elems ...any) schema.Loc {
@@ -394,15 +396,41 @@ func (fl *filler) one(t *schema.Type, typ string, input any, ctx map[string]any,
 	return fl.redact(t, oneErr(typ, input, ctx, loc))
 }
 
+// setString converts text to the type of t. Constraint tags are checked by
+// schema's conversion; a default is converted without them.
+func (fl *filler) setString(t *schema.Type, dst reflect.Value, text string) *schema.ErrorDetail {
+	if fl.unchecked {
+		return t.SetFromStringUnchecked(dst, text)
+	}
+	return t.SetFromString(dst, text)
+}
+
+// hook calls the Validate method of the value in dst, when its type has one
+// (pydantic: model_validator after), with the errors schema maps it to:
+// value_error, a CustomError, a nested ValidationError, errors.Join. Where the
+// value holds a Secret the message and ctx are hidden: the text of an error
+// returned by Validate is the program's, and a validator that checks a secret
+// can easily put it in the message. The hook runs only when the value and what it
+// contains passed, and not for a default.
+func (fl *filler) hook(t *schema.Type, dst reflect.Value, input any, loc schema.Loc) []schema.ErrorDetail {
+	if fl.unchecked {
+		return nil
+	}
+	return fl.redact(t, t.ValidateHook(dst, input, loc))
+}
+
+// checked runs the constraint tags and the hook of a composite value that was
+// built element by element (schema checks a scalar when it converts it).
+func (fl *filler) checked(t *schema.Type, dst reflect.Value, input any, loc schema.Loc) []schema.ErrorDetail {
+	if fl.unchecked {
+		return nil
+	}
+	return fl.redact(t, t.ValidateValue(dst, input, loc))
+}
+
 // fill converts node into dst. Errors carry loc.
 func (fl *filler) fill(t *schema.Type, dst reflect.Value, node any, loc schema.Loc) []schema.ErrorDetail {
-	errs := fl.fillNode(t, dst, node, loc)
-	if len(errs) == 0 && t.Constraints != nil && !fl.skipC {
-		if e := checkConstraints(t, dst, node); e != nil {
-			errs = fl.redact(t, []schema.ErrorDetail{withLoc(e, loc)})
-		}
-	}
-	return errs
+	return fl.fillNode(t, dst, node, loc)
 }
 
 func (fl *filler) fillNode(t *schema.Type, dst reflect.Value, node any, loc schema.Loc) []schema.ErrorDetail {
@@ -423,18 +451,14 @@ func (fl *filler) fillNode(t *schema.Type, dst reflect.Value, node any, loc sche
 		dst.Set(p)
 		return nil
 	case schema.KindOpt:
-		inner := reflect.New(t.Elem.GoType).Elem()
-		if errs := fl.fill(t.Elem, inner, node, loc); errs != nil {
-			return errs
-		}
-		text, errType := scalarText(t.Elem, node)
-		if errType != "" { // not reachable: fill succeeded
+		text, errType := scalarText(t, node)
+		if errType != "" {
 			return fl.one(t, errType, node, nil, loc)
 		}
-		if e := t.SetFromString(dst, text); e != nil {
+		if e := fl.setString(t, dst, text); e != nil {
 			return fl.redact(t, []schema.ErrorDetail{withLoc(e, loc)})
 		}
-		return nil
+		return fl.hook(t, dst, text, loc)
 	case schema.KindStruct:
 		m, errs := fl.asObject(node, loc, t)
 		if errs != nil {
@@ -443,7 +467,7 @@ func (fl *filler) fillNode(t *schema.Type, dst reflect.Value, node any, loc sche
 		if errs := fl.fillFields(t, dst, nestedGetter(m, fl.cfg.caseSensitive), loc); errs != nil {
 			return errs
 		}
-		return fl.validate(t, dst, loc)
+		return fl.hook(t, dst, m, loc)
 	case schema.KindMap:
 		return fl.fillMap(t, dst, node, loc)
 	case schema.KindSlice, schema.KindArray:
@@ -460,39 +484,10 @@ func (fl *filler) fillNode(t *schema.Type, dst reflect.Value, node any, loc sche
 	if errType != "" {
 		return fl.one(t, errType, node, nil, loc)
 	}
-	if e := t.SetFromString(dst, text); e != nil {
+	if e := fl.setString(t, dst, text); e != nil {
 		return fl.redact(t, []schema.ErrorDetail{withLoc(e, loc)})
 	}
-	return fl.validate(t, dst, loc)
-}
-
-// validate calls the Validate hook of a value (pydantic: model_validator after).
-// The error is reported as pydantic reports a failing validator. When the value
-// holds a Secret, the "error" of the ctx and the message are hidden: the text of
-// an error returned by Validate is the program's, and a validator that checks
-// a secret can easily put it in the message.
-func (fl *filler) validate(t *schema.Type, dst reflect.Value, loc schema.Loc) []schema.ErrorDetail {
-	if fl.noHooks || !t.Hooks.Validate || !dst.CanAddr() {
-		return nil
-	}
-	v, ok := dst.Addr().Interface().(schema.Validator)
-	if !ok {
-		return nil
-	}
-	err := v.Validate()
-	if err == nil {
-		return nil
-	}
-	var ve *schema.ValidationError
-	var ce *schema.CustomError
-	switch {
-	case errors.As(err, &ve):
-		out := append([]schema.ErrorDetail(nil), ve.Errors()...)
-		return fl.redact(t, relocate(out, loc))
-	case errors.As(err, &ce):
-		return fl.redact(t, []schema.ErrorDetail{{Type: ce.Type, Loc: appendLoc(loc), Msg: ce.Error(), Input: map[string]any{}, Ctx: ce.Ctx}})
-	}
-	return fl.one(t, "value_error", map[string]any{}, map[string]any{"error": err}, loc)
+	return fl.hook(t, dst, text, loc)
 }
 
 // typeErrorFor is the error for a node whose shape does not fit a scalar type.
@@ -627,7 +622,7 @@ func (fl *filler) fillMap(t *schema.Type, dst reflect.Value, node any, loc schem
 	for _, k := range keys {
 		kv := reflect.New(t.Key.GoType).Elem()
 		kloc := appendLoc(loc, k)
-		if e := t.Key.SetFromString(kv, k); e != nil {
+		if e := fl.setString(t.Key, kv, k); e != nil {
 			errs = append(errs, fl.redact(t.Key, []schema.ErrorDetail{withLoc(e, kloc)})...)
 			continue
 		}
@@ -637,12 +632,28 @@ func (fl *filler) fillMap(t *schema.Type, dst reflect.Value, node any, loc schem
 			continue
 		}
 		out.SetMapIndex(kv, vv)
+		// pydantic counts the entries it stores: at the first one beyond max_length
+		// it stops and reports only too_long (the keys are taken in byte order,
+		// where Python keeps the order of the document).
+		if cs := t.Constraints; !fl.unchecked && cs != nil && cs.MaxLength != nil && out.Len() > *cs.MaxLength {
+			return fl.one(t, "too_long", m, map[string]any{"field_type": "Dictionary", "max_length": *cs.MaxLength, "actual_length": nil}, loc)
+		}
 	}
 	if errs != nil {
 		return errs
 	}
 	dst.Set(out)
-	return nil
+	return fl.checked(t, dst, m, loc)
+}
+
+// tooLong is the max_length check pydantic does before the items of a list
+// are validated: a list that is too long reports only that error. The checks
+// after the items are schema's (SetFromStrings, ValidateValue).
+func (fl *filler) tooLong(t *schema.Type, n int, input any, loc schema.Loc) []schema.ErrorDetail {
+	if fl.unchecked || t.Constraints == nil || t.Constraints.MaxLength == nil || n <= *t.Constraints.MaxLength {
+		return nil
+	}
+	return fl.one(t, "too_long", input, map[string]any{"field_type": "List", "max_length": *t.Constraints.MaxLength, "actual_length": n}, loc)
 }
 
 // isLeaf reports whether values of t come from one text: not a struct, map,
@@ -671,10 +682,10 @@ func (fl *filler) fillList(t *schema.Type, dst reflect.Value, node any, loc sche
 	default:
 		return fl.one(t, "list_type", node, nil, loc)
 	}
-	// pydantic checks max_length of a list before its items (the items of a list
-	// that is too long are not validated) and min_length after them.
-	if cs := t.Constraints; cs != nil && cs.MaxLength != nil && t.Kind == schema.KindSlice && len(items) > *cs.MaxLength && !fl.skipC {
-		return fl.one(t, "too_long", items, map[string]any{"field_type": "List", "max_length": *cs.MaxLength, "actual_length": len(items)}, loc)
+	if t.Kind == schema.KindSlice {
+		if e := fl.tooLong(t, len(items), items, loc); e != nil {
+			return e
+		}
 	}
 	if isLeaf(t.Elem) && (t.Kind == schema.KindArray || !slices.Contains(items, nil)) {
 		ss := make([]string, len(items))
@@ -689,15 +700,35 @@ func (fl *filler) fillList(t *schema.Type, dst reflect.Value, node any, loc sche
 		if errs != nil {
 			return errs
 		}
+		if fl.unchecked && t.Kind == schema.KindSlice {
+			return fl.uncheckedSlice(t, dst, ss, loc)
+		}
 		if es := t.SetFromStrings(dst, ss); es != nil {
 			return fl.redact(t, relocate(es, loc))
 		}
-		return nil
+		return fl.hook(t, dst, items, loc)
 	}
 	out := reflect.MakeSlice(t.GoType, len(items), len(items))
 	var errs []schema.ErrorDetail
 	for i, it := range items {
 		errs = append(errs, fl.fill(t.Elem, out.Index(i), it, appendLoc(loc, i))...)
+	}
+	if errs != nil {
+		return errs
+	}
+	dst.Set(out)
+	return fl.checked(t, dst, items, loc)
+}
+
+// uncheckedSlice converts the elements of a default list without the constraints
+// of the list itself, which SetFromStrings would check.
+func (fl *filler) uncheckedSlice(t *schema.Type, dst reflect.Value, ss []string, loc schema.Loc) []schema.ErrorDetail {
+	out := reflect.MakeSlice(t.GoType, len(ss), len(ss))
+	var errs []schema.ErrorDetail
+	for i, s := range ss {
+		if e := t.Elem.SetFromStringUnchecked(out.Index(i), s); e != nil {
+			errs = append(errs, fl.redact(t, []schema.ErrorDetail{withLoc(e, appendLoc(loc, i))})...)
+		}
 	}
 	if errs != nil {
 		return errs

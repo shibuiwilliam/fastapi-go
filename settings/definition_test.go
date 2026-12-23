@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -82,10 +83,14 @@ func TestDefinitionCheckDoesNotCallValidate(t *testing.T) {
 	if _, err := Load[S](Environ(nil)); err != nil {
 		t.Fatal(err)
 	}
-	// the default is converted at Load time once (the Validate of the value runs
-	// there), but the definition check itself did not run user code.
-	if calls > 1 {
+	// Validate is not called for a default (pydantic: validate_default=False),
+	// and checking the definition runs no user code either.
+	if calls != 0 {
 		t.Errorf("Validate ran %d times", calls)
+	}
+	calls = 0
+	if _, err := Load[S](Environ(map[string]string{"V": "x"})); err != nil || calls != 1 {
+		t.Errorf("Validate for a value from the environment: calls = %d, err = %v", calls, err)
 	}
 }
 
@@ -139,5 +144,62 @@ func TestJSONTagDashFieldIsNotRead(t *testing.T) {
 	s, err := Load[S](Environ(map[string]string{"A": "x", "HIDDEN": "y"}))
 	if err != nil || s.A != "x" || s.Hidden != "" {
 		t.Fatalf("got %+v, %v", s, err)
+	}
+}
+
+func TestDefaultsAreNotChecked(t *testing.T) {
+	t.Parallel()
+	type Inner struct {
+		N int `ge:"5" default:"1"`
+	}
+	type S struct {
+		List  []int           `min_length:"2" default:"1"`
+		Map   map[string]int  `min_length:"1" default:"{}"`
+		Pat   string          `pattern:"^x$" default:"y"`
+		Dur   time.Duration   `ge:"60" default:"PT1S"`
+		Opt   schema.Opt[int] `ge:"5" default:"1"`
+		Ptr   *int            `le:"0" default:"3"`
+		In    Inner           `default:"{}"`
+		Valid validated       `default:"{\"min\": 9, \"max\": 1}"`
+		Slice []Inner         `min_length:"2" default:"[{}]"`
+	}
+	s, err := Load[S](Environ(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.List) != 1 || len(s.Map) != 0 || s.Pat != "y" || s.Dur != time.Second || s.In.N != 1 || *s.Ptr != 3 || s.Valid.Min != 9 || len(s.Slice) != 1 {
+		t.Fatalf("got %+v", s)
+	}
+	if v, _ := s.Opt.Get(); v != 1 {
+		t.Fatalf("Opt = %+v", s.Opt)
+	}
+	// the same values from the environment are checked
+	for name, env := range map[string]map[string]string{
+		"list": {"LIST": "1"}, "map": {"MAP": "{}"}, "pattern": {"PAT": "y"}, "duration": {"DUR": "PT1S"},
+		"opt": {"OPT": "1"}, "ptr": {"PTR": "3"}, "nested": {"IN": `{"n": 1}`}, "validate": {"VALID": `{"min": 9, "max": 1}`},
+		"slice of structs": {"SLICE": `[{}]`},
+	} {
+		if _, err := Load[S](Environ(env)); err == nil {
+			t.Errorf("%s: a violating value from the environment must fail", name)
+		}
+	}
+}
+
+func TestLoadTimeAndDurationConstraints(t *testing.T) {
+	t.Parallel()
+	type S struct {
+		D time.Duration `ge:"60" lt:"3600" default:"PT1M"`
+		T time.Time     `gt:"1577836800" default:"2020-01-02T00:00:00Z"` // 2020-01-01T00:00:00Z
+	}
+	if _, err := Load[S](Environ(map[string]string{"D": "PT59S", "T": "2020-01-01T00:00:01Z"})); err == nil {
+		t.Fatal("PT59S must fail ge:60")
+	}
+	_, err := Load[S](Environ(map[string]string{"D": "PT1H", "T": "2020-01-01T00:00:00Z"}))
+	errs := validation(t, err)
+	if len(errs) != 2 || errs[0].Type != "less_than" || errs[1].Type != "greater_than" || errs[1].Msg != "Input should be greater than 2020-01-01T00:00:00Z" {
+		t.Fatalf("errors = %+v", errs)
+	}
+	if _, err := Load[S](Environ(map[string]string{"D": "PT1M", "T": "2020-01-01T00:00:01Z"})); err != nil {
+		t.Fatal(err)
 	}
 }

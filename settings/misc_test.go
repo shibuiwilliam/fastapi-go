@@ -127,7 +127,7 @@ func TestLoadMapLengthConstraint(t *testing.T) {
 		M map[string]string `min_length:"1" default:"{\"a\":\"b\"}"`
 	}
 	_, err := Load[S](Environ(map[string]string{"M": "{}"}))
-	if errs := validation(t, err); len(errs) != 1 || errs[0].Type != "too_short" || errs[0].Ctx["field_type"] != "Dict" {
+	if errs := validation(t, err); len(errs) != 1 || errs[0].Type != "too_short" || errs[0].Ctx["field_type"] != "Dictionary" {
 		t.Fatalf("errors = %+v", errs)
 	}
 }

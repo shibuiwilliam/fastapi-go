@@ -86,6 +86,10 @@ type decState struct {
 	stack  []locItem
 	errs   []ErrorDetail
 	rec    int // nesting of recursive nodes (see recursionLimit)
+	// noChecks turns off the constraint tags and the Validate hooks: pydantic does not
+	// validate a default (validate_default is false), so a default is decoded with
+	// the type conversions only.
+	noChecks bool
 }
 
 func (st *decState) push(name string) { st.stack = append(st.stack, locItem{name: name}) }
@@ -160,7 +164,8 @@ type decoder struct {
 	fields []decField // struct
 	forbid bool       // extra:"forbid"
 
-	validate bool // the type implements Validator
+	validate bool            // the type implements Validator
+	cons     *constraintPlan // the constraint tags of the node (P1-05), nil when there are none
 
 	checked   atomic.Bool // defaults verified
 	recursive atomic.Bool // the node is where a recursive type refers back to itself (see markRecursive)
@@ -189,6 +194,13 @@ const (
 var decoders = NewBuilder(StageDecode, func(s *Session[decoder], t *Type, out *decoder) error {
 	out.t, out.kind = t, t.Kind
 	out.validate = t.Hooks.Validate
+	if t.Constraints != nil {
+		p, err := planOf(t)
+		if err != nil {
+			return &CompileError{GoType: t.GoType, Err: err}
+		}
+		out.cons = p
+	}
 	switch {
 	case t.Literal != nil:
 		out.mode = modeLiteral
@@ -218,6 +230,22 @@ var decoders = NewBuilder(StageDecode, func(s *Session[decoder], t *Type, out *d
 		out.forbid = t.Config.Extra == reflectx.ExtraForbid
 		out.fields = make([]decField, len(t.Fields))
 		var errs []error
+		// definition mistakes in constraint tags, all of them, with the member's name
+		for _, f := range t.Fields {
+			for n := f.Type; n != nil; n = n.Elem {
+				if n.Constraints != nil {
+					if _, err := planOf(n); err != nil {
+						errs = append(errs, &CompileError{GoType: t.GoType, Field: f.GoName, Err: err})
+					}
+				}
+				if n.Kind != KindPtr && n.Kind != KindOpt {
+					break
+				}
+			}
+		}
+		if len(errs) > 0 {
+			return errors.Join(errs...)
+		}
 		for i, f := range t.Fields {
 			fd, err := s.Build(f.Type)
 			if err != nil {
@@ -267,7 +295,7 @@ func (df *decField) buildDefault(owner *Type, f *Field) error {
 	}
 	if immutableKind(f.Type.Kind) {
 		v := reflect.New(f.Type.GoType).Elem()
-		if e := f.Type.setString(v, text); e != nil {
+		if e := f.Type.convertString(v, text); e != nil {
 			return fail(errors.New(e.Msg))
 		}
 		df.def, df.defVal = defScalar, v
@@ -316,7 +344,7 @@ func (d *decoder) checkDefaults(seen map[*decoder]bool) error {
 	for i := range d.fields {
 		df := &d.fields[i]
 		if df.def == defDecoded {
-			st := decState{}
+			st := decState{noChecks: true}
 			dst := reflect.New(df.f.Type.GoType).Elem()
 			df.d.decode(&st, dst, df.defTree)
 			if len(st.errs) > 0 {
@@ -360,11 +388,20 @@ func (d *decoder) decode(st *decState, dst reflect.Value, in any) {
 	default:
 		d.decodeKind(st, dst, in)
 	}
-	if len(st.errs) != before {
+	if len(st.errs) != before || st.noChecks {
 		return
 	}
-	// P1-05: the constraint checks of d.t.Constraints (gt, ge, min_length, pattern,
-	// ...) run here, on the converted value, before the Validate hook.
+	// The constraint tags of a scalar, a slice or a map are checked by the converters
+	// (decodeScalar, decodeSlice, decodeMap), where pydantic checks them; only the
+	// types a json.Unmarshaler fills are checked here, on the stored value. Then the
+	// Validate hook, which runs after every constraint and only when nothing failed.
+	if d.mode == modeJSON && d.cons != nil {
+		if e := d.cons.checkValue(dst, in); e != nil {
+			e.Input = in
+			st.addDetail(e)
+			return
+		}
+	}
 	if d.validate {
 		d.runValidate(st, dst, in)
 	}
@@ -453,8 +490,13 @@ func (df *decField) applyDefault(st *decState, fv reflect.Value) {
 		return
 	}
 	// A default was checked when the decoder was built, so this does not fail; an
-	// error would be a bug, and is recorded rather than lost.
+	// error would be a bug, and is recorded rather than lost. A default is not
+	// validated against the constraint tags or the Validate hooks (pydantic's
+	// validate_default is false).
+	old := st.noChecks
+	st.noChecks = true
 	df.d.decode(st, fv, df.defTree)
+	st.noChecks = old
 }
 
 func (d *decoder) decodeSlice(st *decState, dst reflect.Value, in any) {
@@ -463,11 +505,32 @@ func (d *decoder) decodeSlice(st *decState, dst reflect.Value, in any) {
 		st.add("list_type", in)
 		return
 	}
+	p := d.cons
+	if st.noChecks {
+		p = nil
+	}
+	if p != nil && p.maxLen >= 0 && len(list) > p.maxLen {
+		// pydantic counts the items while it validates them and stops at the first
+		// one beyond max_length, dropping the errors of the earlier items: so the
+		// only error is too_long, and the items need not be validated at all
+		e := p.tooLong("List", len(list))
+		e.Input = in
+		st.addDetail(e)
+		return
+	}
 	out := reflect.MakeSlice(d.t.GoType, len(list), len(list))
+	before := len(st.errs)
 	for i, v := range list {
 		st.pushIdx(i)
 		d.elem.decode(st, out.Index(i), v)
 		st.pop()
+	}
+	if p != nil && p.minLen >= 0 && len(list) < p.minLen && len(st.errs) == before {
+		// min_length is checked after the items, and only when they are all valid
+		e := p.tooShort("List", len(list))
+		e.Input = in
+		st.addDetail(e)
+		return
 	}
 	dst.Set(out)
 }
@@ -505,7 +568,16 @@ func (d *decoder) decodeMap(st *decState, dst reflect.Value, in any) {
 	}
 	out := reflect.MakeMapWithSize(d.t.GoType, dv.len())
 	kt, vt := d.t.GoType.Key(), d.t.GoType.Elem()
+	p := d.cons
+	if st.noChecks {
+		p = nil
+	}
+	before := len(st.errs)
+	tooLong := false
 	dv.each(func(k string, v any) {
+		if tooLong {
+			return
+		}
 		kv := reflect.New(kt).Elem()
 		failed := false
 		if e := d.key.t.setString(kv, k); e != nil {
@@ -514,14 +586,33 @@ func (d *decoder) decodeMap(st *decState, dst reflect.Value, in any) {
 			failed = true
 		}
 		vv := reflect.New(vt).Elem()
-		before := len(st.errs)
+		errsBefore := len(st.errs)
 		st.push(k)
 		d.elem.decode(st, vv, v)
 		st.pop()
-		if !failed && len(st.errs) == before {
+		if !failed && len(st.errs) == errsBefore {
 			out.SetMapIndex(kv, vv)
+			if p != nil && p.maxLen >= 0 && out.Len() > p.maxLen {
+				// pydantic checks max_length as each valid entry is stored and stops
+				// at the first one beyond it: the errors collected so far are dropped
+				// and the count of the input is not known
+				tooLong = true
+			}
 		}
 	})
+	if tooLong {
+		st.errs = st.errs[:before]
+		e := p.tooLong("Dictionary", -1)
+		e.Input = in
+		st.addDetail(e)
+		return
+	}
+	if p != nil && p.minLen >= 0 && out.Len() < p.minLen && len(st.errs) == before {
+		e := p.tooShort("Dictionary", out.Len())
+		e.Input = in
+		st.addDetail(e)
+		return
+	}
 	dst.Set(out)
 }
 
@@ -567,43 +658,6 @@ func (d *decoder) decodeJSON(st *decState, dst reflect.Value, in any) {
 		return
 	}
 	dst.Set(tmp.Elem())
-}
-
-// runValidate calls the Validate method of the decoded value (pydantic:
-// model_validator(mode="after") / AfterValidator) and records its error:
-//   - *ValidationError: its errors, located below the current location;
-//   - *CustomError: an error of that type and message;
-//   - any other error: value_error, "Value error, <msg>".
-//
-// The input of the error is the input of the value, as pydantic does for an after
-// validator. (P1-06 owns the full semantics; this is the call point.)
-func (d *decoder) runValidate(st *decState, dst reflect.Value, in any) {
-	if !dst.CanAddr() {
-		return
-	}
-	v, ok := dst.Addr().Interface().(Validator)
-	if !ok {
-		return
-	}
-	err := v.Validate()
-	if err == nil {
-		return
-	}
-	var ve *ValidationError
-	var ce *CustomError
-	switch {
-	case errors.As(err, &ve):
-		for _, e := range ve.Errors() {
-			l := st.loc()
-			e.Loc = append(l, e.Loc...)
-			st.errs = append(st.errs, e)
-		}
-	case errors.As(err, &ce):
-		e := ErrorDetail{Type: ce.Type, Loc: st.loc(), Msg: ce.Error(), Input: in, Ctx: ce.Ctx}
-		st.errs = append(st.errs, e)
-	default:
-		st.add("value_error", in, "error", err)
-	}
 }
 
 // bigToFloat converts a big integer the way Python's float(int) does; ok is false

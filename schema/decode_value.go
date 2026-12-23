@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"net/netip"
 	"reflect"
+	"time"
 	"unicode/utf8"
 )
 
@@ -15,11 +16,21 @@ import (
 
 // decodeScalar validates in against a scalar kind and stores it in dst.
 func (d *decoder) decodeScalar(st *decState, dst reflect.Value, in any) {
+	cons := d.activeCons(st)
 	if s, ok := in.(string); ok {
-		if d.kind == KindString {
+		switch {
+		case d.kind == KindString && cons == nil:
 			dst.SetString(s)
-		} else if e := d.t.setString(dst, s); e != nil {
-			st.addDetail(e)
+		case st.noChecks:
+			// a default: converted, not checked
+			if e := d.t.convertString(dst, s); e != nil {
+				st.addDetail(e)
+			}
+		default:
+			// setString checks the constraint tags of the node after converting
+			if e := d.t.setString(dst, s); e != nil {
+				st.addDetail(e)
+			}
 		}
 		return
 	}
@@ -36,12 +47,27 @@ func (d *decoder) decodeScalar(st *decState, dst reflect.Value, in any) {
 				st.add("string_unicode", in)
 				return
 			}
-			dst.SetString(string(b))
+			str := string(b)
+			if cons != nil {
+				if e := cons.checkString(str); e != nil {
+					e.Input = in
+					st.addDetail(e)
+					return
+				}
+			}
+			dst.SetString(str)
 			return
 		}
 		st.add("string_type", in)
 	case KindBytes:
 		if b, ok := in.([]byte); ok {
+			if cons != nil {
+				if e := cons.checkBytes(len(b)); e != nil {
+					e.Input = in
+					st.addDetail(e)
+					return
+				}
+			}
 			dst.SetBytes(append([]byte(nil), b...))
 			return
 		}
@@ -138,6 +164,28 @@ func (d *decoder) decodeInt(st *decState, dst reflect.Value, in any) {
 			return
 		}
 	}
+	if p := d.activeCons(st); p != nil {
+		// the plan holds the range of the type among its bounds, so a value that
+		// passes fits the Go type
+		v := pyIntOfInt64(iv)
+		if bv != nil {
+			v = pyIntOfBig(bv)
+		}
+		if e := p.checkInt(v); e != nil {
+			e.Input = in
+			st.addDetail(e)
+			return
+		}
+		switch {
+		case d.kind == KindInt:
+			dst.SetInt(iv)
+		case bv != nil:
+			dst.SetUint(bv.Uint64())
+		default:
+			dst.SetUint(uint64(iv))
+		}
+		return
+	}
 	bits := d.t.Bits
 	if d.kind == KindInt {
 		lo, hi := minInt64(bits), maxInt64(bits)
@@ -190,6 +238,16 @@ func (d *decoder) decodeFloat(st *decState, dst reflect.Value, in any) {
 		}
 	default:
 		st.add("float_type", in)
+		return
+	}
+	if p := d.activeCons(st); p != nil {
+		// the plan checks the range of a float32 in its place among the bounds
+		if e := p.checkFloat(f); e != nil {
+			e.Input = in
+			st.addDetail(e)
+			return
+		}
+		dst.SetFloat(f)
 		return
 	}
 	if d.t.Bits == 32 && !math.IsNaN(f) && !math.IsInf(f, 0) {
@@ -247,7 +305,15 @@ func (d *decoder) decodeTime(st *decState, dst reflect.Value, in any) {
 		st.add("datetime_parsing", in, "error", "year 0 is out of range")
 		return
 	}
-	setValue(dst, dt.goTime())
+	tm := dt.goTime()
+	if p := d.activeCons(st); p != nil {
+		if e := p.checkTime(tm); e != nil {
+			e.Input = in
+			st.addDetail(e)
+			return
+		}
+	}
+	setValue(dst, tm)
 }
 
 // decodeDuration: an int, float or bool is a number of seconds (int_as_duration,
@@ -288,7 +354,23 @@ func (d *decoder) decodeDuration(st *decState, dst reflect.Value, in any) {
 	if !sd.positive {
 		us = -us
 	}
+	if p := d.activeCons(st); p != nil {
+		if e := p.checkDuration(time.Duration(us * 1000)); e != nil {
+			e.Input = in
+			st.addDetail(e)
+			return
+		}
+	}
 	dst.SetInt(us * 1000)
+}
+
+// activeCons returns the constraint plan of the node, or nil when there is none or
+// the decode is of a default, which is not checked.
+func (d *decoder) activeCons(st *decState) *constraintPlan {
+	if st.noChecks {
+		return nil
+	}
+	return d.cons
 }
 
 func btoi(b bool) int64 {
