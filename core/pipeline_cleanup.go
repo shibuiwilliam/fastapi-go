@@ -80,8 +80,12 @@ func (e *replacedError) Cause() error { return e.cause }
 
 // errorOf is the error that the cleanups of a request that panicked with v are given.
 func errorOf(v any) error {
-	if err, ok := v.(error); ok {
+	val, pe := panicValue(v)
+	if err, ok := val.(error); ok {
 		return err
+	}
+	if pe != nil {
+		return pe // the stack of the goroutine where the panic happened
 	}
 	return srverr.NewPanicError(v)
 }

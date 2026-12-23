@@ -93,8 +93,8 @@ func TestLifespanStateIsCopied(t *testing.T) {
 	}))
 	app.AddRoute("/s", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		st := NewRequest(r).State()
-		st["leak"] = true // must not reach the lifespan state or another request
-		if _, ok := st["after"]; ok {
+		st.Set("leak", true) // must not reach the lifespan state or another request
+		if _, ok := st.Get("after"); ok {
 			w.WriteHeader(500)
 		}
 	}))
@@ -282,7 +282,7 @@ func TestLifespanChainConcurrent(t *testing.T) {
 		return datastructures.State{"b": 2}, nil, nil
 	})))
 	app.AddRoute("/s", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = NewRequest(r).State()["a"]
+		_, _ = NewRequest(r).State().Get("a")
 	}))
 	ctx := context.Background()
 	var wg sync.WaitGroup
@@ -448,10 +448,10 @@ func TestMountedAppSharesTheRequestStateWithTheParent(t *testing.T) {
 	}))
 	sub := New()
 	sub.AddRoute("/w", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		NewRequest(r).State()["written"] = "by sub"
+		NewRequest(r).State().Set("written", "by sub")
 	}))
 	top.Mount("/s", sub)
-	var seen datastructures.State
+	var seen *datastructures.RequestState
 	top.AddMiddleware(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r)
@@ -462,8 +462,11 @@ func TestMountedAppSharesTheRequestStateWithTheParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	subAppGet(top, "/s/w")
-	if seen["top"] != 1 || seen["written"] != "by sub" {
-		t.Fatalf("state seen by the parent's middleware = %v", seen)
+	if top, _ := seen.Get("top"); top != 1 {
+		t.Fatalf("state seen by the parent's middleware = %v", seen.Map())
+	}
+	if w, _ := seen.Get("written"); w != "by sub" {
+		t.Fatalf("state seen by the parent's middleware = %v", seen.Map())
 	}
 }
 
@@ -474,15 +477,15 @@ func TestRequestStateIsCopiedLazily(t *testing.T) {
 	app := New(Lifespan(func(context.Context, *App) (datastructures.State, ShutdownFunc, error) {
 		return datastructures.State{"k": 1}, nil, nil
 	}))
-	var before, after datastructures.State
+	var before, after *datastructures.RequestState
 	app.AddRoute("/s", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ci := conninfo.Of(r)
 		before = ci.State
 		req := NewRequest(r)
 		first := req.State()
 		after = ci.State
-		first["mine"] = true
-		if again := NewRequest(r).State(); again["mine"] != true || again["k"] != 1 {
+		first.Set("mine", true)
+		if again := NewRequest(r).State().Map(); again["mine"] != true || again["k"] != 1 {
 			w.WriteHeader(500) // the copy is made once per request
 		}
 	}))
@@ -492,7 +495,7 @@ func TestRequestStateIsCopiedLazily(t *testing.T) {
 	if rec := subAppGet(app, "/s"); rec.Code != 200 {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	if before != nil || after["k"] != 1 {
+	if k, _ := after.Get("k"); before != nil || k != 1 {
 		t.Fatalf("State before the first call = %v, after = %v", before, after)
 	}
 	if _, ok := app.lifespan.state()["mine"]; ok {

@@ -57,6 +57,19 @@ func ipAddrString(a net.IPAddr) string { return a.String() }
 // closes what was opened (asyncio raises as well). The backlog is applied to
 // each listener. The returned port is the one that is bound.
 func listenHost(c Config, env *listenEnv, lg *logger) (net.Listener, int, error) {
+	lns, port, err := listenHostAll(c, env, lg)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(lns) == 1 {
+		return lns[0], port, nil
+	}
+	return newMultiListener(lns), port, nil
+}
+
+// listenHostAll is listenHost that returns the listeners separately, none of them
+// accepting.
+func listenHostAll(c Config, env *listenEnv, lg *logger) ([]net.Listener, int, error) {
 	addrs, err := resolveHost(env.lookupIP, c.Host)
 	if err != nil {
 		return nil, 0, err
@@ -93,10 +106,7 @@ func listenHost(c Config, env *listenEnv, lg *logger) (net.Listener, int, error)
 	if len(lns) == 0 {
 		return nil, 0, fmt.Errorf("uvicorn: cannot listen on any address of %q", c.Host)
 	}
-	if len(lns) == 1 {
-		return lns[0], port, nil
-	}
-	return newMultiListener(lns), port, nil
+	return lns, port, nil
 }
 
 // multiListener serves the connections of several listeners as one. Every

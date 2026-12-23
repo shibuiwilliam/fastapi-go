@@ -35,9 +35,20 @@ type Lifespan interface {
 // SystemdActivation, or Host and Port). TLS is on when SSLCertfile, SSLKeyfile
 // or TLSConfigFactory is set (a bad certificate, key, CA or cipher list is a
 // *ConfigError before the server listens); HTTP/2 is on with Config.HTTP2 or
-// when the handler implements HTTP2Requirer. Options of Config that are not
-// implemented yet (Workers > 1, Reload) make Run return an error; the others
-// that are not implemented (proxy options, WS*) are ignored until they land.
+// when the handler implements HTTP2Requirer. With Workers > 1 the process is a
+// supervisor that runs the program again as its workers (see Config.Workers);
+// Reload is not implemented yet and makes Run return an error; the WS* options are
+// ignored until they land.
+//
+// The proxy headers are on (NoProxyHeaders turns them off): X-Forwarded-For and
+// X-Forwarded-Proto of a peer in ForwardedAllowIPs (default 127.0.0.1 and ::1)
+// give the client and the scheme that the handler sees (a conninfo that
+// *fastapi.App reads: Request.Client, Request.AbsoluteURL), that the access log
+// shows and that the TRACE messages of the scope show. RootPath (--root-path)
+// is the ASGI root_path: the handler's scope path is RootPath + the path of the
+// request, which *fastapi.App strips again to route, and Request.RootPath,
+// the servers of /openapi.json and the openapi_url of /docs use it. The access
+// log shows the path with the root path in front of it, as uvicorn's raw_path does.
 //
 // The limits are enforced: LimitConcurrency (503), LimitMaxRequests (Run
 // returns nil once the limit is reached, after the graceful shutdown) and
@@ -72,6 +83,10 @@ type Server struct {
 	// destinations (tests set them).
 	rt     limitRuntime
 	logEnv *logEnv
+	// worker says that this server is a worker process of a supervisor: it serves
+	// the listeners that the supervisor bound (Config.Listener), does not log
+	// "Uvicorn running on" and accepts Workers > 1.
+	worker bool
 
 	served    atomic.Bool
 	started   chan struct{}
@@ -185,7 +200,10 @@ func (s *Server) markStarted(addr net.Addr) {
 // neither closes them nor waits for them. The server does wait for the
 // handler of a hijacked connection to return (uvicorn: it waits for the
 // tasks), so such a handler has to watch ShuttingDown, say goodbye (a
-// WebSocket close frame 1012 "Service Restart") and return. It is closed after
+// WebSocket close frame 1012) and return. A *fastapi.WebSocket needs none of
+// that: the server keeps a registry of the connections that were accepted and
+// closes each with 1012 (no reason, as uvicorn does) at that moment, so the
+// handler sees a disconnect with code 1012 from its receive methods. It is closed after
 // the lame duck, together with the listener, as uvicorn calls
 // connection.shutdown() at that point. A handler that does not return before
 // the graceful timeout has its request context cancelled

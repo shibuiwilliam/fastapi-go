@@ -534,14 +534,15 @@ func (l *logger) asgiTracef(format string, args ...any) {
 // status: client, request line and status, as uvicorn's
 // '%(client_addr)s - "%(request_line)s" %(status_code)s'.
 func (l *logger) logAccess(r *http.Request, status int) {
-	l.logAccessFrom(r, clientAddr(r), status)
+	l.logAccessFrom(r, clientAddr(r), "", status)
 }
 
-// logAccessFrom is logAccess with the client address given (see setClientAddr).
+// logAccessFrom is logAccess with the client address and the root path (--root-path, in
+// front of the raw path) given (see setClientAddr).
 // The access log is on by default and runs for every request, so it does not
 // build a slog.Record: the handler of uvicorn.access gets the record directly,
 // after one Enabled check, and the time is read only if a format asks for it.
-func (l *logger) logAccessFrom(r *http.Request, client string, status int) {
+func (l *logger) logAccessFrom(r *http.Request, client, root string, status int) {
 	if !l.accessOn() {
 		return
 	}
@@ -552,7 +553,7 @@ func (l *logger) logAccessFrom(r *http.Request, client string, status int) {
 	rec.info = accessInfo{
 		clientAddr:  safeText(client),
 		method:      safeText(r.Method),
-		path:        accessPath(r),
+		path:        accessPath(r, root),
 		httpVersion: httpVersion(r),
 		status:      status,
 	}
@@ -587,13 +588,13 @@ func httpVersion(r *http.Request) string {
 // accessPath is uvicorn's get_path_with_query_string: the raw path as latin-1
 // text, "?" and the query when there is one, with the quote escaped as %22. The
 // text is also made safe for a log line (safe against control characters).
-func accessPath(r *http.Request) string {
+func accessPath(r *http.Request, root string) string {
 	uri := r.RequestURI
 	if uri == "" && r.URL != nil {
 		uri = r.URL.RequestURI()
 	}
 	raw, query, _ := strings.Cut(uri, "?")
-	p := latin1Safe(raw)
+	p := latin1Safe(root + raw)
 	if query != "" {
 		p += "?" + latin1Safe(query)
 	}

@@ -109,8 +109,10 @@ type Info struct {
 	// Like App, it is the framework's *App.
 	RootApp any
 	// State is the per-request state (a shallow copy of the lifespan state). It is
-	// nil until RequestState is first called: the copy is made lazily.
-	State datastructures.State
+	// nil until RequestState is first called: the copy is made lazily. Creating
+	// it is not safe for concurrent use (call RequestState before starting
+	// goroutines); using it afterwards is.
+	State *datastructures.RequestState
 	// Lifespan is the lifespan state that State is copied from. It is shared by
 	// every request and must not be modified.
 	Lifespan datastructures.State
@@ -157,9 +159,9 @@ type Info struct {
 // RequestState returns the per-request state, creating it on the first call as a
 // shallow copy of Lifespan (an empty State if there is none). A request that
 // never reads its state does not pay for the copy.
-func (ci *Info) RequestState() datastructures.State {
+func (ci *Info) RequestState() *datastructures.RequestState {
 	if ci.State == nil {
-		ci.State = ci.Lifespan.Clone()
+		ci.State = datastructures.NewRequestState(ci.Lifespan)
 	}
 	return ci.State
 }

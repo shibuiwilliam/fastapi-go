@@ -1,0 +1,7 @@
+---
+stub: true
+---
+
+# WebSockets
+
+{* @fastapi *}

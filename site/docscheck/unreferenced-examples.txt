@@ -1,0 +1,5 @@
+# Examples that no page includes (docscheck C07; public-docs.md section 5.3).
+# examples/<dir><TAB># reason
+examples/authentication	# Starlette "Authentication" (AuthenticationMiddleware). Not in appendix A yet; P14-11 decides which page includes it (candidate: advanced/middleware.md), then removes this line
+examples/behind-a-proxy	# the root_path part of advanced/behind-a-proxy.md that appendix A row A06 anticipates (P7-12). P14-11 adds it to the Examples of A06 and removes this line
+examples/sessions	# Starlette SessionMiddleware. Not in appendix A yet; P14-11 decides which page includes it (candidate: advanced/middleware.md), then removes this line

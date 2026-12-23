@@ -1,0 +1,199 @@
+[
+  {
+    "name": "create-item",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "33"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null
+      }
+    }
+  },
+  {
+    "name": "create-item-with-description",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "38"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": "A thing"
+      }
+    }
+  },
+  {
+    "name": "create-item-null-description",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "33"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null
+      }
+    }
+  },
+  {
+    "name": "create-item-missing-name",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "110"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "description": "no name"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "create-item-bad-type",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "207"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 5
+          },
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "description"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 6
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "create-item-no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "read-items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "123"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "name": "Portal Gun",
+          "description": "Device to travel through the multi-rick-verse"
+        },
+        {
+          "name": "Plumbus",
+          "description": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "put-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

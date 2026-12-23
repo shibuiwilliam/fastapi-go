@@ -1,0 +1,294 @@
+{
+  "source": "security/tutorial004_non_an",
+  "description": "OAuth2 password flow with JWT (PyJWT, HS256) and password hashing (pwdlib argon2); the clock is frozen so that the tokens are the same on every run; the tokens of the scenario are literals made with PyJWT (without Annotated)",
+  "freeze_time": "2100-01-01T00:00:00Z",
+  "requests": [
+    {
+      "name": "login-ok",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=secret"
+    },
+    {
+      "name": "login-wrong-password",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=wrong"
+    },
+    {
+      "name": "login-unknown-user",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=nobody&password=secret"
+    },
+    {
+      "name": "login-empty-password",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password="
+    },
+    {
+      "name": "login-missing-fields",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": ""
+    },
+    {
+      "name": "login-grant-type-bad",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "grant_type=implicit&username=johndoe&password=secret"
+    },
+    {
+      "name": "login-scope-ignored",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=secret&scope=me+items"
+    },
+    {
+      "name": "login-get",
+      "method": "GET",
+      "path": "/token"
+    },
+    {
+      "name": "me-ok",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9RozysfWMg"
+      }
+    },
+    {
+      "name": "items-ok",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9RozysfWMg"
+      }
+    },
+    {
+      "name": "me-noexp",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIn0.adqb-sj6G4xl7w7t9A4oRUBf1jNmcrc-0IcHjGhbz3o"
+      }
+    },
+    {
+      "name": "me-expired",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjoxMDAwMDAwMDAwfQ._8XNTeUvOhdCUmuNVF7YJ81dmgYfsYhWNNsJetoZ4CU"
+      }
+    },
+    {
+      "name": "me-no-sub",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoiZm9vIn0.9ynBhuYb4e6aW3oJr_K_TBgwcMTDpRToQIE25L57rOE"
+      }
+    },
+    {
+      "name": "me-null-sub",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOm51bGx9.UVepsmKPZNJc9d7Q3reAZT3RmlJRAMGH8qWZZw57Adc"
+      }
+    },
+    {
+      "name": "me-empty-sub",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIifQ.xNfI8U8j_46fSzq-JdZMNzaSmCe1tocNnBWpj2gUI28"
+      }
+    },
+    {
+      "name": "me-unknown-user",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJub2JvZHkiLCJleHAiOjQxMDI0NDY2MDB9.PV2Cf3gDb_HuZQNfo3uoEK8Kjdb4J5Fy3pIRqJsLV1k"
+      }
+    },
+    {
+      "name": "me-int-sub",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEyMywiZXhwIjo0MTAyNDQ2NjAwfQ.eO5tFTtelbxCUcL3o3JnV4Lm53p8e1wyPcXfJ94lpBc"
+      }
+    },
+    {
+      "name": "me-wrong-key",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.FfIiFPRDRYSETr9Myv5uFmbC7kt5_2xcK_cyg8KOjB0"
+      }
+    },
+    {
+      "name": "me-hs512",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ._WRWjJNH_fn-c2oR4sTPS9pNPnYhstJLWlZxq9yKzIHNLuI8v8rXT-BzCzTnWTWu1AOnWM7W7vSuQR_d6LicoA"
+      }
+    },
+    {
+      "name": "me-hs384",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzM4NCIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.Zy9gcPz94E07tclTsIjRPBKyGw2xAx25JYnGmfxDBRmj2IV9LFr1wp0Yu4EkH9Hr"
+      }
+    },
+    {
+      "name": "me-alg-none",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJqb2huZG9lIn0."
+      }
+    },
+    {
+      "name": "me-tampered-payload",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNTQ2NTk5fQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9RozysfWMg"
+      }
+    },
+    {
+      "name": "me-truncated-signature",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9Rozys"
+      }
+    },
+    {
+      "name": "me-two-parts",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ"
+      }
+    },
+    {
+      "name": "me-garbage",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer notatoken"
+      }
+    },
+    {
+      "name": "me-empty-token",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer"
+      }
+    },
+    {
+      "name": "me-no-auth",
+      "method": "GET",
+      "path": "/users/me/"
+    },
+    {
+      "name": "me-wrong-scheme",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Basic eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9RozysfWMg"
+      }
+    },
+    {
+      "name": "me-lowercase-scheme",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9RozysfWMg"
+      }
+    },
+    {
+      "name": "items-expired",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjoxMDAwMDAwMDAwfQ._8XNTeUvOhdCUmuNVF7YJ81dmgYfsYhWNNsJetoZ4CU"
+      }
+    },
+    {
+      "name": "items-no-auth",
+      "method": "GET",
+      "path": "/users/me/items/"
+    },
+    {
+      "name": "redirect-slash",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9RozysfWMg"
+      }
+    },
+    {
+      "name": "not-found",
+      "method": "GET",
+      "path": "/nope"
+    },
+    {
+      "name": "method-not-allowed",
+      "method": "POST",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9RozysfWMg"
+      }
+    },
+    {
+      "name": "docs",
+      "method": "GET",
+      "path": "/docs"
+    },
+    {
+      "name": "redoc",
+      "method": "GET",
+      "path": "/redoc"
+    },
+    {
+      "name": "oauth2-redirect",
+      "method": "GET",
+      "path": "/docs/oauth2-redirect"
+    },
+    {
+      "name": "openapi",
+      "method": "GET",
+      "path": "/openapi.json"
+    }
+  ]
+}

@@ -622,16 +622,17 @@ func OperationID(id string) RouteOption {
 // sibling after a failed one may already have run (its context is cancelled and it
 // is cleaned up). Dependencies that use the shared *Response or *BackgroundTasks,
 // a nocache use, and limited (MaxConcurrency) dependencies with a Cleanup keep
-// their place in the sequence. Code that touches state shared by the request
-// (Request.State, your own variables) must synchronize it. It pays off when the
+// their place in the sequence. Request.State is safe for concurrent use; code that
+// touches other state shared by the request (your own variables) must synchronize
+// it. It pays off when the
 // dependencies wait for I/O; for dependencies that only compute, the goroutines
 // cost more than they save. See docs/design/api.md §5.2.6.
 //
 // Risk of opting in for the whole App: the providers of siblings run in separate
-// goroutines, so two of them writing the map of Request.State (req.State()["user"] = u)
-// is a "fatal error: concurrent map writes" that cannot be recovered, and a provider
-// that takes a *Request must not call BodyBytes, FormData or JSON. Prefer marking the
-// I/O-bound providers that do not share request state with Concurrent(true). The
+// goroutines, so a provider that takes a *Request must not call BodyBytes, FormData
+// or JSON, and the values that two of them put into Request.State are visible to the
+// request in no fixed order. Prefer marking the I/O-bound providers that do not share
+// request state with Concurrent(true). The
 // context a provider gets lives as long as the request; only an earlier sibling's
 // failure cancels it. ParallelDependencies(false) does not turn off the providers that
 // are Concurrent: they overlap when the route option is false too.

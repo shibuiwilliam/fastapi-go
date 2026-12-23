@@ -50,28 +50,16 @@ func tutorial001() *fastapi.App {
 		}
 		startProcess := in.StartDatetime.Add(in.ProcessAfter)
 		// The result is a dict, which jsonable_encoder writes with isoformat() for the
-		// datetimes ("+00:00", not "Z") and total_seconds() for the timedeltas. An
-		// ordered object keeps the key order but does not convert its values, so
-		// they go through schema.JSONable first.
-		jsonable := func(v any) any {
-			j, err := schema.JSONable(v)
-			if err != nil {
-				panic(err) // a time.Time, a UUID or a TimeOfDay always encodes
-			}
-			return j
-		}
-		var repeatAt any
-		if in.RepeatAt != nil {
-			repeatAt = jsonable(*in.RepeatAt)
-		}
+		// datetimes ("+00:00", not "Z") and total_seconds() for the timedeltas; an
+		// ordered object keeps the key order and gets the same conversions.
 		return schema.NewObject(
-			schema.Member{Key: "item_id", Value: jsonable(in.ItemID)},
-			schema.Member{Key: "start_datetime", Value: jsonable(in.StartDatetime)},
-			schema.Member{Key: "end_datetime", Value: jsonable(in.EndDatetime)},
-			schema.Member{Key: "process_after", Value: in.ProcessAfter.Seconds()},
-			schema.Member{Key: "repeat_at", Value: repeatAt},
-			schema.Member{Key: "start_process", Value: jsonable(startProcess)},
-			schema.Member{Key: "duration", Value: in.EndDatetime.Sub(startProcess).Seconds()},
+			schema.Member{Key: "item_id", Value: in.ItemID},
+			schema.Member{Key: "start_datetime", Value: in.StartDatetime},
+			schema.Member{Key: "end_datetime", Value: in.EndDatetime},
+			schema.Member{Key: "process_after", Value: in.ProcessAfter},
+			schema.Member{Key: "repeat_at", Value: in.RepeatAt},
+			schema.Member{Key: "start_process", Value: startProcess},
+			schema.Member{Key: "duration", Value: in.EndDatetime.Sub(startProcess)},
 		), nil
 	}, fastapi.Name("read_items"))
 	return app

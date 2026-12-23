@@ -1,0 +1,22 @@
+[project]
+name = "fastapi-go-docs"
+version = "0.0.0"
+description = "Documentation site builder for FastAPI Go (development only)"
+# mkdocs-material 9.8.0 and later require Python 3.11 or newer.
+requires-python = ">=3.11"
+dependencies = [
+    # MkDocs 2.0 is a dev release only, and mkdocs-material is limited to <2.
+    "mkdocs==1.6.1",
+    # 9.8.3 (2026-12-17) is newer than the 14-day cool-down; see docs/design/public-docs.md section 3.2.
+    "mkdocs-material==9.8.2",
+]
+
+[dependency-groups]
+# Used by site/screenshots/run.py (make docs-screenshots). Not needed to build the site.
+screenshots = ["playwright==1.65.3"]
+
+[tool.uv]
+package = false
+# The day the lock was made minus 14 days (docs/design/public-docs.md section 3.2).
+# make docs-lock rewrites this and re-pins the direct dependencies.
+exclude-newer = "2026-12-10T00:00:00Z"

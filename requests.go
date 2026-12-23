@@ -268,6 +268,30 @@ type KeyValue = datastructures.KeyValue
 // See [datastructures.State] for the methods.
 type State = datastructures.State
 
+// RequestState is the state of one request or WebSocket connection (Starlette:
+// request.state), safe for concurrent use. It starts as a shallow copy of the
+// lifespan [State], and what a request sets in it is seen by everything that
+// handles the request.
+//
+// Starlette's request.state is a plain attribute bag; here a mutex guards it,
+// because the providers that FastAPI Go may run in parallel (ParallelDependencies)
+// write to it from several goroutines, and a Go map written by two goroutines is
+// a fatal error that nothing can recover. Python's `request.state.user = u` is
+// state.Set("user", u), and `request.state.user` is state.Get("user").
+//
+// The values themselves are not synchronised: a value that two goroutines
+// mutate needs its own guard. The zero value and a nil *RequestState are empty
+// and usable for reading; use [NewRequestState] to write.
+//
+// See [datastructures.RequestState] for the methods.
+type RequestState = datastructures.RequestState
+
+// NewRequestState returns a state holding a shallow copy of initial (nil is
+// empty).
+func NewRequestState(initial State) *RequestState {
+	return datastructures.NewRequestState(initial)
+}
+
 // Address is a network address (Starlette: Address, a (host, port) NamedTuple).
 // The zero Address means "unknown" (Starlette: request.client is None).
 //

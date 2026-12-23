@@ -48,6 +48,7 @@ import json
 import os
 import sys
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,11 @@ VOLATILE_HEADERS = {"date", "server", "connection", "keep-alive", "transfer-enco
 # examples/custom-response/main_test.go).
 VIDEO = b"0123456789abcdef" * 200
 VIDEO_MTIME = 1700000000
+# "freeze_time" in a scenario: the tutorial module's "datetime" answers this time for now(), so that the
+# JWTs of the security tutorials (exp = now + 30 minutes) are the same on every run. It is in the far
+# future so that PyJWT, which reads the real clock when it verifies "exp", still accepts them. Keep in
+# sync with frozenNow in examples/security-oauth2-jwt and examples/security-oauth2-scopes.
+FROZEN_NOW = datetime(2100, 1, 1, tzinfo=UTC)
 REQUEST_KEYS = {"name", "method", "path", "headers", "json", "text", "skip", "unordered", "unordered_paths", "body_parts"}
 
 
@@ -94,6 +100,22 @@ def load_app(case: Path, scenario: dict[str, Any]) -> Any:
     if not hasattr(module, "app"):
         raise SystemExit(f"{case}/app.py must define a module variable 'app'")
     return module.app
+
+
+def freeze_time(source: str, when: str) -> None:
+    """Make datetime.now() of the tutorial module <source> return `when` (ISO 8601, must be FROZEN_NOW)."""
+    if datetime.fromisoformat(when) != FROZEN_NOW:
+        raise SystemExit(f"freeze_time must be {FROZEN_NOW.isoformat()}, got {when!r}")
+    module = sys.modules["docs_src." + source.replace("/", ".")]
+
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[override]
+            return FROZEN_NOW if tz is None else FROZEN_NOW.astimezone(tz)
+
+    if not hasattr(module, "datetime"):
+        raise SystemExit(f"{source}: freeze_time needs a module variable 'datetime'")
+    module.datetime = FrozenDatetime
 
 
 def normalize_headers(response: Any) -> dict[str, list[str]]:
@@ -186,6 +208,10 @@ def generate(case: Path) -> None:
     if len(set(names)) != len(names):
         raise SystemExit(f"{case_name(case)}: request names must be unique")
     app = load_app(case, scenario)
+    if "freeze_time" in scenario:
+        if "source" not in scenario:
+            raise SystemExit(f"{case_name(case)}: freeze_time needs a \"source\" tutorial")
+        freeze_time(scenario["source"], scenario["freeze_time"])
     # The context manager runs the lifespan; redirects are not followed so
     # that 307s (redirect_slashes) are recorded as they are.
     with TestClient(app, raise_server_exceptions=False, follow_redirects=False) as client:

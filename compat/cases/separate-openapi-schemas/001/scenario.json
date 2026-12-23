@@ -1,0 +1,14 @@
+{
+  "source": "separate_openapi_schemas/tutorial001",
+  "description": "one model for input and output; the schemas are separated only where they differ (here they do not)",
+  "requests": [
+    {"name": "create-item", "method": "POST", "path": "/items/", "json": {"name": "Foo"}},
+    {"name": "create-item-with-description", "method": "POST", "path": "/items/", "json": {"name": "Foo", "description": "A thing"}},
+    {"name": "create-item-null-description", "method": "POST", "path": "/items/", "json": {"name": "Foo", "description": null}},
+    {"name": "create-item-missing-name", "method": "POST", "path": "/items/", "json": {"description": "no name"}},
+    {"name": "create-item-bad-type", "method": "POST", "path": "/items/", "json": {"name": 5, "description": 6}},
+    {"name": "create-item-no-body", "method": "POST", "path": "/items/"},
+    {"name": "read-items", "method": "GET", "path": "/items/"},
+    {"name": "put-not-allowed", "method": "PUT", "path": "/items/", "json": {"name": "Foo"}}
+  ]
+}

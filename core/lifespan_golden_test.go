@@ -132,7 +132,7 @@ func lgBuild(l *lgLog, n lgNode, routers map[string]*APIRouter, isApp bool) (*Ap
 		app.AddRoute("/state", []string{"GET"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			l.add("request")
 			st := map[string]any{}
-			for k, v := range NewRequest(r).State() {
+			for k, v := range NewRequest(r).State().All() {
 				st[k] = v
 			}
 			w.Header().Set("Content-Type", "application/json")

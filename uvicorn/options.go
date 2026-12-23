@@ -223,6 +223,7 @@ var optionTable = []*option{
 			"The literal '*' means trust everything.",
 		apply: func(c *Config, v optValue) error {
 			c.ForwardedAllowIPs = splitForwardedAllowIPs(v.s)
+			c.forwardedText = v.s
 			return nil
 		}},
 	{flag: "--root-path", param: "root_path", kind: kText,

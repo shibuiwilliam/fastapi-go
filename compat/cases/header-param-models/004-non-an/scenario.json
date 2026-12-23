@@ -4,8 +4,8 @@
   "requests": [
     {"name": "none", "method": "GET", "path": "/items/"},
     {"name": "both", "method": "GET", "path": "/items/", "headers": {"x-client-name": "curl", "x-client-version": "8.0"}},
-    {"name": "only-name", "method": "GET", "path": "/items/", "headers": {"x-client-name": "curl"}, "skip": "BUG: the input echoed by a header model's missing error names the member that was found x_client_name (FastAPI) but Go echoes the header name x-client-name"},
-    {"name": "only-version", "method": "GET", "path": "/items/", "headers": {"x-client-version": "8.0"}, "skip": "BUG: the input echoed by a header model's missing error names the member that was found x_client_name (FastAPI) but Go echoes the header name x-client-name"},
+    {"name": "only-name", "method": "GET", "path": "/items/", "headers": {"x-client-name": "curl"}},
+    {"name": "only-version", "method": "GET", "path": "/items/", "headers": {"x-client-version": "8.0"}},
     {"name": "unrelated", "method": "GET", "path": "/items/", "headers": {"x-other": "1"}}
   ]
 }

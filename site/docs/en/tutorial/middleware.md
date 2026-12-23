@@ -1,0 +1,7 @@
+---
+stub: true
+---
+
+# Middleware
+
+{* @fastapi *}

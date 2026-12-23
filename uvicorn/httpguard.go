@@ -12,6 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/proxyheaders"
+	"github.com/shibuiwilliam/fastapi-go/internal/wsconfig"
 )
 
 // defaultServerHeader is the value of the Server header that the server adds
@@ -134,11 +137,23 @@ type httpGuard struct {
 	lame *atomic.Bool // when set and true, every response closes its connection
 	lim  *limits      // nil: no limits
 	seq  atomic.Int64 // the request counter of the TRACE messages
+
+	proxy    *proxyheaders.Trusted // nil: --no-proxy-headers
+	rootPath string                // --root-path
+
+	wsOff bool            // --ws none
+	wsCfg wsconfig.Config // --ws-* (see wsConfig)
+	wsReg *wsRegistry     // the live WebSocket connections
 }
 
 // newHTTPGuard wraps h for the prepared Config c. lg may be nil.
 func newHTTPGuard(c Config, lg *logger, h http.Handler) http.Handler {
-	return &httpGuard{h: h, defs: newDefaultHeaders(c), lg: lg}
+	g := &httpGuard{h: h, defs: newDefaultHeaders(c), lg: lg, rootPath: c.RootPath,
+		wsOff: c.WS == "none", wsCfg: wsConfig(c), wsReg: newWSRegistry()}
+	if !c.NoProxyHeaders {
+		g.proxy = c.trustedPeers()
+	}
+	return g
 }
 
 const internalServerErrorBody = "Internal Server Error"
@@ -146,11 +161,20 @@ const internalServerErrorBody = "Internal Server Error"
 // ServeHTTP implements http.Handler.
 func (g *httpGuard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	gw, st := newGuardWriter(w, r, g.defs, g.lg)
+	// --root-path and --proxy-headers: the scope the logs show and the handler gets.
+	r, sc := g.scope(r)
+	if isWebSocketUpgrade(r) {
+		r = g.upgrade(r)
+	}
+	st.root = sc.rootPath
+	if sc.hasClient {
+		st.setClient(sc.client)
+	}
 	st.lame = g.lame
 	st.retire = g.lim.expired(r) // limit_connection_max_age
 	if g.lg.asgiOn() {
 		st.seq = g.seq.Add(1)
-		st.tracef("Started scope=%s", scopeRepr(r))
+		st.tracef("Started scope=%s", sc.repr(r))
 	}
 	h := g.h
 	if g.lim.admit() {
@@ -209,6 +233,7 @@ type guardRW struct {
 
 	client    string // the client address that replaces r.RemoteAddr (see setClientAddr)
 	clientSet bool
+	root      string // --root-path: in front of the raw path in the access log
 
 	retire bool  // limit_connection_max_age: the connection is too old, close it
 	seq    int64 // the TRACE number of the request; 0 when not traced
@@ -335,7 +360,7 @@ func (g *guardRW) start(code int) {
 		// uvicorn's send(); a WebSocket handshake (101) is logged by the
 		// WebSocket implementation.
 		if g.lg.accessOn() { // the client address is not worked out for nothing
-			g.lg.logAccessFrom(g.req, g.clientAddr(), code)
+			g.lg.logAccessFrom(g.req, g.clientAddr(), g.root, code)
 		}
 	}
 	g.tracef("Send {'type': 'http.response.start', 'status': %d, 'headers': '<...>'}", code)
@@ -539,9 +564,14 @@ func setClientAddr(w http.ResponseWriter, addr string) bool {
 	return false
 }
 
-// scopeRepr is the scope of a request as the TRACE message shows it: the
-// fields of an ASGI HTTP scope that exist here, in Python's dict notation.
-func scopeRepr(r *http.Request) string {
+// scopeRepr is the scope of a request as the TRACE message shows it (see
+// scopeInfo.repr), for a request that the server did not change.
+func scopeRepr(r *http.Request) string { return scopeInfo{}.repr(r) }
+
+// repr is the scope of a request as the TRACE message shows it: the fields of an ASGI
+// HTTP scope that exist here, in Python's dict notation, with what --root-path and the
+// proxy headers changed.
+func (sc scopeInfo) repr(r *http.Request) string {
 	q := func(s string) string {
 		s = strings.ReplaceAll(safeText(s), `\`, `\\`)
 		return "'" + strings.ReplaceAll(s, "'", `\'`) + "'"
@@ -551,21 +581,32 @@ func scopeRepr(r *http.Request) string {
 		uri = r.URL.RequestURI()
 	}
 	rawPath, query, _ := strings.Cut(uri, "?")
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
+	scheme := sc.scheme
+	if scheme == "" {
+		scheme = "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
 	}
 	var b strings.Builder
 	b.WriteString("{'type': 'http', 'http_version': " + q(httpVersion(r)))
-	if host, port, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		b.WriteString(", 'client': (" + q(host) + ", " + port + ")")
+	switch {
+	case sc.hasClient:
+		b.WriteString(", 'client': (" + q(sc.host) + ", " + strconv.Itoa(sc.port) + ")")
+	default:
+		if host, port, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			b.WriteString(", 'client': (" + q(host) + ", " + port + ")")
+		}
 	}
 	b.WriteString(", 'scheme': " + q(scheme) + ", 'method': " + q(r.Method))
 	path := ""
 	if r.URL != nil {
 		path = r.URL.Path
 	}
-	b.WriteString(", 'path': " + q(path) + ", 'raw_path': b" + q(rawPath))
+	if sc.rootPath != "" {
+		b.WriteString(", 'root_path': " + q(sc.rootPath))
+	}
+	b.WriteString(", 'path': " + q(sc.rootPath+path) + ", 'raw_path': b" + q(sc.rootPath+rawPath))
 	b.WriteString(", 'query_string': b" + q(query) + ", 'headers': '<...>'}")
 	return b.String()
 }

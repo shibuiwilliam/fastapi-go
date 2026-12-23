@@ -2,6 +2,7 @@ package uvicorn
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -55,11 +56,19 @@ func TestRunMainOutcomes(t *testing.T) {
 			t.Errorf("stderr = %q", errOut.String())
 		}
 	})
-	t.Run("workers > 1 is not implemented", func(t *testing.T) {
-		var out, errOut bytes.Buffer
-		code := runMain(plainHandler(), []string{"--workers", "2"}, &out, &errOut)
-		if code == 0 || !strings.Contains(errOut.String(), "workers") {
-			t.Errorf("code = %d, stderr = %q", code, errOut.String())
+	t.Run("workers > 1 cannot use a listener the program made", func(t *testing.T) {
+		// The workers run the program again: they cannot get this listener.
+		err := Run(plainHandler(), Config{Workers: 2, Listener: mustListen(t)})
+		var ce *ConfigError
+		if !errors.As(err, &ce) || ce.Option != "--workers" {
+			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("a Server does not supervise workers", func(t *testing.T) {
+		err := NewServer(plainHandler(), Config{Workers: 2, Listener: mustListen(t)}).Serve(context.Background())
+		var ce *ConfigError
+		if !errors.As(err, &ce) || ce.Option != "--workers" {
+			t.Errorf("err = %v", err)
 		}
 	})
 	t.Run("bind failure exits 3", func(t *testing.T) {

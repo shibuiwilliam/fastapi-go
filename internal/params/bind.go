@@ -157,6 +157,11 @@ type paramBind struct {
 	// names are, for a param model, the request names of its members (lower case
 	// for a header model), the keys that are not extras.
 	names []string
+	// echo maps, for a header model, the request name of a member whose name was
+	// derived from the field name (x-client-name) to the field name
+	// (x_client_name): FastAPI's model input is keyed by the validation alias,
+	// which the errors echo.
+	echo map[string]string
 }
 
 // prepare compiles the binder's plan of the dependant once: locations, decoders,
@@ -218,8 +223,26 @@ func prepareModel(p *Param, b *paramBind) error {
 		return err
 	}
 	b.dec = dec
+	if len(p.Model.branches) > 0 {
+		var errs []error
+		for _, br := range p.Model.branches {
+			names, _, err := prepareMembers(p, br)
+			br.names = names
+			errs = append(errs, err)
+		}
+		return errors.Join(errs...)
+	}
+	b.names, b.echo, err = prepareMembers(p, p.Model)
+	return err
+}
+
+// prepareMembers prepares the members of the model m of p, and returns the request
+// names of the members (the keys that are not extras) and, for a header model, the
+// map from the header name of a member whose name was derived from the field name to
+// that name.
+func prepareMembers(p *Param, m *paramModel) (names []string, echo map[string]string, err error) {
 	var errs []error
-	for _, mp := range p.Model.members {
+	for _, mp := range m.members {
 		if err := prepareParam(mp); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", mp.Desc, err))
 		}
@@ -227,17 +250,21 @@ func prepareModel(p *Param, b *paramBind) error {
 		if p.Source == schema.SourceHeader {
 			name = strings.ToLower(name)
 		}
-		b.names = append(b.names, name)
+		names = append(names, name)
 		if p.Source == schema.SourceHeader {
 			// FastAPI also treats the field's own (underscore) name as taken when
 			// the header name was derived from it (convert_underscores), so that
 			// `save_data` is not an extra header of a model that has `save-data`.
 			if under := strings.ReplaceAll(name, "-", "_"); under != name && mp.Alias == reflectx.KebabCase(reflectx.SnakeCase(mp.goName)) {
-				b.names = append(b.names, under)
+				names = append(names, under)
+				if echo == nil {
+					echo = map[string]string{}
+				}
+				echo[name] = under
 			}
 		}
 	}
-	return errors.Join(errs...)
+	return names, echo, errors.Join(errs...)
 }
 
 // compositeDefault reports whether the default tag of t is JSON (schema's rule for

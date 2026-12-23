@@ -484,23 +484,23 @@ func TestRequestState(t *testing.T) {
 	if st == nil {
 		t.Fatal("State must not be nil")
 	}
-	st["x"] = 1
-	if r.State()["x"] != 1 {
+	st.Set("x", 1)
+	if v, _ := r.State().Get("x"); v != 1 {
 		t.Error("State must be stable within a request")
 	}
 	// A server-provided state is a shallow copy of the lifespan state.
 	r = newTestRequest("GET", "/", "")
 	life := datastructures.State{"db": "pool"}
-	r = r.withConn(&conninfo.Info{State: life.Clone()})
-	r.State()["new"] = "v"
+	r = r.withConn(&conninfo.Info{State: datastructures.NewRequestState(life)})
+	r.State().Set("new", "v")
 	if _, ok := life["new"]; ok {
 		t.Error("request state leaked into the lifespan state")
 	}
-	if r.State()["db"] != "pool" {
+	if v, _ := r.State().Get("db"); v != "pool" {
 		t.Error("lifespan state not visible")
 	}
 	// Different wrappers of the same http.Request share the state.
-	if NewRequest(r.Request).State()["new"] != "v" {
+	if v, _ := NewRequest(r.Request).State().Get("new"); v != "v" {
 		t.Error("state not shared between wrappers")
 	}
 }

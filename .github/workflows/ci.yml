@@ -92,6 +92,22 @@ jobs:
       - name: Plan lint
         run: ./scripts/harness plan lint
 
+  # Machine checks of the documentation sources (docs/design/public-docs.md
+  # section 5). Go only; the site itself is built by docs.yml. No path filter:
+  # a change to the public API or to docs/compat.md can break the checks too.
+  docs-check:
+    name: docs-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.25"
+          cache: true
+      - name: docscheck
+        run: make docs-check
+
   # Differential tests against Python FastAPI (compat/, P0-06). Manual dispatch
   # with run_compat=true only: `make compat` regenerates the golden files with
   # uv (network needed) and then compares them with the Go side.

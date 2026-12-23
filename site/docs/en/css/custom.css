@@ -1,0 +1,23 @@
+/* The "fastapi" admonition: a short "in FastAPI you write it this way" comparison
+   (docs/design/public-docs.md section 6.3). It is a pymdownx.blocks admonition
+   type, so the HTML is <div class="admonition fastapi">. */
+:root {
+  --md-admonition-icon--fastapi: url('data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2 4 14h6l-1 8 9-13h-6z"/></svg>');
+}
+
+.md-typeset .admonition.fastapi,
+.md-typeset details.fastapi {
+  border-color: rgb(0, 150, 136);
+}
+
+.md-typeset .fastapi > .admonition-title,
+.md-typeset .fastapi > summary {
+  background-color: rgba(0, 150, 136, 0.1);
+}
+
+.md-typeset .fastapi > .admonition-title::before,
+.md-typeset .fastapi > summary::before {
+  background-color: rgb(0, 150, 136);
+  -webkit-mask-image: var(--md-admonition-icon--fastapi);
+  mask-image: var(--md-admonition-icon--fastapi);
+}

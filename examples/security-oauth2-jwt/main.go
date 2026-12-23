@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"time"
 
@@ -89,10 +90,16 @@ func authenticateUser(username, password string) (UserInDB, bool) {
 	return user, true
 }
 
+// now is the clock that stamps the tokens (datetime.now(UTC) in the tutorial). The test freezes
+// it, as compat/python/gen.py freezes the clock of the tutorial, so that the token of a login is
+// the one FastAPI made. Checking a token (decodeHS256) always reads the real clock, as PyJWT does.
+var now = time.Now
+
 func createAccessToken(subject string, expiresDelta time.Duration) (string, error) {
-	return encodeHS256(map[string]any{
-		"sub": subject,
-		"exp": time.Now().Add(expiresDelta).Unix(),
+	// to_encode = {"sub": ...}; to_encode.update({"exp": expire}): sub comes first.
+	return encodeHS256([]claim{
+		{"sub", subject},
+		{"exp", now().UTC().Add(expiresDelta).Unix()},
 	}, secretKey)
 }
 
@@ -181,6 +188,18 @@ func newApp() *fastapi.App {
 	fastapi.Get(app, "/users/me/", readUsersMe)
 	fastapi.Get(app, "/users/me/items/", readOwnItems)
 	return app
+}
+
+// tutorials maps the case name under compat/cases/security-oauth2-jwt to its app.
+var tutorials = withNonAnnotated(map[string]func() *fastapi.App{"004": newApp})
+
+// withNonAnnotated adds the "-non-an" twin of every tutorial: the tutorial files without
+// Annotated behave the same.
+func withNonAnnotated(m map[string]func() *fastapi.App) map[string]func() *fastapi.App {
+	for k, v := range maps.Clone(m) {
+		m[k+"-non-an"] = v
+	}
+	return m
 }
 
 func main() {

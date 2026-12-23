@@ -279,7 +279,55 @@ func (a *analyzer) paramModel(p *Param, f *reflectx.Field, fld *schema.Field) bo
 		a.failf(p.Desc, "a param model must be a struct, not %s", reflectx.TypeString(f.Type))
 		return false
 	}
-	m := &paramModel{typ: st, goType: st.GoType, ptr: f.Ptr, extra: st.Config.Extra}
+	m, ok := a.modelOf(p, st, f.Ptr)
+	p.Model = m
+	return ok
+}
+
+// formUnionModels returns the struct nodes of the members of t when t (behind a
+// pointer) is a union of at least two models, which a form field with an empty name
+// reads as FastAPI reads `Annotated[A | B | None, Form()]` (_get_form_union_models);
+// nil otherwise.
+func formUnionModels(t *schema.Type) []*schema.Type {
+	u := stripNullable(t)
+	if u.Kind != schema.KindUnion || len(u.Members) < 2 {
+		return nil
+	}
+	out := make([]*schema.Type, len(u.Members))
+	for i, m := range u.Members {
+		if m.Kind != schema.KindStruct {
+			return nil
+		}
+		out[i] = m
+	}
+	return out
+}
+
+// formUnion analyses a form field whose type is a union of models (FastAPI 0.168:
+// Form(discriminator=...) on A | B). Each member is a model whose fields are read from
+// the form; the union decoder picks the member, by the tag or by trying them. It
+// reports false after recording an error.
+func (a *analyzer) formUnion(p *Param, f *reflectx.Field, models []*schema.Type) bool {
+	if f.IsOpt {
+		a.failf(p.Desc, "a union of form models cannot be an Opt: use a pointer to make it optional")
+		return false
+	}
+	p.Alias = ""
+	p.multi, p.pick = false, pickSingle
+	m := &paramModel{typ: p.typ, goType: stripNullable(p.typ).GoType, ptr: f.Ptr}
+	ok := true
+	for _, st := range models {
+		b, bok := a.modelOf(p, st, false)
+		ok = ok && bok
+		m.branches = append(m.branches, b)
+	}
+	p.Model = m
+	return ok
+}
+
+// modelOf analyses the struct node st as a param model of p.
+func (a *analyzer) modelOf(p *Param, st *schema.Type, ptr bool) (*paramModel, bool) {
+	m := &paramModel{typ: st, goType: st.GoType, ptr: ptr, extra: st.Config.Extra}
 	label := TypeLabel(st.GoType)
 	ok := true
 	for _, mf := range st.Fields {
@@ -305,8 +353,7 @@ func (a *analyzer) paramModel(p *Param, f *reflectx.Field, fld *schema.Field) bo
 		a.checkStringSource(mp.Desc, mp)
 		m.members = append(m.members, mp)
 	}
-	p.Model = m
-	return ok
+	return m, ok
 }
 
 // checkNames reports external names that two parameters of one source claim

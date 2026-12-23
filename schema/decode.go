@@ -73,6 +73,23 @@ func (d *Decoder) Decode(dst reflect.Value, input any, loc Loc) []ErrorDetail {
 	return st.errs
 }
 
+// DecodeUnionMembers is Decode for a union (the union may be behind a pointer or Opt):
+// the member that is tried, or chosen by the tag, validates memberInput(i, input)
+// instead of input, where i is the 0-based position of the member. The discriminator is
+// read from input itself, and the errors of the union (a tag that is missing or
+// invalid) show input. A form model uses it (FastAPI: _normalize_form_model, a
+// BeforeValidator on each member): every member reads the form fields that are its own
+// from the same form. Only the union at the top is affected, not the unions inside the
+// members.
+func (d *Decoder) DecodeUnionMembers(dst reflect.Value, input any, loc Loc, memberInput func(member int, in any) any) []ErrorDetail {
+	st := decState{prefix: loc, memberInput: memberInput}
+	d.d.decode(&st, dst, input)
+	if len(st.errs) == 0 {
+		return nil
+	}
+	return st.errs
+}
+
 // ---------------------------------------------------------------------------
 // state and errors
 
@@ -100,6 +117,9 @@ type decState struct {
 	exact     exactness
 	fieldsSet int
 	hasFields bool
+	// memberInput, when set by DecodeUnionMembers, makes the first union decoder reached
+	// validate member i with memberInput(i, input) instead of the input.
+	memberInput func(member int, in any) any
 }
 
 // exactness is how exactly an input matched a type (pydantic-core Exactness): a

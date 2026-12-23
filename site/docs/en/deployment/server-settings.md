@@ -1,0 +1,5 @@
+---
+stub: true
+---
+
+# Server Settings

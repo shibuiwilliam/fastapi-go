@@ -59,10 +59,10 @@
     - `--log-config`（JSON）、`--no-access-log`、`--use-colors`。
     - TRACE レベルではメッセージを追跡して出力する。
   - DoD: 出力形式の golden が一致する。
-- [~] **P8-09** proxy headers と root_path の統合 — deps: P7-06, P8-01 — agent: `impl`
+- [x] **P8-09** proxy headers と root_path の統合 — deps: P7-06, P8-01 — agent: `impl`（2026-12-24 完了。server が internal/proxyheaders を使う。レビュー待ち（supervisor））
   - 内容: `--proxy-headers`、`--forwarded-allow-ips`、`--root-path` を、アプリ側の root_path の意味論と整合させる。
   - DoD: behind-a-proxy のシナリオが通る。
-- [~] **P8-10** マルチプロセスの supervisor — deps: P8-04 — agent: `impl`
+- [x] **P8-10** マルチプロセスの supervisor — deps: P8-04 — agent: `impl`（2026-12-24 完了。unix の supervisor。レビュー中（R2））
   - 内容:
     - 親プロセスが bind し、子プロセスを自分自身の再 exec と ExtraFiles による fd 渡しで起動する。
     - パイプで health ping を送る。

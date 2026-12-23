@@ -1,0 +1,305 @@
+{
+  "source": "security/tutorial003_non_an",
+  "description": "login with OAuth2PasswordRequestForm (username and password as form fields), the token is the user name, the disabled user is 400 (without Annotated)",
+  "requests": [
+    {
+      "name": "login-ok",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=secret"
+    },
+    {
+      "name": "login-alice",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=alice&password=secret2"
+    },
+    {
+      "name": "login-wrong-password",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=wrong"
+    },
+    {
+      "name": "login-unknown-user",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=nobody&password=secret"
+    },
+    {
+      "name": "login-grant-type-password",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "grant_type=password&username=johndoe&password=secret"
+    },
+    {
+      "name": "login-grant-type-bad",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "grant_type=refresh_token&username=johndoe&password=secret"
+    },
+    {
+      "name": "login-scope-client",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=secret&scope=me+items&client_id=abc&client_secret=xyz"
+    },
+    {
+      "name": "login-empty-fields",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=&password="
+    },
+    {
+      "name": "login-empty-body",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": ""
+    },
+    {
+      "name": "login-missing-password",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe"
+    },
+    {
+      "name": "login-missing-username",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "password=secret"
+    },
+    {
+      "name": "login-percent-encoded",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=john%64oe&password=sec%72et"
+    },
+    {
+      "name": "login-non-ascii-password",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=%C3%A9"
+    },
+    {
+      "name": "login-duplicate-username",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&username=alice&password=secret"
+    },
+    {
+      "name": "login-json-body",
+      "method": "POST",
+      "path": "/token",
+      "json": {
+        "username": "johndoe",
+        "password": "secret"
+      }
+    },
+    {
+      "name": "login-wrong-content-type",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "text/plain"
+      },
+      "text": "username=johndoe&password=secret"
+    },
+    {
+      "name": "login-multipart",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "multipart/form-data; boundary=xx"
+      },
+      "body_parts": [
+        {
+          "text": "--xx\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\njohndoe\r\n--xx\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nsecret\r\n--xx--\r\n"
+        }
+      ]
+    },
+    {
+      "name": "login-get",
+      "method": "GET",
+      "path": "/token"
+    },
+    {
+      "name": "login-put",
+      "method": "PUT",
+      "path": "/token"
+    },
+    {
+      "name": "login-slash",
+      "method": "POST",
+      "path": "/token/",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=secret"
+    },
+    {
+      "name": "no-auth",
+      "method": "GET",
+      "path": "/users/me"
+    },
+    {
+      "name": "bearer",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Bearer johndoe"
+      }
+    },
+    {
+      "name": "me-alice-disabled",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Bearer alice"
+      }
+    },
+    {
+      "name": "me-unknown-user",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Bearer nobody"
+      }
+    },
+    {
+      "name": "me-empty-token",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Bearer"
+      }
+    },
+    {
+      "name": "me-wrong-scheme",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic johndoe"
+      }
+    },
+    {
+      "name": "me-no-auth",
+      "method": "GET",
+      "path": "/users/me"
+    },
+    {
+      "name": "me-uppercase-token",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Bearer JOHNDOE"
+      }
+    },
+    {
+      "name": "redirect-slash",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer testtoken"
+      }
+    },
+    {
+      "name": "redirect-slash-query",
+      "method": "GET",
+      "path": "/users/me/?x=1",
+      "headers": {
+        "Authorization": "Bearer testtoken"
+      }
+    },
+    {
+      "name": "not-found",
+      "method": "GET",
+      "path": "/nope",
+      "headers": {
+        "Authorization": "Bearer testtoken"
+      }
+    },
+    {
+      "name": "method-not-allowed",
+      "method": "POST",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Bearer testtoken"
+      }
+    },
+    {
+      "name": "head",
+      "method": "HEAD",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Bearer testtoken"
+      }
+    },
+    {
+      "name": "options",
+      "method": "OPTIONS",
+      "path": "/users/me"
+    },
+    {
+      "name": "docs",
+      "method": "GET",
+      "path": "/docs"
+    },
+    {
+      "name": "redoc",
+      "method": "GET",
+      "path": "/redoc"
+    },
+    {
+      "name": "oauth2-redirect",
+      "method": "GET",
+      "path": "/docs/oauth2-redirect"
+    },
+    {
+      "name": "openapi",
+      "method": "GET",
+      "path": "/openapi.json"
+    }
+  ]
+}

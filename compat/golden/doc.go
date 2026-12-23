@@ -44,6 +44,11 @@
 //     scenario: differences of the OpenAPI document under that path are ignored;
 //   - "openapi_path": the URL of the document if it is not /openapi.json.
 //
+// A scenario of a tutorial whose output depends on the clock (a JWT with an exp claim) may set
+// "freeze_time": gen.py then makes datetime.now() of the tutorial module answer that fixed time,
+// and the Go port freezes its own clock at the same time (the real clock stays in use where
+// PyJWT's would be, in the check of a token).
+//
 // # Comparison rules
 //
 //   - Status codes are compared exactly.

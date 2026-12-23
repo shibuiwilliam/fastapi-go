@@ -41,7 +41,7 @@ func lifespanApp(ev *events, startErr error) *fastapi.App {
 	}))
 	app.AddRoute("/state", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ev.add("request")
-		v, _ := fastapi.NewRequest(r).State()["db"].(string)
+		v, _ := fastapi.NewRequest(r).State().Map()["db"].(string)
 		_, _ = w.Write([]byte(v))
 	}))
 	return app

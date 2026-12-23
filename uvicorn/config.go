@@ -102,7 +102,8 @@ type Config struct {
 	// stream limits are fixed (see http2.go).
 	HTTP2 bool
 	// WS selects the WebSocket implementation (uvicorn: --ws). "auto" (the
-	// default) enables WebSockets; "none" disables the upgrade, and the
+	// default) enables WebSockets; "none" disables the upgrade (the handler gets
+	// the request without its Upgrade headers, as an ordinary request), and the
 	// remaining uvicorn names ("websockets", "websockets-sansio", "wsproto")
 	// are accepted for compatibility and all mean the Go implementation.
 	WS string
@@ -296,7 +297,14 @@ type Config struct {
 	// 250ms, negative means 0s).
 	ReloadDelay time.Duration
 	// Workers is the number of worker processes (uvicorn: --workers). 0 means
-	// $WEB_CONCURRENCY, then 1.
+	// $WEB_CONCURRENCY, then 1. With more than one, Run and Main make the process a
+	// supervisor (uvicorn: Multiprocess): it binds the socket, starts the workers by
+	// running this program again with the same arguments and environment (the workers
+	// call Run or Main as the parent did, and serve the inherited sockets), keeps them
+	// alive, and handles SIGHUP (rolling restart), SIGTTIN and SIGTTOU (one more or
+	// fewer). It needs the program to be started from its main and Config that
+	// does not hold a listener the program made (Listener), is not supported on
+	// Windows, and is not available through Server. See supervisor_unix.go.
 	Workers int
 	// EnvFile is a dotenv file loaded into the process environment before the
 	// server starts (uvicorn: --env-file). Variables that are already set are
@@ -338,6 +346,11 @@ type Config struct {
 	// default by prepare): only then does it override the levels of a
 	// --log-config file, as --log-level does in uvicorn.
 	logLevelSet bool
+	// forwardedText is the comma separated text that ForwardedAllowIPs was split
+	// from (--forwarded-allow-ips, $FORWARDED_ALLOW_IPS). Only the whole text "*"
+	// trusts every peer; " * " splits to the same list ["*"] and must not
+	// (see trustedPeers).
+	forwardedText string
 }
 
 // Defaults of the options that are not zero (docs/reference/uvicorn.md section 1).
@@ -378,6 +391,7 @@ func DefaultConfig() Config {
 		TimeoutNotify:            defaultNotify,
 		LogLevel:                 "info",
 		ForwardedAllowIPs:        splitForwardedAllowIPs(defaultForwardedAllowIPsLiteral),
+		forwardedText:            defaultForwardedAllowIPsLiteral,
 		SSLVersion:               defaultSSLVersion,
 		ReloadDelay:              defaultReloadDelay,
 		Workers:                  1,
@@ -591,7 +605,6 @@ func (c Config) notImplemented() error {
 		set  bool
 		name string
 	}{
-		{c.Workers > 1, "workers > 1"},
 		{c.Reload, "reload (use fastapi-go dev)"},
 	} {
 		if u.set {
@@ -649,6 +662,7 @@ func (c Config) prepare(env envAccess) (Config, int, []logLine, error) {
 			v = defaultForwardedAllowIPsLiteral
 		}
 		c.ForwardedAllowIPs = splitForwardedAllowIPs(v)
+		c.forwardedText = v
 	}
 	if err := c.Validate(); err != nil {
 		return c, 0, nil, err

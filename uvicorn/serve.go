@@ -56,6 +56,22 @@ func (f *inflight) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // a KeyboardInterrupt that run() swallows, so the process ends by SIGTERM only
 // when SIGTERM was the last signal (Main re-raises it, see runMainSignal).
 func run(h http.Handler, cfg Config) (os.Signal, error) {
+	// A worker of a supervisor serves the sockets that the supervisor bound; a
+	// process with Workers > 1 is the supervisor (uvicorn: main.run).
+	w, err := takeWorker()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR:    %v\n", err)
+		return nil, &ExitError{Code: exitStartupFailure, Err: err}
+	}
+	if w != nil {
+		defer w.close()
+		cfg.Listener, cfg.FD, cfg.UDS, cfg.SystemdActivation = w.listener(), nil, "", false
+	} else if cfg.Workers != 1 {
+		if pc, _, plogs, err := cfg.prepare(osEnv()); err == nil && pc.Workers > 1 && !pc.Reload { // uvicorn: workers is ignored when reloading
+			return superviseRun(cfg, pc, plogs)
+		}
+	}
+
 	sigs := cfg.Signals
 	if sigs == nil {
 		// Go's runtime reports Ctrl+C and Ctrl+Break (uvicorn: SIGBREAK) on
@@ -69,6 +85,12 @@ func run(h http.Handler, cfg Config) (os.Signal, error) {
 	srv := NewServer(h, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	if w != nil {
+		srv.worker = true
+		// The supervisor's pings are answered from the start (uvicorn: always_pong),
+		// and its disappearance is the first signal: a graceful shutdown.
+		go w.serveHealth(srv.Started(), cancel)
+	}
 	done := make(chan struct{})
 	var (
 		mu   sync.Mutex
@@ -99,12 +121,40 @@ func run(h http.Handler, cfg Config) (os.Signal, error) {
 		}
 	})
 
-	err := srv.Serve(ctx)
+	err = srv.Serve(ctx)
 	close(done)
 	wg.Wait()
 	mu.Lock()
 	defer mu.Unlock()
 	return last, err
+}
+
+// newRunLogger builds the logger of a run from the prepared Config: the
+// --log-config file is loaded here (uvicorn: configure_logging), so a file that
+// cannot be loaded stops the process before it listens. override replaces the
+// log destinations (tests).
+func newRunLogger(cfg Config, override *logEnv) (*logger, error) {
+	var logCfg *dictConfig
+	if cfg.LogConfig != "" {
+		var err error
+		logCfg, err = loadLogConfig(cfg.LogConfig)
+		if err != nil {
+			return nil, err
+		}
+	}
+	lenv := logEnv{stderr: cfg.LogWriter, stdout: cfg.AccessLogWriter}
+	if override != nil {
+		lenv = *override
+	}
+	spec := logSpec{config: logCfg, noAccess: cfg.NoAccessLog, useColors: cfg.UseColors}
+	if cfg.logLevelSet {
+		spec.level = cfg.LogLevel
+	}
+	lg, err := newLogger(spec, lenv)
+	if err != nil {
+		return nil, &ConfigError{Option: "--log-config", Msg: err.Error()}
+	}
+	return lg, nil
 }
 
 // serve is the server lifecycle (uvicorn: Server.serve / _serve / startup /
@@ -114,6 +164,9 @@ func (s *Server) serve(ctx context.Context) error {
 	cfg, _, prepared, err := s.cfg.prepare(osEnv())
 	if err == nil {
 		err = cfg.notImplemented()
+	}
+	if err == nil && cfg.Workers > 1 && !s.worker {
+		err = &ConfigError{Option: "--workers", Msg: "Server serves in the calling process: use Run or Main for Workers > 1 (the supervisor)."}
 	}
 	ln := s.cfg.Listener
 	closeListener := func() {
@@ -125,28 +178,10 @@ func (s *Server) serve(ctx context.Context) error {
 		closeListener()
 		return err
 	}
-	// configure_logging: a --log-config file that cannot be loaded stops the
-	// server before it listens.
-	var logCfg *dictConfig
-	if cfg.LogConfig != "" {
-		logCfg, err = loadLogConfig(cfg.LogConfig)
-		if err != nil {
-			closeListener()
-			return err
-		}
-	}
-	lenv := logEnv{stderr: cfg.LogWriter, stdout: cfg.AccessLogWriter}
-	if s.logEnv != nil {
-		lenv = *s.logEnv
-	}
-	spec := logSpec{config: logCfg, noAccess: cfg.NoAccessLog, useColors: cfg.UseColors}
-	if cfg.logLevelSet {
-		spec.level = cfg.LogLevel
-	}
-	lg, err := newLogger(spec, lenv)
+	lg, err := newRunLogger(cfg, s.logEnv)
 	if err != nil {
 		closeListener()
-		return &ConfigError{Option: "--log-config", Msg: err.Error()}
+		return err
 	}
 	defer lg.Close()
 	for _, l := range prepared {
@@ -285,10 +320,14 @@ func (s *Server) serve(ctx context.Context) error {
 		}
 		serveErr <- srv.Serve(ln)
 	}()
-	if strings.HasPrefix(what, "http") {
+	switch {
+	case s.worker:
+		// The supervisor logged it when it bound the socket (uvicorn: a server
+		// that is given sockets does not).
+	case strings.HasPrefix(what, "http"):
 		lg.infoc(fmt.Sprintf("Uvicorn running on %s (Press CTRL+C to quit)", what),
 			fmt.Sprintf("Uvicorn running on %s (Press CTRL+C to quit)", ansiStyle(what, 0, true)))
-	} else {
+	default:
 		lg.infof("Uvicorn running on %s (Press CTRL+C to quit)", what)
 	}
 	s.markStarted(ln.Addr())
@@ -328,6 +367,7 @@ func (s *Server) serve(ctx context.Context) error {
 		t.Stop()
 	}
 	shutting.begin()
+	guard.wsReg.shutdown() // the WebSocket connections are told 1012 (uvicorn: connection.shutdown())
 	if tracker.n.Load() > 0 {
 		lg.infof("Waiting for connections to close. (CTRL+C to force quit)")
 	}
@@ -361,6 +401,7 @@ func (s *Server) serve(ctx context.Context) error {
 		srv.Close()
 	}
 	stopShut()
+	guard.wsReg.wait(force)
 	if !serveDone {
 		<-serveErr
 	}

@@ -79,3 +79,23 @@ func (p *Param) FileKind() FileKind {
 	}
 	return FileNone
 }
+
+// IsModelUnion reports whether a param model is a union of models (a form field of type
+// Union2[A, B] with an empty name; FastAPI: Form() on A | B).
+func (p *Param) IsModelUnion() bool { return p.Model != nil && len(p.Model.branches) > 0 }
+
+// ModelTypes returns the struct nodes of the models of a param model: the model itself,
+// or each member of a union of models. It is nil for a parameter that is not a model.
+func (p *Param) ModelTypes() []*schema.Type {
+	switch {
+	case p.Model == nil:
+		return nil
+	case len(p.Model.branches) == 0:
+		return []*schema.Type{p.Model.typ}
+	}
+	out := make([]*schema.Type, len(p.Model.branches))
+	for i, b := range p.Model.branches {
+		out[i] = b.typ
+	}
+	return out
+}

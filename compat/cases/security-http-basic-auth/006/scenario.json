@@ -1,0 +1,314 @@
+{
+  "source": "security/tutorial006",
+  "description": "HTTPBasic() as a dependency: the credentials are echoed; every shape of the Authorization header",
+  "requests": [
+    {
+      "name": "no-auth",
+      "method": "GET",
+      "path": "/users/me"
+    },
+    {
+      "name": "valid",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objpzZWNyZXQ="
+      }
+    },
+    {
+      "name": "valid-lowercase-scheme",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "basic am9objpzZWNyZXQ="
+      }
+    },
+    {
+      "name": "valid-uppercase-scheme",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "BASIC am9objpzZWNyZXQ="
+      }
+    },
+    {
+      "name": "wrong-password",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objp3cm9uZ3Bhc3N3b3Jk"
+      }
+    },
+    {
+      "name": "wrong-user",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic YWxpY2U6c2VjcmV0"
+      }
+    },
+    {
+      "name": "wrong-both",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic YWxpY2U6d3Jvbmc="
+      }
+    },
+    {
+      "name": "empty-password",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objo="
+      }
+    },
+    {
+      "name": "empty-user",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic OnNlY3JldA=="
+      }
+    },
+    {
+      "name": "empty-both",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic Og=="
+      }
+    },
+    {
+      "name": "password-with-colon",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objphOmI6Yw=="
+      }
+    },
+    {
+      "name": "user-prefix",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9oOnNlY3JldA=="
+      }
+    },
+    {
+      "name": "user-longer",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9obng6c2VjcmV0"
+      }
+    },
+    {
+      "name": "password-longer",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objpzZWNyZXR4"
+      }
+    },
+    {
+      "name": "unicode-credentials",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic asO8cmdlbjpww6Rzcw=="
+      }
+    },
+    {
+      "name": "john-secret",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objpzZWNyZXQ="
+      }
+    },
+    {
+      "name": "not-base64",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic notabase64token"
+      }
+    },
+    {
+      "name": "no-colon",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9obnNlY3JldA=="
+      }
+    },
+    {
+      "name": "only-colon",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic Og=="
+      }
+    },
+    {
+      "name": "latin1-bytes",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic dXNlcjpw5HNz"
+      }
+    },
+    {
+      "name": "invalid-utf8-bytes",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic dXNlcjr//g=="
+      }
+    },
+    {
+      "name": "padding-missing",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objpzZWNyZXQ"
+      }
+    },
+    {
+      "name": "padding-extra",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objpzZWNyZXQ=="
+      }
+    },
+    {
+      "name": "non-alphabet-chars",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9o!bjpzZWNyZXQ="
+      }
+    },
+    {
+      "name": "urlsafe-alphabet",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic dXNlcjo_Pz8-Pj4="
+      }
+    },
+    {
+      "name": "scheme-only",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic"
+      }
+    },
+    {
+      "name": "scheme-trailing-space",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic "
+      }
+    },
+    {
+      "name": "bearer-scheme",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Bearer am9objpzZWNyZXQ="
+      }
+    },
+    {
+      "name": "token-with-space",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objpzZWNyZXQ= extra"
+      }
+    },
+    {
+      "name": "extra-spaces",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic    am9objpzZWNyZXQ=  "
+      }
+    },
+    {
+      "name": "empty-header",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": ""
+      }
+    },
+    {
+      "name": "duplicate-header",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": [
+          "Basic am9objpzZWNyZXQ=",
+          "Basic YWxpY2U6eA=="
+        ]
+      }
+    },
+    {
+      "name": "redirect-slash",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Basic am9objpzZWNyZXQ="
+      }
+    },
+    {
+      "name": "not-found",
+      "method": "GET",
+      "path": "/nope",
+      "headers": {
+        "Authorization": "Basic am9objpzZWNyZXQ="
+      }
+    },
+    {
+      "name": "method-not-allowed",
+      "method": "POST",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objpzZWNyZXQ="
+      }
+    },
+    {
+      "name": "head",
+      "method": "HEAD",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Basic am9objpzZWNyZXQ="
+      }
+    },
+    {
+      "name": "docs",
+      "method": "GET",
+      "path": "/docs"
+    },
+    {
+      "name": "redoc",
+      "method": "GET",
+      "path": "/redoc"
+    },
+    {
+      "name": "oauth2-redirect",
+      "method": "GET",
+      "path": "/docs/oauth2-redirect"
+    },
+    {
+      "name": "openapi",
+      "method": "GET",
+      "path": "/openapi.json"
+    }
+  ]
+}

@@ -478,7 +478,7 @@ func TestConfigNotImplemented(t *testing.T) {
 		want string
 	}{
 		{"zero", Config{}, ""},
-		{"workers", Config{Workers: 2}, "workers"},
+		{"workers is the supervisor", Config{Workers: 2}, ""},
 		{"http2 is implemented", Config{HTTP2: true}, ""},
 		{"ssl options are implemented", Config{SSLCertfile: "c.pem", SSLKeyfile: "k.pem", SSLCertReqs: 2, SSLCACerts: "ca.pem",
 			SSLCiphers: "ECDHE", SSLKeyfilePassword: "pw", SSLVersion: 5}, ""},

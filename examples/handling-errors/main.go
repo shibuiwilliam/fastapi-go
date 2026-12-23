@@ -154,16 +154,16 @@ type Item struct {
 func tutorial005() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ExceptionHandler(app, func(ctx context.Context, r *fastapi.Request, err *fastapi.RequestValidationError) (fastapi.Responder, error) {
-		// jsonable_encoder({"detail": exc.errors(), "body": exc.body}). The two members
-		// are encoded one by one and joined: schema.AppendJSONable does not apply its
-		// rules (bytes as text, an empty location as []) to the members of a
-		// *schema.Object, and a map would sort the keys ("body" before "detail").
-		detail, derr := schema.AppendJSONable(nil, err.Errors())
-		body, berr := schema.AppendJSONable(nil, err.Body)
-		if derr != nil || berr != nil {
-			return nil, fmt.Errorf("encoding the error: %v %v", derr, berr)
+		// jsonable_encoder({"detail": exc.errors(), "body": exc.body}): an ordered
+		// object keeps "detail" before "body", as the dict does.
+		content, cerr := schema.AppendJSONable(nil, schema.NewObject(
+			schema.Member{Key: "detail", Value: err.Errors()},
+			schema.Member{Key: "body", Value: err.Body},
+		))
+		if cerr != nil {
+			return nil, fmt.Errorf("encoding the error: %w", cerr)
 		}
-		return fastapi.NewResponse(422, []byte(`{"detail":`+string(detail)+`,"body":`+string(body)+`}`), "application/json"), nil
+		return fastapi.NewResponse(422, content, "application/json"), nil
 	})
 	fastapi.Post(app, "/items/", func(ctx context.Context, in struct {
 		Item Item `body:""`

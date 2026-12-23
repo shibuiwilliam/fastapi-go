@@ -182,7 +182,11 @@ func (b *binder) bindText(ps []*Param, kind mdKind) {
 func (b *binder) bindFrom(ps []*Param, md *multiDict) {
 	for _, p := range ps {
 		if p.Model != nil {
-			b.bindModel(p, md)
+			if len(p.Model.branches) > 0 {
+				b.bindModelUnion(p, md)
+			} else {
+				b.bindModel(p, md)
+			}
 			continue
 		}
 		dst := p.of(b.root)
@@ -350,12 +354,103 @@ func (b *binder) bindModel(p *Param, md *multiDict) {
 			// The errors show the model's input; FastAPI's has the extras in it.
 			md.addExtras(obj, mb.names)
 		}
+		if mb.echo != nil {
+			echoed := echoInput(obj, mb.echo)
+			for i := range errs {
+				if errs[i].Input == any(obj) {
+					errs[i].Input = echoed
+				}
+			}
+		}
 		b.errs = append(b.errs, errs...)
 		return
 	}
 	if m.ptr {
 		dst.Set(tmp)
 	}
+}
+
+// echoInput returns a copy of obj with the keys in rename renamed, in the same
+// order: the input a header model's errors show names a member by the field name
+// (x_client_name), not by the header (x-client-name).
+func echoInput(obj *jsonx.Object, rename map[string]string) *jsonx.Object {
+	out := jsonx.NewObject()
+	for k, v := range obj.All() {
+		if n, ok := rename[k]; ok {
+			k = n
+		}
+		out.Set(k, v)
+	}
+	return out
+}
+
+// bindModelUnion binds a union of form models (FastAPI: _extract_form_model with
+// several models, and _normalize_form_model, a BeforeValidator on each member). The
+// union validates the object of every key of the form (a repeated key is a list), which
+// is where a discriminator is read; the member that is tried or chosen validates its
+// own object: the form fields that are its own, then the other keys of the form (the
+// extras of that model), as bindModel makes it. An optional union (a pointer) is nil
+// when none of the models is supplied: one of the names of its members is in the form,
+// or the model takes extras and the form has anything.
+func (b *binder) bindModelUnion(p *Param, md *multiDict) {
+	m, mb := p.Model, p.bind
+	if m.ptr {
+		supplied := false
+		for _, br := range m.branches {
+			if br.supplied(md) {
+				supplied = true
+				break
+			}
+		}
+		if !supplied {
+			if p.required {
+				b.errs = append(b.errs, missingError(mb.loc))
+			}
+			return
+		}
+	}
+	raw := jsonx.NewObject()
+	md.addExtras(raw, nil)
+	tmp := reflect.New(p.typ.GoType).Elem()
+	errs := mb.dec.DecodeUnionMembers(tmp, raw, mb.loc, func(i int, _ any) any {
+		br := m.branches[i]
+		return md.modelInput(br)
+	})
+	if len(errs) > 0 {
+		b.errs = append(b.errs, errs...)
+		return
+	}
+	p.of(b.root).Set(tmp)
+}
+
+// supplied is _is_form_model_supplied: the form has a key that is a name of a member of
+// the model, or the model takes extras and the form is not empty.
+func (m *paramModel) supplied(md *multiDict) bool {
+	for _, mp := range m.members {
+		if md.has(mp.Alias) {
+			return true
+		}
+	}
+	return (m.extra == reflectx.ExtraAllow || m.extra == reflectx.ExtraForbid) && md.f.Len() > 0
+}
+
+// modelInput is the object that the model m validates: the values of its members found
+// in the request, in the order of the members, then every other key (see bindModel).
+func (md *multiDict) modelInput(m *paramModel) *jsonx.Object {
+	obj := jsonx.NewObject()
+	for _, mp := range m.members {
+		one, many, _, _, ok := md.lookup(mp)
+		if !ok {
+			continue
+		}
+		if mp.multi {
+			obj.Set(mp.Alias, anyStrings(many))
+		} else {
+			obj.Set(mp.Alias, one)
+		}
+	}
+	md.addExtras(obj, m.names)
+	return obj
 }
 
 func anyStrings(ss []string) []any {

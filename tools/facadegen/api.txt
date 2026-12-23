@@ -56,7 +56,7 @@ core WebSocketDisconnect WithWebSocketConfig AcceptOption AcceptConfig AcceptHea
 core ErrWebSocketDisconnected ErrWebSocketMessageType ErrWebSocketUsage
 # Data structures (Starlette datastructures.py).
 core/datastructures Headers NewHeaders HeadersFromHTTP QueryParams NewQueryParams ParseQueryParams QueryParamsFromValues
-core/datastructures FormData FormItem NewFormData KeyValue State Address
+core/datastructures FormData FormItem NewFormData KeyValue State RequestState NewRequestState Address
 core/datastructures URL NewURL URLReplace URLPath NoMatchFoundError PathParamError
 core/datastructures UploadFile NewUploadFile UploadFileOption UploadSpoolDir UploadSpoolMax
 # The error of a request body that the client abandoned.

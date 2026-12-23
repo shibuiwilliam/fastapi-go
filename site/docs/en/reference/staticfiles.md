@@ -1,0 +1,5 @@
+---
+stub: true
+---
+
+# staticfiles Package

@@ -46,7 +46,8 @@ type HTTPConnection interface {
 	App() *App
 	// State returns the per-connection state: a shallow copy of the lifespan
 	// state, plus values set during the connection (Starlette: request.state).
-	State() datastructures.State
+	// It is safe for concurrent use.
+	State() *datastructures.RequestState
 	// Client returns the client address (Starlette: request.client); the zero
 	// Address means unknown.
 	Client() datastructures.Address
@@ -96,7 +97,7 @@ type Request struct {
 	absDone     bool
 	baseURL     datastructures.URL
 	baseDone    bool
-	state       datastructures.State
+	state       atomic.Pointer[datastructures.RequestState]
 	emptyParams map[string]string
 
 	body           []byte
@@ -142,16 +143,19 @@ func (r *Request) App() *App {
 	return nil
 }
 
-// State implements HTTPConnection (Starlette: request.state). The returned map is
-// the request's own; changes are visible to everything that handles the request.
-func (r *Request) State() datastructures.State {
+// State implements HTTPConnection (Starlette: request.state). The returned state
+// is the request's own; changes are visible to everything that handles the
+// request, and it is safe for concurrent use, so the providers that run in
+// parallel may write to it (request.state.user = u is State().Set("user", u)).
+func (r *Request) State() *datastructures.RequestState {
 	if ci := r.info(); ci != nil {
 		return ci.RequestState()
 	}
-	if r.state == nil {
-		r.state = datastructures.State{}
+	if s := r.state.Load(); s != nil {
+		return s
 	}
-	return r.state
+	r.state.CompareAndSwap(nil, datastructures.NewRequestState(nil))
+	return r.state.Load()
 }
 
 // Client implements HTTPConnection (Starlette: request.client). The zero Address

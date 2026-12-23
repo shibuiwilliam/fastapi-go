@@ -52,3 +52,7 @@ __pycache__/
 /coverage.out
 /coverage.html
 /*.test
+
+# Documentation site: staged Markdown and built HTML, and the uv virtual environment
+site/build/
+site/.venv/

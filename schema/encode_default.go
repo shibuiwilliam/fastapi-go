@@ -82,9 +82,10 @@ func setFromText(dst reflect.Value, t *Type, text string) bool {
 		}
 		a.optSetState(optValue)
 		return true
-	case KindUnion:
+	case KindUnion, KindSet:
 		// the default is JSON, decoded by the field's own union decoder (smart mode,
-		// or the field's discriminator), as the decoder converts it
+		// or the field's discriminator), or by the set decoder (Go's json package
+		// cannot read a map from an array), as the decoder converts it
 		tree, err := ParseJSON([]byte(text))
 		if err != nil {
 			return false

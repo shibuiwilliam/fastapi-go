@@ -96,8 +96,11 @@ func (a *App) exceptionLayer(t *excTable) Middleware {
 // exception, but response already started."), and a handler that fails raises its
 // own error, which nothing handles again.
 func (a *App) handleRaised(t *excTable, tw *trackedWriter, r *http.Request, v any) {
-	err, ok := v.(error)
-	if !ok || v == http.ErrAbortHandler || isWebSocketUpgrade(r) {
+	// A panic that a goroutine of the request raised again (a parallel dependency)
+	// carries its stack in a *srverr.PanicError; the handler is chosen by the value.
+	val, _ := panicValue(v)
+	err, ok := val.(error)
+	if !ok || val == http.ErrAbortHandler || isWebSocketUpgrade(r) {
 		panic(v)
 	}
 	call := t.lookup(err)
@@ -432,6 +435,10 @@ func (a *App) serverErrorLayer() Middleware {
 // the stack of the panic is still available. It reports whether the connection
 // must be aborted.
 func handleServerError(tw *trackedWriter, r *http.Request, v any, debugMode bool, handler serverErrorHandler) (abort bool) {
+	// A panic that was raised again by another goroutine than the one it happened in (a
+	// parallel dependency, see capturePanic) comes with the stack of the goroutine where it
+	// happened: the report shows that, not the place that raised it again.
+	v, pe := panicValue(v)
 	if v == http.ErrAbortHandler {
 		// net/http's way to abort a response without logging; not an error.
 		return true
@@ -439,7 +446,9 @@ func handleServerError(tw *trackedWriter, r *http.Request, v any, debugMode bool
 	if err, ok := v.(error); ok && answerOwnedError(tw, r, err) {
 		return false
 	}
-	pe := srverr.NewPanicError(v)
+	if pe == nil {
+		pe = srverr.NewPanicError(v)
+	}
 	err, ok := v.(error)
 	if !ok {
 		err = pe

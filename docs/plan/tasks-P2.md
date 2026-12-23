@@ -114,7 +114,7 @@
 - [x] **P2-16** `fastapi.Opt[T]` と部分更新 — deps: P1-08, P2-07 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容: 三状態の値（unset / null / value）を body-updates（PATCH）と `response_model_exclude_unset` で使えるようにする。
   - DoD: body-updates の互換テストが通る。
-- [~] **P2-17** パラメータ/form の union モデルと examples — deps: P1-19, P2-07 — agent: `impl`
+- [x] **P2-17** パラメータ/form の union モデルと examples — deps: P1-19, P2-07 — agent: `impl`（2026-12-24 完了。form の union モデル・union-types の例・extra-models/003。OpenAPI と ctx の順も一致）
   - 内容: query/form の union 値、`Union[A, B]` の body、`list[A | B]`、判別 union の body を扱い、チュートリアルの該当ページ相当を `examples/` に置く（union.md §8）。
   - DoD: union を使うチュートリアルの互換テストが通る。
 - [x] **P2-18** ルートパッケージの分割: 配置の設計 — deps: P2-08 — agent: `design`（2026-12-23 完了。docs/design/layout.md。D-059〜D-062）
@@ -144,7 +144,7 @@
 - [x] **P2-26** ルートの整理: 文書の追従 — deps: P2-20 — agent: `docs`（2026-12-23 完了。S1 時点のパスで追従。S2 以降の移動に合わせた api.md の定義元列の更新は各段階で）
   - 内容: `docs/design/layout.md` §7 の差分を反映する（architecture.md §4、api.md の冒頭と §2.1 のファイル参照、compat.md、docs/README.md の索引、README.md）。CLAUDE.md はオーケストレータが直した。以降の段階でも api.md の定義元の列を追従させる。
   - DoD: 文書内のファイル名・パッケージ名の参照が実際のレイアウトと一致する。
-- [~] **P2-27** 順序付きオブジェクトの jsonable エンコードと header model のエラー入力のキー — deps: P2-15 — agent: `impl`
+- [x] **P2-27** 順序付きオブジェクトの jsonable エンコードと header model のエラー入力のキー — deps: P2-15 — agent: `impl`（2026-12-24 完了。Object の jsonable・header model の input キー・Set の default JSON Schema）
   - 内容: P2-15 のレビューで見つかった製品側のバグの修正。
     - `*schema.Object`（順序付き dict）の値が `any` の結果としてエンコードされるとき、`map[string]any` と同じ jsonable の規則（`time.Time` は ISO8601（`+00:00`）、`time.Duration` は秒の浮動小数、`*float64` は `0.0`）を通す。ポート側の `schema.JSONable` による事前変換を外す（`examples/extra-data-types`・`examples/body`・`examples/handling-errors`）。
     - header model の `missing` エラーの `input` のキーを、ヘッダ名（`x-client-name`）でなくメンバー名（`x_client_name`）にする（`.ref/fastapi/fastapi/dependencies/utils.py:1031-1038`）。`compat/cases/header-param-models/004` の `only-name`・`only-version` の skip を外す。
@@ -152,6 +152,6 @@
     - `Set` フィールドの `default` タグが JSON Schema に出ない（`schema/encode_default.go` の `parseDefault` が `Set` を `json.Unmarshal` に渡して失敗する）。`Set` の場合を `setFromText` で扱い、`compat/cases/body-nested-models` 003〜007 と `path-operation-configuration` 001〜005 の `known_openapi_diffs`（`Item.properties.tags.default`）を外す。
   - DoD: 該当の skip と `known_openapi_diffs` が無くなり、golden が一致する。
 
-- [~] **P2-28** `Request.State` の並行書き込み対策と分岐 panic のスタック — deps: P3-09 — agent: `impl`
+- [x] **P2-28** `Request.State` の並行書き込み対策と分岐 panic のスタック — deps: P3-09 — agent: `impl`（2026-12-24 完了。RequestState（mutex 付き）と分岐 panic のスタック。D-087）
   - 内容: P3-09 のレビューで見つかった 2 点。(1) `Request.State()` が素の `map` で、`ParallelDependencies(true)` の兄弟依存が同時に書くと回復できない `fatal error: concurrent map writes` になる。`sync.Mutex` 付きの `State` 型（`Get`・`Set`・`Delete`・`Range`・互換のための `Map()`）にするか、並列分岐で `State` への書き込みを検出して分かりやすく失敗させる。API の影響（`request.state.user = ...` 相当の書き方）を api.md に反映。(2) `handleServerError`（`core/app_stack.go`）が既にキャプチャ済みの `*srverr.PanicError` を受け取り、並列分岐の panic の元のスタックを 500 のレポートに出す。
   - DoD: 並列の兄弟が `State` に書いても fatal にならないテストが通る（`-race`）。分岐の panic のスタックがレポートに出るテストが通る。

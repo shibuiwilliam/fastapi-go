@@ -228,7 +228,7 @@ func (d *downstream) call(ctx context.Context, req *Request) (*responses.Streami
 			d.ended = true
 			if v := recover(); v != nil {
 				// Recovered here, where the stack of the panic is still available.
-				d.panicked = &downstreamPanic{pe: srverr.NewPanicError(v)}
+				d.panicked = &downstreamPanic{pe: capturePanicError(v)}
 			}
 		}()
 		d.next.ServeHTTP(&d.cw, r)
@@ -331,7 +331,7 @@ func flushResponse(rc *http.ResponseController) error {
 func pump(w http.ResponseWriter, r *http.Request, rc *http.ResponseController, content iter.Seq2[[]byte, error]) (written int64, werr error) {
 	defer func() {
 		if v := recover(); v != nil {
-			werr = srverr.NewPanicError(v)
+			werr = capturePanicError(v)
 		}
 	}()
 	for chunk, err := range content {

@@ -10,6 +10,7 @@ package main
 
 import (
 	"context"
+	"maps"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
 	"github.com/shibuiwilliam/fastapi-go/security"
@@ -38,6 +39,18 @@ func newApp() *fastapi.App {
 	fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{TokenURL: "token"})
 	fastapi.Get(app, "/items/", readItems)
 	return app
+}
+
+// tutorials maps the case name under compat/cases/security-first-steps to its app.
+var tutorials = withNonAnnotated(map[string]func() *fastapi.App{"001": newApp})
+
+// withNonAnnotated adds the "-non-an" twin of every tutorial: the tutorial files without
+// Annotated behave the same.
+func withNonAnnotated(m map[string]func() *fastapi.App) map[string]func() *fastapi.App {
+	for k, v := range maps.Clone(m) {
+		m[k+"-non-an"] = v
+	}
+	return m
 }
 
 func main() {

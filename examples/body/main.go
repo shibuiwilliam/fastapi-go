@@ -64,20 +64,11 @@ func tutorial002() *fastapi.App {
 
 // modelDump is item.model_dump(): a dict with the fields in declaration order.
 func modelDump(item Item) *schema.Object {
-	// *schema.Object writes float64 in Python's repr form (0.0, 1e-05) but
-	// not a *float64, so optional values are passed as plain values or nil.
-	var description, tax any
-	if item.Description != nil {
-		description = *item.Description
-	}
-	if item.Tax != nil {
-		tax = *item.Tax
-	}
 	return schema.NewObject(
 		schema.Member{Key: "name", Value: item.Name},
-		schema.Member{Key: "description", Value: description},
+		schema.Member{Key: "description", Value: item.Description},
 		schema.Member{Key: "price", Value: item.Price},
-		schema.Member{Key: "tax", Value: tax},
+		schema.Member{Key: "tax", Value: item.Tax},
 	)
 }
 

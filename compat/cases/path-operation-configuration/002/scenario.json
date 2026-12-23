@@ -1,9 +1,6 @@
 {
   "source": "path_operation_configuration/tutorial002",
   "description": "tags",
-  "known_openapi_diffs": [
-    {"path": "$.components.schemas.Item.properties.tags.default", "reason": "BUG in schema (parseDefault, encode_default.go): the default tag of a Set field is not parsed, so the default [] is left out of the JSON Schema"}
-  ],
   "requests": [
     {"name": "create", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":50.5}},
     {"name": "create-tags", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":50.5,"tags":["a","a"]}},

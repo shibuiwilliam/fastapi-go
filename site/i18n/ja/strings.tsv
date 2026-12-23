@@ -1,0 +1,18 @@
+# key	value (public-docs.md section 2.2). Keys that are missing use the English text. \n is a newline.
+fastapi.line	対応する FastAPI のページ: [{page}]({url}) · 状態: [**{status}**]({status_link})
+status.compatible	互換
+status.approx	近似つきで互換
+status.partial	一部対応
+status.alternative	代替
+status.unsupported	非対応
+status.unverified	未検証
+matrix.col.fastapi	FastAPI のページ
+matrix.col.go	FastAPI Go のページ
+matrix.col.status	状態
+golden.request	リクエスト
+golden.response	レスポンス
+golden.binary	（バイナリのボディ、{n} バイト）
+full.title	ファイル全体
+site_description	FastAPI Go: 型から検証・依存性注入・OpenAPI を生成する、Go の型付き REST API フレームワーク。
+stub.title	このページはまだ書かれていません
+stub.body	このページは計画済みですが、本文はまだ書かれていません。

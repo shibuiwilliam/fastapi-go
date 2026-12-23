@@ -426,8 +426,8 @@ func (g *oaGen) planBody(rr *resolvedRoute, p *oaPlan, gr *depgraph.Graph) error
 			f.GoName = f.Name
 			meta := f.Meta
 			switch {
-			case oaFormModel(bp) && !bp.ModelIsPointer():
-				meta.Title = nil // a bare reference has no title
+			case oaFormModel(bp) && !bp.ModelIsPointer() && !bp.IsModelUnion():
+				meta.Title = nil // a bare reference has no title (a union has none to refer to)
 			case meta.Title == nil || *meta.Title == "":
 				t := strings.ReplaceAll(reflectx.Title(strings.ReplaceAll(oaBodyName(bp), "_", " ")), "_", " ")
 				meta.Title = &t
@@ -525,16 +525,20 @@ func (g *oaGen) applyFormBodySchema(defs *schema.Object, fix *oaFormFix) error {
 				}
 				fs.Set("anyOf", kept)
 			}
-			m := bp.TypeNode()
+			// The models of a union count together: any of them may take extras.
 			var absent *schema.Object
-			switch m.Config.Extra {
-			case reflectx.ExtraAllow, reflectx.ExtraForbid:
-				absent = oaObj("maxProperties", 0)
-			default:
-				var names []string
+			var names []string
+			takesExtras := false
+			for _, m := range bp.ModelTypes() {
+				takesExtras = takesExtras || m.Config.Extra == reflectx.ExtraAllow || m.Config.Extra == reflectx.ExtraForbid
 				for _, f := range m.Fields {
 					names = append(names, f.Name)
 				}
+			}
+			switch {
+			case takesExtras:
+				absent = oaObj("maxProperties", 0)
+			default:
 				slices.Sort(names)
 				names = slices.Compact(names)
 				if len(names) == 0 {

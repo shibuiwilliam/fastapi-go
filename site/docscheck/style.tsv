@@ -1,0 +1,15 @@
+# Phrases to avoid in the English pages (public-docs.md section 6.1).
+# phrase<TAB>suggestion<TAB>severity (warning or error). Matching ignores case and
+# skips code, and a phrase must not be part of a longer word.
+simply	state the step directly	warning
+just	state the step directly (use "only" when you mean "only")	warning
+obviously	remove it; if it was obvious, it needs no remark	warning
+of course	remove it	warning
+easy	say what the reader does instead	warning
+easily	say what the reader does instead	warning
+please note	remove it, or use a note block	warning
+in order to	use "to"	warning
+utilize	use "use"	warning
+e.g.	use "for example"	warning
+i.e.	use "that is"	warning
+etc.	list the items, or say "and so on"	warning

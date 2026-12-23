@@ -1,9 +1,6 @@
 {
   "source": "body_nested_models/tutorial007",
   "description": "deeply nested models (Offer -> Item -> Image)",
-  "known_openapi_diffs": [
-    {"path": "$.components.schemas.Item.properties.tags.default", "reason": "BUG in schema (parseDefault, encode_default.go): the default tag of a Set field is not parsed, so the default [] is left out of the JSON Schema"}
-  ],
   "requests": [
     {"name": "ok", "method": "POST", "path": "/offers/", "json": {"name":"Offer","description":"d","price":100,"items":[{"name":"Foo","price":50.5,"tags":["x"],"images":[{"url":"http://example.com/baz.jpg","name":"The Foo live"}]},{"name":"Foo","price":50.5}]}},
     {"name": "minimal", "method": "POST", "path": "/offers/", "json": {"name":"O","price":1,"items":[]}},

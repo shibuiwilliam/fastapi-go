@@ -8,7 +8,7 @@ UVICORN_SHA   := 2a9369d442e16d565f51f70d3520dfd7cfcbc87b
 # pydantic v2.14.4 (bundles pydantic-core 2.50.5 under pydantic-core/).
 PYDANTIC_SHA  := 1642a816171707dd8c58da6fff8061a59348402c
 
-.PHONY: help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick harness
+.PHONY: help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick harness docs docs-serve docs-lock docs-screenshots docs-check
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -70,7 +70,7 @@ facade-check: ## Fail if the root facade, the root file set or the API surface s
 fmt-check: ## Fail if a Go file is not gofmt-formatted (does not rewrite)
 	@./scripts/fmt-check
 
-verify: fmt-check facade-check ## Full verification: gofmt check, facade check, vet, build, test -race, lint, plan lint
+verify: fmt-check facade-check docs-check ## Full verification: gofmt check, facade check, docs check, vet, build, test -race, lint, plan lint
 	go vet ./...
 	go build ./...
 	go test -race ./...
@@ -83,3 +83,39 @@ verify-quick: ## Fast verification of changed packages only (gofmt, vet, build, 
 harness: ## Build the harness CLI into .harness/bin/harness
 	@mkdir -p .harness/bin
 	go build -o .harness/bin/harness ./tools/harness
+
+# Documentation site (docs/design/public-docs.md section 3.4). docs-check needs
+# only Go and is part of verify. The others need uv (https://docs.astral.sh/uv/)
+# and network access for the first "uv sync"; like "make compat" they are for
+# development and CI, not for verify.
+DOCS_LANG ?= en
+
+docs-check: ## Check the documentation sources (docscheck: includes, links, nav, pages, compatibility matrix; Go only)
+	go run ./tools/docscheck
+
+docs: docs-check ## Build the site into site/build/html with MkDocs --strict, one build per language (needs uv)
+	@command -v uv >/dev/null || { echo "uv is required for 'make docs' (https://docs.astral.sh/uv/)" >&2; exit 1; }
+	cd site && uv sync --locked
+	go run ./tools/docsmacro stage
+	@set -e; for lang in $$(go run ./tools/docsmacro langs); do \
+	  echo "mkdocs build ($$lang)"; \
+	  (cd site && uv run --locked mkdocs build --strict -f build/stage/$$lang/mkdocs.yml); \
+	done
+
+docs-serve: ## Serve the site with live reload on 127.0.0.1:8008; DOCS_LANG=ja for another language (needs uv)
+	@command -v uv >/dev/null || { echo "uv is required for 'make docs-serve' (https://docs.astral.sh/uv/)" >&2; exit 1; }
+	cd site && uv sync --locked
+	@mkdir -p site/build
+	go build -o site/build/docsmacro ./tools/docsmacro
+	site/build/docsmacro stage -lang $(DOCS_LANG)
+	@set -e; site/build/docsmacro stage -lang $(DOCS_LANG) -watch >site/build/stage-watch.log 2>&1 & watcher=$$!; \
+	trap 'kill $$watcher 2>/dev/null' EXIT INT TERM; \
+	cd site && uv run --locked mkdocs serve -f build/stage/$(DOCS_LANG)/mkdocs.yml --dev-addr 127.0.0.1:8008
+
+docs-lock: ## Re-resolve site/uv.lock (first update exclude-newer and the == pins by the 14-day rule, public-docs.md section 3.2; then make docs)
+	@command -v uv >/dev/null || { echo "uv is required for 'make docs-lock' (https://docs.astral.sh/uv/)" >&2; exit 1; }
+	cd site && uv lock
+
+docs-screenshots: ## Regenerate the screenshots of PAGE=<page> (all when empty; needs uv and a Playwright browser; not run in CI)
+	@command -v uv >/dev/null || { echo "uv is required for 'make docs-screenshots' (https://docs.astral.sh/uv/)" >&2; exit 1; }
+	uv run --project site --locked --group screenshots python -I site/screenshots/run.py $(PAGE)

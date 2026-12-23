@@ -11,7 +11,7 @@
 | Q-04 | 統一ハンドラでタグが 3 種類（`path` / `pb` / `arg`）並ぶ記述性の問題 | P0-05 | 共通タグ（`name`）で名前を共有する案を検討する（D-032 で解決: 共通タグは設けない） |
 | Q-05 | 性能目標の具体値（スループットの倍率、allocs/op） | P13-01 | 代表シナリオで FastAPI + uvicorn の 10 倍以上、hello world で 10 allocs/op 以下 |
 | Q-06 | `include_router` の live inclusion をどこまで再現するか（Build 後のルート追加） | P2-11 | atomic 差し替えで対応する。コストが大きければ「Build 前のみ」に縮める |
-| Q-07 | Pydantic の `-Input` / `-Output` 分離の判定を Go でどう再現するか（computed fields がない） | P1-07 | `omitempty` やシリアライザのカスタマイズが validation モードと serialization モードで差を生む場合だけ分離する（D-026 で回答案を記録。P1-07 で確定） |
+| Q-07 | （解決済み: D-086）Pydantic の `-Input` / `-Output` 分離の判定を Go でどう再現するか（computed fields がない） | P1-07 | `omitempty` やシリアライザのカスタマイズが validation モードと serialization モードで差を生む場合だけ分離する（D-026 で回答案を記録。P1-07 で確定） |
 | Q-08 | （解決済み: D-033。2026-12-23 にユーザーが指示）CLAUDE.md を分割してスリムにするか（サブエージェントが毎回全文を読み込むコスト） | PH-09（P0-05 の後） | 分割する方向。**ユーザーの承認を得てから**実施する |
 | Q-09 | 保存済みワークフローで fa-* エージェントとピン留めモデルを使えるか | PH-08 | 使えなければスキル（`/task`、`/batch`）だけで運用する |
 | Q-10 | SubagentStop で差し戻したとき、連続差し戻しの上限やタイムアウトをどう扱うか | PH-05 / PH-11 | JSON の `decision: "block"` を使う。上限に達したらオーケストレータに委ね、パイロットで調整する |

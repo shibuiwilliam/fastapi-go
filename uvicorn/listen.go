@@ -85,8 +85,23 @@ func parseListenFDs(lookup func(string) (string, bool), pid int) (n int, names [
 
 // openListener creates the listener that c asks for and describes it for the
 // "Uvicorn running on ..." line. c is resolved (see Config.prepare). Problems
-// that do not stop the server are logged on lg.
+// that do not stop the server are logged on lg. A host name that resolves to
+// several addresses gives one listener that serves all of them.
 func (c Config) openListener(env *listenEnv, lg *logger) (net.Listener, string, error) {
+	lns, what, err := c.openListeners(env, lg)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(lns) == 1 {
+		return lns[0], what, nil
+	}
+	return newMultiListener(lns), what, nil
+}
+
+// openListeners is openListener that returns the listeners one by one (more than
+// one only for a host name with several addresses), none of them accepting yet:
+// the supervisor hands them to its workers and never accepts itself.
+func (c Config) openListeners(env *listenEnv, lg *logger) ([]net.Listener, string, error) {
 	var (
 		ln    net.Listener
 		what  string
@@ -116,12 +131,11 @@ func (c Config) openListener(env *listenEnv, lg *logger) (net.Listener, string, 
 		what, fixed = describeAddr(ln.Addr()), true // the .socket unit sets Backlog=
 	case !isIPLiteral(c.Host):
 		// A name: every address it resolves to (asyncio's create_server).
-		var port int
-		ln, port, err = listenHost(c, env, lg)
+		lns, port, err := listenHostAll(c, env, lg)
 		if err != nil {
 			return nil, "", err
 		}
-		what, fixed = "http://"+net.JoinHostPort(c.Host, strconv.Itoa(port)), true // backlogs are set
+		return lns, "http://" + net.JoinHostPort(c.Host, strconv.Itoa(port)), nil // backlogs are set
 	default:
 		network, addr := listenNetwork(c.Host, c.Port)
 		ln, err = net.Listen(network, addr)
@@ -136,7 +150,7 @@ func (c Config) openListener(env *listenEnv, lg *logger) (net.Listener, string, 
 			lg.warnf("Could not set the listen backlog to %d: %v", c.Backlog, err)
 		}
 	}
-	return ln, what, nil
+	return []net.Listener{ln}, what, nil
 }
 
 // adoptSystemd takes the one socket that systemd passed (see parseListenFDs).

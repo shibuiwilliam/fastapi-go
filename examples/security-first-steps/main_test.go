@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
@@ -48,4 +49,13 @@ func TestOpenAPISchema(t *testing.T) {
 	if got.String() != string(bytes.TrimSpace(want)) {
 		t.Errorf("openapi.json:\n got  %s\n want %s", got.String(), want)
 	}
+}
+
+// TestGolden replays compat/cases/security-first-steps/* (the requests of FastAPI's
+// tests/test_tutorial/test_security plus the Authorization header shapes, the redirects, 404, 405
+// and the docs pages) and compares status, headers, body and /openapi.json with what the real
+// FastAPI answered.
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "security-first-steps", tutorials, nil)
 }

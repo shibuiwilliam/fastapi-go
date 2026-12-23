@@ -1302,6 +1302,271 @@ def body_updates():
     return app
 
 
+# ---- special responses and streams (P4-03) -----------------------------------------
+
+
+class JsonApiResponse(JSONResponse):
+    media_type = "application/vnd.api+json"
+
+
+class PDFResponse(Response):
+    media_type = "application/pdf"
+
+
+class Error(BaseModel):
+    status: str
+    title: str
+
+
+class JsonApiError(BaseModel):
+    errors: list[Error]
+
+
+@case
+def special_responses():
+    app = FastAPI()
+
+    @app.get("/model-none/", response_model=None)
+    async def model_none() -> Item:
+        return Item(name="a", price=1.0)
+
+    @app.get("/direct-json/")
+    async def direct_json() -> JSONResponse:
+        return JSONResponse({})
+
+    @app.get("/direct-html/")
+    async def direct_html() -> HTMLResponse:
+        return HTMLResponse("x")
+
+    @app.get("/direct-response/")
+    async def direct_response() -> Response:
+        return Response()
+
+    @app.get("/direct-stream/")
+    async def direct_stream() -> StreamingResponse:
+        return StreamingResponse(iter([b"x"]))
+
+    @app.get("/direct-file/")
+    async def direct_file() -> FileResponse:
+        return FileResponse("/tmp/x")
+
+    @app.get("/direct-html-class/", response_class=HTMLResponse)
+    async def direct_html_class() -> HTMLResponse:
+        return HTMLResponse("x")
+
+    @app.get("/direct-with-extra/", responses={404: {"model": Message}})
+    async def direct_with_extra() -> JSONResponse:
+        return JSONResponse({})
+
+    @app.get("/html-extra/", response_class=HTMLResponse, responses={404: {"model": Message}})
+    async def html_extra():
+        return "x"
+
+    @app.head("/head/")
+    async def head_plain():
+        return None
+
+    @app.head("/head-model/", response_model=Item)
+    async def head_model():
+        return {}
+
+    @app.head("/head-204/", status_code=204)
+    async def head_204() -> None:
+        return None
+
+    @app.delete("/nc-204/", status_code=204, response_class=Response)
+    async def nc_204() -> None:
+        return None
+
+    @app.get("/nc-304/", status_code=304, responses={200: {"model": Item}})
+    async def nc_304() -> None:
+        return None
+
+    @app.get("/nc-205/", status_code=205)
+    async def nc_205() -> None:
+        return None
+
+    @app.post("/nc-204-extra/", status_code=204, responses={500: {"model": Message}, "4XX": {"description": "Client"}})
+    async def nc_204_extra() -> None:
+        return None
+
+    @app.get("/vnd/", response_class=JsonApiResponse, response_model=Item,
+             responses={500: {"description": "Error", "model": JsonApiError}})
+    async def vnd():
+        return {}
+
+    @app.get("/vnd-204/", status_code=204, response_class=JsonApiResponse,
+             responses={500: {"description": "Error", "model": JsonApiError}})
+    async def vnd_204():
+        pass
+
+    @app.get("/classless/", response_class=Response, responses={500: {"description": "Error", "model": JsonApiError}})
+    async def classless():
+        pass
+
+    @app.get("/pdf/", response_class=PDFResponse)
+    async def pdf():
+        return b""
+
+    @app.get("/pdf-extra/", response_class=PDFResponse, responses={
+        200: {"description": "The PDF", "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}})
+    async def pdf_extra():
+        return b""
+
+    @app.get("/image/", response_class=Response, responses={200: {"content": {"image/png": {}}, "description": "Return the image."}})
+    async def image():
+        return Response(b"", media_type="image/png")
+
+    @app.get("/image-model/", response_model=Item,
+             responses={200: {"content": {"image/png": {}}, "description": "Return the JSON item or an image."}})
+    async def image_model():
+        return {}
+
+    @app.get("/binary/", response_class=Response, responses={
+        200: {"content": {"application/octet-stream": {"schema": {"type": "string", "contentMediaType": "application/octet-stream"}}}}})
+    async def binary():
+        return Response(b"")
+
+    @app.get("/model-content/", responses={404: {"model": Message, "content": {"text/plain": {"example": "x"}}}})
+    async def model_content():
+        return {}
+
+    @app.get("/model-content-schema/", responses={404: {"model": Message, "content": {"application/json": {"schema": {"title": "T"}}}}})
+    async def model_content_schema():
+        return {}
+
+    @app.get("/override-200/", response_model=Message, responses={200: {"model": Item, "description": "Overridden"}})
+    async def override_200():
+        return {}
+
+    @app.get("/default-model/", responses={"default": {"model": Message}, "5XX": {"model": Message}})
+    async def default_model():
+        return {}
+
+    @app.get("/default-422/{item_id}", responses={"default": {"description": "Anything"}})
+    async def default_422(item_id: int):
+        return {}
+
+    return app
+
+
+@case
+def default_class_html():
+    app = FastAPI(default_response_class=HTMLResponse)
+
+    @app.get("/a/", response_model=Item)
+    async def a():
+        return {}
+
+    @app.get("/b/", response_class=JSONResponse, response_model=Item)
+    async def b():
+        return {}
+
+    router = APIRouter(default_response_class=PlainTextResponse)
+
+    @router.get("/c/")
+    async def c():
+        return "x"
+
+    app.include_router(router, prefix="/r")
+    return app
+
+
+@case
+def default_class_sse():
+    app = FastAPI(default_response_class=EventSourceResponse)
+
+    @app.get("/stream/")
+    async def stream() -> AsyncIterable[Item]:
+        yield Item(name="a", price=1.0)
+
+    router = APIRouter(default_response_class=EventSourceResponse)
+
+    @router.get("/stream/")
+    async def router_stream() -> AsyncIterable[Message]:
+        yield Message(message="x")
+
+    app.include_router(router, prefix="/r")
+    return app
+
+
+SSE_ITEM = {
+    "type": "object",
+    "properties": {
+        "data": {"type": "string"},
+        "event": {"type": "string"},
+        "id": {"type": "string"},
+        "retry": {"type": "integer", "minimum": 0},
+    },
+}
+
+
+@case
+def stream_variants():
+    app = FastAPI()
+
+    @app.get("/jsonl-list/")
+    async def jsonl_list() -> AsyncIterable[list[Item]]:
+        yield []
+
+    @app.get("/jsonl-int/")
+    async def jsonl_int() -> AsyncIterable[int]:
+        yield 1
+
+    @app.get("/jsonl-str/")
+    async def jsonl_str() -> AsyncIterable[str]:
+        yield "x"
+
+    @app.post("/jsonl-201/", status_code=201)
+    async def jsonl_201() -> AsyncIterable[dict[str, str]]:
+        yield {"message": "created"}
+
+    @app.post("/sse-201/", response_class=EventSourceResponse, status_code=201)
+    async def sse_201() -> AsyncIterable[dict[str, str]]:
+        yield {"message": "created"}
+
+    @app.get("/sse-int/", response_class=EventSourceResponse)
+    async def sse_int() -> AsyncIterable[int]:
+        yield 1
+
+    @app.get("/sse-list/", response_class=EventSourceResponse)
+    async def sse_list() -> AsyncIterable[list[Message]]:
+        yield []
+
+    @app.post("/raw-201/", response_class=StreamingResponse, status_code=201)
+    async def raw_201() -> AsyncIterable[str]:
+        yield "accepted"
+
+    @app.get("/jsonl-204/", status_code=204)
+    async def jsonl_204() -> AsyncIterable[Item]:
+        yield Item(name="a", price=1.0)
+
+    @app.get("/sse-204/", response_class=EventSourceResponse, status_code=204)
+    async def sse_204() -> AsyncIterable[Item]:
+        yield Item(name="a", price=1.0)
+
+    @app.get("/jsonl-model/", response_model=Message)
+    async def jsonl_model():
+        yield {"message": "x"}
+
+    @app.get("/jsonl-extra/", responses={404: {"model": Message}, 200: {"description": "My stream"}})
+    async def jsonl_extra() -> AsyncIterable[Item]:
+        yield Item(name="a", price=1.0)
+
+    @app.get("/sse-extra/", response_class=EventSourceResponse, responses={
+        202: {"description": "Accepted", "content": {"text/event-stream": {"itemSchema": SSE_ITEM}}},
+        404: {"model": Message},
+    })
+    async def sse_extra() -> AsyncIterable[Item]:
+        yield Item(name="a", price=1.0)
+
+    @app.get("/sse-params/{item_id}", response_class=EventSourceResponse)
+    async def sse_params(item_id: int, q: str | None = None) -> AsyncIterable[Item]:
+        yield Item(name="a", price=1.0)
+
+    return app
+
+
 # ---- recording ------------------------------------------------------------------
 
 ROOT_PATH_CASES = {"info": "/api/v1", "basic": "/proxy/", "path_params": ""}

@@ -1,0 +1,7 @@
+---
+stub: true
+---
+
+# Debugging
+
+{* @fastapi *}

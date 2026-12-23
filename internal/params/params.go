@@ -179,6 +179,13 @@ type paramModel struct {
 	// members are the model's fields as parameters, in declaration order. The
 	// slot of a member addresses the field inside the model struct.
 	members []*Param
+	// branches are the models of a union of form models (Union2[A, B] under form:""
+	// and an optional discriminator): typ is then the union node (or a pointer to
+	// it), members is empty, and each branch is a model of its own that reads the
+	// fields that are its own from the same form.
+	branches []*paramModel
+	// names are, for a branch, the request names of its members (see paramBind.names).
+	names []string
 }
 
 // Injection is a field that receives a framework value by its type.
@@ -442,6 +449,18 @@ func (a *analyzer) param(f *reflectx.Field) {
 	p.typ = fld.Type
 	p.required = fld.Required
 	p.multi, p.pick = valueRule(src, p.typ)
+
+	// A form field with an empty name whose type is a union of models: a form model
+	// that is one of several (FastAPI 0.168: Form(discriminator=...) on A | B).
+	if src == reflectx.SourceForm && !f.IsModel && f.Tags.Source.Name == "" {
+		if models := formUnionModels(p.typ); models != nil {
+			if !a.formUnion(p, f, models) {
+				return
+			}
+			a.d.Body = append(a.d.Body, p)
+			return
+		}
+	}
 
 	switch src {
 	case reflectx.SourcePath:

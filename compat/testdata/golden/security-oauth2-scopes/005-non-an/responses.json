@@ -1,0 +1,1933 @@
+[
+  {
+    "name": "login-me",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "185"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSIsImV4cCI6NDEwMjQ0NjYwMH0.FrE8LD60BvkxxJIWSrL1YELbkX-_CZYNwR7DveMxXwQ",
+        "token_type": "bearer"
+      }
+    }
+  },
+  {
+    "name": "login-me-items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "193"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.d6ylmGHgM9_3SO7bTy_KYPw2bvB15bplrXq6rsFLVlY",
+        "token_type": "bearer"
+      }
+    }
+  },
+  {
+    "name": "login-no-scope",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "182"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiIiLCJleHAiOjQxMDI0NDY2MDB9.767wnpjDVkjKvite7SRxuuIYRBu5iwujPJWV6VG9c1I",
+        "token_type": "bearer"
+      }
+    }
+  },
+  {
+    "name": "login-unknown-scope",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "193"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJhZG1pbiBtZSIsImV4cCI6NDEwMjQ0NjYwMH0.zkpbpbGLx1MYAx0JN5VpBZAy-xH59MmmZTrCBRDdJB8",
+        "token_type": "bearer"
+      }
+    }
+  },
+  {
+    "name": "login-double-space-scope",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "193"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.d6ylmGHgM9_3SO7bTy_KYPw2bvB15bplrXq6rsFLVlY",
+        "token_type": "bearer"
+      }
+    }
+  },
+  {
+    "name": "login-alice",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "182"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhbGljZSIsInNjb3BlIjoibWUiLCJleHAiOjQxMDI0NDY2MDB9.GbpfDr-UObtrLbHvw3Sc32eyWVAqraeq8iSS3ZiP_3s",
+        "token_type": "bearer"
+      }
+    }
+  },
+  {
+    "name": "login-alice-items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "190"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhbGljZSIsInNjb3BlIjoibWUgaXRlbXMiLCJleHAiOjQxMDI0NDY2MDB9.9BUW9wMG0nQzLkhrQdqlOm0kDOU-ONOJSVhuwGFjFZg",
+        "token_type": "bearer"
+      }
+    }
+  },
+  {
+    "name": "login-wrong-password",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Incorrect username or password"
+      }
+    }
+  },
+  {
+    "name": "login-unknown-user",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Incorrect username or password"
+      }
+    }
+  },
+  {
+    "name": "login-missing-fields",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "174"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "username"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "password"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "login-grant-type-bad",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "174"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_pattern_mismatch",
+            "loc": [
+              "body",
+              "grant_type"
+            ],
+            "msg": "String should match pattern '^password$'",
+            "input": "implicit",
+            "ctx": {
+              "pattern": "^password$"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "login-get",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "me-users-me",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "92"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "johndoe@example.com",
+        "full_name": "John Doe",
+        "disabled": false
+      }
+    }
+  },
+  {
+    "name": "me-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not enough permissions"
+      }
+    }
+  },
+  {
+    "name": "me-status",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "status": "ok"
+      }
+    }
+  },
+  {
+    "name": "me-items-users-me",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "92"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "johndoe@example.com",
+        "full_name": "John Doe",
+        "disabled": false
+      }
+    }
+  },
+  {
+    "name": "me-items-users-me-items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "37"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_id": "Foo",
+          "owner": "johndoe"
+        }
+      ]
+    }
+  },
+  {
+    "name": "me-items-status",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "status": "ok"
+      }
+    }
+  },
+  {
+    "name": "items-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not enough permissions"
+      }
+    }
+  },
+  {
+    "name": "items-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not enough permissions"
+      }
+    }
+  },
+  {
+    "name": "items-status",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "status": "ok"
+      }
+    }
+  },
+  {
+    "name": "empty-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not enough permissions"
+      }
+    }
+  },
+  {
+    "name": "empty-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not enough permissions"
+      }
+    }
+  },
+  {
+    "name": "empty-status",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "status": "ok"
+      }
+    }
+  },
+  {
+    "name": "all-users-me",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "92"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "johndoe@example.com",
+        "full_name": "John Doe",
+        "disabled": false
+      }
+    }
+  },
+  {
+    "name": "all-users-me-items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "37"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_id": "Foo",
+          "owner": "johndoe"
+        }
+      ]
+    }
+  },
+  {
+    "name": "all-status",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "status": "ok"
+      }
+    }
+  },
+  {
+    "name": "alice-me-users-me",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Inactive user"
+      }
+    }
+  },
+  {
+    "name": "alice-me-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not enough permissions"
+      }
+    }
+  },
+  {
+    "name": "alice-me-status",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "status": "ok"
+      }
+    }
+  },
+  {
+    "name": "unknown-me-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "unknown-me-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "unknown-me-status",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "nosub-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "nosub-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "nosub-status",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "nullsub-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "nullsub-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "nullsub-status",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "intsub-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "intsub-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "intsub-status",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "noscope-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not enough permissions"
+      }
+    }
+  },
+  {
+    "name": "noscope-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not enough permissions"
+      }
+    }
+  },
+  {
+    "name": "noscope-status",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "status": "ok"
+      }
+    }
+  },
+  {
+    "name": "scopelist-users-me",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "scopelist-users-me-items",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "scopelist-status",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "expired-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "expired-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "expired-status",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "wrongkey-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "wrongkey-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "wrongkey-status",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "dblspace-users-me",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "92"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "johndoe@example.com",
+        "full_name": "John Doe",
+        "disabled": false
+      }
+    }
+  },
+  {
+    "name": "dblspace-users-me-items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "37"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_id": "Foo",
+          "owner": "johndoe"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dblspace-status",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "status": "ok"
+      }
+    }
+  },
+  {
+    "name": "me-prefix-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not enough permissions"
+      }
+    }
+  },
+  {
+    "name": "me-prefix-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not enough permissions"
+      }
+    }
+  },
+  {
+    "name": "me-prefix-status",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "status": "ok"
+      }
+    }
+  },
+  {
+    "name": "no-auth-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not authenticated"
+      }
+    }
+  },
+  {
+    "name": "garbage-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "wrong-scheme-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not authenticated"
+      }
+    }
+  },
+  {
+    "name": "empty-token-users-me",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "no-auth-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not authenticated"
+      }
+    }
+  },
+  {
+    "name": "garbage-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "wrong-scheme-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not authenticated"
+      }
+    }
+  },
+  {
+    "name": "empty-token-users-me-items",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer scope=\"items me\""
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "no-auth-status",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not authenticated"
+      }
+    }
+  },
+  {
+    "name": "garbage-status",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "wrong-scheme-status",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not authenticated"
+      }
+    }
+  },
+  {
+    "name": "empty-token-status",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "www-authenticate": [
+        "Bearer"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Could not validate credentials"
+      }
+    }
+  },
+  {
+    "name": "redirect-slash",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/users/me/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "redirect-slash-items",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/users/me/items/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "redirect-slash-status",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/status/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "docs",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1006"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "\n    <!DOCTYPE html>\n    <html>\n    <head>\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <link type=\"text/css\" rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css\">\n    <link rel=\"shortcut icon\" href=\"https://fastapi.tiangolo.com/img/favicon.png\">\n    <title>FastAPI - Swagger UI</title>\n    </head>\n    <body>\n    <div id=\"swagger-ui\">\n    </div>\n    <script src=\"https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js\"></script>\n    <!-- `SwaggerUIBundle` is now available on the page -->\n    <script>\n    const ui = SwaggerUIBundle({\n        url: '/openapi.json',\n    \"dom_id\": \"#swagger-ui\",\n\"layout\": \"BaseLayout\",\n\"deepLinking\": true,\n\"showExtensions\": true,\n\"showCommonExtensions\": true,\noauth2RedirectUrl: window.location.origin + '/docs/oauth2-redirect',\n    presets: [\n        SwaggerUIBundle.presets.apis,\n        SwaggerUIBundle.SwaggerUIStandalonePreset\n        ],\n    })\n    </script>\n    </body>\n    </html>\n    "
+    }
+  },
+  {
+    "name": "redoc",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "888"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "\n    <!DOCTYPE html>\n    <html>\n    <head>\n    <title>FastAPI - ReDoc</title>\n    <!-- needed for adaptive design -->\n    <meta charset=\"utf-8\"/>\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    \n    <link href=\"https://fonts.googleapis.com/css?family=Montserrat:300,400,700|Roboto:300,400,700\" rel=\"stylesheet\">\n    \n    <link rel=\"shortcut icon\" href=\"https://fastapi.tiangolo.com/img/favicon.png\">\n    <!--\n    ReDoc doesn't change outer page styles\n    -->\n    <style>\n      body {\n        margin: 0;\n        padding: 0;\n      }\n    </style>\n    </head>\n    <body>\n    <noscript>\n        ReDoc requires Javascript to function. Please enable it to browse the documentation.\n    </noscript>\n    <redoc spec-url=\"/openapi.json\"></redoc>\n    <script src=\"https://cdn.jsdelivr.net/npm/redoc@2/bundles/redoc.standalone.js\"> </script>\n    </body>\n    </html>\n    "
+    }
+  },
+  {
+    "name": "oauth2-redirect",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "3012"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "\n    <!doctype html>\n    <html lang=\"en-US\">\n    <head>\n        <title>Swagger UI: OAuth2 Redirect</title>\n    </head>\n    <body>\n    <script>\n        'use strict';\n        function run () {\n            var oauth2 = window.opener.swaggerUIRedirectOauth2;\n            var sentState = oauth2.state;\n            var redirectUrl = oauth2.redirectUrl;\n            var isValid, qp, arr;\n\n            if (/code|token|error/.test(window.location.hash)) {\n                qp = window.location.hash.substring(1).replace('?', '&');\n            } else {\n                qp = location.search.substring(1);\n            }\n\n            arr = qp.split(\"&\");\n            arr.forEach(function (v,i,_arr) { _arr[i] = '\"' + v.replace('=', '\":\"') + '\"';});\n            qp = qp ? JSON.parse('{' + arr.join() + '}',\n                    function (key, value) {\n                        return key === \"\" ? value : decodeURIComponent(value);\n                    }\n            ) : {};\n\n            isValid = qp.state === sentState;\n\n            if ((\n              oauth2.auth.schema.get(\"flow\") === \"accessCode\" ||\n              oauth2.auth.schema.get(\"flow\") === \"authorizationCode\" ||\n              oauth2.auth.schema.get(\"flow\") === \"authorization_code\"\n            ) && !oauth2.auth.code) {\n                if (!isValid) {\n                    oauth2.errCb({\n                        authId: oauth2.auth.name,\n                        source: \"auth\",\n                        level: \"warning\",\n                        message: \"Authorization may be unsafe, passed state was changed in server. The passed state wasn't returned from auth server.\"\n                    });\n                }\n\n                if (qp.code) {\n                    delete oauth2.state;\n                    oauth2.auth.code = qp.code;\n                    oauth2.callback({auth: oauth2.auth, redirectUrl: redirectUrl});\n                } else {\n                    let oauthErrorMsg;\n                    if (qp.error) {\n                        oauthErrorMsg = \"[\"+qp.error+\"]: \" +\n                            (qp.error_description ? qp.error_description+ \". \" : \"no accessCode received from the server. \") +\n                            (qp.error_uri ? \"More info: \"+qp.error_uri : \"\");\n                    }\n\n                    oauth2.errCb({\n                        authId: oauth2.auth.name,\n                        source: \"auth\",\n                        level: \"error\",\n                        message: oauthErrorMsg || \"[Authorization failed]: no accessCode received from the server.\"\n                    });\n                }\n            } else {\n                oauth2.callback({auth: oauth2.auth, token: qp, isValid: isValid, redirectUrl: redirectUrl});\n            }\n            window.close();\n        }\n\n        if (document.readyState !== 'loading') {\n            run();\n        } else {\n            document.addEventListener('DOMContentLoaded', function () {\n                run();\n            });\n        }\n    </script>\n    </body>\n    </html>\n        "
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "3328"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/token": {
+            "post": {
+              "summary": "Login For Access Token",
+              "operationId": "login_for_access_token_token_post",
+              "requestBody": {
+                "content": {
+                  "application/x-www-form-urlencoded": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Body_login_for_access_token_token_post"
+                    }
+                  }
+                },
+                "required": true
+              },
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/Token"
+                      }
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/": {
+            "get": {
+              "summary": "Read Users Me",
+              "operationId": "read_users_me_users_me__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/User"
+                      }
+                    }
+                  }
+                }
+              },
+              "security": [
+                {
+                  "OAuth2PasswordBearer": [
+                    "me"
+                  ]
+                }
+              ]
+            }
+          },
+          "/users/me/items/": {
+            "get": {
+              "summary": "Read Own Items",
+              "operationId": "read_own_items_users_me_items__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              },
+              "security": [
+                {
+                  "OAuth2PasswordBearer": [
+                    "items",
+                    "me"
+                  ]
+                }
+              ]
+            }
+          },
+          "/status/": {
+            "get": {
+              "summary": "Read System Status",
+              "operationId": "read_system_status_status__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              },
+              "security": [
+                {
+                  "OAuth2PasswordBearer": []
+                }
+              ]
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "Body_login_for_access_token_token_post": {
+              "properties": {
+                "grant_type": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^password$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Grant Type"
+                },
+                "username": {
+                  "type": "string",
+                  "title": "Username"
+                },
+                "password": {
+                  "type": "string",
+                  "format": "password",
+                  "title": "Password"
+                },
+                "scope": {
+                  "type": "string",
+                  "title": "Scope",
+                  "default": ""
+                },
+                "client_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Client Id"
+                },
+                "client_secret": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "format": "password",
+                  "title": "Client Secret"
+                }
+              },
+              "type": "object",
+              "required": [
+                "username",
+                "password"
+              ],
+              "title": "Body_login_for_access_token_token_post"
+            },
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "Token": {
+              "properties": {
+                "access_token": {
+                  "type": "string",
+                  "title": "Access Token"
+                },
+                "token_type": {
+                  "type": "string",
+                  "title": "Token Type"
+                }
+              },
+              "type": "object",
+              "required": [
+                "access_token",
+                "token_type"
+              ],
+              "title": "Token"
+            },
+            "User": {
+              "properties": {
+                "username": {
+                  "type": "string",
+                  "title": "Username"
+                },
+                "email": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Email"
+                },
+                "full_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Full Name"
+                },
+                "disabled": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Disabled"
+                }
+              },
+              "type": "object",
+              "required": [
+                "username"
+              ],
+              "title": "User"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          },
+          "securitySchemes": {
+            "OAuth2PasswordBearer": {
+              "type": "oauth2",
+              "flows": {
+                "password": {
+                  "scopes": {
+                    "me": "Read information about the current user.",
+                    "items": "Read items."
+                  },
+                  "tokenUrl": "token"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+]

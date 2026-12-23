@@ -41,7 +41,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
     - 執筆規約（文体、見出し、admonition、コードブロック、用語集、「FastAPI との違い」欄、リンクの書式）と、ページごとの DoD。
     - `docs/` の内部文書（`design/*`・`reference/*`・`harness/*`・`plan/*`）と公開サイトの関係。**内部文書を複製せず、公開ページは要約とリンクにする。正は 1 か所**（`docs/design/doc-structure.md` の方針と同じ）。
   - DoD: `docs/design/public-docs.md` と決定ログがある。ページ設計書が互換マトリクスの全 99 行と、Go 固有の章の全ページを覆っている。
-- [~] **P14-02** ドキュメントのツールチェーン（サイトの雛形・docsmacro） — deps: P14-01 — agent: `impl`
+- [x] **P14-02** ドキュメントのツールチェーン（サイトの雛形・docsmacro） — deps: P14-01 — agent: `impl`（2026-12-24 完了。サイトの雛形（203 の stub）・docsmacro・docscheck C01〜C17。make docs は en/ja で --strict が通る。C18 と readme は P14-25）
   - 内容: `docs/design/public-docs.md` §3・§4・§2 に従う（D-077〜D-080）。
     - `site/`（`pyproject.toml` + `uv.lock`: mkdocs==1.6.1・mkdocs-material==9.8.2 を固定、`exclude-newer`、プラグインは組み込みの search だけ。`mkdocs.yml` の INHERIT の 2 層）、全ページの stub（付録 A のページ設計書に従う）、`.gitignore` に `site/build/`。
     - `tools/docsmacro`（stdlib のみ）: 言語ごとのビルドの staging（`stage`・`langs`・`show`・`stamp`）、取り込みディレクティブ `{* path region[...] hl[...] title["..."] *}` と golden の取り込み（`case[...]`・`path[...]`）、`{* @fastapi *}`・`{* @matrix *}` の `docs/compat.md` からの生成、未翻訳ページの英語表示 + 告知 + `noindex`、`source_hash`、`tools/internal/docsfmt`（共有）。
@@ -49,10 +49,10 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
     - `CLAUDE.md` §4.2・§11・§12 のディレクトリ構成・コマンド・依存ポリシーに `site/`・`tools/docsmacro`・`tools/docscheck` を足す（オーケストレータが反映）。
   - DoD: 雛形のサイトがビルドできる（英語。日本語は stub のフォールバック）。docsmacro の各機能にテスト（正常・異常）がある。取り込みマーカー（`//docs:start`・`//docs:end`）が godoc・gofmt・golangci-lint を通る。
 
-- [ ] **P14-30** `tools/docscheck`（機械検査） — deps: P14-02 — agent: `impl`
+- [x] **P14-30** `tools/docscheck`（機械検査） — deps: P14-02 — agent: `impl`（2026-12-24 完了。サイトの雛形（203 の stub）・docsmacro・docscheck C01〜C17。make docs は en/ja で --strict が通る。C18 と readme は P14-25）
   - 内容: `docs/design/public-docs.md` §5 の検査 C01〜C18（取り込み先の存在と範囲、リンク切れ、nav・付録 A・`docs/compat.md` §3 の一致、`examples/` の被参照、用語集の禁止語、コードブロックの言語指定、見出し規則、公開 API（`api.txt` と公開サブパッケージの公開識別子）が reference に載ること、翻訳の欠落と古い版（`source_hash`）、README の同期 ほか）。`site/docscheck/` の設定、重大度（error/warn）、`-release` モード、正常・異常のテスト。`make docs-check` と `make verify`・`ci.yml` に組み込む（Go のみで動く）。
   - DoD: 各検査にテストがある。実リポジトリで `docscheck` が通る（stub の段階で warn のみ）。
-- [ ] **P14-31** ドキュメント用の example（quickstart・learn） — deps: P14-02 — agent: `impl`
+- [x] **P14-31** ドキュメント用の example（quickstart・learn） — deps: P14-02 — agent: `impl`（2026-12-24 完了。サイトの雛形（203 の stub）・docsmacro・docscheck C01〜C17。make docs は en/ja で --strict が通る。C18 と readme は P14-25）
   - 内容: `examples/quickstart`・`examples/learn-go-types`・`examples/learn-concurrency`（P14-04・P14-05 が取り込む。テスト付き。`//docs:start`・`//docs:end` マーカー）。
   - DoD: テストが通る。docsmacro の取り込みで展開できる。
 - [ ] **P14-32** 担当のないページの example と golden — deps: P14-02, P4-07, P3-10 — agent: `test`

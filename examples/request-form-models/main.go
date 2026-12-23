@@ -1,11 +1,13 @@
 // Command request-form-models ports the FastAPI tutorial page "Form Models"
 // (docs/en/docs/tutorial/request-form-models.md,
-// docs_src/request_form_models/tutorial001.py to tutorial007.py; 006 and 007, the
-// discriminated unions, are blocked until the parameters accept union form models).
+// docs_src/request_form_models/tutorial001.py to tutorial007.py).
 //
 // A struct with the form tag and an empty name is a form model: its members are
 // form fields, named by the json tag or snake_case, and validated together. The
-// model setting extra:"forbid" rejects fields that the model does not declare.
+// model setting extra:"forbid" rejects fields that the model does not declare. A
+// union of models (fastapi.Union2[A, B]) with the form tag and an empty name is a form
+// model that is one of several: the discriminator tag names the field that tells
+// which one (tutorials 006 and 007).
 package main
 
 import (
@@ -127,10 +129,92 @@ func tutorial005() *fastapi.App {
 	return app
 }
 
+// tutorial006: a discriminated union of form models, optional
+// (contact: Annotated[Person | Company | None, Form(discriminator="kind")] = None).
+// The pointer makes it optional: it is nil when the form has none of the fields of
+// the models.
+//
+//	class Person(BaseModel):
+//	    kind: Literal["person"]
+//	    name: str
+//
+//	class Company(BaseModel):
+//	    kind: Literal["company"]
+//	    company_name: str
+func tutorial006() *fastapi.App {
+	type Person struct {
+		Kind string `json:"kind" enum:"person"`
+		Name string `json:"name"`
+	}
+	type Company struct {
+		Kind        string `json:"kind" enum:"company"`
+		CompanyName string `json:"company_name"`
+	}
+	app := fastapi.New()
+	fastapi.Post(app, "/contacts/", func(ctx context.Context, in struct {
+		Contact *fastapi.Union2[Person, Company] `form:"" discriminator:"kind"`
+	}) (any, error) {
+		return in.Contact, nil
+	}, fastapi.Name("create_contact"))
+	return app
+}
+
+// tutorial007: two discriminated unions of form models and a plain field in one
+// form. Contact is required, Notification is optional.
+//
+//	class Person(BaseModel):
+//	    contact_type: Literal["person"]
+//	    name: str
+//
+//	class Company(BaseModel):
+//	    contact_type: Literal["company"]
+//	    company_name: str
+//
+//	class Email(BaseModel):
+//	    notification_type: Literal["email"]
+//	    email: str
+//
+//	class SMS(BaseModel):
+//	    notification_type: Literal["sms"]
+//	    phone: str
+func tutorial007() *fastapi.App {
+	type Person struct {
+		ContactType string `json:"contact_type" enum:"person"`
+		Name        string `json:"name"`
+	}
+	type Company struct {
+		ContactType string `json:"contact_type" enum:"company"`
+		CompanyName string `json:"company_name"`
+	}
+	type Email struct {
+		NotificationType string `json:"notification_type" enum:"email"`
+		Email            string `json:"email"`
+	}
+	type SMS struct {
+		NotificationType string `json:"notification_type" enum:"sms"`
+		Phone            string `json:"phone"`
+	}
+	type result struct {
+		Contact      fastapi.Union2[Person, Company] `json:"contact"`
+		Notification *fastapi.Union2[Email, SMS]     `json:"notification"`
+		Token        string                          `json:"token"`
+	}
+	app := fastapi.New()
+	fastapi.Post(app, "/contacts/", func(ctx context.Context, in struct {
+		Contact      fastapi.Union2[Person, Company] `form:"" discriminator:"contact_type"`
+		Token        string                          `form:"token"`
+		Notification *fastapi.Union2[Email, SMS]     `form:"" discriminator:"notification_type"`
+	}) (any, error) {
+		return result{in.Contact, in.Notification, in.Token}, nil
+	}, fastapi.Name("create_contact"))
+	return app
+}
+
 // tutorials maps the tutorial number to its app; a "-non-an" twin is the same
 // tutorial written without Annotated, which is the same app in Go.
 var tutorials = withNonAnnotated(map[string]func() *fastapi.App{
 	"001": tutorial001, "002": tutorial002, "003": tutorial003, "004": tutorial004, "005": tutorial005,
+	"006": tutorial006, "007": tutorial007,
 })
 
 // withNonAnnotated adds the "-non-an" twin of every tutorial.
@@ -139,14 +223,6 @@ func withNonAnnotated(m map[string]func() *fastapi.App) map[string]func() *fasta
 		m[k+"-non-an"] = v
 	}
 	return m
-}
-
-// blocked lists the golden cases that cannot be ported yet, with the reason.
-var blocked = map[string]string{
-	"006":        "a discriminated union form model (Union2 with form:\"\" discriminator:\"kind\") is rejected at Build: \"form parameter must be a scalar, a list of scalars or a struct\" (P2-17)",
-	"006-non-an": "same as 006 (P2-17)",
-	"007":        "two discriminated union form models: rejected at Build like 006 (P2-17)",
-	"007-non-an": "same as 007 (P2-17)",
 }
 
 func main() {

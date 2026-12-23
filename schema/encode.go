@@ -478,6 +478,8 @@ func (e *encoder) append(st *encState, dst []byte, v reflect.Value, inc, exc *pa
 		return e.appendStruct(st, dst, v, inc, exc)
 	case opUnion:
 		return e.appendUnion(st, dst, v, inc, exc)
+	case opObject:
+		return appendObject(st, dst, ptrOf[Object](v), inc, exc)
 	}
 	return dst, fmt.Errorf("unknown encoder operation %d", e.op)
 }
@@ -567,6 +569,47 @@ func (e *encoder) appendUnion(st *encState, dst []byte, v reflect.Value, inc, ex
 		return dst, errEmptyUnion
 	}
 	return e.members[i-1].append(st, dst, addressable(reflect.ValueOf(held)), inc, exc)
+}
+
+// appendObject writes an ordered object: the members in insertion order (a
+// Python dict keeps it; a Go map has none), each value by the rules of its
+// dynamic type, which are the rules of map[string]any in the same call (so
+// jsonable_encoder converts a time.Time to isoformat() and a time.Duration to
+// seconds in a result that is an Object). Include, exclude and exclude_none
+// apply to the keys like those of a map.
+func appendObject(st *encState, dst []byte, o *Object, inc, exc *pathSet) ([]byte, error) {
+	if o == nil {
+		return append(dst, "null"...), nil
+	}
+	if o.Len() == 0 {
+		return append(dst, "{}"...), nil
+	}
+	st.depth++
+	if st.depth > maxEncodeDepth {
+		return dst, errCircular
+	}
+	first := true
+	dst = append(dst, '{')
+	for k, val := range o.All() {
+		entryStart := len(dst)
+		if !first {
+			dst = append(dst, ',')
+		}
+		dst = jsonx.AppendString(dst, k)
+		ci, ce, ok := st.entryFilter(inc, exc, k, true, st.jsonable && st.excludeNone && isNilAny(val))
+		if !ok {
+			dst = dst[:entryStart]
+			continue
+		}
+		dst = append(dst, ':')
+		var err error
+		if dst, err = appendAnyValue(st, dst, val, ci, ce); err != nil {
+			return dst, at(err, k)
+		}
+		first = false
+	}
+	st.depth--
+	return append(dst, '}'), nil
 }
 
 func (e *encoder) appendAny(st *encState, dst []byte, v reflect.Value, inc, exc *pathSet) ([]byte, error) {
@@ -685,9 +728,12 @@ func (e *encoder) appendStruct(st *encState, dst []byte, v reflect.Value, inc, e
 		dst = append(dst, key...)
 		valStart := len(dst)
 		var err error
-		if f.quoted {
+		switch {
+		case f.quoted:
 			dst, err = f.appendQuoted(st, dst, fv, ci, ce)
-		} else {
+		case f.ctxOf:
+			dst, err = appendErrorCtx(st, dst, v, fv)
+		default:
 			dst, err = f.enc.append(st, dst, fv, ci, ce)
 		}
 		if err != nil {
@@ -709,6 +755,47 @@ func (e *encoder) appendStruct(st *encState, dst []byte, v reflect.Value, inc, e
 	}
 	st.inModel--
 	st.depth--
+	return append(dst, '}'), nil
+}
+
+// appendErrorCtx writes the ctx of an ErrorDetail (v is the ErrorDetail, ctx its Ctx
+// member): the keys that pydantic puts in the ctx of the error's type come first in
+// its declaration order (ErrorCtxKeys; json.dumps writes a dict in insertion order),
+// then any other key, sorted.
+func appendErrorCtx(st *encState, dst []byte, v, ctx reflect.Value) ([]byte, error) {
+	m, _ := ctx.Interface().(map[string]any)
+	if len(m) == 0 {
+		return append(dst, "{}"...), nil
+	}
+	order := ErrorCtxKeys(v.FieldByName("Type").String())
+	keys := make([]string, 0, len(m))
+	for _, k := range order {
+		if _, ok := m[k]; ok {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) < len(m) {
+		var rest []string
+		for k := range m {
+			if !slices.Contains(keys, k) {
+				rest = append(rest, k)
+			}
+		}
+		slices.Sort(rest)
+		keys = append(keys, rest...)
+	}
+	dst = append(dst, '{')
+	for i, k := range keys {
+		if i > 0 {
+			dst = append(dst, ',')
+		}
+		dst = jsonx.AppendString(dst, k)
+		dst = append(dst, ':')
+		var err error
+		if dst, err = appendAnyValue(st, dst, m[k], nil, nil); err != nil {
+			return dst, at(err, k)
+		}
+	}
 	return append(dst, '}'), nil
 }
 

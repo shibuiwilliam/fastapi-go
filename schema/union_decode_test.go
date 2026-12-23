@@ -259,3 +259,58 @@ func TestUnionLabels(t *testing.T) {
 		}
 	}
 }
+
+// DecodeUnionMembers hands each member its own input, which a form model needs (every
+// member reads the form fields that are its own); the discriminator is read from the
+// input of the union, and a union inside a member is not affected.
+func TestDecodeUnionMembers(t *testing.T) {
+	t.Parallel()
+	type cat struct {
+		Kind  string `json:"kind" enum:"cat"`
+		Lives int    `json:"lives"`
+	}
+	type dog struct {
+		Kind string `json:"kind" enum:"dog"`
+		Bark string `json:"bark"`
+	}
+	type holder struct {
+		U Union2[cat, dog] `json:"u" discriminator:"kind"`
+	}
+	node, err := CompileFor[holder]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	un := node.Fields[0].Type
+	dec, err := un.Decoder()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := NewObject(Member{Key: "kind", Value: "dog"}, Member{Key: "cat_lives", Value: "9"}, Member{Key: "bark", Value: "wow"})
+	var seen []int
+	var u Union2[cat, dog]
+	errs := dec.DecodeUnionMembers(reflect.ValueOf(&u).Elem(), in, Loc{"body"}, func(i int, in any) any {
+		seen = append(seen, i)
+		o := in.(*Object)
+		if i == 1 {
+			return NewObject(Member{Key: "kind", Value: "dog"}, Member{Key: "bark", Value: "own " + mustStr(o.Get("bark"))})
+		}
+		return in
+	})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if d, ok := u.Get2(); !ok || d.Bark != "own wow" || len(seen) != 1 || seen[0] != 1 {
+		t.Errorf("got %#v (member inputs asked for %v)", u.Value(), seen)
+	}
+	// The tag is read from the input of the union: a function that changes it is not
+	// consulted, and the error shows the input of the union.
+	errs = dec.DecodeUnionMembers(reflect.ValueOf(&u).Elem(), NewObject(Member{Key: "kind", Value: "bird"}), Loc{"body"}, func(i int, in any) any {
+		t.Error("no member was chosen")
+		return in
+	})
+	if len(errs) != 1 || errs[0].Type != "union_tag_invalid" || !reflect.DeepEqual(errs[0].Loc, Loc{"body"}) {
+		t.Errorf("errors = %+v", errs)
+	}
+}
+
+func mustStr(v any, _ bool) string { s, _ := v.(string); return s }

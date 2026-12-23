@@ -1,0 +1,321 @@
+# Base configuration of the documentation site (docs/design/public-docs.md section 3.3).
+#
+# Do not build this file directly. "go run ./tools/docsmacro stage" writes one
+# mkdocs.yml per language under site/build/stage/<lang>/ that inherits this file
+# (INHERIT) and adds the paths (docs_dir, site_dir, theme.custom_dir), the
+# language and, for a translation, the translated nav. Paths are therefore not
+# set here, and docscheck (C17) rejects them.
+site_name: FastAPI Go
+site_description: "FastAPI Go: typed REST APIs in Go with validation, dependency injection, and OpenAPI generated from your types."
+site_url: https://shibuiwilliam.github.io/fastapi-go/
+repo_url: https://github.com/shibuiwilliam/fastapi-go
+repo_name: shibuiwilliam/fastapi-go
+edit_uri: edit/main/site/docs/en/
+copyright: "Copyright &copy; 2026 FastAPI Go contributors &middot; Licensed under Apache-2.0 &middot; FastAPI Go is an independent project and is not affiliated with FastAPI."
+theme:
+  name: material
+  language: en
+  logo: img/logo.svg
+  favicon: img/favicon.png
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/lightbulb-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: cyan
+      accent: amber
+      toggle:
+        icon: material/lightbulb
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: cyan
+      accent: amber
+      toggle:
+        icon: material/lightbulb-outline
+        name: Switch to system preference
+  features:
+    - content.code.annotate
+    - content.code.copy
+    - content.tabs.link
+    - content.tooltips
+    - navigation.footer
+    - navigation.indexes
+    - navigation.instant
+    - navigation.path
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.top
+    - navigation.tracking
+    - search.highlight
+    - search.share
+    - search.suggest
+    - toc.follow
+  icon:
+    repo: octicons/mark-github-24
+plugins:
+  - search
+markdown_extensions:
+  abbr:
+  attr_list:
+  footnotes:
+  md_in_html:
+  tables:
+  toc:
+    permalink: true
+  pymdownx.betterem:
+  pymdownx.caret:
+  pymdownx.highlight:
+    line_spans: __span
+  pymdownx.inlinehilite:
+  pymdownx.keys:
+  pymdownx.mark:
+  pymdownx.tilde:
+  pymdownx.superfences:
+    custom_fences:
+      - name: mermaid
+        class: mermaid
+        format: !!python/name:pymdownx.superfences.fence_code_format ""
+  pymdownx.blocks.admonition:
+    types: [note, tip, info, warning, danger, fastapi]
+  pymdownx.blocks.details:
+  pymdownx.blocks.tab:
+    alternate_style: true
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+extra_css:
+  - css/custom.css
+nav:
+  - FastAPI Go: index.md
+  - features.md
+  - Learn:
+    - learn/index.md
+    - install.md
+    - quickstart.md
+    - Go for FastAPI developers:
+      - learn/go-types.md
+      - learn/concurrency.md
+      - learn/python-to-go.md
+    - Tutorial - User Guide:
+      - tutorial/index.md
+      - tutorial/first-steps.md
+      - tutorial/path-params.md
+      - tutorial/query-params.md
+      - tutorial/body.md
+      - tutorial/query-params-str-validations.md
+      - tutorial/path-params-numeric-validations.md
+      - tutorial/query-param-models.md
+      - tutorial/body-multiple-params.md
+      - tutorial/body-fields.md
+      - tutorial/body-nested-models.md
+      - tutorial/schema-extra-example.md
+      - tutorial/extra-data-types.md
+      - tutorial/cookie-params.md
+      - tutorial/header-params.md
+      - tutorial/cookie-param-models.md
+      - tutorial/header-param-models.md
+      - tutorial/response-model.md
+      - tutorial/extra-models.md
+      - tutorial/response-status-code.md
+      - tutorial/request-forms.md
+      - tutorial/request-form-models.md
+      - tutorial/request-files.md
+      - tutorial/request-forms-and-files.md
+      - tutorial/handling-errors.md
+      - tutorial/path-operation-configuration.md
+      - tutorial/encoder.md
+      - tutorial/body-updates.md
+      - Dependencies:
+        - tutorial/dependencies/index.md
+        - tutorial/dependencies/classes-as-dependencies.md
+        - tutorial/dependencies/sub-dependencies.md
+        - tutorial/dependencies/dependencies-in-path-operation-decorators.md
+        - tutorial/dependencies/global-dependencies.md
+        - tutorial/dependencies/dependencies-with-yield.md
+      - Security:
+        - tutorial/security/index.md
+        - tutorial/security/first-steps.md
+        - tutorial/security/get-current-user.md
+        - tutorial/security/simple-oauth2.md
+        - tutorial/security/oauth2-jwt.md
+      - tutorial/middleware.md
+      - tutorial/cors.md
+      - tutorial/sql-databases.md
+      - tutorial/bigger-applications.md
+      - tutorial/stream-json-lines.md
+      - tutorial/server-sent-events.md
+      - tutorial/background-tasks.md
+      - tutorial/metadata.md
+      - tutorial/frontend.md
+      - tutorial/static-files.md
+      - tutorial/testing.md
+      - tutorial/debugging.md
+    - Advanced User Guide:
+      - advanced/index.md
+      - advanced/stream-data.md
+      - advanced/path-operation-advanced-configuration.md
+      - advanced/additional-status-codes.md
+      - advanced/response-directly.md
+      - advanced/custom-response.md
+      - advanced/additional-responses.md
+      - advanced/response-cookies.md
+      - advanced/response-headers.md
+      - advanced/response-change-status-code.md
+      - advanced/advanced-dependencies.md
+      - Advanced Security:
+        - advanced/security/index.md
+        - advanced/security/oauth2-scopes.md
+        - advanced/security/http-basic-auth.md
+      - advanced/using-request-directly.md
+      - advanced/dataclasses.md
+      - advanced/middleware.md
+      - advanced/sub-applications.md
+      - advanced/behind-a-proxy.md
+      - advanced/templates.md
+      - advanced/websockets.md
+      - advanced/lifespan.md
+      - advanced/opentelemetry.md
+      - advanced/testing-websockets.md
+      - advanced/testing-lifespan.md
+      - advanced/testing-dependencies.md
+      - advanced/async-tests.md
+      - advanced/settings.md
+      - advanced/openapi-callbacks.md
+      - advanced/openapi-webhooks.md
+      - advanced/wsgi.md
+      - advanced/generate-clients.md
+      - advanced/advanced-python-types.md
+      - advanced/json-base64-bytes.md
+      - advanced/strict-content-type.md
+      - advanced/request-body-limits.md
+    - GraphQL:
+      - graphql/index.md
+      - graphql/schema.md
+      - graphql/resolvers.md
+      - graphql/dependencies-and-validation.md
+      - graphql/dataloader.md
+      - graphql/subscriptions.md
+      - graphql/graphiql-and-sdl.md
+      - graphql/limits.md
+      - graphql/with-rest.md
+    - gRPC:
+      - grpc/index.md
+      - grpc/code-first.md
+      - grpc/serving.md
+      - grpc/streaming.md
+      - grpc/dependencies-metadata-errors.md
+      - grpc/reflection-and-health.md
+      - grpc/unified-handlers.md
+    - CLI and Tools:
+      - cli/index.md
+      - cli/dev-and-run.md
+      - cli/export.md
+      - cli/new.md
+      - cli/vet.md
+      - editor-support.md
+    - Deployment:
+      - deployment/index.md
+      - deployment/versions.md
+      - deployment/https.md
+      - deployment/manually.md
+      - deployment/concepts.md
+      - deployment/cloud.md
+      - deployment/server-workers.md
+      - deployment/docker.md
+      - deployment/server-settings.md
+      - deployment/logging.md
+      - deployment/limits-and-timeouts.md
+      - deployment/graceful-shutdown.md
+    - How To - Recipes:
+      - how-to/index.md
+      - how-to/general.md
+      - how-to/migrate-from-pydantic-v1-to-pydantic-v2.md
+      - how-to/graphql.md
+      - how-to/custom-request-and-route.md
+      - how-to/conditional-openapi.md
+      - how-to/extending-openapi.md
+      - how-to/separate-openapi-schemas.md
+      - how-to/custom-docs-ui-assets.md
+      - how-to/configure-swagger-ui.md
+      - how-to/testing-database.md
+      - how-to/authentication-error-status-code.md
+  - Reference:
+    - reference/index.md
+    - reference/fastapi.md
+    - reference/struct-tags.md
+    - reference/options.md
+    - reference/errors.md
+    - reference/fastapi-names.md
+    - reference/schema.md
+    - reference/openapi.md
+    - reference/security.md
+    - reference/middleware.md
+    - reference/staticfiles.md
+    - reference/templating.md
+    - reference/fastapitest.md
+    - reference/settings.md
+    - reference/uvicorn.md
+    - reference/graphql.md
+    - reference/grpcx.md
+    - reference/telemetry.md
+  - Coming from FastAPI:
+    - migration/index.md
+    - migration/concepts.md
+    - migration/porting-an-app.md
+    - migration/pitfalls.md
+    - Compatibility:
+      - compatibility/index.md
+      - compatibility/matrix.md
+      - compatibility/differences.md
+  - Contributing:
+    - contributing/index.md
+    - contributing/setup.md
+    - contributing/repository-layout.md
+    - contributing/workflow.md
+    - contributing/dependency-policy.md
+    - contributing/coding-style.md
+    - Architecture:
+      - contributing/architecture/index.md
+      - contributing/architecture/request-flow.md
+      - contributing/architecture/build.md
+      - contributing/architecture/dependency-injection.md
+      - contributing/architecture/schema-and-validation.md
+      - contributing/architecture/openapi.md
+      - contributing/architecture/concurrency.md
+    - Testing:
+      - contributing/testing/index.md
+      - contributing/testing/compat.md
+      - contributing/testing/fuzz-race-synctest.md
+      - contributing/testing/benchmarks.md
+    - Adding Features:
+      - contributing/adding/index.md
+      - contributing/adding/public-api.md
+      - contributing/adding/middleware.md
+      - contributing/adding/security-scheme.md
+      - contributing/adding/schema-type.md
+      - contributing/adding/struct-tag.md
+      - contributing/adding/decisions.md
+    - contributing/writing-docs.md
+    - contributing/translations.md
+    - contributing/release.md
+    - contributing/ai-development.md
+  - About:
+    - about/index.md
+    - about/alternatives.md
+    - about/history-design-future.md
+    - about/benchmarks.md
+    - about/faq.md
+    - about/help.md
+    - about/glossary.md
+    - about/license.md
+  - release-notes.md

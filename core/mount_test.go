@@ -799,7 +799,7 @@ func TestMountedAppLifespanIsNotStarted(t *testing.T) {
 		return datastructures.State{"from": "sub"}, func(context.Context) error { stopped++; return nil }, nil
 	}))
 	sub.AddRoute("/state", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		v, _ := NewRequest(r).State()["from"].(string)
+		v, _ := NewRequest(r).State().Map()["from"].(string)
 		_, _ = io.WriteString(w, v)
 	}))
 	parent := New()

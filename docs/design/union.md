@@ -807,3 +807,17 @@ OpenAPI:
 - **golden**: `union_golden_jsonschema.json.gz` の 33 ケース（両モード）と `$defs` の 3 ケースが一致。OpenAPI は FastAPI の `get_openapi` の 10 ルートの文書を、同じアプリを Go で書いた `openapi/union_openapi_test.go` が**バイト単位で**比較する。
 - **`format` タグと `Optional`**: pydantic 2.14.4 は `Optional[str] = Field(json_schema_extra={"format": ...})` の `format` を `anyOf` の**兄弟**に置く（実測）。`Optional[time]` が `anyOf[0]` の中に `format` を持つのは型が `time` だからで、`*string` + `format:"time"` は別のスキーマになる。したがって Go の出力は pydantic と同じで、`compat/cases/extra-data-types/001` の `known_openapi_diffs` に書かれていた「Go の生成器のバグ」は誤診だった（`*TimeOfDay` が `time | None` の対応物。`TestUnionJSONSchemaOptionalFormat`）。
 
+
+---
+
+## 付録 E. P2-17（パラメータ・body・form の union）の実装で確定した点
+
+- **query / header / cookie の union 値**: P1-19 の `SetFromStrings`（§5.7）をそのまま使う。実測 A.4 の応答（`?v=1` が str、`Union[list[int], int]` のラベル付き 2 件のエラー、`Union[list[int], int]` に値 1 つは 1 要素の list）を `examples/union-types/main_test.go` が固定する。header は先頭の値、cookie はスカラーだけ（FastAPI と同じ）。
+- **body / `list[A | B]` / 判別 union / レスポンス**: 実装は P1-19〜P1-21 と P2-08 で済んでおり、P2-17 では FastAPI の実測（A.2、A.4）との一致を `examples/union-types` で確認した。リストの要素の判別 union は、使用箇所に置き場所がないので、メンバー側の `discriminator:""` の印（§3.3）を使う。
+- **form の union モデル（§8.2）**: `form:""`（名前なし）で型が「struct のメンバー 2 つ以上の union」（`*` で null 可）のフィールドは、`internal/params` が `paramModel.branches`（メンバーごとの param model）を持つ form model として解析する（`formUnionModels` / `formUnion`）。`Opt` は不可（ポインタを使う）、query / header / cookie では `Build()` エラーのまま（FastAPI も form だけ）。
+  - 束縛は `bindModelUnion`。union には**フォームの全キー**（繰り返しはリスト）の object を渡し（判別子はここから読む。`union_tag_not_found` / `union_tag_invalid` の `input` もこれ）、選ばれた、または試されたメンバーには**そのメンバー自身の object**（メンバーのフィールドをそのメンバーの規則で読み、続けてそれ以外の全キーを extras として置く。FastAPI の `_normalize_form_model`）を渡す。このために `schema.(*Decoder).DecodeUnionMembers`（最上位の union だけが使う `memberInput`）を足した。エラーの `input` はメンバーの object になる（`{"kind": "person", "token": "secret"}`）。
+  - null 可の union は、どのメンバーの名前もフォームに無い（extra が allow / forbid のメンバーがあればフォームが空でない）とき nil（`_is_form_model_supplied`）。必須ならこのとき `missing`（loc `["body"]`）。
+  - smart（判別子なし）のラベルはモデルの型名（`["body", "Person", "name"]`）。
+  - 複数の form model / 通常の form フィールドと同居するときは embed になる（`ShouldEmbedBody` は `Alias == ""` の model を数えず、`Model.typ`（union のノード）が違えば embed）。422 の loc は `["body", ...]` で `field` 名は付かない。
+- **OpenAPI（`_apply_form_body_schema`）**: `params.Param.IsModelUnion()` と `ModelTypes()` を足し、`core/openapi_gen.go` の `planBody`（union は title を持つ）と `applyFormBodySchema`（`absent` は全メンバーの名前の和。どれかが extra を許せば `maxProperties: 0`）が使う。`request-form-models` 006 / 007 の OpenAPI は golden と一致する。
+- **422 の `ctx` のキー順**: `schema` のエンコーダが `ErrorDetail.Ctx` を `ErrorCtxKeys`（pydantic の宣言順。`union_tag_invalid` は discriminator, tag, expected_tags）で書く（表にないキーは後ろにソートして置く）。

@@ -44,7 +44,8 @@ const (
 	opArray
 	opMap
 	opStruct
-	opUnion // schema.Union2 ... Union8: the held member, by its own encoder
+	opUnion  // schema.Union2 ... Union8: the held member, by its own encoder
+	opObject // Object (a Python dict that keeps its order): the members by the dynamic type of each value
 )
 
 // encoder is the compiled serializer of one type node (the StageEncode artifact).
@@ -85,6 +86,9 @@ type encField struct {
 
 	omitEmpty, omitZero, quoted bool
 	zeroer                      bool // the type has IsZero() bool
+	// ctxOf: the member is ErrorDetail.Ctx, which is written in the order of
+	// ErrorCtxKeys of the error's type (pydantic's declaration order), not sorted.
+	ctxOf bool
 
 	def    defaultKind
 	defVal reflect.Value
@@ -93,8 +97,10 @@ type encField struct {
 type zeroer interface{ IsZero() bool }
 
 var (
-	typeZeroer     = reflect.TypeFor[zeroer]()
-	typeJSONNumber = reflect.TypeFor[json.Number]()
+	typeZeroer      = reflect.TypeFor[zeroer]()
+	typeJSONNumber  = reflect.TypeFor[json.Number]()
+	typeObject      = reflect.TypeFor[jsonx.Object]()
+	typeErrorDetail = reflect.TypeFor[ErrorDetail]()
 )
 
 // encoders builds the serializer of a type node. Recursive types work through the
@@ -148,6 +154,8 @@ func opFor(t *Type) (encOp, error) {
 		return opNumber, nil
 	case typeRawJSON:
 		return opRaw, nil
+	case typeObject:
+		return opObject, nil
 	}
 	switch t.Kind {
 	case KindTime:
@@ -305,6 +313,7 @@ func fillStruct(s *Session[encoder], t *Type, out *encoder) error {
 			ef.quoted = f.JSON.String
 		}
 		ef.def, ef.defVal = fieldDefault(f)
+		ef.ctxOf = t.GoType == typeErrorDetail && f.GoName == "Ctx"
 		out.fields = append(out.fields, ef)
 	}
 	return nil

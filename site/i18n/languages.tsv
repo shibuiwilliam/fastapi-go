@@ -1,0 +1,3 @@
+# code	name	enabled	search_lang
+# English is the source language and is not listed. Enable a language with enabled=true (public-docs.md section 2.7).
+ja	日本語	false	ja,en

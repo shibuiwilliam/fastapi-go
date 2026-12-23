@@ -11,5 +11,5 @@ import (
 // headers, body and /openapi.json with what the real FastAPI answered.
 func TestGolden(t *testing.T) {
 	t.Parallel()
-	golden.RunPage(t, "../../compat", "extra-models", tutorials, blocked)
+	golden.RunPage(t, "../../compat", "extra-models", tutorials, nil)
 }

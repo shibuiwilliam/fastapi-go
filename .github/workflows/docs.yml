@@ -1,0 +1,103 @@
+# Documentation site (docs/design/public-docs.md section 3.5, PLAN.md P14-02).
+# Builds the site with MkDocs (strict) on every relevant change and, from P14-28
+# on, publishes it to GitHub Pages when main changes. The Go-only checks
+# (docscheck) run in ci.yml; this workflow needs Python and uv.
+name: Docs
+
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - "examples/**"
+      - "compat/cases/**"
+      - "compat/testdata/**"
+      - "docs/compat.md"
+      - "docs/benchmarks.md"
+      - "docs/design/public-docs.md"
+      - "tools/docsmacro/**"
+      - "tools/docscheck/**"
+      - "tools/internal/docsfmt/**"
+      - "CHANGELOG.md"
+      - "Makefile"
+      - ".github/workflows/docs.yml"
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "examples/**"
+      - "compat/cases/**"
+      - "compat/testdata/**"
+      - "docs/compat.md"
+      - "docs/benchmarks.md"
+      - "docs/design/public-docs.md"
+      - "tools/docsmacro/**"
+      - "tools/docscheck/**"
+      - "tools/internal/docsfmt/**"
+      - "CHANGELOG.md"
+      - "Makefile"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Never let the toolchain switch silently; go.mod pins the language version.
+  GOTOOLCHAIN: local
+  # uv is pinned with the same 14-day rule as the site's Python dependencies
+  # (public-docs.md section 3.2): the newest release that is at least 14 days old.
+  UV_VERSION: "0.13.13"
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.25"
+          cache: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: python -m pip install "uv==${UV_VERSION}"
+      - name: Build the site (docscheck, stage, mkdocs build --strict)
+        run: make docs
+      - name: Configure Pages
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+        uses: actions/configure-pages@v6
+      - name: Upload the site
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/build/html
+
+  deploy:
+    name: deploy
+    needs: build
+    # Disabled until P14-28 (public release): that task removes "&& false" in a
+    # reviewed commit, after the repository is public and Pages is set to
+    # "GitHub Actions" in the repository settings.
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

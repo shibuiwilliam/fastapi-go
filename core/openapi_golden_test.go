@@ -253,6 +253,41 @@ type subIn struct {
 	Commons Commons `depends:""`
 }
 
+// JsonApiResponse and PDFResponse are the custom response classes of the "special_responses"
+// case (FastAPI: subclasses of JSONResponse and Response that set media_type).
+type JsonApiResponse struct{ responses.JSONResponse }
+
+// ResponseClass implements responses.ResponseClassType.
+func (JsonApiResponse) ResponseClass() responses.ResponseClassInfo {
+	return responses.ResponseClassInfo{MediaType: "application/vnd.api+json"}
+}
+
+type PDFResponse struct{ responses.Response }
+
+// ResponseClass implements responses.ResponseClassType.
+func (PDFResponse) ResponseClass() responses.ResponseClassInfo {
+	return responses.ResponseClassInfo{
+		MediaType: "application/pdf",
+		Render: func(status int, content any) (responses.Responder, error) {
+			b, _ := content.([]byte)
+			return &responses.Response{StatusCode: status, Content: b, MediaType: "application/pdf"}, nil
+		},
+	}
+}
+
+type Error struct {
+	Status string `json:"status"`
+	Title  string `json:"title"`
+}
+
+type JsonApiError struct {
+	Errors []Error `json:"errors"`
+}
+
+// sseItem is the itemSchema of a text/event-stream response that a test writes by hand;
+// json.RawMessage keeps the order of its keys.
+var sseItem = json.RawMessage(`{"type":"object","properties":{"data":{"type":"string"},"event":{"type":"string"},"id":{"type":"string"},"retry":{"type":"integer","minimum":0}}}`)
+
 // ---- helpers ------------------------------------------------------------------------
 
 func noop[In, Out any](context.Context, In) (Out, error) {
@@ -709,6 +744,106 @@ var ogApps = map[string]func() *core.App{
 		add[struct {
 			Item Item `body:""`
 		}, iter.Seq[Message]](a, "POST", "/sse-post/", "sse_post", core.ResponseClass[responses.EventSourceResponse]())
+		return a
+	},
+	"special_responses": func() *core.App {
+		a := core.New()
+		add[none, Item](a, "GET", "/model-none/", "model_none", core.ResponseModel[any]())
+		add[none, responses.JSONResponse](a, "GET", "/direct-json/", "direct_json")
+		add[none, responses.HTMLResponse](a, "GET", "/direct-html/", "direct_html")
+		add[none, responses.Response](a, "GET", "/direct-response/", "direct_response")
+		add[none, responses.StreamingResponse](a, "GET", "/direct-stream/", "direct_stream")
+		add[none, responses.FileResponse](a, "GET", "/direct-file/", "direct_file")
+		add[none, responses.HTMLResponse](a, "GET", "/direct-html-class/", "direct_html_class", core.ResponseClass[responses.HTMLResponse]())
+		add[none, responses.JSONResponse](a, "GET", "/direct-with-extra/", "direct_with_extra",
+			resp(map[string]core.ResponseSpec{"404": {Model: reflect.TypeFor[Message]()}}))
+		add[none, string](a, "GET", "/html-extra/", "html_extra", core.ResponseClass[responses.HTMLResponse](),
+			resp(map[string]core.ResponseSpec{"404": {Model: reflect.TypeFor[Message]()}}))
+		add[none, any](a, "HEAD", "/head/", "head_plain")
+		add[none, any](a, "HEAD", "/head-model/", "head_model", core.ResponseModel[Item]())
+		add[none, none](a, "HEAD", "/head-204/", "head_204", core.Status(204))
+		add[none, none](a, "DELETE", "/nc-204/", "nc_204", core.Status(204), core.ResponseClass[responses.Response]())
+		add[none, none](a, "GET", "/nc-304/", "nc_304", core.Status(304),
+			resp(map[string]core.ResponseSpec{"200": {Model: reflect.TypeFor[Item]()}}))
+		add[none, none](a, "GET", "/nc-205/", "nc_205", core.Status(205))
+		add[none, none](a, "POST", "/nc-204-extra/", "nc_204_extra", core.Status(204),
+			resp(map[string]core.ResponseSpec{"500": {Model: reflect.TypeFor[Message]()}}),
+			resp(map[string]core.ResponseSpec{"4XX": {Description: "Client"}}))
+		add[none, any](a, "GET", "/vnd/", "vnd", core.ResponseClass[JsonApiResponse](), core.ResponseModel[Item](),
+			resp(map[string]core.ResponseSpec{"500": {Description: "Error", Model: reflect.TypeFor[JsonApiError]()}}))
+		add[none, any](a, "GET", "/vnd-204/", "vnd_204", core.Status(204), core.ResponseClass[JsonApiResponse](),
+			resp(map[string]core.ResponseSpec{"500": {Description: "Error", Model: reflect.TypeFor[JsonApiError]()}}))
+		add[none, any](a, "GET", "/classless/", "classless", core.ResponseClass[responses.Response](),
+			resp(map[string]core.ResponseSpec{"500": {Description: "Error", Model: reflect.TypeFor[JsonApiError]()}}))
+		add[none, any](a, "GET", "/pdf/", "pdf", core.ResponseClass[PDFResponse]())
+		add[none, any](a, "GET", "/pdf-extra/", "pdf_extra", core.ResponseClass[PDFResponse](),
+			resp(map[string]core.ResponseSpec{"200": {Description: "The PDF", Content: map[string]any{
+				"application/pdf": map[string]any{"schema": map[string]any{"type": "string", "format": "binary"}}}}}))
+		add[none, any](a, "GET", "/image/", "image", core.ResponseClass[responses.Response](),
+			resp(map[string]core.ResponseSpec{"200": {Description: "Return the image.", Content: map[string]any{"image/png": map[string]any{}}}}))
+		add[none, any](a, "GET", "/image-model/", "image_model", core.ResponseModel[Item](),
+			resp(map[string]core.ResponseSpec{"200": {Description: "Return the JSON item or an image.", Content: map[string]any{"image/png": map[string]any{}}}}))
+		add[none, any](a, "GET", "/binary/", "binary", core.ResponseClass[responses.Response](),
+			resp(map[string]core.ResponseSpec{"200": {Content: map[string]any{"application/octet-stream": map[string]any{
+				"schema": map[string]any{"type": "string", "contentMediaType": "application/octet-stream"}}}}}))
+		add[none, any](a, "GET", "/model-content/", "model_content",
+			resp(map[string]core.ResponseSpec{"404": {Model: reflect.TypeFor[Message](), Content: map[string]any{"text/plain": map[string]any{"example": "x"}}}}))
+		add[none, any](a, "GET", "/model-content-schema/", "model_content_schema",
+			resp(map[string]core.ResponseSpec{"404": {Model: reflect.TypeFor[Message](), Content: map[string]any{
+				"application/json": map[string]any{"schema": map[string]any{"title": "T"}}}}}))
+		add[none, Message](a, "GET", "/override-200/", "override_200",
+			resp(map[string]core.ResponseSpec{"200": {Model: reflect.TypeFor[Item](), Description: "Overridden"}}))
+		add[none, any](a, "GET", "/default-model/", "default_model",
+			resp(map[string]core.ResponseSpec{"default": {Model: reflect.TypeFor[Message]()}}),
+			resp(map[string]core.ResponseSpec{"5XX": {Model: reflect.TypeFor[Message]()}}))
+		add[struct {
+			ItemID int `path:"item_id"`
+		}, any](a, "GET", "/default-422/{item_id}", "default_422",
+			resp(map[string]core.ResponseSpec{"default": {Description: "Anything"}}))
+		return a
+	},
+	"default_class_html": func() *core.App {
+		a := core.New(core.ResponseClass[responses.HTMLResponse]())
+		add[none, Item](a, "GET", "/a/", "a")
+		add[none, any](a, "GET", "/b/", "b", core.ResponseClass[responses.JSONResponse](), core.ResponseModel[Item]())
+		router := core.NewRouter(core.ResponseClass[responses.PlainTextResponse]())
+		add[none, string](router, "GET", "/c/", "c")
+		a.IncludeRouter(router, core.Prefix("/r"))
+		return a
+	},
+	"default_class_sse": func() *core.App {
+		a := core.New(core.ResponseClass[responses.EventSourceResponse]())
+		add[none, iter.Seq[Item]](a, "GET", "/stream/", "stream")
+		router := core.NewRouter(core.ResponseClass[responses.EventSourceResponse]())
+		add[none, iter.Seq[Message]](router, "GET", "/stream/", "router_stream")
+		a.IncludeRouter(router, core.Prefix("/r"))
+		return a
+	},
+	"stream_variants": func() *core.App {
+		a := core.New()
+		sse := core.ResponseClass[responses.EventSourceResponse]()
+		add[none, iter.Seq[[]Item]](a, "GET", "/jsonl-list/", "jsonl_list")
+		add[none, iter.Seq[int]](a, "GET", "/jsonl-int/", "jsonl_int")
+		add[none, iter.Seq[string]](a, "GET", "/jsonl-str/", "jsonl_str")
+		add[none, iter.Seq[map[string]string]](a, "POST", "/jsonl-201/", "jsonl_201", core.Status(201))
+		add[none, iter.Seq[map[string]string]](a, "POST", "/sse-201/", "sse_201", sse, core.Status(201))
+		add[none, iter.Seq[int]](a, "GET", "/sse-int/", "sse_int", sse)
+		add[none, iter.Seq[[]Message]](a, "GET", "/sse-list/", "sse_list", sse)
+		add[none, iter.Seq[string]](a, "POST", "/raw-201/", "raw_201", core.ResponseClass[responses.StreamingResponse](), core.Status(201))
+		add[none, iter.Seq[Item]](a, "GET", "/jsonl-204/", "jsonl_204", core.Status(204))
+		add[none, iter.Seq[Item]](a, "GET", "/sse-204/", "sse_204", sse, core.Status(204))
+		add[none, iter.Seq[map[string]string]](a, "GET", "/jsonl-model/", "jsonl_model", core.ResponseModel[Message]())
+		add[none, iter.Seq[Item]](a, "GET", "/jsonl-extra/", "jsonl_extra",
+			resp(map[string]core.ResponseSpec{"404": {Model: reflect.TypeFor[Message]()}, "200": {Description: "My stream"}}))
+		add[none, iter.Seq[Item]](a, "GET", "/sse-extra/", "sse_extra", sse,
+			resp(map[string]core.ResponseSpec{
+				"202": {Description: "Accepted", Content: map[string]any{"text/event-stream": map[string]any{"itemSchema": sseItem}}},
+				"404": {Model: reflect.TypeFor[Message]()},
+			}))
+		add[struct {
+			ItemID int     `path:"item_id"`
+			Q      *string `query:"q"`
+		}, iter.Seq[Item]](a, "GET", "/sse-params/{item_id}", "sse_params", sse)
 		return a
 	},
 	"validation_names": func() *core.App {

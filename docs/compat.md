@@ -648,3 +648,15 @@ golden は実物の pydantic 2.14.4 から（items 約 3000 ケース、bytes �
 
 ### 4.57 security のチュートリアル互換テスト（P6-06）
 7 ページ・15 ケースが実物の FastAPI と status・headers・body・`/openapi.json` で一致（FastAPI 自身の `test_security`・`test_authentication_error_status_code` 129 件も golden を作る FastAPI で通る）。`gen.py` に `freeze_time`（チュートリアルモジュールの `datetime.now()` を固定）を追加して JWT を決定的にした。**意図的な差**: パスワードハッシュの Argon2id（pwdlib）は標準ライブラリで検証できないので Go の例は SHA-256 の代替を使い、scenario のパスワードは両者で同じ判定になるもの（`secret`・`secretalice`）に限る。JWT は標準ライブラリの最小の HS256 で、PyJWT のトークンと byte 一致し、既定のクレーム検証（`exp`/`nbf`/`iat` は整数、`sub`・`jti` は文字列、空でない `aud` と HS256 以外のアルゴリズムは拒否）を再現するが、`exp` の数値文字列（PyJWT は `int()` で受理）は受理しない。
+
+### 4.58 ストリーム・特殊な schema・`-Input`/`-Output` の分離（P4-03・P4-06。参照: `.ref/fastapi/fastapi/openapi/utils.py`・`_compat/v2.py`）
+JSONL・SSE の `itemSchema`、`response_model=None`、`Response` の直接返却、HEAD、204/205/304 の本文なし、カスタムクラスの media type、binary、`responses` の deep merge、`default`/`5XX`、アプリとルータの `default_response_class` は、実物の FastAPI の `openapi.json` と byte 一致（golden 17 ケース。生成器の変更なし）。`-Input`/`-Output` の分離は 13 ケースで一致する。
+- **分離の既定**: tutorial001 の `Item`（default を持つフィールド）は**1 つのまま**（`json_schema_serialization_defaults_required` の既定が False のため）。how-to ページ（`separate-openapi-schemas.md`）と参照ドキュメントの「`Item-Input`/`Item-Output` に分かれる」という記述は古い。分離が出るのはモデル設定か computed field があるとき。
+- **Go での表現**: computed field と `model_config` が無いので、出力側の差は `JSONSchemaExtender`（serialization モードで `required`・`properties` を返す）で宣言する（D-086）。`separate_input_output_schemas=False` のとき、FastAPI は computed field を持つモデルでは `-Input`/`-Output` を残す（`_has_computed_fields`）が、Go は常に validation スキーマで 1 つにする。フォームの `Body_` と 2 つの同名モデルの Python のモジュール修飾名（`__main____Body_...`）は再現しない。
+- `*T` のストリームの item は `T` として文書化する（FastAPI の `AsyncIterable[Item | None]` は `anyOf [Item, null]`。未対応）。
+
+### 4.59 `Request.State`・分岐 panic・form の union モデル・Object の jsonable（P2-27・P2-28・P2-17）
+- **`Request.State()`** は mutex 付きの `*RequestState`（`request.state.user = u` は `Set("user", u)`）。FastAPI の `request.state` は任意の属性代入だが、Go は型で守る。`App.State()` と lifespan の `State` は従来どおり map。
+- **並列分岐の panic**は、ユーザーのミドルウェアには内部型 `*PanicError` として届く（`errors.As`・`Unwrap` は有効。`http.ErrAbortHandler` は包まない）。サーバエラー層・例外ハンドラ・cleanup は元の値を見て、500 のレポートとデバッグページは分岐の元のスタックを出す。
+- **form の union モデル**（`Form(discriminator=...)`）は `form` のみ。`Opt[Union]` は不可（ポインタを使う）。`ctx` のキー順は pydantic の宣言順（`union_tag_invalid`: `discriminator, tag, expected_tags`）に合わせる。
+- **`*schema.Object`**（順序付き dict）の値が `any` の結果として返るとき、`map[string]any` と同じ jsonable の規則（`time.Time` は `+00:00`、`Duration` は秒、`*float64` は `0.0`）を通す。header model の `missing` の `input` のキーはメンバー名（`x_client_name`）。`Set` の `default` は JSON Schema に出る。

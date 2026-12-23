@@ -13,6 +13,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
+	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
 // Parallel resolution of sibling dependencies (FastAPI Go extension, CLAUDE.md §7;
@@ -126,7 +127,9 @@ type parCell struct {
 type outcome struct {
 	err      error
 	panicked bool
-	pan      any // the panic value, as recovered
+	// pan is what the branch raises again: the panic value as recovered, wrapped in a
+	// *srverr.PanicError that carries the stack of the branch's goroutine (capturePanic).
+	pan any
 }
 
 func (o outcome) raise() error {
@@ -228,8 +231,9 @@ func (s *solver) claimed(e *depgraph.Edge, n *depgraph.Node, cell *parCell) (v r
 		}
 		// A panic or runtime.Goexit leaves the claim: the waiters must not wait for ever.
 		if r := recover(); r != nil {
-			pc.settle(cell, cellFailed, reflect.Value{}, nil, outcome{panicked: true, pan: r})
-			panic(r)
+			cp := capturePanic(r)
+			pc.settle(cell, cellFailed, reflect.Value{}, nil, outcome{panicked: true, pan: cp})
+			panic(cp)
 		}
 		pc.settle(cell, cellEmpty, reflect.Value{}, nil, outcome{})
 	}()
@@ -308,11 +312,16 @@ func (b *branch) exec(all []branch, i int) {
 			return
 		}
 		if r := recover(); r != nil {
-			b.out = outcome{panicked: true, pan: r}
-			// The origin stack is lost when the merge raises the panic again in the goroutine of
-			// the request, and a panic of a later branch is never raised: log it here.
+			// The stack of the branch goes with the panic, which the merge raises again in the
+			// goroutine of the request; a panic of a later branch is never raised: log it here.
+			cp := capturePanic(r)
+			b.out = outcome{panicked: true, pan: cp}
+			stack := debug.Stack()
+			if pe, ok := cp.(*srverr.PanicError); ok {
+				stack = pe.Stack
+			}
 			slog.ErrorContext(b.s.ctx, "fastapi: a dependency resolved in parallel panicked",
-				"dependency", b.e.To.Desc, "panic", r, "stack", string(debug.Stack()))
+				"dependency", b.e.To.Desc, "panic", r, "stack", string(stack))
 		} else {
 			b.out = outcome{err: errGoexit}
 		}

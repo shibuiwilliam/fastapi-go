@@ -92,5 +92,5 @@ func TestOptionalFormModel(t *testing.T) {
 // FastAPI's answers (status, headers, body and /openapi.json).
 func TestGolden(t *testing.T) {
 	t.Parallel()
-	golden.RunPage(t, "../../compat", "request-form-models", tutorials, blocked)
+	golden.RunPage(t, "../../compat", "request-form-models", tutorials, nil)
 }

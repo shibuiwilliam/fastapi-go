@@ -93,7 +93,7 @@ FastAPI Go は、Python の **FastAPI**（とその土台の Starlette・Pydanti
 ### 4.1 レイヤ対応
 uvicorn → `uvicorn/`、ASGI → `net/http`（`http.Handler`）、Starlette → `core`（Request/WebSocket）・`core/datastructures`・`core/responses`・`internal/routing`・`middleware/`・`staticfiles/`・`templating/`、Pydantic → `schema/`、FastAPI → `core`・`core/di`・`core/exceptions`・`internal/params`・`internal/depgraph`・`openapi/`・`security/`・`fastapitest/`。公開名はすべてルート `fastapi` のファサードが提供する（`core/…` は実装パッケージ）。
 ### 4.2 ディレクトリ構成（目標）
-ルートパッケージ `fastapi` は公開 API のファサードで、`doc.go` と、`tools/facadegen` が `tools/facadegen/api.txt` から生成する 4 ファイル（型エイリアスと関数ラッパ）だけを置く。ルートに手書きの Go ファイルやテストを足さない（D-059・D-061）。ルートが再公開する型と関数は公開の実装パッケージ `core`（App、APIRouter、オプション、ルート登録・解決・Mount、Request/WebSocket、パイプライン、lifespan）と `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` に、エンジン部分は `internal/`（`conninfo`、`params`、`depgraph`。`dispatch` は S6 で任意・未実施）に置く。層と依存の向きは [`docs/design/layout.md`](docs/design/layout.md) §3。`core/…` は互換性を保証しない実装パッケージで、利用者と `security/` などはルートだけを import する（D-060。depguard）。公開 API を足すときは実装パッケージに書いて一覧に足し、`go generate ./...` する。コア: `schema/`、`openapi/`、`security/`、`middleware/`、`staticfiles/`、`templating/`、`fastapitest/`、`settings/`、`uvicorn/`、`core/`、`internal/`（上記と `reflectx`、`routing`、`wsproto`、`multipart`、`jsonx`、`exitstack` ほか）。拡張: `telemetry/`、`graphql/`、`grpcx/`、`cmd/fastapi-go/`。開発用: `examples/`（チュートリアル 1 ページ 1 ディレクトリ）、`compat/`、`docs/`、`tools/harness/`、`tools/facadegen/`、`scripts/harness`、`.claude/`。`.harness/` と `.ref/` は gitignore。
+ルートパッケージ `fastapi` は公開 API のファサードで、`doc.go` と、`tools/facadegen` が `tools/facadegen/api.txt` から生成する 4 ファイル（型エイリアスと関数ラッパ）だけを置く。ルートに手書きの Go ファイルやテストを足さない（D-059・D-061）。ルートが再公開する型と関数は公開の実装パッケージ `core`（App、APIRouter、オプション、ルート登録・解決・Mount、Request/WebSocket、パイプライン、lifespan）と `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` に、エンジン部分は `internal/`（`conninfo`、`params`、`depgraph`。`dispatch` は S6 で任意・未実施）に置く。層と依存の向きは [`docs/design/layout.md`](docs/design/layout.md) §3。`core/…` は互換性を保証しない実装パッケージで、利用者と `security/` などはルートだけを import する（D-060。depguard）。公開 API を足すときは実装パッケージに書いて一覧に足し、`go generate ./...` する。コア: `schema/`、`openapi/`、`security/`、`middleware/`、`staticfiles/`、`templating/`、`fastapitest/`、`settings/`、`uvicorn/`、`core/`、`internal/`（上記と `reflectx`、`routing`、`wsproto`、`multipart`、`jsonx`、`exitstack` ほか）。拡張: `telemetry/`、`graphql/`、`grpcx/`、`cmd/fastapi-go/`。開発用: `examples/`（チュートリアル 1 ページ 1 ディレクトリ）、`compat/`、`docs/`、`tools/harness/`、`tools/facadegen/`、`scripts/harness`、`.claude/`。公開ドキュメント: `site/`（Markdown・多言語・mkdocs の設定。`site/build/` は gitignore。英語が主、日本語を追加。D-072）、`tools/docsmacro/`（staging・取り込みの展開）、`tools/docscheck/`（機械検査 C01〜C17）、`tools/internal/docsfmt/`（共有のパーサ）。`.harness/` と `.ref/` は gitignore。
 ### 4.3 リクエストの流れ
 uvicorn.Server → ServerError（最外層）→ ExceptionTelemetry → AppBodyLimit → user middlewares（後から追加したものほど外側）→ Exception → ExitStack → Router → Route（body → 依存解決 → ハンドラ → シリアライズ → function スコープの cleanup → 送信 → request スコープの cleanup → BackgroundTasks）。
 
@@ -159,6 +159,10 @@ make compat   # Python FastAPI との差分テスト（uv が必要。開発専�
 make fmt      # gofmt / goimports
 make verify        # 完了判定用の検証一式（gofmt チェック、vet、build、test -race、lint、plan lint）（PH-06）
 make verify-quick  # 変更のあるパッケージだけを対象にした高速検証（SubagentStop のゲートで使う）（PH-06）
+make docs-check    # 公開ドキュメントの機械検査（Go のみ。verify に含む）
+make docs          # 公開サイトのビルド（site/build/html。uv が要る）
+make docs-serve    # ローカルでサイトを表示（DOCS_LANG=ja）
+make docs-lock     # site/uv.lock の更新
 ./scripts/harness plan next      # 着手可能なタスク（ハーネス CLI の詳細は §16.5）
 ./scripts/harness plan set <ID> done
 ```
@@ -207,7 +211,7 @@ make verify-quick  # 変更のあるパッケージだけを対象にした高�
 | `grpcx/` | `google.golang.org/grpc`、`google.golang.org/protobuf` |
 | `telemetry/` | `go.opentelemetry.io/otel` 系 |
 | `cmd/fastapi-go` | 必要最小限（ファイル監視はまず stdlib のポーリングで実装する） |
-| `tools/harness`（開発ハーネス）、`tools/facadegen`（ファサードの生成） | **標準ライブラリのみ** |
+| `tools/harness`（開発ハーネス）、`tools/facadegen`（ファサードの生成）、`tools/docsmacro`・`tools/docscheck`・`tools/internal/docsfmt`（公開ドキュメント） | **標準ライブラリのみ**。`site/` の Python（mkdocs==1.6.1・mkdocs-material==9.8.2）は開発専用（uv。公開から 14 日以上経った版に固定。D-079） |
 | `examples/` | 個別の `go.mod` を持ってよい（JWT ライブラリや DB ドライバなど） |
 
 `security/`・`middleware/`・`staticfiles/`・`templating/`・`fastapitest/`・`settings/`・`uvicorn/`・`examples/`・`compat/` は `core/…` を import しない（ルート `fastapi` を使う。depguard の `facade-only` 規則）。

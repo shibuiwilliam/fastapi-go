@@ -474,21 +474,24 @@ func TestCLIEnvFile(t *testing.T) {
 // TestCLIMainFlow drives runMain end to end for the outcomes that depend on the
 // parsed and resolved Config.
 func TestCLIMainFlow(t *testing.T) {
-	t.Run("--env-file with WEB_CONCURRENCY above 1 reports the unimplemented option", func(t *testing.T) {
+	// Workers above 1 start a supervisor that runs the program again (supervisor_unix_test.go
+	// covers it with real processes): not from here. With --reload the workers are ignored, as
+	// in uvicorn, so the option that is reported is the reload.
+	t.Run("--env-file with WEB_CONCURRENCY above 1 and --reload reports the unimplemented option", func(t *testing.T) {
 		file := filepath.Join(t.TempDir(), ".env")
 		writeFile(t, file, "WEB_CONCURRENCY=2\n")
 		// python-dotenv keeps a variable that is already set, even an empty one.
 		t.Setenv("WEB_CONCURRENCY", "") // registers the restore
 		os.Unsetenv("WEB_CONCURRENCY")
 		var out, errOut bytes.Buffer
-		code := runMain(plainHandler(), []string{"--env-file", file, "--port", "0"}, &out, &errOut)
-		if code == 0 || !strings.Contains(errOut.String(), "workers") {
+		code := runMain(plainHandler(), []string{"--env-file", file, "--port", "0", "--reload"}, &out, &errOut)
+		if code == 0 || !strings.Contains(errOut.String(), "reload") {
 			t.Errorf("code = %d, stderr = %q", code, errOut.String())
 		}
 	})
 	t.Run("an unimplemented option is an error, not a no-op", func(t *testing.T) {
 		for _, args := range [][]string{
-			{"--reload"}, {"--workers", "2"},
+			{"--reload"}, {"--reload", "--workers", "2"},
 		} {
 			var out, errOut bytes.Buffer
 			code := runMain(plainHandler(), append([]string{"--port", "0"}, args...), &out, &errOut)

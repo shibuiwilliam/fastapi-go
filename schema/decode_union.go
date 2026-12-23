@@ -74,14 +74,27 @@ func (d *decoder) buildUnion(s *Session[decoder], t *Type) error {
 // decodeUnion validates in against the members of the union and stores the winner.
 func (d *decoder) decodeUnion(st *decState, dst reflect.Value, in any) {
 	u := d.union
+	// A member input function (DecodeUnionMembers) belongs to the first union only: it is
+	// taken here, so that the unions inside the members see none.
+	mi := st.memberInput
+	st.memberInput = nil
 	switch {
 	case u.disc != nil:
-		u.decodeTagged(st, dst, in)
+		u.decodeTagged(st, dst, in, mi)
 	case u.leftToRight:
-		u.decodeLeftToRight(st, dst, in)
+		u.decodeLeftToRight(st, dst, in, mi)
 	default:
-		u.decodeSmart(st, dst, in)
+		u.decodeSmart(st, dst, in, mi)
 	}
+}
+
+// memberIn is the input that member i validates: the input of the union, or what the
+// member input function makes of it.
+func memberIn(mi func(member int, in any) any, i int, in any) any {
+	if mi == nil {
+		return in
+	}
+	return mi(i, in)
 }
 
 // setUnion stores the value v of member i (0-based) in the union dst.
@@ -98,7 +111,7 @@ func setUnion(dst reflect.Value, i int, v reflect.Value) {
 // decodeSmart is UnionValidator::validate_smart: every member is tried on a fresh
 // value, an exact match that sets no fields wins at once, and otherwise the member
 // that set the most fields (then the most exact one; the first of equals) wins.
-func (u *unionDecoder) decodeSmart(st *decState, dst reflect.Value, in any) {
+func (u *unionDecoder) decodeSmart(st *decState, dst reflect.Value, in any, mi func(int, any) any) {
 	oldExact, oldFS, oldHas := st.exact, st.fieldsSet, st.hasFields
 	before := len(st.errs)
 	best := -1
@@ -111,7 +124,7 @@ func (u *unionDecoder) decodeSmart(st *decState, dst reflect.Value, in any) {
 		tmp := reflect.New(m.t.GoType).Elem()
 		n := len(st.errs)
 		st.push(u.labels[i])
-		m.decode(st, tmp, in)
+		m.decode(st, tmp, memberIn(mi, i, in))
 		st.pop()
 		if len(st.errs) > n { // this member failed
 			if best >= 0 {
@@ -154,13 +167,13 @@ func (u *unionDecoder) decodeSmart(st *decState, dst reflect.Value, in any) {
 // decodeLeftToRight is UnionValidator::validate_left_to_right: the first member that
 // accepts the input wins. The exactness and the fields-set count are not reset
 // between members (a failed member's floor stays), as in pydantic.
-func (u *unionDecoder) decodeLeftToRight(st *decState, dst reflect.Value, in any) {
+func (u *unionDecoder) decodeLeftToRight(st *decState, dst reflect.Value, in any, mi func(int, any) any) {
 	before := len(st.errs)
 	for i, m := range u.members {
 		tmp := reflect.New(m.t.GoType).Elem()
 		n := len(st.errs)
 		st.push(u.labels[i])
-		m.decode(st, tmp, in)
+		m.decode(st, tmp, memberIn(mi, i, in))
 		st.pop()
 		if len(st.errs) == n {
 			st.errs = st.errs[:before]
@@ -171,7 +184,7 @@ func (u *unionDecoder) decodeLeftToRight(st *decState, dst reflect.Value, in any
 }
 
 // decodeTagged is TaggedUnionValidator: the tag found in the input picks the member.
-func (u *unionDecoder) decodeTagged(st *decState, dst reflect.Value, in any) {
+func (u *unionDecoder) decodeTagged(st *decState, dst reflect.Value, in any, mi func(int, any) any) {
 	p := u.disc
 	dv, ok := dictOf(in)
 	if !ok {
@@ -202,7 +215,7 @@ func (u *unionDecoder) decodeTagged(st *decState, dst reflect.Value, in any) {
 	default:
 		st.push(pyRepr(raw))
 	}
-	m.decode(st, tmp, in)
+	m.decode(st, tmp, memberIn(mi, i, in))
 	st.pop()
 	if len(st.errs) == n {
 		setUnion(dst, i, tmp)

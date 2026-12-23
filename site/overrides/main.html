@@ -1,0 +1,18 @@
+{#
+  Theme overrides (docs/design/public-docs.md section 3.8: only blocks, kept to
+  a minimum so that moving to another generator stays cheap).
+#}
+{% extends "base.html" %}
+
+{% block announce %}
+  FastAPI Go is pre-1.0: the API can change until v1.0. See the
+  <a href="{{ 'release-notes/' | url }}">Release Notes</a> for the changes in each release.
+{% endblock %}
+
+{% block extrahead %}
+  {{ super() }}
+  {#- A page that shows English because it is not translated yet: keep it out of the index (section 2.3). -#}
+  {% if page and page.meta and page.meta.i18n_fallback %}
+  <meta name="robots" content="noindex, follow">
+  {% endif %}
+{% endblock %}

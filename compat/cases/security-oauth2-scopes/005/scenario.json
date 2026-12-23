@@ -1,0 +1,639 @@
+{
+  "source": "security/tutorial005",
+  "description": "OAuth2PasswordBearer(scopes=...) with Security(scopes=[...]) and SecurityScopes: the scope claim of the JWT, Not enough permissions, WWW-Authenticate: Bearer scope=...; the clock is frozen, the tokens of the scenario are literals made with PyJWT",
+  "freeze_time": "2100-01-01T00:00:00Z",
+  "requests": [
+    {
+      "name": "login-me",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=secret&scope=me"
+    },
+    {
+      "name": "login-me-items",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=secret&scope=me+items"
+    },
+    {
+      "name": "login-no-scope",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=secret"
+    },
+    {
+      "name": "login-unknown-scope",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=secret&scope=admin+me"
+    },
+    {
+      "name": "login-double-space-scope",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=secret&scope=me++items"
+    },
+    {
+      "name": "login-alice",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=alice&password=secretalice&scope=me"
+    },
+    {
+      "name": "login-alice-items",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=alice&password=secretalice&scope=me+items"
+    },
+    {
+      "name": "login-wrong-password",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=johndoe&password=wrong"
+    },
+    {
+      "name": "login-unknown-user",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "username=nobody&password=secret"
+    },
+    {
+      "name": "login-missing-fields",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": ""
+    },
+    {
+      "name": "login-grant-type-bad",
+      "method": "POST",
+      "path": "/token",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "text": "grant_type=implicit&username=johndoe&password=secret"
+    },
+    {
+      "name": "login-get",
+      "method": "GET",
+      "path": "/token"
+    },
+    {
+      "name": "me-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSIsImV4cCI6NDEwMjQ0NjYwMH0.FrE8LD60BvkxxJIWSrL1YELbkX-_CZYNwR7DveMxXwQ"
+      }
+    },
+    {
+      "name": "me-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSIsImV4cCI6NDEwMjQ0NjYwMH0.FrE8LD60BvkxxJIWSrL1YELbkX-_CZYNwR7DveMxXwQ"
+      }
+    },
+    {
+      "name": "me-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSIsImV4cCI6NDEwMjQ0NjYwMH0.FrE8LD60BvkxxJIWSrL1YELbkX-_CZYNwR7DveMxXwQ"
+      }
+    },
+    {
+      "name": "me-items-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.d6ylmGHgM9_3SO7bTy_KYPw2bvB15bplrXq6rsFLVlY"
+      }
+    },
+    {
+      "name": "me-items-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.d6ylmGHgM9_3SO7bTy_KYPw2bvB15bplrXq6rsFLVlY"
+      }
+    },
+    {
+      "name": "me-items-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.d6ylmGHgM9_3SO7bTy_KYPw2bvB15bplrXq6rsFLVlY"
+      }
+    },
+    {
+      "name": "items-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.Eur_89nDa2RDONSnM3Z1nbSPVuXmD3vToznDRfD9bGo"
+      }
+    },
+    {
+      "name": "items-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.Eur_89nDa2RDONSnM3Z1nbSPVuXmD3vToznDRfD9bGo"
+      }
+    },
+    {
+      "name": "items-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.Eur_89nDa2RDONSnM3Z1nbSPVuXmD3vToznDRfD9bGo"
+      }
+    },
+    {
+      "name": "empty-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiIiLCJleHAiOjQxMDI0NDY2MDB9.767wnpjDVkjKvite7SRxuuIYRBu5iwujPJWV6VG9c1I"
+      }
+    },
+    {
+      "name": "empty-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiIiLCJleHAiOjQxMDI0NDY2MDB9.767wnpjDVkjKvite7SRxuuIYRBu5iwujPJWV6VG9c1I"
+      }
+    },
+    {
+      "name": "empty-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiIiLCJleHAiOjQxMDI0NDY2MDB9.767wnpjDVkjKvite7SRxuuIYRBu5iwujPJWV6VG9c1I"
+      }
+    },
+    {
+      "name": "all-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyBvdGhlciIsImV4cCI6NDEwMjQ0NjYwMH0.0B1bBe1IZSaloVAImv1hnsPVNfgdgIPy1DB9jVhF9x8"
+      }
+    },
+    {
+      "name": "all-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyBvdGhlciIsImV4cCI6NDEwMjQ0NjYwMH0.0B1bBe1IZSaloVAImv1hnsPVNfgdgIPy1DB9jVhF9x8"
+      }
+    },
+    {
+      "name": "all-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyBvdGhlciIsImV4cCI6NDEwMjQ0NjYwMH0.0B1bBe1IZSaloVAImv1hnsPVNfgdgIPy1DB9jVhF9x8"
+      }
+    },
+    {
+      "name": "alice-me-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhbGljZSIsInNjb3BlIjoibWUiLCJleHAiOjQxMDI0NDY2MDB9.GbpfDr-UObtrLbHvw3Sc32eyWVAqraeq8iSS3ZiP_3s"
+      }
+    },
+    {
+      "name": "alice-me-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhbGljZSIsInNjb3BlIjoibWUiLCJleHAiOjQxMDI0NDY2MDB9.GbpfDr-UObtrLbHvw3Sc32eyWVAqraeq8iSS3ZiP_3s"
+      }
+    },
+    {
+      "name": "alice-me-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhbGljZSIsInNjb3BlIjoibWUiLCJleHAiOjQxMDI0NDY2MDB9.GbpfDr-UObtrLbHvw3Sc32eyWVAqraeq8iSS3ZiP_3s"
+      }
+    },
+    {
+      "name": "unknown-me-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJub2JvZHkiLCJzY29wZSI6Im1lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.MsTBGv6jMshTd_Y86mjgTOr6SdgYNnmUpuPVZtCkCJU"
+      }
+    },
+    {
+      "name": "unknown-me-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJub2JvZHkiLCJzY29wZSI6Im1lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.MsTBGv6jMshTd_Y86mjgTOr6SdgYNnmUpuPVZtCkCJU"
+      }
+    },
+    {
+      "name": "unknown-me-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJub2JvZHkiLCJzY29wZSI6Im1lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.MsTBGv6jMshTd_Y86mjgTOr6SdgYNnmUpuPVZtCkCJU"
+      }
+    },
+    {
+      "name": "nosub-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzY29wZSI6Im1lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.vfcUsVR5v_U9fOXWQPgySUXiUYgeBDtBBPziJlb0O7o"
+      }
+    },
+    {
+      "name": "nosub-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzY29wZSI6Im1lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.vfcUsVR5v_U9fOXWQPgySUXiUYgeBDtBBPziJlb0O7o"
+      }
+    },
+    {
+      "name": "nosub-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzY29wZSI6Im1lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.vfcUsVR5v_U9fOXWQPgySUXiUYgeBDtBBPziJlb0O7o"
+      }
+    },
+    {
+      "name": "nullsub-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOm51bGwsInNjb3BlIjoibWUiLCJleHAiOjQxMDI0NDY2MDB9.9EQjcWUH03wq9r9GJEUtZh2XGw43h9P3ZyLlWkkEcQ4"
+      }
+    },
+    {
+      "name": "nullsub-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOm51bGwsInNjb3BlIjoibWUiLCJleHAiOjQxMDI0NDY2MDB9.9EQjcWUH03wq9r9GJEUtZh2XGw43h9P3ZyLlWkkEcQ4"
+      }
+    },
+    {
+      "name": "nullsub-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOm51bGwsInNjb3BlIjoibWUiLCJleHAiOjQxMDI0NDY2MDB9.9EQjcWUH03wq9r9GJEUtZh2XGw43h9P3ZyLlWkkEcQ4"
+      }
+    },
+    {
+      "name": "intsub-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEyMywic2NvcGUiOiJtZSIsImV4cCI6NDEwMjQ0NjYwMH0.jC_xo_ev8mUotdCMs11lbyhDklAaIz7buVvF0TGShb0"
+      }
+    },
+    {
+      "name": "intsub-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEyMywic2NvcGUiOiJtZSIsImV4cCI6NDEwMjQ0NjYwMH0.jC_xo_ev8mUotdCMs11lbyhDklAaIz7buVvF0TGShb0"
+      }
+    },
+    {
+      "name": "intsub-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEyMywic2NvcGUiOiJtZSIsImV4cCI6NDEwMjQ0NjYwMH0.jC_xo_ev8mUotdCMs11lbyhDklAaIz7buVvF0TGShb0"
+      }
+    },
+    {
+      "name": "noscope-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9RozysfWMg"
+      }
+    },
+    {
+      "name": "noscope-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9RozysfWMg"
+      }
+    },
+    {
+      "name": "noscope-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwiZXhwIjo0MTAyNDQ2NjAwfQ.D_KQYbdOO-kFw1MueeqC5Og7CkpTTFHby9RozysfWMg"
+      }
+    },
+    {
+      "name": "scopelist-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOlsibWUiXSwiZXhwIjo0MTAyNDQ2NjAwfQ.3AkUPfmP76PGYvKmpEeVF_uU0lUDGmPMQgiyTrt5RmE"
+      }
+    },
+    {
+      "name": "scopelist-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOlsibWUiXSwiZXhwIjo0MTAyNDQ2NjAwfQ.3AkUPfmP76PGYvKmpEeVF_uU0lUDGmPMQgiyTrt5RmE"
+      }
+    },
+    {
+      "name": "scopelist-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOlsibWUiXSwiZXhwIjo0MTAyNDQ2NjAwfQ.3AkUPfmP76PGYvKmpEeVF_uU0lUDGmPMQgiyTrt5RmE"
+      }
+    },
+    {
+      "name": "expired-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6MTAwMDAwMDAwMH0.HUled2XC6GhRH_9CgHz0C94TCEA4K3UzWZUGiY6nAqQ"
+      }
+    },
+    {
+      "name": "expired-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6MTAwMDAwMDAwMH0.HUled2XC6GhRH_9CgHz0C94TCEA4K3UzWZUGiY6nAqQ"
+      }
+    },
+    {
+      "name": "expired-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6MTAwMDAwMDAwMH0.HUled2XC6GhRH_9CgHz0C94TCEA4K3UzWZUGiY6nAqQ"
+      }
+    },
+    {
+      "name": "wrongkey-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.Yi3eLDUNcULyRQxta8ftKB9OSCwnYP_mdFmboeEy7Z8"
+      }
+    },
+    {
+      "name": "wrongkey-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.Yi3eLDUNcULyRQxta8ftKB9OSCwnYP_mdFmboeEy7Z8"
+      }
+    },
+    {
+      "name": "wrongkey-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.Yi3eLDUNcULyRQxta8ftKB9OSCwnYP_mdFmboeEy7Z8"
+      }
+    },
+    {
+      "name": "dblspace-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSAgaXRlbXMiLCJleHAiOjQxMDI0NDY2MDB9.FdRnw7q2vitHjmxk21-4F9CJoXiICqzfimxTLJHByEs"
+      }
+    },
+    {
+      "name": "dblspace-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSAgaXRlbXMiLCJleHAiOjQxMDI0NDY2MDB9.FdRnw7q2vitHjmxk21-4F9CJoXiICqzfimxTLJHByEs"
+      }
+    },
+    {
+      "name": "dblspace-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSAgaXRlbXMiLCJleHAiOjQxMDI0NDY2MDB9.FdRnw7q2vitHjmxk21-4F9CJoXiICqzfimxTLJHByEs"
+      }
+    },
+    {
+      "name": "me-prefix-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZXgiLCJleHAiOjQxMDI0NDY2MDB9.4JRnZWARr92YEVBhTmouq1o3kSrf69cHfXjDML2dav0"
+      }
+    },
+    {
+      "name": "me-prefix-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZXgiLCJleHAiOjQxMDI0NDY2MDB9.4JRnZWARr92YEVBhTmouq1o3kSrf69cHfXjDML2dav0"
+      }
+    },
+    {
+      "name": "me-prefix-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZXgiLCJleHAiOjQxMDI0NDY2MDB9.4JRnZWARr92YEVBhTmouq1o3kSrf69cHfXjDML2dav0"
+      }
+    },
+    {
+      "name": "no-auth-users-me",
+      "method": "GET",
+      "path": "/users/me/"
+    },
+    {
+      "name": "garbage-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer nonexistent"
+      }
+    },
+    {
+      "name": "wrong-scheme-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Notexistent testtoken"
+      }
+    },
+    {
+      "name": "empty-token-users-me",
+      "method": "GET",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer"
+      }
+    },
+    {
+      "name": "no-auth-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/"
+    },
+    {
+      "name": "garbage-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer nonexistent"
+      }
+    },
+    {
+      "name": "wrong-scheme-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Notexistent testtoken"
+      }
+    },
+    {
+      "name": "empty-token-users-me-items",
+      "method": "GET",
+      "path": "/users/me/items/",
+      "headers": {
+        "Authorization": "Bearer"
+      }
+    },
+    {
+      "name": "no-auth-status",
+      "method": "GET",
+      "path": "/status/"
+    },
+    {
+      "name": "garbage-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer nonexistent"
+      }
+    },
+    {
+      "name": "wrong-scheme-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Notexistent testtoken"
+      }
+    },
+    {
+      "name": "empty-token-status",
+      "method": "GET",
+      "path": "/status/",
+      "headers": {
+        "Authorization": "Bearer"
+      }
+    },
+    {
+      "name": "redirect-slash",
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSIsImV4cCI6NDEwMjQ0NjYwMH0.FrE8LD60BvkxxJIWSrL1YELbkX-_CZYNwR7DveMxXwQ"
+      }
+    },
+    {
+      "name": "redirect-slash-items",
+      "method": "GET",
+      "path": "/users/me/items",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSBpdGVtcyIsImV4cCI6NDEwMjQ0NjYwMH0.d6ylmGHgM9_3SO7bTy_KYPw2bvB15bplrXq6rsFLVlY"
+      }
+    },
+    {
+      "name": "redirect-slash-status",
+      "method": "GET",
+      "path": "/status",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSIsImV4cCI6NDEwMjQ0NjYwMH0.FrE8LD60BvkxxJIWSrL1YELbkX-_CZYNwR7DveMxXwQ"
+      }
+    },
+    {
+      "name": "not-found",
+      "method": "GET",
+      "path": "/nope"
+    },
+    {
+      "name": "method-not-allowed",
+      "method": "POST",
+      "path": "/users/me/",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqb2huZG9lIiwic2NvcGUiOiJtZSIsImV4cCI6NDEwMjQ0NjYwMH0.FrE8LD60BvkxxJIWSrL1YELbkX-_CZYNwR7DveMxXwQ"
+      }
+    },
+    {
+      "name": "docs",
+      "method": "GET",
+      "path": "/docs"
+    },
+    {
+      "name": "redoc",
+      "method": "GET",
+      "path": "/redoc"
+    },
+    {
+      "name": "oauth2-redirect",
+      "method": "GET",
+      "path": "/docs/oauth2-redirect"
+    },
+    {
+      "name": "openapi",
+      "method": "GET",
+      "path": "/openapi.json"
+    }
+  ]
+}

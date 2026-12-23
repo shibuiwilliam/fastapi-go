@@ -19,6 +19,11 @@ type Scenario struct {
 	// relative to .ref/fastapi/docs_src and without ".py" (informational on
 	// the Go side; gen.py imports it instead of app.py).
 	Source string `json:"source,omitempty"`
+	// FreezeTime, if set, is the time (RFC 3339, the only accepted value is 2100-01-01T00:00:00Z)
+	// at which gen.py froze datetime.now() of the tutorial module, so that what depends on the
+	// clock (the exp claim of a JWT) is the same on every run. It is informational on the Go side:
+	// the port freezes its own clock at the same time (examples/security-oauth2-jwt).
+	FreezeTime string `json:"freeze_time,omitempty"`
 	// KnownOpenAPIDiffs lists differences between FastAPI Go's OpenAPI document
 	// and FastAPI's that are understood and accepted (a Go type that stands in
 	// for a Python one). Check ignores a difference whose JSON path is exactly

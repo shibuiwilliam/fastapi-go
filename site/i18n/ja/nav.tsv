@@ -1,0 +1,21 @@
+# English section title	Japanese section title (public-docs.md section 2.2). Every section title of the nav needs a line.
+Learn	学ぶ
+Go for FastAPI developers	FastAPI 開発者のための Go 入門
+Tutorial - User Guide	チュートリアル - ユーザーガイド
+Dependencies	依存性注入
+Security	セキュリティ
+Advanced User Guide	高度なユーザーガイド
+Advanced Security	高度なセキュリティ
+GraphQL	GraphQL
+gRPC	gRPC
+CLI and Tools	CLI とツール
+Deployment	デプロイ
+How To - Recipes	ハウツー - レシピ
+Reference	リファレンス
+Coming from FastAPI	FastAPI からの移行
+Compatibility	互換性
+Contributing	コントリビュート
+Architecture	アーキテクチャ
+Testing	テスト
+Adding Features	機能の追加
+About	このプロジェクトについて

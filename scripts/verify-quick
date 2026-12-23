@@ -77,7 +77,15 @@ if printf '%s\n' "$changed" | grep -qE '^(core/|tools/facadegen/|[^/]+\.go$)'; t
 	facade=1
 fi
 
-if [ -z "$pkgs" ] && [ -z "$facade" ]; then
+# The public documentation (docs/design/public-docs.md section 3.4): docs-check
+# runs when the site, the examples it includes, the compat matrix or the facade
+# list change.
+docs=""
+if printf '%s\n' "$changed" | grep -qE '^(site/|examples/|compat/|docs/compat\.md|docs/design/public-docs\.md|tools/facadegen/api\.txt|tools/docscheck/|tools/docsmacro/|tools/internal/docsfmt/)'; then
+	docs=1
+fi
+
+if [ -z "$pkgs" ] && [ -z "$facade" ] && [ -z "$docs" ]; then
 	echo "verify-quick: no changed Go packages"
 	exit 0
 fi
@@ -146,6 +154,11 @@ done <<<"$pkgs"
 if [ -n "$facade" ]; then
 	out="$(go run ./tools/facadegen -check 2>&1)" || fail "facade" "facadegen -check" "$out"
 	echo "done  [facade]"
+fi
+
+if [ -n "$docs" ]; then
+	out="$(go run ./tools/docscheck 2>&1)" || fail "docs" "docscheck" "$out"
+	echo "done  [docs]"
 fi
 
 elapsed=$((SECONDS - start))

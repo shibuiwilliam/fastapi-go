@@ -1,0 +1,3 @@
+# Places where a hand-written Go code block is allowed (docscheck C09; public-docs.md section 5.3).
+# Normally empty: Go code comes from examples/ through {* ... *}. Add a line only with a reason that a reviewer accepts.
+# <page path>:<id of the nearest heading><TAB># reason

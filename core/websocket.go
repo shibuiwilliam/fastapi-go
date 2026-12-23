@@ -18,6 +18,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
+	"github.com/shibuiwilliam/fastapi-go/internal/wsconfig"
 	"github.com/shibuiwilliam/fastapi-go/internal/wsproto"
 )
 
@@ -245,7 +246,7 @@ type WebSocket struct {
 	baseOnce    sync.Once
 	baseURL     datastructures.URL
 	stateOnce   sync.Once
-	state       datastructures.State
+	state       *datastructures.RequestState
 	paramsOnce  sync.Once
 	emptyParams map[string]string
 }
@@ -261,8 +262,29 @@ func NewWebSocket(w http.ResponseWriter, r *http.Request) *WebSocket {
 	ws := &WebSocket{w: w, req: r}
 	if cfg, ok := r.Context().Value(wsConfigKey{}).(*WebSocketConfig); ok {
 		ws.cfg = *cfg
+	} else if sc := wsconfig.From(r.Context()); sc != nil {
+		ws.cfg = fromServerConfig(sc)
 	}
 	return ws
+}
+
+// fromServerConfig is the WebSocketConfig of a server that installed its configuration
+// with internal/wsconfig (the uvicorn package, which does not import this one).
+func fromServerConfig(sc *wsconfig.Config) WebSocketConfig {
+	cfg := WebSocketConfig{
+		MaxMessageSize: sc.MaxMessageSize,
+		MaxQueue:       sc.MaxQueue,
+		PingInterval:   sc.PingInterval,
+		PingTimeout:    sc.PingTimeout,
+		Header:         sc.Header,
+	}
+	if sc.Deflate {
+		cfg.Deflate = &WebSocketDeflate{}
+	}
+	if sc.Track != nil {
+		cfg.Track = func(ws *WebSocket) func() { return sc.Track(ws) }
+	}
+	return cfg
 }
 
 // WebSocketState is the state of one side of a WebSocket (Starlette:
@@ -366,13 +388,13 @@ func (ws *WebSocket) App() *App {
 }
 
 // State implements HTTPConnection (Starlette: websocket.state).
-func (ws *WebSocket) State() datastructures.State {
+func (ws *WebSocket) State() *datastructures.RequestState {
 	ws.stateOnce.Do(func() {
 		if ci := ws.info(); ci != nil {
 			ws.state = ci.RequestState()
 			return
 		}
-		ws.state = datastructures.State{}
+		ws.state = datastructures.NewRequestState(nil)
 	})
 	return ws.state
 }

@@ -12,6 +12,7 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"maps"
 	"net/http"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
@@ -27,7 +28,11 @@ import (
 func readCurrentUserSimple(ctx context.Context, in struct {
 	Credentials *security.HTTPBasicCredentials `depends:""`
 }) (any, error) {
-	return map[string]string{"username": in.Credentials.Username, "password": in.Credentials.Password}, nil
+	// A struct, not a map: the keys keep the order of the dict in the tutorial (a Go map is sorted).
+	return struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}{in.Credentials.Username, in.Credentials.Password}, nil
 }
 
 func newSimpleApp() *fastapi.App {
@@ -88,6 +93,18 @@ func newApp() *fastapi.App {
 	fastapi.Provide(app, getCurrentUsername)
 	fastapi.Get(app, "/users/me", readCurrentUser)
 	return app
+}
+
+// tutorials maps the case name under compat/cases/security-http-basic-auth to its app.
+var tutorials = withNonAnnotated(map[string]func() *fastapi.App{"006": newSimpleApp, "007": newApp})
+
+// withNonAnnotated adds the "-non-an" twin of every tutorial: the tutorial files without
+// Annotated behave the same.
+func withNonAnnotated(m map[string]func() *fastapi.App) map[string]func() *fastapi.App {
+	for k, v := range maps.Clone(m) {
+		m[k+"-non-an"] = v
+	}
+	return m
 }
 
 func main() {

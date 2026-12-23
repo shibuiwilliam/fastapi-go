@@ -149,14 +149,14 @@ func TestConnInfoPerRequestStateIsShallowCopy(t *testing.T) {
 	a := New(Lifespan(func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error) {
 		return datastructures.State{"db": "pool"}, nil, nil
 	}))
-	var seen []datastructures.State
+	var seen []*datastructures.RequestState
 	var mu sync.Mutex
 	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) {
 		st := NewRequest(r).State()
 		mu.Lock()
 		seen = append(seen, st)
 		mu.Unlock()
-		st["per-request"] = true
+		st.Set("per-request", true)
 	}))
 	if err := a.Startup(context.Background()); err != nil {
 		t.Fatal(err)
@@ -167,13 +167,13 @@ func TestConnInfoPerRequestStateIsShallowCopy(t *testing.T) {
 		t.Fatalf("seen %d states", len(seen))
 	}
 	for _, st := range seen {
-		if st["db"] != "pool" {
-			t.Fatalf("request state lacks the lifespan state: %v", st)
+		if v, _ := st.Get("db"); v != "pool" {
+			t.Fatalf("request state lacks the lifespan state: %v", st.Map())
 		}
 	}
 	// Mutating one request's state leaks neither to the other nor to the lifespan state.
-	delete(seen[0], "db")
-	if seen[1]["db"] != "pool" {
+	seen[0].Delete("db")
+	if v, _ := seen[1].Get("db"); v != "pool" {
 		t.Fatal("states of two requests share a map")
 	}
 	if a.lifespan.state()["db"] != "pool" || len(a.lifespan.state()) != 1 {
@@ -650,8 +650,8 @@ func TestServeHTTPConcurrent(t *testing.T) {
 	}))
 	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) {
 		st := NewRequest(r).State()
-		st["n"] = 1
-		if st["k"] != "v" {
+		st.Set("n", 1)
+		if v, _ := st.Get("k"); v != "v" {
 			panic("lifespan state missing")
 		}
 		w.WriteHeader(204)

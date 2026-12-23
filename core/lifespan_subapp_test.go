@@ -82,7 +82,7 @@ func TestSubApplicationLifespanIsSeparate(t *testing.T) {
 	}
 	// The sub-application serves the parent's request state.
 	sub.AddRoute("/state", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		st := NewRequest(r).State()
+		st := NewRequest(r).State().Map()
 		if st["top"] != 1 || st["sub"] != nil {
 			w.WriteHeader(500)
 		}

@@ -5,9 +5,10 @@
 // tutorial number to it. The golden files compare each app with the real FastAPI
 // (compat/cases/extra-models/NNN, see main_test.go).
 //
-// EmailStr is fastapi.Email. Tutorial 003 (response_model=PlaneItem | CarItem)
-// needs a union response model, which is not available yet, so it is blocked. A Go map has no
-// insertion order, so the keys of tutorial 005's dict[str, float] come out
+// EmailStr is fastapi.Email. Tutorial 003 (response_model=PlaneItem | CarItem) is
+// ResponseModel[Union2[PlaneItem, CarItem]]: the dict the handler returns is
+// validated against the union (smart mode picks the member that fits). A Go map
+// has no insertion order, so the keys of tutorial 005's dict[str, float] come out
 // sorted.
 //
 //	go run ./examples/extra-models
@@ -15,6 +16,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
@@ -96,6 +98,48 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+// tutorial003: response_model=PlaneItem | CarItem. The handler returns the dict
+// items[item_id] (a KeyError, a 500, for an unknown id); the response model is a
+// union, so the dict is validated against both models and the one that fits is
+// written.
+//
+//	class BaseItem(BaseModel):
+//	    description: str
+//	    type: str
+//
+//	class CarItem(BaseItem):
+//	    type: str = "car"
+//
+//	class PlaneItem(BaseItem):
+//	    type: str = "plane"
+//	    size: int
+func tutorial003() *fastapi.App {
+	type CarItem struct {
+		Description string `json:"description"`
+		Type        string `json:"type" default:"car"`
+	}
+	type PlaneItem struct {
+		Description string `json:"description"`
+		Type        string `json:"type" default:"plane"`
+		Size        int    `json:"size"`
+	}
+	items := map[string]map[string]any{
+		"item1": {"description": "All my friends drive a low rider", "type": "car"},
+		"item2": {"description": "Music is my aeroplane, it's my aeroplane", "type": "plane", "size": 5},
+	}
+	app := fastapi.New()
+	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
+		ItemID string `path:"item_id"`
+	}) (any, error) {
+		item, ok := items[in.ItemID]
+		if !ok {
+			return nil, fmt.Errorf("KeyError: %q", in.ItemID)
+		}
+		return item, nil
+	}, fastapi.Name("read_item"), fastapi.ResponseModel[fastapi.Union2[PlaneItem, CarItem]]())
+	return app
+}
+
 // tutorial004: response_model=list[Item].
 func tutorial004() *fastapi.App {
 	type Item struct {
@@ -126,12 +170,7 @@ func tutorial005() *fastapi.App {
 }
 
 var tutorials = map[string]func() *fastapi.App{
-	"001": tutorial001, "002": tutorial002, "004": tutorial004, "005": tutorial005,
-}
-
-// blocked lists the golden cases that cannot be ported yet, with the reason.
-var blocked = map[string]string{
-	"003": "response_model=PlaneItem | CarItem needs a union response model (schema.UnionN has no decoder yet, P1-19)",
+	"001": tutorial001, "002": tutorial002, "003": tutorial003, "004": tutorial004, "005": tutorial005,
 }
 
 func main() {

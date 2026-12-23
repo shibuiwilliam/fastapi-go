@@ -1110,8 +1110,8 @@ func TestWebSocketHTTPConnection(t *testing.T) {
 		if conn.App() != nil {
 			t.Errorf("App() = %v outside an App", conn.App())
 		}
-		conn.State()["k"] = 1 // usable without a server-provided state
-		if conn.State()["k"] != 1 {
+		conn.State().Set("k", 1) // usable without a server-provided state
+		if v, _ := conn.State().Get("k"); v != 1 {
 			t.Errorf("State is not stable")
 		}
 		if conn.Client().Host == "" {
