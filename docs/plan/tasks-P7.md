@@ -42,7 +42,7 @@
 - [ ] **P7-08** `app.Frontend()`（SPA 配信） — deps: P7-07 — agent: `impl`
   - 内容: fallback（`404.html` / `index.html` / `auto` / なし）、Accept による判定、優先度の低いルート、ルータの依存の実行。
   - DoD: tutorial/frontend が一致する。
-- [ ] **P7-09** templating — deps: P2-02 — agent: `impl`
+- [x] **P7-09** templating — deps: P2-02 — agent: `impl`（2026-12-23 完了。url_for は $ か request を明示。e2e テストはルーティング完成後（P7-12）。fastapitest が DebugReceiver を実装する（P2-13））
   - 内容: `html/template` を使う。`TemplateResponse`、`url_for` 関数、context processor。TestClient から template と context を検査できるようにする。
   - DoD: advanced/templates 相当が通る。
 - [ ] **P7-10** lifespan と sub-applications — deps: P2-03 — agent: `impl`
