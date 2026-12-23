@@ -51,7 +51,7 @@
     - `uvicorn.Lifespan` インタフェースを実装する。
     - sub-applications: マウントしたアプリが独自の docs を持てるようにする。
   - DoD: lifespan、sub-applications、testing-lifespan が一致する。
-- [ ] **P7-11** settings パッケージ — deps: P1-03 — agent: `impl`
+- [x] **P7-11** settings パッケージ — deps: P1-03 — agent: `impl`（2026-12-23 完了。Secret 含有型の入力を伏せる。制約検証は P1-05 で schema に置き換え予定（TODO）。.env は Starlette 方言）
   - 内容: `settings.Load[T]()`。環境変数と `.env` から読み込み、prefix を付けられる。検証は schema を使う。Starlette の Config の `.env` 規則に合わせる。
   - DoD: advanced/settings 相当が通る。
 - [ ] **P7-12** チュートリアル互換テスト（バッチ 3） — deps: P7-01〜P7-11 — agent: `test`
