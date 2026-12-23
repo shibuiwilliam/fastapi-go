@@ -45,12 +45,12 @@
     - プロバイダごとにセマフォを持たせる。獲得は ctx 対応にする。
     - yield 依存ではクリーンアップまで保持する。キャッシュヒットではカウントしない。
   - DoD: 並行上限のテストが通る（`synctest`）。
-- [ ] **P3-09** 依存の並列解決（オプトイン） — deps: P3-04 — agent: `impl`
+- [~] **P3-09** 依存の並列解決（オプトイン） — deps: P3-04 — agent: `impl`
   - 内容:
     - DAG の兄弟ノードを errgroup で並行に解決し、singleflight でキャッシュする。
     - エラーとクリーンアップの順序は宣言順で決める。
     - 逐次実行と並列実行をベンチマークで比べる。
   - DoD: 決定性のテスト（エラー順序とクリーンアップ順序）が通る。ベンチマークの結果を記録し、Q-03 に結論を書く。
-- [ ] **P3-10** チュートリアル互換テスト（DI） — deps: P3-07 — agent: `test`
+- [~] **P3-10** チュートリアル互換テスト（DI） — deps: P3-07 — agent: `test`
   - 内容: dependencies/*（index、classes-as-dependencies、sub-dependencies、dependencies-in-path-operation-decorators、global-dependencies、dependencies-with-yield）、advanced-dependencies、testing-dependencies。
   - DoD: golden が一致する。

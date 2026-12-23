@@ -32,7 +32,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 
 ## 基盤（設計・ツール・規約）
 
-- [ ] **P14-01** 公開ドキュメントの設計 — deps: P2-15 — agent: `design`
+- [~] **P14-01** 公開ドキュメントの設計 — deps: P2-15 — agent: `design`
   - 内容: `docs/design/public-docs.md` を作る（内部文書なので日本語）。次を決めて決定ログに記録する。
     - 読者とページの方針（利用者向け・コントリビューター向け）、サイトの全体 nav（FastAPI の `mkdocs.yml` を手本に、Go 固有の章 GraphQL・gRPC・CLI・移行を足す）。
     - 言語方針（D-072: 英語が主、日本語を追加）の具体化: ディレクトリ（`site/docs/en/`・`site/docs/ja/`）、nav の翻訳、言語切り替え、日本語版が未翻訳のページの扱い（英語版へのフォールバックと表示）、翻訳の同期検査。mkdocs-material と i18n プラグインの選定、GitHub Pages へのデプロイ（Actions）、検索（英語・日本語）、バージョニング（`mike` など）、カスタムドメインの有無。

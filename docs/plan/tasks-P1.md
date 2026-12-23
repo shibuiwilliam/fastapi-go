@@ -92,7 +92,7 @@
 - [ ] **P1-14** 名前付き型・generics・埋め込み struct の schema 命名規則の決定 — deps: P1-07 — agent: `design`
   - 内容: Go の型名（パッケージ名、型引数、無名 struct）から OpenAPI の component 名への写像規則を決め、衝突を解決する。
   - DoD: 規則を `docs/design/schema-naming.md` に記録し、テストで確認する。
-- [ ] **P1-15** スライス/マップの要素への制約タグ（`items_` プレフィックス） — deps: P1-05, P2-05 — agent: `impl`
+- [~] **P1-15** スライス/マップの要素への制約タグ（`items_` プレフィックス） — deps: P1-05, P2-05 — agent: `impl`
   - 内容:
     - `list[Annotated[int, Field(ge=1)]]` や `list[Literal["a","b"]]` に相当する、要素への制約を書けるようにする。任意の制約キーに `items_` を付ける（`items_gt:"0"`、`items_min_length:"3"`、`items_enum:"a,b"`、`items_pattern:"..."`）。
     - `reflectx` のタグ解析（`items_*` を `Tags.ItemConstraints` に）、`schema` の制約適用（スライス/配列/マップの要素ノードへ。ポインタを透過）、`LiteralNeverMatchesString` が要素型も見るようにする、JSON Schema の `items` への写像（P1-07 と接続）。
@@ -106,7 +106,7 @@
 - [x] **P1-17** ユニオン型: 型・Compile・reflectx・エイリアス — deps: P1-16 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容: `docs/design/union.md` §3・§4 に従い、`schema.Union2..Union8`、`KindUnion`（Members / Discriminator / UnionMode）、`Compile` の検査（null・any・入れ子・重複メンバーは Build エラー）、`reflectx` のタグ（`discriminator`）、`fastapi.UnionN` エイリアスを実装する。**Q-11（公開 API の確認）が未了のうちは暫定仕様**。
   - DoD: コンパイルテストと定義エラーのテストが通る。
-- [ ] **P1-18** ユニオン型: 実物の pydantic の golden — deps: P1-17 — agent: `test`
+- [~] **P1-18** ユニオン型: 実物の pydantic の golden — deps: P1-17 — agent: `test`
   - 内容: union.md 付録 A と §5 の挙動（smart / left_to_right / 判別 union のエラー loc・type・msg、exactness、ラベル）の golden を pydantic 2.14.4 から生成する。
   - DoD: golden が生成され、`make compat` 方式で再生成できる。
 - [ ] **P1-19** ユニオン型: デコーダ — deps: P1-18, P1-05 — agent: `impl`
@@ -118,7 +118,7 @@
 - [ ] **P1-21** ユニオン型: JSON Schema — deps: P1-07, P1-17 — agent: `impl`
   - 内容: `anyOf` の平坦化、`oneOf` + `discriminator.mapping`、null を最後にする方式（union.md §7）。
   - DoD: FastAPI の components.schemas の golden と一致する。
-- [ ] **P1-22** 追加の値型: `set`（uniqueItems）・`date`・`time`（時刻）・`EmailStr`・`HttpUrl` — deps: P1-09, P2-15 — agent: `impl`
+- [~] **P1-22** 追加の値型: `set`（uniqueItems）・`date`・`time`（時刻）・`EmailStr`・`HttpUrl` — deps: P1-09, P2-15 — agent: `impl`
   - 内容: P2-15 のチュートリアルで Go に対応する型が無く近似・skip になったもの。FastAPI/pydantic と同じ挙動にする。
     - `set[T]`: 型（例 `schema.Set[T]`）、`uniqueItems: true`、重複の除去、エラー（`set_type`）、JSON のエンコード順（Python は不定なのでソート）。
     - `date`（日付のみ）と `time`（時刻のみ）: 型、`format: date` / `time`、`date_from_datetime_inexact` などのエラー。

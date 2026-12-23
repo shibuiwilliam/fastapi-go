@@ -26,7 +26,7 @@
     - Range: 単一範囲と複数範囲（`multipart/byteranges`）、マージ、上限 100、416 / 400 の各条件、If-Range（弱い ETag は無効）、GET / HEAD のみ対象、status=200 のときのみ。
     - `http.ServeContent` は挙動が異なるので使わない。
   - DoD: Starlette の FileResponse テスト相当と、Range ヘッダの fuzz テストが通る。
-- [ ] **P5-05** JSON Lines のストリーミング — deps: P2-08 — agent: `impl`
+- [~] **P5-05** JSON Lines のストリーミング — deps: P2-08 — agent: `impl`
   - 内容:
     - `iter.Seq[T]` / `iter.Seq2[T, error]` / `<-chan T` を受け付ける。
     - 型付きのアイテムは compact で出す。型なしは jsonable で、Python の `json.dumps` 互換の区切り文字にし、NaN は null にする。
@@ -38,14 +38,14 @@
     - keepalive: 15 秒ごとに `": ping\n\n"` を送る。
     - バッファ 1 の channel で背圧をかける。ヘッダは `Cache-Control: no-cache` と `X-Accel-Buffering: no`。
   - DoD: server-sent-events が一致する（ワイヤ形式の golden）。
-- [ ] **P5-07** BackgroundTasks — deps: P2-08 — agent: `impl`
+- [~] **P5-07** BackgroundTasks — deps: P2-08 — agent: `impl`
   - 内容:
     - レスポンス完了後に逐次実行する。途中でエラーが起きたら残りのタスクを止めてログを出す。
     - ctx は `context.WithoutCancel` でリクエストから切り離す。
     - app のタスクレジストリで追跡し、shutdown 時に完了を待つ（P8-04 と連携）。
     - 上限付きワーカープールをオプションで用意する。
   - DoD: background-tasks が一致する。shutdown 時に待機することをテストで確認する。
-- [ ] **P5-08** レスポンス操作 — deps: P2-08 — agent: `impl`
+- [~] **P5-08** レスポンス操作 — deps: P2-08 — agent: `impl`
   - 内容:
     - 注入した `*Response` で Cookie・ヘッダ・ステータスを変更する。
     - additional-status-codes、response-directly。
@@ -58,9 +58,9 @@
     - custom-response、response-cookies、response-headers、response-change-status-code
     - request-body-limits、strict-content-type、stream-data、json-base64-bytes
   - DoD: golden が一致する。
-- [ ] **P5-10** `[]byte` の base64 JSON 表現 — deps: P1-08 — agent: `impl`
+- [~] **P5-10** `[]byte` の base64 JSON 表現 — deps: P1-08 — agent: `impl`
   - 内容: Pydantic の `val_json_bytes` / `ser_json_bytes` に相当するタグ（`format:"base64"`）を実装し、schema に `contentEncoding` を出す。
   - DoD: json-base64-bytes が一致する。
-- [ ] **P5-11** `SafeLimits()`（opt-in の安全な上限） — deps: P5-02, P5-01 — agent: `impl`
+- [~] **P5-11** `SafeLimits()`（opt-in の安全な上限） — deps: P5-02, P5-01 — agent: `impl`
   - 内容: `fastapi.SafeLimits()` を `App` のオプションとして提供する（D-073）。既定（FastAPI と同じ無制限）は変えない。設定する値の案: `MaxBodySize` 100 MiB、`MaxFormFiles`/`MaxFormFields` の引き下げ、1 パートあたりのサイズ。`schema`・`core` のどの上限に効くかを一覧にして `docs/design/api.md` に記載する。アップロードの例（`examples/`）に `SafeLimits()` の使い方を載せ、`docs/compat.md` に「FastAPI にない拡張」として記録する。
   - DoD: 上限を超えたときの応答（413・422 の形）が FastAPI の既存の上限（P5-02）と同じ形式でテストされている。`SafeLimits()` を使わないときの挙動が変わらない（golden 不変）。レビュー済み。
