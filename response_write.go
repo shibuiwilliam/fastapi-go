@@ -7,8 +7,11 @@ import (
 	"io"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/afterresp"
 )
 
 // outgoing is the common description of a response written by writeOut. Only
@@ -118,21 +121,54 @@ func (e *BackgroundError) Error() string { return "fastapi: background task fail
 // Unwrap returns the task's error.
 func (e *BackgroundError) Unwrap() error { return e.Err }
 
-// runBackground flushes the response so that the client sees it complete, then
-// runs the tasks of b in order (Starlette: Response.__call__ awaits
-// self.background after the body is sent). The first error or panic stops the
-// remaining tasks and is returned as a *BackgroundError. The tasks get a
-// context that is not cancelled with the request; a server-wide task registry
-// that cancels it on shutdown is wired in with the App (CLAUDE.md section 7).
+// runBackground is called by the response classes after the response was
+// written completely. When the request context carries an afterresp.Sink (the
+// App installs one) the tasks are handed to it and run after the handler
+// returned, so that the end of a chunked or HTTP/2 body does not wait for them;
+// the call returns at once with nil. Without a Sink it flushes the response so
+// that the client sees it complete, then runs the tasks of b in order on the
+// calling goroutine (Starlette: Response.__call__ awaits self.background after
+// the body is sent). The first error or panic stops the remaining tasks; it is
+// returned as a *BackgroundError when the tasks ran here, and given to the Sink
+// owner (reported or logged) when they did not. The tasks get a context that is
+// not cancelled with the request.
 func runBackground(w http.ResponseWriter, req *http.Request, b *BackgroundTasks) error {
 	if b == nil || len(b.tasks) == 0 {
+		return nil
+	}
+	if handOffBackground(req, b) {
 		return nil
 	}
 	if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		return err
 	}
-	ctx := context.WithoutCancel(req.Context())
-	for _, task := range b.tasks {
+	return runTasks(context.WithoutCancel(req.Context()), b.tasks)
+}
+
+// runBackgroundNoFlush is runBackground for a connection that is already gone:
+// Starlette still awaits the background task after a disconnect (ASGI spec 2.3,
+// which uvicorn passes for HTTP), and flushing would only fail.
+func runBackgroundNoFlush(req *http.Request, b *BackgroundTasks) error {
+	if b == nil || len(b.tasks) == 0 || handOffBackground(req, b) {
+		return nil
+	}
+	return runTasks(context.WithoutCancel(req.Context()), b.tasks)
+}
+
+// handOffBackground gives the tasks to the Sink of the request, if any. The
+// task list is copied: tasks added later are not part of this response.
+func handOffBackground(req *http.Request, b *BackgroundTasks) bool {
+	sink, ok := afterresp.FromContext(req.Context())
+	if !ok {
+		return false
+	}
+	tasks := slices.Clone(b.tasks)
+	sink(func(ctx context.Context) error { return runTasks(ctx, tasks) })
+	return true
+}
+
+func runTasks(ctx context.Context, tasks []func(context.Context) error) error {
+	for _, task := range tasks {
 		if err := runTask(ctx, task); err != nil {
 			return err
 		}

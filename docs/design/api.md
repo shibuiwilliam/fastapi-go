@@ -98,7 +98,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 | DI | `Provide`、`ProvideWithCleanup`、`ProvideValue`、`ProvideSecurity`、`Override`、`OverrideWithCleanup`、`OverrideValue`、`ClearOverride`、`Dep`、`Security`、`Dependency`、`DepOption`、`UseCache`、`DepScope`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`、`Scope`（`ScopeFunction` / `ScopeRequest` / `ScopeLifespan`）、`Cleanup`、`ResolveHook`、`CleanupHook`、`SecurityScheme[T]`、`SecuritySchemeObject`、`SecurityScopes` | `di.go` |
 | オプション | `AppOption`、`RouterOption`、`RouteOption`、`IncludeOption`、`Option`、`GroupOption`、`DocOption` と各オプション関数（§8）、`ResponseSpec`、`RouteContext` | `options.go` |
 | リクエスト | `Request`、`NewRequest`、`HTTPConnection`、`State`、`Address`、`Headers`、`QueryParams`、`KeyValue`、`URL`、`URLReplace`、`FormData`、`FormItem`、`UploadFile`、`UploadFileOption`（`UploadSpoolMax` / `UploadSpoolDir`）、`ErrClientDisconnect`、`ErrStreamConsumed`、`ErrMultipartNotImplemented` | `request.go`、`datastructures.go`、`url.go`、`uploadfile.go` |
-| レスポンス | `Responder`、`ResponderFunc`、`ResponseClassType`、`ResponseClassInfo`、`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`、`EventSourceResponse`、`ServerSentEvent`、`BackgroundError`、各 `New…Response`、`CookieOption`（`CookieSecure` / `CookieHTTPOnly` / `CookieSameSite` / `CookiePartitioned`）、`ValidCookieName` | `response.go`、`cookie.go` |
+| レスポンス | `Responder`、`ResponderFunc`、`ResponseClassType`、`ResponseClassInfo`、`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`、`EventSourceResponse`、`ServerSentEvent`、`BackgroundError`、ストリーム用アダプタ（`StreamChunks` / `StreamChunksErr` / `StreamReader`（+ `StreamReaderKeepOpen`）/ `StreamChan`）、各 `New…Response`、`CookieOption`（`CookieSecure` / `CookieHTTPOnly` / `CookieSameSite` / `CookiePartitioned`）、`ValidCookieName` | `response.go`、`cookie.go` |
 | 例外 | `HTTPException`、`NewHTTPException`、`WebSocketException`、`NewWebSocketException`、`RequestValidationError`、`WebSocketRequestValidationError`、`ResponseValidationError`、`DependencyScopeError`、`BuildError`、`EndpointContext`、`ExceptionHandler`、`StatusExceptionHandler`、`HTTPExceptionHandler`、`RequestValidationExceptionHandler` | `exceptions.go` |
 | ミドルウェア | `Middleware`（= `func(http.Handler) http.Handler` の別名）、`HTTPMiddleware`、`CallNext` | `middleware.go` |
 | その他 | `BackgroundTasks`、`NewBackgroundTasks`、`LifespanFunc`、`ShutdownFunc`、`WebSocket`、`NewWebSocket`、`WebSocketState`、`WebSocketDisconnect`、`WebSocketMode`（`WebSocketModeText` / `WebSocketModeBinary`）、`IterJSON[T]`、`ErrWebSocketDisconnected` / `ErrWebSocketUsage` / `ErrWebSocketMessageType`、`WebSocketConfig`（`Validate`）、`WebSocketDeflate`、`WithWebSocketConfig`、`AcceptOption`、`AcceptSubprotocol`、`AcceptHeaders`、`AcceptConfig`、`JSONableEncoder`、`Opt[T]`（= `schema.Opt[T]`） | `background.go`、`lifespan.go`、`websocket.go`、`encoders.go` |
@@ -115,7 +115,30 @@ grpcx.Unary(svc, "GetItem", getItem)
   - 型: `Type`（`Kind`、`GoType`、`Name TypeName`、`Elem` / `Key`、`Fields`、`Config`、`Enum`、`Constraints`、`Literal`、`Hooks`、`Base`）、`Field`（`Value(root, alloc)` を持つ）、`Source`（= `reflectx.Source` の別名と定数）、`CompileError`。
   - ステージ別の成果物（decoder / encoder / schema）は `Builder[T]`（`NewBuilder(stage, fill)` / `Build(*Type)`）と `Session[T]`（fill 関数内の `Build`）で作る。再帰型は構築中の `*T` を参照する 2 相構築で、`Builder.Build` が返す成果物は常に完成している。fill の panic はエラーとして返り、その呼び出しで確保した成果物はすべて破棄される。
   - 制約タグは pydantic の `constraint_schema_pairings` に従って型に付けられる（数値: 全部、datetime: gt/ge/lt/le、timedelta: 数値、文字列: 長さと pattern、bytes / slice / map: 長さ、URL: max_length）。slice / map への数値制約は Build 時エラー。要素への制約を書く手段は P2-05 の設計課題。
-- `ErrorDetail.Ctx` は `map[string]any` にした。ctx のキー順は JSON の意味に影響しないが、バイト一致まで求めるかは P1-03 で決める（§12）。
+- **文字列からの lax 変換とエラーカタログ（P1-03）**（pydantic の Python モード・lax。D-025。pydantic-core 2.50.5 の文言。実物の pydantic から作った golden で検証）:
+  - `(*Type).SetFromString(dst reflect.Value, s string) *ErrorDetail`: path / query / header / cookie / form の 1 文字列を型に変換して `dst` に入れる。失敗時は `dst` を変えず、Loc 空・Input が `s` の `ErrorDetail` を返す。bool / int / uint / float / string / `[]byte` / `time.Time` / `time.Duration` / `UUID` / `netip.Addr` / `netip.Prefix` / `url.URL` / Enum / `enum` タグ（Literal）/ `*T` / `Opt[T]` / `encoding.TextUnmarshaler` / `any` に対応する。`*T` と `Opt[T]` では空文字や `"null"` は nil ではなく T として変換する。範囲外の固定長整数と float32 は D-027 D1（`less_than_equal` / `greater_than_equal` に型の上限・下限を ctx で渡す。NaN / Inf は float32 でも受理）。
+  - `(*Type).SetFromStrings(dst reflect.Value, ss []string) []ErrorDetail`: 繰り返しパラメータ。スライス / 配列は要素ごとに変換し、全エラーを `Loc{index}` 付きで返す。固定長配列は不足を `missing`、超過を `too_long`（`Tuple`）で返す。スカラー型に複数値が来たら**最後の値**（Starlette の `QueryParams.get`。ヘッダは先頭の値なので呼び出し側が `ss[:1]` を渡す）。値が無い場合の既定値や必須判定は呼び出し側の責任。
+  - **`NaiveLocation`**（`*time.Location`）/ `IsNaive(t)`: タイムゾーンなしの datetime（Python の `tzinfo=None`）を表す番兵。lax 変換はタイムゾーンなしの文字列と日付のみの文字列を `NaiveLocation` の `time.Time`（壁時計時刻）にする。`Z` は `time.UTC`、オフセットは固定ゾーン、エポック数値は UTC。`AppendJSON` / `AppendJSONable` は naive にオフセットを付けずに出す（`2024-01-01T00:00:00`）。`Equal` / `Sub` などでは UTC として扱われる。
+  - エラーカタログ: `ErrorMessage(typ, ctx)`（pydantic-core のメッセージ展開。`{expected_plural}`、Rust の数値表記）、`NewErrorDetail(typ, input, ctx)`、`ErrorCtxKeys(typ)`（pydantic の ctx キー順）。カタログは pydantic-core の 112 型と Python 層の `ip_*` 9 型。**安定化前（P1-05 まで変わりうる）**。
+  - `(*Type).LiteralNeverMatchesString() bool`: 非 string の `enum` タグ（上記 §4.2 の注）。
+  - `ValidationError.Error()` は `str(ValidationError)` 形式（"for <title>" なし。ドキュメント URL 行は pydantic-core の型にだけ付く）、`CustomError.Error()` は `PydanticCustomError` のメッセージ展開。
+  - 後続タスクで追加する予定の Kind: `Date` / `TimeOfDay` / `Decimal` 相当（lax 変換の関数は内部にあるが Kind が無いので到達できない）。
+- **シリアライザ（P1-08）**:
+  - 関数: `AppendJSON` / `DumpJSON`（pydantic の `dump_json`）、`AppendJSONable` / `DumpJSONable` / `JSONable`（`jsonable_encoder` + `JSONResponse` の `json.dumps`）。`Encoder[T]`（`NewEncoder[T]()`、`Append` / `Dump`）は型を 1 回コンパイルして繰り返し使う入口。
+  - オプション: `ByAlias(bool)`（既定 true。false は Go 名の snake_case）、`PythonFloats()`、`DumpSettings`（`NewDumpSettings(opts...)`。include / exclude を事前コンパイルし、単独で渡すとオプション処理が alloc なし）。`Include` / `Exclude` はドット区切りの出力名（リスト要素は添字か `*` / `__all__`）。エラーは `*SerializationError{Loc, Err}`。
+  - **3 つの経路の使い分け**（FastAPI `serialize_response`）:
+
+    | 条件 | 呼ぶ関数 | float 書式 |
+    |---|---|---|
+    | response_model あり、response_class 未指定（fast path） | `AppendJSON` | pydantic-core（`0.00001`、`1e-6`、NaN / Inf は `null`） |
+    | response_model なし（`jsonable_encoder`） | `AppendJSONable` | Python repr（`1e-05`、NaN / Inf はエラー） |
+    | response_model あり + 明示的な response_class（`field.serialize` → `json.dumps`） | `AppendJSON(..., PythonFloats())` | Python repr |
+
+    時刻と Duration は struct の内側では pydantic の形式（`Z`、ISO 8601 の期間）、`jsonable` 経路の struct の外側では `isoformat()`（`+00:00`）と秒の float。
+  - `TypeAdapter[T].DumpJSON`（stub）と `Encoder[T]` の関係: `Encoder[T]` が正。`TypeAdapter.DumpJSON` は P1-04 で `Encoder[T]` に接続する（`TypeAdapter` に `*Encoder[T]` を持たせる）。
+  - 規則の詳細（nil スライスは `[]`、マップのキー順、`exclude_unset` は `Opt[T]` のみ、など）は `AppendJSON` / `AppendJSONable` の godoc と `docs/compat.md`。
+- `fastapi.JSONableEncoder` は `schema.JSONable` を呼ぶ（戻り値はキー順を持たない `map[string]any` など。バイト順が要る場合は `schema.AppendJSONable`）。
+- `ErrorDetail.Ctx` は `map[string]any` にした。ctx のキー順は JSON の意味に影響しないので map のままにした（P1-03 の決定）。pydantic と同じキー順が必要なエンコーダは `schema.ErrorCtxKeys(type)` を使う。
 
 ### 2.3 `security`
 
@@ -221,7 +244,7 @@ func (a *App) Mount(path string, h http.Handler, opts ...RouteOption)           
 | `gt` `ge` `lt` `le` `multiple_of` | 同名 | 数値 |
 | `min_length` `max_length` | 同名 | 文字列・スライス・map |
 | `pattern` | `pattern` | RE2。`\d` `\w` `\s` は D-027 D4 に従う |
-| `enum:"a,b"` | `Literal["a","b"]` | D-027 D2 |
+| `enum:"a,b"` | `Literal["a","b"]` | D-027 D2。**文字列ソース（path / query / header / cookie / form）の値は pydantic では `str` なので、`Literal[1]` は `"1"` を受け付けない。** int / uint / float / bool に `enum` を付けた型を文字列ソースのパラメータに使うと常に `literal_error` になる（pydantic と同じ挙動）。P2-06 のパラメータコンパイラは `(*schema.Type).LiteralNeverMatchesString()` でこれを検出し、Build 時に診断を出す（body の JSON 値には影響しない） |
 | `format` | `json_schema_extra={"format": ...}` 相当 | OpenAPI の format 注記（`password` など） |
 | `default` | `= value` | スカラーは入力と同じテキスト表現、合成型は JSON |
 | `required` | default なし | ポインタ / `Opt[T]` を必須にする（下表） |
@@ -361,10 +384,19 @@ type ResponderFunc func(w http.ResponseWriter, r *http.Request) error
 
 - レスポンス型（`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`）は公開フィールドを持つ struct で、`WriteResponse` はポインタレシーバ。短い構築用に `NewJSONResponse(status, content)` などを用意する。ヘッダは `http.Header`、バックグラウンドタスクは `Background *BackgroundTasks` フィールドで渡す。
 - `WriteResponse` は最初の書き込みの前に失敗を判断する。最初の書き込み前に返したエラーはハンドラのエラーと同じに扱い（500 など）、書き込み後のエラーはログに出して接続を中断する。
-  - 例外は `*BackgroundError`（`Unwrap` 付き）: レスポンスクラスは送信と flush の後に `Background` のタスクを実行し、タスクのエラーと panic（recover して包む）を `*BackgroundError` で返す。レスポンスは配信済みなので、App 層はログだけを出し、接続を中断しない。
+  - 例外は `*BackgroundError`（`Unwrap` 付き）: 後述の sink が無いとき、レスポンスクラスは送信と flush の後に `Background` のタスクを実行し、タスクのエラーと panic（recover して包む）を `*BackgroundError` で返す。レスポンスは配信済みなので、App 層はログだけを出し、接続を中断しない。
+  - **Background の実行時機（after-response sink。P5-03 の決定）**: HTTP/1.1 の chunked ボディと HTTP/2 は、ハンドラが復帰して初めてボディの終端が送られる。ハンドラ内でタスクを同期実行すると、クライアントがレスポンスの終わりを見るのがタスクの完了後になる（Starlette は終端を送ってからタスクを await する）。そのため `Responder` のインタフェースは変えず、`internal/afterresp` の `Sink`（`func(run func(ctx context.Context) error)`。`srverr.Reporter` と同じく ctx に載せる）で扱う。
+    - レスポンスクラスの `WriteResponse` は、ctx に sink があれば Background のタスク列（コピー）を `run` として sink に渡して**即 return** する（nil）。sink が無ければ従来どおり flush して同期実行する（単体利用、httptest、`ResponseRecorder` への書き込み）。
+    - **App 層（P2-08）の責務**: sink を ctx に注入し、ハンドラ復帰の直前に追跡付き goroutine（App のタスクレジストリ）で、`run` を逐次実行し、その後 request スコープのクリーンアップを実行する。タスクの ctx は `WithoutCancel(req.Context())` と App の shutdown ctx の合成。タスクの失敗（`run` が返す `*BackgroundError`）は `srverr.Reporter` / ログへ出し、`WriteResponse` の戻り値にはしない。fastapitest は 1 リクエストごとにレジストリの drain を待つ。
   - ステータスは 100..999 で、101 を除く 1xx は最終レスポンスとして不正（何も書かずにエラーを返す。Starlette は任意の値を通す）。
 - `JSONResponse` / `HTMLResponse` / `PlainTextResponse` は `MediaType string` を持つ（Starlette の `media_type=`。`text/*` で charset が無ければ `; charset=utf-8` を付ける）。`RedirectResponse` は持たない。
-- Cookie（`Response` / `JSONResponse` / `HTMLResponse` / `PlainTextResponse` / `RedirectResponse` 共通）:
+- `StreamingResponse`（P5-03）:
+  - `Content` は `iter.Seq2[[]byte, error]`。`iter.Seq` / `io.Reader` / `<-chan` からは `StreamChunks` / `StreamChunksErr` / `StreamReader(ctx, r, opts...)` / `StreamChan(ctx, ch)` で作る（`NewStreamingResponse(StreamReader(ctx, f), "video/mp4")`）。`StreamReader` は既定で `io.Closer` を終了時と ctx 取消時に Close する（`Close` は `Read` と並行に呼べること。`gzip.Reader` のような非対応の Reader は `StreamReaderKeepOpen()` で呼び出し側が閉じる）。各チャンクは専用のバッファ。
+  - **ヘッダを先に送る**（flush してから `Content` を反復する。Starlette の `http.response.start` が先なのと同じ）。したがって `Content` のエラーと panic はすべて「書き込み後のエラー」である（panic は `PanicError` に包んで返す。`http.ErrAbortHandler` の panic も包まれる）。`Content` は producer goroutine で反復し、容量 1 の channel で背圧をかける。1 チャンクごとに Flush する（Flush 非対応の writer ではバッファされる）。チャンクの所有権は yield で移る（yield 後に再利用しない）。
+  - 空チャンクは書かない。HEAD と 1xx / 204 / 205 / 304 はヘッダだけ送り、`Content` を反復しない。`Content-Length` は付けない（`Headers` で宣言すると net/http が強制する。超過は `http.ErrContentLength` をそのまま、不足で終わった場合もエラーを返す）。
+  - 切断（ctx の取消か書き込み / flush の失敗）は `ErrClientDisconnect` を包んだエラーで返し、producer を止めて終了を待つ。**Background は切断後も実行する**（uvicorn は HTTP で ASGI spec 2.3 を渡し、Starlette の 2.3 の経路は stream をキャンセルしたあと background を await する）。producer のエラー / panic と Content-Length 違反では実行しない（Starlette: 例外が伝播する）。Go の producer は外から止められないので、ブロックする `Content` は `req.Context()` を見て自分で戻ること。
+  - `SetCookie` / `DeleteCookie` を持つ（`FileResponse` は P5-04）。
+- Cookie（`Response` / `JSONResponse` / `HTMLResponse` / `PlainTextResponse` / `RedirectResponse` / `StreamingResponse` 共通）:
   - `SetCookie(c *http.Cookie)`: SimpleCookie 互換の書式。空 `Path` は `/`、`SameSite` のゼロ値は `lax`、`http.SameSiteDefaultMode` は属性なし（Starlette の `samesite=None`）。`path=None` は表現できない。名前が不正（`ValidCookieName` が false）なら panic する（Starlette の `CookieError`）。`;`・制御文字・非 ASCII を含む `Path` / `Domain` は net/http と同様に属性ごと落とす。
   - `DeleteCookie(name, path, domain string, opts ...CookieOption)`: `Max-Age=0` と現在時刻の `expires`。既定は `SameSite=lax`。`CookieSecure()` / `CookieHTTPOnly()` / `CookieSameSite(http.SameSite)` / `CookiePartitioned()` で `delete_cookie` のその他の引数を指定する。
 - **レスポンスクラス**は型引数で指定する: `ResponseClass[HTMLResponse]()`。制約 `ResponseClassType` は値レシーバの `ResponseClass() ResponseClassInfo`（メディアタイプと、結果をレスポンスに変える関数）である。利用者定義のクラス（FastAPI のカスタムレスポンスクラス）も同じメソッドを実装すればよい。`ResponseClassInfo` の詳細は P6 で詰める。
@@ -564,7 +596,7 @@ examples の各 main は `newApp()`（または `tutorialNNN()`）でアプリ�
 | `ErrorDetail.Ctx` のキー順（map で足りるか） | P1-03 | 意味比較なら map で足りる。バイト一致を求めるなら順序付きの型にする |
 | float の default の書式（`default:"1"` と `1.0` の区別） | P1-07 | docs/reference/pydantic.md §4.8 |
 | 利用者向けの検証メッセージと staticcheck ST1005 | P1-06 | `schema.ValueError(msg) error` のようなヘルパーを用意して `//nolint` を不要にするか |
-| `io.Reader` から `StreamingResponse` を作るヘルパー | P6 | `iter.Seq2[[]byte, error]` へのアダプタを用意する |
+| `io.Reader` から `StreamingResponse` を作るヘルパー | P5-03 で解決 | `StreamReader` / `StreamChunks` / `StreamChunksErr` / `StreamChan`（§6） |
 | コアの計装フック（telemetry） | P12 | §2.6 |
 | `app.Frontend(path, fs.FS, ...)` | P7 | FastAPI の `app.frontend()` |
 | 例外ハンドラの照合順（登録順の `errors.As`） | P4 | FastAPI の MRO 順に相当する規則として妥当か、実装時に確認する |

@@ -17,7 +17,7 @@
     - ハンドラが body を読まなかった場合でも、送信開始時に 413 へ差し替える。
     - 413 の JSON を返す。マウント先のアプリも制限を継承する。
   - DoD: request-body-limits の全ケースが一致する。
-- [ ] **P5-03** StreamingResponse — deps: P2-02 — agent: `impl`
+- [x] **P5-03** StreamingResponse — deps: P2-02 — agent: `impl`（2026-12-23 完了。Background は afterresp.Sink で App 層が実行（D-043、P2-08 で実装）。切断後も実行（D-044））
   - 内容: `iter.Seq[[]byte]` や `io.Reader` を受け付け、チャンクごとに Flush する。切断は ctx で検知して停止する。
   - DoD: stream-data の互換テストが通る。
 - [ ] **P5-04** FileResponse — deps: P2-02 — agent: `impl`

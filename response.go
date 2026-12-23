@@ -228,24 +228,31 @@ func (r *RedirectResponse) WriteResponse(w http.ResponseWriter, req *http.Reques
 	})
 }
 
-// StreamingResponse streams chunks (Starlette: StreamingResponse). The stream
-// stops, and the producer's context is cancelled, when the client disconnects.
+// StreamingResponse streams chunks (Starlette: StreamingResponse). Each chunk
+// is written and flushed as soon as Content yields it. The stream stops, and
+// Content's iteration is ended (its yield returns false), when the client
+// disconnects. See WriteResponse for the full contract and StreamChunks,
+// StreamChunksErr and StreamReader for adapters from iter.Seq and io.Reader.
 type StreamingResponse struct {
+	// StatusCode is the status; 0 means 200.
 	StatusCode int
-	Content    iter.Seq2[[]byte, error]
-	MediaType  string
-	Headers    http.Header
+	// Content yields the body chunks. A non-nil error ends the stream. The
+	// iteration runs in its own goroutine and must stop when its yield
+	// returns false or when the request context is cancelled.
+	Content iter.Seq2[[]byte, error]
+	// MediaType is the Content-Type media type; "" sends none (Starlette: the
+	// base class has no media_type). A "text/*" type without a charset gets
+	// "; charset=utf-8".
+	MediaType string
+	// Headers are additional headers.
+	Headers http.Header
+	// Background runs after the last chunk was sent.
 	Background *BackgroundTasks
 }
 
-// NewStreamingResponse returns a *StreamingResponse.
+// NewStreamingResponse returns a *StreamingResponse with status 200.
 func NewStreamingResponse(content iter.Seq2[[]byte, error], mediaType string) *StreamingResponse {
 	return &StreamingResponse{Content: content, MediaType: mediaType}
-}
-
-// WriteResponse implements Responder.
-func (r *StreamingResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error {
-	panic(notImplemented)
 }
 
 // ResponseClass implements ResponseClassType. With this class an iter.Seq result

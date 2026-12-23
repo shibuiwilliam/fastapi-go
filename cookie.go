@@ -171,3 +171,12 @@ func appendCookie(h *http.Header, rc *respx.Cookie) {
 	}
 	(*h)["Set-Cookie"] = append((*h)["Set-Cookie"], string(v))
 }
+
+// SetCookie adds a Set-Cookie header to Headers; see (*Response).SetCookie for
+// the format and the rules.
+func (r *StreamingResponse) SetCookie(c *http.Cookie) { addCookie(&r.Headers, c) }
+
+// DeleteCookie expires a cookie; see (*Response).DeleteCookie.
+func (r *StreamingResponse) DeleteCookie(name, path, domain string, opts ...CookieOption) {
+	deleteCookie(&r.Headers, name, path, domain, opts)
+}
