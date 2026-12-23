@@ -88,11 +88,11 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | 39 | `tutorial/response-model.md` | P2-08, P2-15 | 一部近似 | 001〜006。`EmailStr` の検証を除き一致（P1-22）。003_04 は Python が起動時に FastAPIError になるため case なし |
 | 40 | `tutorial/response-status-code.md` | P2-08, P2-15 | 完了 | 001・002、10 リクエスト。一致 |
 | 41 | `tutorial/schema-extra-example.md` | 未割当 | 未着手 | `examples` は P1-07・P4-02 の範囲に含まれるが、このページへの割当はない |
-| 42 | `tutorial/security/first-steps.md` | P6-06 | 未着手 | |
-| 43 | `tutorial/security/get-current-user.md` | P6-06 | 未着手 | |
+| 42 | `tutorial/security/first-steps.md` | P6-06 | 完了 | 001・non-an（22 リクエスト）。`Bearer` のみは 200 で空トークン（FastAPI と同じ） |
+| 43 | `tutorial/security/get-current-user.md` | P6-06 | 完了 | 002・non-an（22 リクエスト） |
 | 44 | `tutorial/security/index.md` | — | 未着手 | 目次 |
-| 45 | `tutorial/security/oauth2-jwt.md` | P6-06 | 未着手 | JWT ライブラリは `examples/` 側の `go.mod` に置く |
-| 46 | `tutorial/security/simple-oauth2.md` | P6-04, P6-06 | 未着手 | |
+| 45 | `tutorial/security/oauth2-jwt.md` | P6-06 | 完了 | 004・non-an（38 リクエスト）。JWT は標準ライブラリの HS256 で PyJWT と byte 一致。**Argon2id は SHA-256 で代替**（scenario のパスワードは同じ判定になるものに限る） |
+| 46 | `tutorial/security/simple-oauth2.md` | P6-04, P6-06 | 完了 | 003・non-an（38 リクエスト）。`grant_type`・空・欠落の 422、multipart のログイン |
 | 47 | `tutorial/server-sent-events.md` | P5-06, P5-09 | 完了 | 001〜005。ワイヤ形式（chunk 境界）が byte 一致。`ResetID`・`EmptyData` は Go の拡張（§4.54） |
 | 48 | `tutorial/sql-databases.md` | P12-06 | 未着手 | |
 | 49 | `tutorial/static-files.md` | P7-07, P7-12 | 未着手 | |
@@ -125,9 +125,9 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | 20 | `advanced/response-cookies.md` | P5-08, P5-09 | 完了 | 001・002。`Set-Cookie` の属性を Starlette と比較 |
 | 21 | `advanced/response-directly.md` | P5-08 | 完了 | 001・002 |
 | 22 | `advanced/response-headers.md` | P5-08, P5-09 | 完了 | 001・002 |
-| 23 | `advanced/security/http-basic-auth.md` | P6-03 | 未着手 | |
+| 23 | `advanced/security/http-basic-auth.md` | P6-03 | 完了 | 006・007 と non-an（各 40 リクエスト） |
 | 24 | `advanced/security/index.md` | — | 未着手 | 目次 |
-| 25 | `advanced/security/oauth2-scopes.md` | P6-04 | 未着手 | |
+| 25 | `advanced/security/oauth2-scopes.md` | P6-04 | 完了 | 005・non-an（81 リクエスト）。`scope` が文字列でないと 500（FastAPI と同じ） |
 | 26 | `advanced/settings.md` | P7-11 | 未着手 | |
 | 27 | `advanced/stream-data.md` | P5-03, P5-09 | 完了 | 001・002（20 リクエスト） |
 | 28 | `advanced/strict-content-type.md` | P2-07, P5-09 | 完了 | 001（14 リクエスト） |
@@ -144,7 +144,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 
 | No | ページ | 対応タスク | 状態 | 備考 |
 |---|---|---|---|---|
-| 1 | `how-to/authentication-error-status-code.md` | P6-06 | 未着手 | |
+| 1 | `how-to/authentication-error-status-code.md` | P6-06 | 完了 | 001（22 リクエスト）。403 に `WWW-Authenticate` なし |
 | 2 | `how-to/conditional-openapi.md` | P4-05 | 未着手 | |
 | 3 | `how-to/configure-swagger-ui.md` | P4-04 | 未着手 | |
 | 4 | `how-to/custom-docs-ui-assets.md` | P4-04 | 未着手 | |
@@ -645,3 +645,6 @@ golden は実物の pydantic 2.14.4 から（items 約 3000 ケース、bytes �
 - 件数: P3-10 は 36 ケース・759 リクエスト、P5-09 は 8 ページ・36 ケース・585 リクエスト。実物の FastAPI の ASGI 出力（status・headers・body・`/openapi.json`）と比較する。`compat/golden` に `body_parts`（binary・大きな本文の生成）、HEAD の本文の扱い、flush したレスポンスの `Content-Length` なし、`WithSendLog`（イベント順序）を追加。
 - **意図的な差**: Go の `int` は 64 ビットなので 64 ビットを超える整数は 422（Python は 200）。tutorial008c は Go の cleanup が例外を握りつぶせない（api.md §5.2.3）ので、ステータス・本文・ヘッダは FastAPI の 500 と一致するがログだけが異なる。エラーの `input` に Python の `UploadFile` の repr が出る 6 リクエストは skip。`json-base64-bytes` の不正な UTF-8 の 2 リクエストは skip。
 - **未対応**: `request-form-models` 006・007（判別 union の form model。P2-17）、`extra-models/003`（union の response model）、`request-body-limits` の 100 MiB+1（メモリのため未検証）、`golden.RunPage` が `Startup`/`Shutdown` を呼ばない（lifespan のあるページは port 側で起動）。
+
+### 4.57 security のチュートリアル互換テスト（P6-06）
+7 ページ・15 ケースが実物の FastAPI と status・headers・body・`/openapi.json` で一致（FastAPI 自身の `test_security`・`test_authentication_error_status_code` 129 件も golden を作る FastAPI で通る）。`gen.py` に `freeze_time`（チュートリアルモジュールの `datetime.now()` を固定）を追加して JWT を決定的にした。**意図的な差**: パスワードハッシュの Argon2id（pwdlib）は標準ライブラリで検証できないので Go の例は SHA-256 の代替を使い、scenario のパスワードは両者で同じ判定になるもの（`secret`・`secretalice`）に限る。JWT は標準ライブラリの最小の HS256 で、PyJWT のトークンと byte 一致し、既定のクレーム検証（`exp`/`nbf`/`iat` は整数、`sub`・`jti` は文字列、空でない `aud` と HS256 以外のアルゴリズムは拒否）を再現するが、`exp` の数値文字列（PyJWT は `int()` で受理）は受理しない。
