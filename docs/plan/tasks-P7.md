@@ -1,0 +1,59 @@
+# P7 ミドルウェア・静的ファイル・テンプレート・lifespan（M3）
+
+索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+
+- [ ] **P7-01** ミドルウェア基盤 — deps: P2-09 — agent: `impl`
+  - 内容:
+    - `AddMiddleware`（後から追加したものほど外側）。
+    - スタックの構成順は CLAUDE.md §4.3 のとおり。
+    - `HTTPMiddleware`（BaseHTTPMiddleware 相当）: call_next、body キャッシュの意味論、レスポンスが無いときのエラー。
+  - DoD: tutorial/middleware と advanced/middleware が一致する。
+- [ ] **P7-02** CORS — deps: P7-01 — agent: `impl`
+  - 内容:
+    - preflight の判定と、失敗理由を集めて返す 400。
+    - `Vary` の規則。credentials が有効なときはオリジンを明示的に返す。
+    - `allow_origin_regex`（完全一致）、`allow_private_network`、`*` の展開（QUERY メソッドを含む）。
+  - DoD: Starlette の CORS テスト相当が通る。
+- [ ] **P7-03** GZip — deps: P7-01 — agent: `impl`
+  - 内容:
+    - minimum_size、圧縮レベル、除外する Content-Type の既定リスト。
+    - 206 と既存の Content-Encoding は素通しする。
+    - ストリーミングではチャンクごとに sync flush し、`Vary` を付ける。
+  - DoD: Starlette の GZip テスト相当が通る。
+- [ ] **P7-04** TrustedHost / HTTPSRedirect — deps: P7-01 — agent: `impl`
+  - 内容: 厳密な Host パース、www へのリダイレクト、307 の規則。
+  - DoD: テストが通る。
+- [ ] **P7-05** Sessions / Authentication — deps: P7-01 — agent: `impl`
+  - 内容:
+    - itsdangerous 互換の TimestampSigner（Starlette の Cookie と相互運用できること）。
+    - accessed / modified の追跡と `Vary: Cookie`。
+    - AuthenticationMiddleware と `Requires`（scopes、redirect）。
+  - DoD: Starlette で生成した Cookie を検証できる。
+- [ ] **P7-06** ProxyHeaders ミドルウェア — deps: P7-01 — agent: `impl`
+  - 内容: uvicorn の意味論を再現する（`docs/reference/uvicorn.md` §6）。対象は信頼するアドレス（IP、CIDR、リテラル、`*`）、XFF を右から走査する処理、X-Forwarded-Proto。uvicorn パッケージと共用する。
+  - DoD: uvicorn の proxy_headers テスト相当が通る。
+- [ ] **P7-07** StaticFiles — deps: P5-04 — agent: `impl`
+  - 内容:
+    - `fs.FS` / `embed.FS` / ディレクトリを配信できる。
+    - html モード（index.html、末尾スラッシュへの 307、404.html）。
+    - 条件付き GET（304）。
+    - パストラバーサルを防ぐ。シンボリックリンクの扱いを選べる。
+  - DoD: Starlette の staticfiles テスト相当と static-files の互換テストが通る。
+- [ ] **P7-08** `app.Frontend()`（SPA 配信） — deps: P7-07 — agent: `impl`
+  - 内容: fallback（`404.html` / `index.html` / `auto` / なし）、Accept による判定、優先度の低いルート、ルータの依存の実行。
+  - DoD: tutorial/frontend が一致する。
+- [ ] **P7-09** templating — deps: P2-02 — agent: `impl`
+  - 内容: `html/template` を使う。`TemplateResponse`、`url_for` 関数、context processor。TestClient から template と context を検査できるようにする。
+  - DoD: advanced/templates 相当が通る。
+- [ ] **P7-10** lifespan と sub-applications — deps: P2-03 — agent: `impl`
+  - 内容:
+    - `Lifespan` オプション、State をリクエストへ shallow copy で渡す処理、ルータの lifespan のマージ（親のキーが優先）、起動失敗の扱い。
+    - `uvicorn.Lifespan` インタフェースを実装する。
+    - sub-applications: マウントしたアプリが独自の docs を持てるようにする。
+  - DoD: lifespan、sub-applications、testing-lifespan が一致する。
+- [ ] **P7-11** settings パッケージ — deps: P1-03 — agent: `impl`
+  - 内容: `settings.Load[T]()`。環境変数と `.env` から読み込み、prefix を付けられる。検証は schema を使う。Starlette の Config の `.env` 規則に合わせる。
+  - DoD: advanced/settings 相当が通る。
+- [ ] **P7-12** チュートリアル互換テスト（バッチ 3） — deps: P7-01〜P7-11 — agent: `test`
+  - 内容: cors、static-files、templates、behind-a-proxy、using-request-directly、wsgi（http.Handler のマウントで代替）、how-to/custom-request-and-route（ルートクラスによる拡張の代替手段を設計して記録する）、how-to/general。
+  - DoD: golden が一致し、代替した箇所を compat.md に記録している。

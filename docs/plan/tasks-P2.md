@@ -1,0 +1,116 @@
+# P2 コア: App・Router・パラメータ・レスポンス（M1–M2）
+
+索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+
+- [x] **P2-01** Request とデータ構造 — deps: P1-09 — agent: `impl`（2026-12-23 完了。multipart 接続は P5、WebSocket 側の HTTPConnection 実装は P9-04）
+  - 内容:
+    - `Request` / `HTTPConnection` に次のものを持たせる。
+      - `URL()`（Starlette の URL 構築規則）、`BaseURL()`
+      - `Headers()`、`QueryParams()`（get は最後の値を返す）、`Cookies()`（寛容なパーサ）
+      - `Client()`、`State()`、`PathParams()`
+      - `Body()` / `JSON()` / `Form()`（キャッシュする）、`Stream()`、`IsDisconnected()`（ctx を使う）
+    - データ構造: `Headers`、`QueryParams`、`URL`、`Address`、`State`、`FormData`、`UploadFile`。
+  - DoD: Starlette の requests / datastructures テスト相当が通る。
+- [x] **P2-02** Responder とレスポンスクラス — deps: P1-09 — agent: `impl`（2026-12-23 完了。compat 記録待ち: 205 空ボディ、status 検証、Cookie の差、JSON の float/キー順。BackgroundError は App 層で log のみ）
+  - 内容:
+    - `Responder` インタフェースを定義する。
+    - レスポンスクラス: `Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`（URL の quote 規則、307）。
+    - ヘッダ初期化の規則: content-length を付けない条件（status < 200、204、304）、`text/*` には charset を付ける。
+    - `SetCookie` / `DeleteCookie`: SimpleCookie 互換の書式（属性をソートし、特殊文字があればクォートする）、`samesite`、`partitioned`。
+  - DoD: Starlette の responses テスト相当（FileResponse と Streaming 以外）が通る。
+- [ ] **P2-03** App と AppOption — deps: P2-01, P2-02 — agent: `impl`
+  - 内容:
+    - `fastapi.New` で FastAPI の全コンストラクタ引数に対応する（deprecated なものは除く）。
+    - `Build()`: 定義エラーを集約し、冪等にする。初回の `ServeHTTP` で自動実行する。
+    - `ServeHTTP`、`App.State`、debug フラグ。
+  - DoD: 全オプションの単体テストが通る。
+- [ ] **P2-04** APIRouter とルート登録 — deps: P2-03, P1-10 — agent: `impl`
+  - 内容:
+    - `NewRouter(RouterOption...)`。
+    - 登録関数: `Get` / `Post` / `Put` / `Patch` / `Delete` / `Options` / `Head` / `Trace` / `APIRoute(methods)`（ジェネリクス）。
+    - RouteOption を全部実装する: response_model 関連、status_code、tags、summary、description、response_description、responses、deprecated、operation_id、include_in_schema、response_class、name、callbacks、openapi_extra、generate_unique_id、max_body_size、form_limits、strict_content_type。
+    - name と unique_id を導出する。
+  - DoD: 登録とメタデータ導出のテストが通る。
+- [ ] **P2-05** パラメータ解析（`analyze_param` 相当） — deps: P2-04, P1-02 — agent: `impl`
+  - 内容:
+    - 入力 struct を解析して Dependant を作る（path / query / header / cookie / body / form / file / 特殊型）。
+    - 登録時に検出するエラー: path の不一致、path パラメータが非スカラー、不正なタグの組み合わせ。
+    - param model（query / header / cookie / form）を扱う。
+  - DoD: 分類規則のテーブルテストが通る。エラーメッセージで原因のフィールドを特定できる。
+- [ ] **P2-06** パラメータの抽出と検証 — deps: P2-05, P1-03, P1-05 — agent: `impl`
+  - 内容:
+    - `request_params_to_args` 相当を実装する。
+      - 複数値（getlist）を扱う。header は大文字小文字を区別しない。
+      - form では空文字を欠損として扱う。
+    - param model では extra（`extra_forbidden`）を判定し、loc を書き換える（header は実際のヘッダ名にする）。
+    - 必須 / 任意 / 既定値の規則（CLAUDE.md §5.2）を実装する。
+  - DoD: 422 の detail が FastAPI と一致する（golden）。
+- [ ] **P2-07** body の処理 — deps: P2-06, P1-04 — agent: `impl`
+  - 内容:
+    - `strict_content_type` を実装する（Content-Type がなければ JSON としてパースしない）。
+    - JSON とみなす Content-Type は `application/json` と `application/*+json`。それ以外は生のバイト列として扱う。
+    - 埋め込み規則（`_should_embed_body_fields`）。
+    - エラー:
+      - JSON の構文エラー → `json_invalid`
+      - パースの失敗 → 400 "There was an error parsing the body"
+      - body が object でない場合の `missing`
+  - DoD: body 系の golden が一致する。
+- [ ] **P2-08** リクエストハンドラのパイプライン — deps: P2-07 — agent: `impl`
+  - 内容:
+    - ハンドラを実行し、シリアライズする（response model、Responder の素通し、`any`）。
+    - ステータスの優先順位と、注入した `*Response` のヘッダと Cookie のマージを実装する。
+    - 1xx / 204 / 205 / 304 ではボディを空にする。
+    - 制約タグがある型では戻り値を検証し、違反は `ResponseValidationError` にする。
+    - 制約がない型では検証を省いてコストをゼロにする。
+  - DoD: response-model と response-status-code の互換テストが通る。
+- [ ] **P2-09** 例外とハンドラ — deps: P2-08 — agent: `impl`
+  - 内容:
+    - 例外型: `HTTPException`（detail の既定値は reason phrase、headers）、`RequestValidationError`（422）、`ResponseValidationError`（500）、`WebSocketException`、`FastAPIError`、`DependencyScopeError`。
+    - `ExceptionHandler[E]` の照合順: ステータス別 → 型別。
+    - 既定のハンドラ。
+    - ServerError 層: panic の回収、500 ハンドラ、debug 時のトレースバック（HTML またはプレーンテキスト。Accept で切り替える）。
+  - DoD: handling-errors の互換テストが通る。
+- [ ] **P2-10** ルータのディスパッチ意味論 — deps: P2-04 — agent: `impl`
+  - 内容:
+    - FULL を優先し、PARTIAL なら 405 を返す（`Allow` はソート済み、JSON の detail を付ける）。
+    - redirect_slashes: 絶対 URL への 307。クエリは維持する。
+    - 404 の JSON を返す。
+    - API ルートでは HEAD を自動追加しない（FastAPI と同じ）。
+    - 低レベルの `app.AddRoute(path, http.Handler)` を用意する（Starlette の Route 相当で、こちらは HEAD を自動追加する）。
+  - DoD: Starlette の routing と FastAPI の 405 / 307 のテスト相当が通る。
+- [ ] **P2-11** include_router のマージ — deps: P2-10 — agent: `impl`
+  - 内容:
+    - prefix、tags、dependencies、responses、callbacks をマージする。
+    - deprecated は OR、include_in_schema は AND で合成する。
+    - response_class、unique id 関数、strict_content_type、max_body_size、form_limits の優先順位チェーンを実装する。
+    - 循環を検出する。
+    - live inclusion: 子ルータにルートを後から追加しても反映する（routes version とコピーオンライトの atomic 差し替え）。
+  - DoD: `docs/reference/fastapi-core.md` §2 の各規則に対応するテストが通る。
+- [ ] **P2-12** Mount・Host・URL 生成 — deps: P2-10 — agent: `impl`
+  - 内容:
+    - `app.Mount(path, http.Handler)`: `/sub` は 307 で `/sub/` にリダイレクトする。root_path と app_root_path を伝播する。
+    - Host ルーティング。
+    - 名前付きの `URLPathFor` / `Request.URLFor`。名前は `mount:child` の階層形式にする。
+  - DoD: Starlette の Mount / Host テスト相当が通る。
+- [ ] **P2-13** TestClient（基本） — deps: P2-08 — agent: `impl`
+  - 内容:
+    - `fastapitest.New(t, app)`: in-process の RoundTripper で動かす。
+    - base_url `http://testserver`、Cookie の保持、follow_redirects、サーバ例外の再送出、ストリーミングボディ。
+    - アサーション用のヘルパー。
+  - DoD: 以降の全互換テストの基盤として使える。
+- [ ] **P2-14** 最小の `uvicorn.Run` — deps: P2-03 — agent: `impl`
+  - 内容: `http.Server` を起動し、SIGINT / SIGTERM で基本的な graceful shutdown を行い、起動ログを出す。本実装は P8 で行う。
+  - DoD: `go run ./examples/first-steps` が動く。
+- [ ] **P2-15** チュートリアル互換テスト（バッチ 1） — deps: P2-09, P2-11, P2-13, P0-06 — agent: `test`
+  - 内容: 次のページを `examples/` に移植し、golden と比較する。
+    - first-steps、path-params、query-params
+    - query-params-str-validations、path-params-numeric-validations
+    - body、body-multiple-params、body-fields、body-nested-models、body-updates
+    - extra-data-types、extra-models
+    - header-params、header-param-models、cookie-params、cookie-param-models、query-param-models
+    - response-model、response-status-code、handling-errors、path-operation-configuration
+    - encoder、metadata、bigger-applications
+  - DoD: 全ページの golden が一致し、`docs/compat.md` のマトリクスを更新している。
+- [ ] **P2-16** `fastapi.Opt[T]` と部分更新 — deps: P1-08, P2-07 — agent: `impl`
+  - 内容: 三状態の値（unset / null / value）を body-updates（PATCH）と `response_model_exclude_unset` で使えるようにする。
+  - DoD: body-updates の互換テストが通る。

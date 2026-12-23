@@ -48,7 +48,7 @@ type authorData struct {
 	commonData
 	TaskAgent string
 	Deps      string
-	Body      string // the task body from PLAN.md, de-indented
+	Body      string // the task body from the plan, de-indented
 	Scope     []string
 }
 
@@ -70,13 +70,14 @@ type briefMeta struct {
 
 var (
 	bulletRe = regexp.MustCompile(`^ {2}- ([^:：]+)[:：]`)
-	// Reference locations: reference sources, notes and design docs, and CLAUDE.md sections.
-	refRe = regexp.MustCompile(`(?:\.ref/|docs/(?:reference|design)/)[A-Za-z0-9_./-]*[A-Za-z0-9_]|CLAUDE\.md\s*§[0-9]+(?:\.[0-9]+)*`)
+	// Reference locations: reference sources, notes, design, harness and plan docs,
+	// the documentation index, and CLAUDE.md sections.
+	refRe = regexp.MustCompile(`(?:\.ref/|docs/(?:reference|design|harness|plan)/)[A-Za-z0-9_./-]*[A-Za-z0-9_]|docs/README\.md|CLAUDE\.md\s*§[0-9]+(?:\.[0-9]+)*`)
 )
 
 // splitTaskBody extracts the body, the content bullet and the DoD bullet of a task.
 func splitTaskBody(p *Plan, t *Task) (body, content, dod string, refs []string) {
-	lines := p.Lines[t.Line+1 : t.End]
+	lines := p.BodyLines(t)
 	dedent := func(ls []string) string {
 		out := make([]string, len(ls))
 		for i, l := range ls {
@@ -145,7 +146,7 @@ func (c *cli) briefCmd(args []string) int {
 	}
 	t := p.Task(pos[0])
 	if t == nil {
-		return c.failf("brief", "no task %q in PLAN.md", pos[0])
+		return c.failf("brief", "no task %q in the plan (PLAN.md and the task files it links)", pos[0])
 	}
 	root, err := c.rootDir()
 	if err != nil {

@@ -6,7 +6,7 @@
 {{define "scope"}}- 編集してよいファイル / パッケージ:{{if .Scope}}
 {{range .Scope}}  - `{{.}}`
 {{end}}{{else}} 指定なし（タスクの内容から必要最小限に絞ること）
-{{end}}- 触らないもの: PLAN.md、`.ref/`、範囲外のパッケージ、コミットなどの git 履歴操作
+{{end}}- 触らないもの: PLAN.md と `docs/plan/`、`.ref/`、範囲外のパッケージ、コミットなどの git 履歴操作
 {{end}}
 {{define "constraints"}}- CLAUDE.md の §3（設計原則）、§10（互換性）、§12（規約・依存ポリシー）に従う。
 - 設計判断が必要になったら、推測で進めずに止めて `status: needs_design` で報告する。

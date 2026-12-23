@@ -25,7 +25,7 @@ commands:
   check <ID> [--allow GLOB]... [--role R] [--json] [--files PATH]... [--reported]
                                       list the files changed since the latest snapshot and report
                                       violations (exit 1): changes outside the allowed globs, and
-                                      any change to PLAN.md or .ref/
+                                      any change to PLAN.md, docs/plan/ or .ref/
                                       --files PATH / --reported check only the named files (or the
                                       files_changed of the latest recorded report of the task)
                                       instead of the whole tree: no snapshot is needed and what other
@@ -36,7 +36,7 @@ Globs are slash-separated paths relative to the repository root; "**" matches an
 of directories; "dir" matches the directory's contents, "dir/" only what is below it. Without
 --allow, the scope declared by the newest brief of the task is used (see "harness brief
 --scope"; with --role R, only briefs of that role count and one without scope means no scope);
-with no scope at all, only PLAN.md and .ref/ are protected.
+with no scope at all, only PLAN.md, docs/plan/ and .ref/ are protected.
 `
 
 // scopeSnapshot is the content of scope-snapshot-NNN.json.
@@ -333,8 +333,8 @@ func (c *cli) scopeCheck(args []string) int {
 		Allow: nonNil(allow), Changed: nonNil(changed), Violations: []string{}}
 	for _, p := range changed {
 		switch {
-		case p == "PLAN.md":
-			res.Violations = append(res.Violations, "PLAN.md: only the orchestrator may edit it")
+		case kindOfRel(p) == "PLAN.md":
+			res.Violations = append(res.Violations, p+": only the orchestrator may edit the plan (PLAN.md and docs/plan/)")
 		case p == ".ref" || strings.HasPrefix(p, ".ref/"):
 			res.Violations = append(res.Violations, p+": .ref/ is read-only")
 		case len(allow) > 0 && !matchAny(allow, p):
@@ -419,7 +419,7 @@ func reportedViolations(files, allow []string) []string {
 	for _, p := range files {
 		switch kindOfRel(p) { // letter case is ignored: PLAN.md and plan.md are the same file on macOS
 		case "PLAN.md":
-			v = append(v, p+": only the orchestrator may edit PLAN.md (listed in files_changed)")
+			v = append(v, p+": only the orchestrator may edit PLAN.md and docs/plan/ (listed in files_changed)")
 		case ".ref":
 			v = append(v, p+": .ref/ is read-only (listed in files_changed)")
 		case ".git":

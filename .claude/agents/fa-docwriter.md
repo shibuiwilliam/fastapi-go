@@ -18,7 +18,7 @@ disallowedTools: Agent, Bash
 - 簡潔に。読者は Go 開発者で、FastAPI を知っている前提。
 
 ## 禁止事項
-- `PLAN.md` と `.ref/**` の編集、コードの編集、履歴を変える git 操作。
+- `PLAN.md`・`docs/plan/**`・`.ref/**`・`.claude/**`・`.git/**` の編集、コードの編集、履歴を変える git 操作。
 
 ## 報告
 最終メッセージの末尾に `harness-report` ブロックを出す（role は `docs`）。

@@ -1,0 +1,56 @@
+# P3 依存性注入（M2）
+
+索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+
+- [ ] **P3-01** プロバイダのレジストリ — deps: P2-05 — agent: `impl`
+  - 内容:
+    - `Provide(r, fn, opts...)`: シグネチャ（`(T, error)` / `(T, Cleanup, error)`）を検証する。
+    - 型をキーに解決する。順序は overrides → ルータ → app → struct 依存。
+    - struct 依存の `Resolve` / `Cleanup` フックを呼ぶ。
+  - DoD: 解決順序のテストが通る。不足しているプロバイダは `Build()` のエラーにまとめて出る。
+- [ ] **P3-02** Dependant グラフの構築 — deps: P3-01 — agent: `impl`
+  - 内容:
+    - サブ依存を再帰的にたどる。
+    - route / router / include / app の各レベルの `Dependencies(Dep[T]())` を、名前なしで先頭に挿入する。
+    - 循環を検出する。
+    - スコープの検証（`DependencyScopeError` の規則）。
+  - DoD: グラフ構築と検証エラーのテストが通る。
+- [ ] **P3-03** ソルバ — deps: P3-02, P2-06 — agent: `impl`
+  - 内容:
+    - リクエスト単位のキャッシュ（キーは型、scopes、scope）と `nocache`。
+    - エラーは全件集約する。キャッシュ済みの依存のエラーを重複して報告する FastAPI の挙動を再現するかは Q-02 で決める。
+    - 特殊な値の注入。
+  - DoD: dependencies/index・sub-dependencies の互換テストが通る。
+- [ ] **P3-04** yield 依存のクリーンアップ — deps: P3-03, P1-11 — agent: `impl`
+  - 内容:
+    - `Cleanup` にハンドラのエラーを渡す。
+    - function スコープは送信前、request スコープは送信後に実行する。
+    - クリーンアップの順序（LIFO）と、例外の可視性・置き換えの規則。
+  - DoD: dependencies-with-yield の全ケースが一致する（順序ログで検証する）。
+- [ ] **P3-05** lifespan スコープの依存 — deps: P3-04, P7-10 — agent: `impl`
+  - 内容:
+    - 起動時に全ルート（include 先を含む）から lifespan の依存ノードを集め、並列に解決する。
+    - 停止時に逆順でクリーンアップする。
+    - 起動前に設定した overrides を適用する。
+  - DoD: スコープ違反のエラーと共有を検証するテストが通る。
+- [ ] **P3-06** 特殊型の注入 — deps: P3-03 — agent: `impl`
+  - 内容:
+    - `*Request`、`*WebSocket`、`HTTPConnection`、`*Response`（一時レスポンス）、`*BackgroundTasks`（遅延生成し、グラフ全体で共有する）、`SecurityScopes`（親から子へ蓄積し、重複を除き、順序を保つ）。
+  - DoD: 各型の共有と分離のテストが通る。
+- [ ] **P3-07** dependency overrides — deps: P3-03 — agent: `impl`
+  - 内容: `Override[T]`、`ClearOverrides`。リクエストごとに置き換えるときの意味論は FastAPI に合わせる（親の scopes を継承する）。
+  - DoD: testing-dependencies の互換テストが通る。
+- [ ] **P3-08** max_concurrency — deps: P3-03 — agent: `impl`
+  - 内容:
+    - プロバイダごとにセマフォを持たせる。獲得は ctx 対応にする。
+    - yield 依存ではクリーンアップまで保持する。キャッシュヒットではカウントしない。
+  - DoD: 並行上限のテストが通る（`synctest`）。
+- [ ] **P3-09** 依存の並列解決（オプトイン） — deps: P3-04 — agent: `impl`
+  - 内容:
+    - DAG の兄弟ノードを errgroup で並行に解決し、singleflight でキャッシュする。
+    - エラーとクリーンアップの順序は宣言順で決める。
+    - 逐次実行と並列実行をベンチマークで比べる。
+  - DoD: 決定性のテスト（エラー順序とクリーンアップ順序）が通る。ベンチマークの結果を記録し、Q-03 に結論を書く。
+- [ ] **P3-10** チュートリアル互換テスト（DI） — deps: P3-07 — agent: `test`
+  - 内容: dependencies/*（index、classes-as-dependencies、sub-dependencies、dependencies-in-path-operation-decorators、global-dependencies、dependencies-with-yield）、advanced-dependencies、testing-dependencies。
+  - DoD: golden が一致する。

@@ -16,7 +16,7 @@ import (
 const usage = `usage: harness <command> [args]
 
 commands:
-  plan     inspect and update PLAN.md (list, show, next, set, lint, summary)
+  plan     inspect and update PLAN.md and docs/plan/ (list, show, next, set, lint, summary, split)
   brief    generate the request for a sub-agent: brief <ID> --role R [--scope GLOB]...
   report   record, validate and show harness-report blocks (record, validate, show)
   scope    snapshot the git state and check the changes (snapshot, check)
@@ -36,6 +36,8 @@ type cli struct {
 	getwd    func() (string, error)
 	// execFn runs an external program (tests replace it); nil means os/exec.
 	execFn func(dir string, timeout time.Duration, name string, args ...string) ([]byte, error)
+	// writeFileFn replaces writeFileAtomic for the plan files (tests inject failures); nil means the default.
+	writeFileFn func(path string, data []byte) error
 }
 
 func (c *cli) run(args []string) int {

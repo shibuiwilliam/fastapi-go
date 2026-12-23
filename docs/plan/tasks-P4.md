@@ -1,0 +1,46 @@
+# P4 OpenAPI・ドキュメント UI（M1–M2）
+
+索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+
+- [x] **P4-01** OpenAPI モデル — deps: P1-09 — agent: `impl`（2026-12-23 完了。Schema の文字列は *string。生成器(P4-02)は raw *Map[any] + DocumentFromMap を推奨。EmailStr/AnyUrl 検証・lax 強制は未実装（compat 記録））
+  - 内容:
+    - `openapi/models.go`: フィールド順を保持する。`x-` などの拡張キーを保持する。null を除去する。
+    - 全オブジェクトを用意する: Info、Server、PathItem、Operation、Parameter、RequestBody、MediaType、Response、Components、SecurityScheme 群、OAuthFlows、Tag、ExternalDocumentation、Example、Link、Header、Encoding、Schema。
+  - DoD: シリアライズの golden が一致する。
+- [ ] **P4-02** 生成器（パスとオペレーション） — deps: P4-01, P1-07, P2-11 — agent: `impl`
+  - 内容:
+    - operation の metadata（tags、summary、description、operationId と重複時の警告、deprecated）。
+    - parameters: path → query → header → cookie の順。重複は `(in, name)` で除去し、required を優先する。examples。
+    - requestBody: メディアタイプ、`Body_<unique_id>` の合成。
+    - responses:
+      - メインのレスポンス。
+      - 追加の responses のマージ（`NXX`、`default` の説明文の規則）。
+      - 既定の 422 と ValidationError / HTTPValidationError の schema。
+    - callbacks、webhooks、openapi_extra（deep merge。リストは連結する）。
+    - servers と root_path_in_servers。
+    - components はソートする。
+  - DoD: P2-15 の全ページで OpenAPI の golden が一致する。
+- [ ] **P4-03** ストリームと特殊な schema — deps: P4-02, P5-05, P5-06 — agent: `impl`
+  - 内容: JSONL の `itemSchema`、SSE の itemSchema（data / event / id / retry、型付きの場合は contentSchema）、file / binary の schema。
+  - DoD: stream-json-lines と server-sent-events の OpenAPI golden が一致する。
+- [ ] **P4-04** ドキュメント UI — deps: P4-02 — agent: `impl`
+  - 内容:
+    - Swagger UI: 既定の CDN、`swagger_ui_parameters` のマージ、HTML 安全な JSON、init_oauth、oauth2-redirect ページ（swagger-ui 由来の資産なので NOTICE に記載する）。
+    - ReDoc（Google Fonts の有無を選べる）。
+    - root_path を前置する。URL を空にすると無効になる。
+  - DoD: HTML の golden が一致する。configure-swagger-ui と custom-docs-ui-assets の互換テストが通る。
+- [ ] **P4-05** OpenAPI のキャッシュと拡張 — deps: P4-02 — agent: `impl`
+  - 内容:
+    - 生成済みの JSON バイト列をキャッシュし、ルートが変わったら再生成する。
+    - `app.SetOpenAPIFunc` で生成処理を差し替えられるようにする（extending-openapi）。
+    - conditional-openapi に対応する。
+  - DoD: how-to の互換テストが通る。
+- [ ] **P4-06** separate_input_output_schemas — deps: P4-02 — agent: `impl`
+  - 内容: `-Input` / `-Output` の分離と、False のときの挙動。
+  - DoD: separate-openapi-schemas の golden が一致する。
+- [ ] **P4-07** OpenAPI golden の一括比較 — deps: P4-02, P3-10 — agent: `test`
+  - 内容: P2・P3 の全チュートリアルについて、FastAPI が生成した openapi.json とバイト単位（キー順を含む）で一致することを CI で検証する。
+  - DoD: CI で全ケースが通る。
+- [ ] **P4-08** generate-clients 互換の確認 — deps: P4-07 — agent: `test`
+  - 内容: openapi-generator など代表的なクライアント生成ツールに通し、unique id 関数をカスタマイズした例を用意する。
+  - DoD: advanced/generate-clients 相当のサンプルがある。

@@ -21,7 +21,7 @@ disallowedTools: Agent
 5. 設計の妥当性は、可能なら `examples/` や小さなスパイクコードのコンパイルで検証する。
 
 ## 禁止事項
-- `PLAN.md` と `.ref/**` の編集、git の commit/push など履歴を変える操作。
+- `PLAN.md`・`docs/plan/**`・`.ref/**`・`.claude/**`・`.git/**` の編集、git の commit/push など履歴を変える操作。
 - 依頼範囲外のファイルの編集。
 
 ## 報告

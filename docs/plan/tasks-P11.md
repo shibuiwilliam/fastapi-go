@@ -1,0 +1,43 @@
+# P11 gRPC（M6）
+
+索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+
+- [ ] **P11-01** gRPC の設計を確定する — deps: P3-10, P0-05 — agent: `design`
+  - 内容: `docs/design/grpc.md` に標準モード、コードファースト、同一ポートと専用ポートの選択、status への写像表を書く。
+  - DoD: 設計を確定し、決定ログ D-008 を更新している。
+- [ ] **P11-02** 標準サービスのマウント — deps: P11-01, P8-07 — agent: `impl`
+  - 内容:
+    - `grpcx.Register(app, pb.RegisterXServer, impl)` を用意する。
+    - Content-Type で振り分け、専用ポートでの配信も選べるようにする。
+    - h2c を自動で有効にする。
+  - DoD: grpc-go のクライアントで結合テストが通る。
+- [ ] **P11-03** コードファーストの記述子生成 — deps: P11-01, P1-02 — agent: `impl`
+  - 内容:
+    - Go の struct から FileDescriptorProto を作る。
+      - `pb` タグは必須とする。
+      - スカラー、repeated、map、ネスト、enum、oneof、well-known types（Timestamp、Duration、Empty、wrappers）に対応する。
+    - `.proto` テキストをエクスポートする。
+  - DoD: 生成した記述子が `protodesc` の検証を通る。.proto の golden が一致する。
+- [ ] **P11-04** コーデック — deps: P11-03 — agent: `impl`
+  - 内容: struct と protobuf ワイヤ形式を相互変換する（protowire を使い、コンパイル済みのプランで処理する）。
+  - DoD: `proto.Marshal` と相互運用できることをテストで確認する。fuzz テストがある。
+- [ ] **P11-05** メソッドの種類 — deps: P11-04 — agent: `impl`
+  - 内容: unary、server-stream（`iter.Seq2`）、client-stream、bidi。
+  - DoD: 全種類の結合テストが通る。
+- [ ] **P11-06** DI・metadata・エラーの写像 — deps: P11-05, P3-04 — agent: `impl`
+  - 内容:
+    - `metadata:"..."` タグ、`depends`、interceptor チェーン、deadline を ctx に反映する。
+    - HTTPException と検証エラーを status に写像する（`google.rpc.BadRequest` を付ける）。
+  - DoD: 写像表のテストが通る。
+- [ ] **P11-07** reflection・health・`.proto` の配信 — deps: P11-03 — agent: `impl`
+  - 内容: grpcurl で動くことを確認する。`/proto` のエンドポイントと CLI でのエクスポート。
+  - DoD: grpcurl でのシナリオが通る。
+- [ ] **P11-08** telemetry とログの interceptor — deps: P11-06, P12-01 — agent: `impl`
+  - 内容: OTel の rpc 系セマンティック規約に従う。
+  - DoD: span と属性をテストで確認する。
+- [ ] **P11-09** 統一ハンドラのサンプル — deps: P11-06, P10-05 — agent: `impl`
+  - 内容: 同じハンドラを REST・gRPC・GraphQL で配信する `examples/unified`。
+  - DoD: 3 つのプロトコルすべてで e2e テストが通る。
+- [ ] **P11-10** gRPC-Web / Connect（ストレッチ目標） — deps: P11-05 — agent: `design`
+  - 内容: ブラウザ向けの gRPC-Web と Connect プロトコルに対応するかを検討し、必要なら実装する。
+  - DoD: 判断を決定ログに記録している。

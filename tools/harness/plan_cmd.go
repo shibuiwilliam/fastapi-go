@@ -13,15 +13,22 @@ const planUsage = `usage: harness plan <command> [flags]
 
 commands:
   list [--phase P1] [--status todo|doing|done|blocked|dropped] [--agent impl] [--json]
-  show <ID>                   task (or decision D-xxx) in full, with dependency state
+  show <ID>                   task (or decision D-xxx, question Q-xx, risk R-xx, milestone Mn) in full,
+                              with dependency state and the file and lines it is in
   next [--limit N] [--agent A] [--json]
                               tasks that can start now, and a parallel candidate set
   set <ID> <state> [--note TEXT] [--date YYYY-MM-DD] [--force] [--dry-run]
-                              state: todo|doing|done|blocked|dropped; updates the marker,
-                              completion date, progress summary and 最終更新
-  lint                        check PLAN.md structure (exit 1 on errors)
-  summary [--json]            progress per phase, computed from the tasks
+                              state: todo|doing|done|blocked|dropped; updates the marker and
+                              completion date in the file that holds the task, and the progress
+                              summary and 最終更新 in PLAN.md
+  lint                        check the structure of PLAN.md and the files it links (exit 1 on errors)
+  summary [--json] [--write]  progress per phase, computed from the tasks; --write recomputes the
+                              progress summary table in PLAN.md
+  split [--dry-run]           split a single-file PLAN.md into the index and docs/plan/
+                              (docs/design/doc-structure.md section 5.2)
 
+PLAN.md is either one file with all the tasks, or an index that links task files (docs/plan/tasks-<Phase>.md),
+the decision log and the risk file; both layouts are read.
 common flag: --plan PATH (default: $HARNESS_PLAN, $HARNESS_ROOT/PLAN.md, or PLAN.md found upward from the cwd)
 `
 
@@ -48,6 +55,8 @@ func (c *cli) planCmd(args []string) int {
 		return c.planLint(rest)
 	case "summary":
 		return c.planSummary(rest)
+	case "split":
+		return c.planSplit(rest)
 	}
 	fmt.Fprintf(c.err, "harness plan: unknown command %q\n\n%s", sub, planUsage)
 	return 2
@@ -118,7 +127,7 @@ func (c *cli) loadPlan(flagVal string) (*Plan, string, bool) {
 		fmt.Fprintf(c.err, "harness: %v\n", err)
 		return nil, "", false
 	}
-	return ParsePlan(string(data)), path, true
+	return ParsePlanFS(filepath.Base(path), string(data), dirFS(filepath.Dir(path))), path, true
 }
 
 // taskJSON is the machine-readable form of a task.
@@ -132,6 +141,7 @@ type taskJSON struct {
 	Unmet    []string `json:"unmet_deps"`
 	Note     string   `json:"note,omitempty"`
 	DoneDate string   `json:"done_date,omitempty"`
+	File     string   `json:"file"`
 	Line     int      `json:"line"`
 }
 
@@ -141,7 +151,7 @@ func (p *Plan) taskJSON(t *Task) taskJSON {
 		unmet = []string{}
 	}
 	return taskJSON{ID: t.ID, Title: t.Title, Status: t.Status.String(), Phase: t.Phase, Agent: t.AgentRaw,
-		Deps: t.DepsRaw, Unmet: unmet, Note: t.Note, DoneDate: t.DoneDate(), Line: t.Line + 1}
+		Deps: t.DepsRaw, Unmet: unmet, Note: t.Note, DoneDate: t.DoneDate(), File: t.File.Path, Line: t.Line + 1}
 }
 
 func (c *cli) writeJSON(v any) {
@@ -235,19 +245,43 @@ func (c *cli) planShow(args []string) int {
 		if unmet := p.Unmet(t); len(unmet) > 0 {
 			fmt.Fprintf(c.out, "  unmet: %s\n", strings.Join(unmet, ", "))
 		}
-		fmt.Fprintf(c.out, "lines: %d-%d\n\n", t.Line+1, t.End)
-		for _, l := range p.Lines[t.Line:t.End] {
+		fmt.Fprintf(c.out, "file: %s\nlines: %d-%d\n\n", t.File.Path, t.Line+1, t.End)
+		for _, l := range t.File.Lines[t.Line:t.End] {
 			fmt.Fprintln(c.out, l)
 		}
 		return 0
 	}
+	return c.planShowOther(p, id)
+}
+
+// planShowOther shows a decision (D-xxx), a question (Q-xx), a risk (R-xx) or a
+// milestone (Mn).
+func (c *cli) planShowOther(p *Plan, id string) int {
 	for _, d := range p.Decisions {
 		if d.ID == id {
-			fmt.Fprintf(c.out, "%s  %s\n決定: %s\n理由: %s\n", d.ID, d.Date, d.Decision, d.Rationale)
+			fmt.Fprintf(c.out, "%s  %s\nfile: %s:%d\n決定: %s\n理由: %s\n", d.ID, d.Date, d.File, d.Line+1, d.Decision, d.Rationale)
 			return 0
 		}
 	}
-	fmt.Fprintf(c.err, "harness: no task or decision %q\n", id)
+	for _, q := range p.Questions {
+		if q.ID == id {
+			fmt.Fprintf(c.out, "%s\nfile: %s:%d\n質問: %s\n決める時期: %s\n現時点の方針: %s\n", q.ID, q.File, q.Line+1, q.Text, q.When, q.Policy)
+			return 0
+		}
+	}
+	for _, r := range p.Risks {
+		if r.ID == id {
+			fmt.Fprintf(c.out, "%s\nfile: %s:%d\nリスク: %s\n影響: %s\n対策: %s\n", r.ID, r.File, r.Line+1, r.Text, r.Impact, r.Mitigation)
+			return 0
+		}
+	}
+	for _, m := range p.Milestones {
+		if m.ID == id {
+			fmt.Fprintf(c.out, "%s  %s\nfile: %s:%d\n\n%s\n", m.ID, m.Name, m.File, m.Line+1, p.idx().Lines[m.Line])
+			return 0
+		}
+	}
+	fmt.Fprintf(c.err, "harness: no task, decision, question, risk or milestone %q\n", id)
 	return 1
 }
 
@@ -352,21 +386,78 @@ func (c *cli) planSet(args []string) int {
 		fmt.Fprintf(c.out, "%s is already %s; nothing to do\n", pos[0], to)
 		return 0
 	}
+	changedPaths := changedFiles(p, q)
 	if *dry {
-		before, after := p.Lines, q.Lines
-		for i := range after {
-			if i < len(before) && before[i] != after[i] {
-				fmt.Fprintf(c.out, "-%s\n+%s\n", before[i], after[i])
+		before, after := p.Texts(), q.Texts()
+		for _, path := range changedPaths {
+			if p.Split {
+				fmt.Fprintf(c.out, "@@ %s\n", path)
+			}
+			bl := strings.Split(before[path], "\n")
+			al := strings.Split(after[path], "\n")
+			for i := range al {
+				if i < len(bl) && bl[i] != al[i] {
+					fmt.Fprintf(c.out, "-%s\n+%s\n", bl[i], al[i])
+				}
 			}
 		}
 		return 0
 	}
-	if err := writeFileAtomic(path, []byte(q.String())); err != nil {
+	if err := c.writePlanFiles(filepath.Dir(path), p, q, changedPaths); err != nil {
 		fmt.Fprintf(c.err, "harness: %v\n", err)
 		return 1
 	}
 	fmt.Fprintf(c.out, "%s: %s -> %s\n", pos[0], from, to)
 	return 0
+}
+
+// changedFiles returns the paths whose text differs between two plans, task
+// files first and the index (PLAN.md) last.
+func changedFiles(oldP, newP *Plan) []string {
+	before := oldP.Texts()
+	var out []string
+	for _, f := range newP.Files[1:] {
+		if before[f.Path] != f.String() {
+			out = append(out, f.Path)
+		}
+	}
+	if idx := newP.idx(); before[idx.Path] != idx.String() {
+		out = append(out, idx.Path)
+	}
+	return out
+}
+
+// writeFile writes one file; tests replace it through cli.writeFileFn.
+func (c *cli) writeFile(path string, data []byte) error {
+	if c.writeFileFn != nil {
+		return c.writeFileFn(path, data)
+	}
+	return writeFileAtomic(path, data)
+}
+
+// writePlanFiles writes the new content of the named files (below root). Each
+// file is replaced atomically. If a write fails, the files already written are
+// restored to the content of the old plan, so that a half-applied update never
+// stays on disk.
+func (c *cli) writePlanFiles(root string, oldP, newP *Plan, paths []string) error {
+	before, after := oldP.Texts(), newP.Texts()
+	for i, path := range paths {
+		err := c.writeFile(filepath.Join(root, filepath.FromSlash(path)), []byte(after[path]))
+		if err == nil {
+			continue
+		}
+		var failed []string
+		for _, done := range paths[:i] {
+			if rerr := c.writeFile(filepath.Join(root, filepath.FromSlash(done)), []byte(before[done])); rerr != nil {
+				failed = append(failed, fmt.Sprintf("%s: %v", done, rerr))
+			}
+		}
+		if len(failed) > 0 {
+			return fmt.Errorf("%v; COULD NOT RESTORE %s (check them with git diff and plan lint)", err, strings.Join(failed, ", "))
+		}
+		return fmt.Errorf("%v; restored %d file(s) written before the failure", err, i)
+	}
+	return nil
 }
 
 func (c *cli) planLint(args []string) int {
@@ -380,6 +471,7 @@ func (c *cli) planLint(args []string) int {
 		return 1
 	}
 	issues := p.Lint()
+	issues = append(issues, c.decisionsAppendOnly(p, filepath.Dir(path))...)
 	errs, warns := 0, 0
 	for _, i := range issues {
 		if i.Warning {
@@ -401,13 +493,17 @@ func (c *cli) planLint(args []string) int {
 func (c *cli) planSummary(args []string) int {
 	f := c.newFlags("summary")
 	asJSON := f.Bool("json", false, "JSON output")
+	write := f.Bool("write", false, "recompute the progress summary table in PLAN.md from the tasks and write it")
 	pos, ok := f.parse(args)
 	if !ok || len(pos) > 0 {
 		return c.usageErr("summary takes no positional arguments")
 	}
-	p, _, ok := c.loadPlan(*f.plan)
+	p, path, ok := c.loadPlan(*f.plan)
 	if !ok {
 		return 1
+	}
+	if *write {
+		return c.planSummaryWrite(p, path)
 	}
 	stats := p.Stats()
 	done, total := 0, 0
@@ -458,4 +554,68 @@ func writeFileAtomic(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
+}
+
+// planSummaryWrite recomputes the rows of the progress summary table (and its
+// total) from the tasks and writes PLAN.md when they changed. It never touches
+// the task files.
+func (c *cli) planSummaryWrite(p *Plan, path string) int {
+	q := p.reparse(p.Texts())
+	q.updateSummary()
+	q = q.reparse(q.Texts())
+	if before, after := errorCount(p.Lint()), errorCount(q.Lint()); after > before {
+		fmt.Fprintf(c.err, "harness: refusing to write: the update would add %d lint error(s)\n", after-before)
+		return 1
+	}
+	changed := changedFiles(p, q)
+	if len(changed) == 0 {
+		fmt.Fprintln(c.out, "progress summary is up to date")
+		return 0
+	}
+	if err := c.writePlanFiles(filepath.Dir(path), p, q, changed); err != nil {
+		fmt.Fprintf(c.err, "harness: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(c.out, "progress summary updated in %s\n", strings.Join(changed, ", "))
+	return 0
+}
+
+// decisionsAppendOnly compares the decision log with the one in HEAD (git show)
+// and warns about a decision that disappeared or whose "決定" text changed: the
+// log is append-only (docs/design/doc-structure.md section 5.2). Without git, or
+// when HEAD has no such file, there is nothing to compare and no warning.
+func (c *cli) decisionsAppendOnly(p *Plan, root string) []Issue {
+	if p.DecisionsPath == "" {
+		return nil
+	}
+	out, err := git(root, "show", "HEAD:./"+p.DecisionsPath)
+	if err != nil {
+		return nil
+	}
+	old := map[string]string{}
+	var order []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if !strings.HasPrefix(line, "| D-") {
+			continue
+		}
+		if cells := tableCells(line); len(cells) == 4 {
+			old[cells[0]] = cells[2]
+			order = append(order, cells[0])
+		}
+	}
+	now := map[string]*Decision{}
+	for _, d := range p.Decisions {
+		now[d.ID] = d
+	}
+	var issues []Issue
+	for _, id := range order {
+		d := now[id]
+		switch {
+		case d == nil:
+			issues = append(issues, Issue{Warning: true, File: p.DecisionsPath, Msg: fmt.Sprintf("decision %s was in HEAD but is gone: the decision log is append-only", id)})
+		case d.Decision != old[id]:
+			issues = append(issues, Issue{Warning: true, File: d.File, Line: d.Line + 1, Msg: fmt.Sprintf("the decision text of %s differs from HEAD: the decision log is append-only (record a change as a new decision)", id)})
+		}
+	}
+	return issues
 }

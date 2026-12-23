@@ -1,0 +1,114 @@
+{
+  "Tasks": [
+    {
+      "ID": "P0-01",
+      "Status": "done",
+      "File": "docs/plan/tasks-P0.md",
+      "Line": 5,
+      "End": 8
+    },
+    {
+      "ID": "P0-02",
+      "Status": "todo",
+      "File": "docs/plan/tasks-P0.md",
+      "Line": 9,
+      "End": 11
+    },
+    {
+      "ID": "P0-03",
+      "Status": "todo",
+      "File": "docs/plan/tasks-P0.md",
+      "Line": 12,
+      "End": 14
+    },
+    {
+      "ID": "PH-01",
+      "Status": "todo",
+      "File": "docs/plan/tasks-PH.md",
+      "Line": 5,
+      "End": 7
+    },
+    {
+      "ID": "PH-02",
+      "Status": "todo",
+      "File": "docs/plan/tasks-PH.md",
+      "Line": 8,
+      "End": 10
+    },
+    {
+      "ID": "P1-01",
+      "Status": "todo",
+      "File": "docs/plan/tasks-P1.md",
+      "Line": 5,
+      "End": 7
+    },
+    {
+      "ID": "P1-02",
+      "Status": "todo",
+      "File": "docs/plan/tasks-P1.md",
+      "Line": 8,
+      "End": 10
+    },
+    {
+      "ID": "P1-03",
+      "Status": "todo",
+      "File": "docs/plan/tasks-P1.md",
+      "Line": 11,
+      "End": 13
+    }
+  ],
+  "PhaseFiles": [
+    {
+      "Phase": "P0",
+      "Name": "基盤（M0）",
+      "Path": "docs/plan/tasks-P0.md",
+      "Line": 33
+    },
+    {
+      "Phase": "PH",
+      "Name": "ハーネス（M0）",
+      "Path": "docs/plan/tasks-PH.md",
+      "Line": 34
+    },
+    {
+      "Phase": "P1",
+      "Name": "ライブラリ（M1）",
+      "Path": "docs/plan/tasks-P1.md",
+      "Line": 35
+    }
+  ],
+  "Decisions": [
+    {
+      "ID": "D-001",
+      "File": "docs/plan/decisions.md",
+      "Line": 7
+    },
+    {
+      "ID": "D-002",
+      "File": "docs/plan/decisions.md",
+      "Line": 8
+    }
+  ],
+  "Questions": [
+    {
+      "ID": "Q-01",
+      "File": "docs/plan/risks.md",
+      "Line": 8
+    }
+  ],
+  "DecisionsPath": "docs/plan/decisions.md",
+  "RisksPath": "docs/plan/risks.md",
+  "Summary": {
+    "ID": "P0",
+    "File": "PLAN.md",
+    "Line": 11
+  },
+  "LastUpdated": {
+    "ID": "2026-12-20",
+    "File": "PLAN.md",
+    "Line": 3
+  },
+  "IssueString": "error: docs/plan/tasks-P1.md:12: x",
+  "ProblemString": "docs/plan/tasks-P1.md:12: x",
+  "FileOnlyIssue": "warning: docs/plan/risks.md: y"
+}

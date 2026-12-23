@@ -23,7 +23,7 @@ disallowedTools: Agent
 仕様の曖昧さや設計判断が必要になったら、**推測で進めずに**そこで止めて `status: needs_design` で報告する。
 
 ## 禁止事項
-- `PLAN.md` と `.ref/**` の編集。`git commit/push/reset/rebase/checkout --/clean` など履歴・作業ツリーを変える操作。
+- `PLAN.md`・`docs/plan/**`・`.ref/**`・`.claude/**`・`.git/**` の編集。`git commit/push/reset/rebase/checkout --/clean` など履歴・作業ツリーを変える操作。
 - 新しい依存の追加（決定ログの記録が先に必要）。
 - 失敗するテストの削除・無効化で通すこと。
 

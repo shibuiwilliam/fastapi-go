@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -9,7 +10,8 @@ import (
 // Issue is one finding of "plan lint".
 type Issue struct {
 	Warning bool
-	Line    int // 1-based; 0 when not tied to a line
+	File    string // path relative to the directory of PLAN.md; "" when not tied to a file
+	Line    int    // 1-based; 0 when not tied to a line
 	Msg     string
 }
 
@@ -18,7 +20,12 @@ func (i Issue) String() string {
 	if i.Warning {
 		sev = "warning"
 	}
-	if i.Line > 0 {
+	switch {
+	case i.File != "" && i.Line > 0:
+		return fmt.Sprintf("%s: %s:%d: %s", sev, i.File, i.Line, i.Msg)
+	case i.File != "":
+		return fmt.Sprintf("%s: %s: %s", sev, i.File, i.Msg)
+	case i.Line > 0:
 		return fmt.Sprintf("%s: line %d: %s", sev, i.Line, i.Msg)
 	}
 	return fmt.Sprintf("%s: %s", sev, i.Msg)
@@ -34,63 +41,73 @@ func validDate(s string) bool {
 	return err == nil
 }
 
-// Lint checks the structure of PLAN.md: unique IDs, dependency resolution and
-// cycles, agent names, the progress summary, completion dates, the decision log.
+// Lint checks the structure of the plan, across all of its files: unique IDs,
+// dependency resolution and cycles, agent names, the progress summary, completion
+// dates, the decision log, the questions and risks, and in the split layout the
+// phase table and the files it links.
 func (p *Plan) Lint() []Issue {
 	var issues []Issue
-	errorf := func(line int, format string, args ...any) {
-		issues = append(issues, Issue{Line: line + 1, Msg: fmt.Sprintf(format, args...)})
+	idxPath := p.idxPath
+	errorIn := func(file string, line int, format string, args ...any) {
+		issues = append(issues, Issue{File: file, Line: line + 1, Msg: fmt.Sprintf(format, args...)})
 	}
-	warnf := func(line int, format string, args ...any) {
-		issues = append(issues, Issue{Warning: true, Line: line + 1, Msg: fmt.Sprintf(format, args...)})
+	warnIn := func(file string, line int, format string, args ...any) {
+		issues = append(issues, Issue{Warning: true, File: file, Line: line + 1, Msg: fmt.Sprintf(format, args...)})
 	}
+	// errorf and warnf report in the index (progress summary, header).
+	errorf := func(line int, format string, args ...any) { errorIn(idxPath, line, format, args...) }
+	warnf := func(line int, format string, args ...any) { warnIn(idxPath, line, format, args...) }
 
 	for _, pr := range p.Problems {
-		issues = append(issues, Issue{Line: pr.Line, Msg: pr.Msg})
+		issues = append(issues, Issue{File: pr.File, Line: pr.Line, Msg: pr.Msg})
 	}
 
 	// Task IDs, agents, notes, body items.
 	seen := map[string]*Task{}
 	for _, t := range p.Tasks {
 		if first, dup := seen[t.ID]; dup {
-			errorf(t.Line, "duplicate task ID %s (first at line %d)", t.ID, first.Line+1)
+			if first.File == t.File {
+				errorIn(t.File.Path, t.Line, "duplicate task ID %s (first at line %d)", t.ID, first.Line+1)
+			} else {
+				errorIn(t.File.Path, t.Line, "duplicate task ID %s (first at %s:%d)", t.ID, first.File.Path, first.Line+1)
+			}
 		} else {
 			seen[t.ID] = t
 		}
 		for _, a := range t.Agents() {
 			if !validAgents[a] {
-				errorf(t.Line, "%s: invalid agent %q (want design, impl, test, docs, main; joined by →)", t.ID, a)
+				errorIn(t.File.Path, t.Line, "%s: invalid agent %q (want design, impl, test, docs, main; joined by →)", t.ID, a)
 			}
 		}
 		date := t.DoneDate()
 		switch t.Status {
 		case StatusDone:
 			if date == "" {
-				errorf(t.Line, "%s: done task has no completion date (expected note starting with \"YYYY-MM-DD 完了\")", t.ID)
+				errorIn(t.File.Path, t.Line, "%s: done task has no completion date (expected note starting with \"YYYY-MM-DD 完了\")", t.ID)
 			} else if !validDate(date) {
-				errorf(t.Line, "%s: invalid completion date %q", t.ID, date)
+				errorIn(t.File.Path, t.Line, "%s: invalid completion date %q", t.ID, date)
 			}
 		case StatusBlocked, StatusDropped:
 			if strings.TrimSpace(t.Note) == "" {
-				errorf(t.Line, "%s: %s task needs a reason in the trailing （...）", t.ID, t.Status)
+				errorIn(t.File.Path, t.Line, "%s: %s task needs a reason in the trailing （...）", t.ID, t.Status)
 			}
 			fallthrough
 		default:
 			if date != "" {
-				warnf(t.Line, "%s: %s task carries a completion date", t.ID, t.Status)
+				warnIn(t.File.Path, t.Line, "%s: %s task carries a completion date", t.ID, t.Status)
 			}
 		}
 		var hasNaiyo, hasDoD bool
 		for i := t.Line + 1; i < t.End; i++ {
-			l := p.Lines[i]
+			l := t.File.Lines[i]
 			hasNaiyo = hasNaiyo || strings.HasPrefix(l, "  - 内容")
 			hasDoD = hasDoD || strings.HasPrefix(l, "  - DoD")
 		}
 		if !hasNaiyo {
-			warnf(t.Line, "%s: missing \"内容\" item", t.ID)
+			warnIn(t.File.Path, t.Line, "%s: missing \"内容\" item", t.ID)
 		}
 		if !hasDoD {
-			warnf(t.Line, "%s: missing \"DoD\" item", t.ID)
+			warnIn(t.File.Path, t.Line, "%s: missing \"DoD\" item", t.ID)
 		}
 	}
 
@@ -102,25 +119,25 @@ func (p *Plan) Lint() []Issue {
 		}
 		toks := DepTokens(t.DepsRaw)
 		if strings.Contains(t.DepsRaw, "なし") && len(toks) > 0 {
-			errorf(t.Line, "%s: \"なし\" cannot be combined with other dependencies", t.ID)
+			errorIn(t.File.Path, t.Line, "%s: \"なし\" cannot be combined with other dependencies", t.ID)
 		}
 		ids, errs := p.DepIDs(t)
 		for _, err := range errs {
-			errorf(t.Line, "%s: %v", t.ID, err)
+			errorIn(t.File.Path, t.Line, "%s: %v", t.ID, err)
 		}
 		for _, id := range ids {
 			if id == t.ID {
-				errorf(t.Line, "%s: depends on itself", t.ID)
+				errorIn(t.File.Path, t.Line, "%s: depends on itself", t.ID)
 				continue
 			}
 			graph[t.ID] = append(graph[t.ID], id)
 			if t.Status == StatusDone && !satisfied(p.byID[id].Status) {
-				warnf(t.Line, "%s is done but its dependency %s is not", t.ID, id)
+				warnIn(t.File.Path, t.Line, "%s is done but its dependency %s is not", t.ID, id)
 			}
 		}
 	}
 	for _, cyc := range findCycles(p, graph) {
-		errorf(p.byID[cyc[0]].Line, "dependency cycle: %s", strings.Join(cyc, " -> "))
+		errorIn(p.byID[cyc[0]].File.Path, p.byID[cyc[0]].Line, "dependency cycle: %s", strings.Join(cyc, " -> "))
 	}
 
 	// Progress summary.
@@ -173,17 +190,61 @@ func (p *Plan) Lint() []Issue {
 	dseen := map[string]bool{}
 	for _, d := range p.Decisions {
 		if dseen[d.ID] {
-			errorf(d.Line, "duplicate decision ID %s", d.ID)
+			errorIn(d.File, d.Line, "duplicate decision ID %s", d.ID)
 		}
 		dseen[d.ID] = true
 		if !validDate(d.Date) {
-			errorf(d.Line, "%s: invalid date %q", d.ID, d.Date)
+			errorIn(d.File, d.Line, "%s: invalid date %q", d.ID, d.Date)
 		}
 		if strings.TrimSpace(d.Decision) == "" {
-			errorf(d.Line, "%s: empty decision", d.ID)
+			errorIn(d.File, d.Line, "%s: empty decision", d.ID)
+		}
+	}
+	qseen := map[string]bool{}
+	for _, q := range p.Questions {
+		if qseen[q.ID] {
+			errorIn(q.File, q.Line, "duplicate question ID %s", q.ID)
+		}
+		qseen[q.ID] = true
+	}
+	rseen := map[string]bool{}
+	for _, r := range p.Risks {
+		if rseen[r.ID] {
+			errorIn(r.File, r.Line, "duplicate risk ID %s", r.ID)
+		}
+		rseen[r.ID] = true
+	}
+
+	// Split layout: the phase table and the progress summary list the same phases
+	// in the same order.
+	if p.Split {
+		var table, rows []string
+		for _, f := range p.PhaseFiles {
+			table = append(table, f.Phase)
+		}
+		for _, r := range p.Summary {
+			rows = append(rows, r.Phase)
+		}
+		if !slices.Equal(table, rows) {
+			line := 0
+			if len(p.PhaseFiles) > 0 {
+				line = p.PhaseFiles[0].Line
+			}
+			errorf(line, "the phase table (%s) and the progress summary (%s) must list the same phases in the same order", strings.Join(table, " "), strings.Join(rows, " "))
 		}
 	}
 	return issues
+}
+
+// errorCount counts the errors (not the warnings) among issues.
+func errorCount(issues []Issue) int {
+	n := 0
+	for _, i := range issues {
+		if !i.Warning {
+			n++
+		}
+	}
+	return n
 }
 
 // HasErrors reports whether any issue is an error (not a warning).

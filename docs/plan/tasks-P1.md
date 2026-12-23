@@ -1,0 +1,94 @@
+# P1 基盤ライブラリ（M1）
+
+索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+
+- [x] **P1-01** `internal/reflectx`: タグ解析と名前変換 — deps: P0-05 — agent: `impl`（2026-12-23 完了。schema 側の課題: json タグ無し body メンバの既定名（P1-02）、クロージャ既定名（P2 登録））
+  - 内容:
+    - source タグ（path / query / header / cookie / body / form / file / depends / security）とオプションの解析。
+    - 制約タグの解析。
+    - 名前変換: snake_case、kebab-case、Python の `str.title()` 互換の Title 化（`item2x` → `Item2X`）、`re.sub(r"\W","_")` 互換の処理。
+    - Go 関数名から name を導出する処理（`readItem` → `read_item`、クロージャの判定）。
+  - DoD: テーブルテストで、FastAPI の summary と operationId の導出と一致する。
+- [x] **P1-02** `schema`: 型モデルとコンパイルキャッシュ — deps: P1-01 — agent: `impl`（2026-12-23 完了。CompileWith/CompileField/Builder を追加。要素への制約タグ（list[Annotated[int, Field(ge=1)]] 相当）は P2-05 の設計課題）
+  - 内容:
+    - `Compile(reflect.Type)` を作り、`sync.Map` にキャッシュする。
+    - 対応する型:
+      - スカラー: bool、int / uint 系、float 系、string、`[]byte`
+      - 時刻: `time.Time`、`time.Duration`
+      - `schema.UUID`（stdlib に uuid がないので自前で用意する）、`netip.Addr` / `Prefix`、`url.URL`
+      - enum（`enum` タグ、または列挙インタフェース）
+      - コンテナ: slice / array / map、ネストした struct、埋め込み struct、ポインタ
+      - ジェネリック型、`Opt[T]`、`any`
+    - 再帰型を扱えるようにする。
+  - DoD: 全型のコンパイルテストが通り、再帰型でも無限ループしない。
+- [ ] **P1-03** `schema`: 文字列からの lax 型変換 — deps: P1-02, P0-08 — agent: `impl`
+  - 内容:
+    - path / query / header / cookie / form の文字列を対象の型へ変換する。Pydantic の lax 規則に従う（例: bool は `true/1/yes/on/t/y` などを受け付ける）。
+    - 失敗時のエラー型は `int_parsing`、`bool_parsing`、`float_parsing`、`uuid_parsing`、`datetime_parsing` など。
+  - DoD: pydantic-core の規則表と一致するテーブルテストが通る。
+- [ ] **P1-04** `schema`: JSON デコードとエラー集約 — deps: P1-02 — agent: `impl`
+  - 内容:
+    - JSON から対象の型へデコードする。エラーは fail-fast にせず全件集める。
+    - loc 配列（`["body","items",0,"price"]`）を作る。
+    - 「欠損」と「ゼロ値」を区別する。
+    - エラー型: `missing`、`extra_forbidden`、型エラー各種、`json_invalid`（`ctx.error` を含む）、`model_attributes_type`。
+    - 最初は 2 パス方式（トークナイズしてから代入）で実装し、最適化は P13-02 で行う。
+  - DoD: エラーの loc / type / msg / input が Pydantic と一致する。
+- [ ] **P1-05** `schema`: 制約の検証と Pydantic 互換のエラー文言 — deps: P1-04, P0-08 — agent: `impl`
+  - 内容:
+    - 制約: gt、ge、lt、le、multiple_of、min_length / max_length（文字列とシーケンス）、pattern、enum。
+    - エラーの `ctx` を付ける。
+    - メッセージ表を一元管理する（例: `greater_than_equal` → "Input should be greater than or equal to 1"）。
+  - DoD: 全エラー型について文言が一致する（golden）。
+- [ ] **P1-06** `schema`: モデルのフック — deps: P1-04 — agent: `impl`
+  - 内容:
+    - `Validate() error`（after validator）。エラーは `value_error` として loc を付ける。
+    - `encoding.TextUnmarshaler`、`json.Unmarshaler` / `Marshaler` を尊重する。
+    - JSON Schema をカスタマイズするフックのインタフェースを定義する。
+  - DoD: 各フックのテストが通る。
+- [ ] **P1-07** `schema`: JSON Schema 2020-12 の生成（Pydantic 互換） — deps: P1-05, P0-08 — agent: `impl`
+  - 内容:
+    - title の導出（モデル名、フィールド名の `"item_id"` → `"Item Id"`）。
+    - 任意型の `anyOf: [T, {"type":"null"}]` 表現。
+    - `$defs` / `$ref` の命名と重複解消（同名で別パッケージの型を区別する。generics は `Page_Item_`）。
+    - validation モードと serialization モードを分け、差分があれば `-Input` / `-Output` に分ける。
+    - enum、examples、description、format（uuid、date-time ほか）、`contentMediaType` / binary。
+  - DoD: P0-06 の golden（FastAPI が生成した components.schemas）と一致する。
+- [ ] **P1-08** `schema`: シリアライザと JSONableEncoder — deps: P1-02 — agent: `impl`
+  - 内容:
+    - `json` タグ、`omitempty` / `omitzero` を扱う。
+    - `exclude_none` / `exclude_unset`（`Opt[T]`）/ `exclude_defaults`、include / exclude 集合、by_alias。
+    - jsonable_encoder の規則を再現する: 時刻 → ISO8601、Duration → 秒（float）、enum → 値、`[]byte` → 文字列化の規則、map のキーのエンコード。
+  - DoD: `docs/reference/fastapi-core.md` §8 の各規則に対応するテストが通る。
+- [x] **P1-09** `internal/jsonx`: JSON 層 — deps: P0-01 — agent: `impl`（2026-12-23 完了。4300 桁制限を実装。互換差分（surrogatepass、UTF-16/32、float 書式）は docs/compat.md へ要記録）
+  - 内容:
+    - コーデックの抽象を定義する。
+    - compact 形式で HTML エスケープしない（Starlette の JSONResponse と同じ）。NaN / Inf はエラーにする。
+    - キー順を保持するオブジェクト型を用意する（OpenAPI 用）。
+    - null の再帰的除去を行うエンコーダ。
+  - DoD: 出力がバイト単位で期待どおりになる。ベンチマークがある。
+- [ ] **P1-10** `internal/routing`: パスのコンパイルとマッチャ — deps: P1-01 — agent: `impl`
+  - 内容:
+    - Starlette の `compile_path` 互換にする。
+      - convertor: str、path、int、float、uuid、および独自登録。
+      - 1 セグメントに複数のパラメータを置ける（RE2 に lookahead がないので、自前のセグメントマッチャにする）。
+      - パラメータ名の重複はエラーにする。
+    - **登録順を優先**して FULL / PARTIAL を判定する（trie で候補を絞り、最小の登録インデックスを採用する）。
+    - Host パターン、`url_path_for`（パラメータ集合が完全一致すること、`to_string` の検証）を実装する。
+  - DoD: Starlette の routing テスト相当が通る。マッチのベンチマークで 0 alloc を目指す。
+- [x] **P1-11** `internal/exitstack`: LIFO クリーンアップスタック — deps: P0-01 — agent: `impl`（2026-12-23 完了）
+  - 内容: エラーを後続のクリーンアップに伝播し、クリーンアップ内で起きたエラーを集約する。panic 時にも実行する。
+  - DoD: 順序・エラー伝播・panic 時の挙動をテストで確認する。
+- [x] **P1-12** `internal/multipart`: 制限付き form パーサ — deps: P0-01 — agent: `impl`（2026-12-23 完了。python-multipart 0.0.37 対象（D-037）。fd 保持は max_files まで（doc 明記）。fastapi 層で *Error→400、form_limits の per-key マージ）
+  - 内容:
+    - multipart と urlencoded の両方をストリーミングで処理する。
+    - max_fields / max_files / max_part_size を守る。エラー文言は Starlette 互換（例: "Too many fields. Maximum number of fields is N."）。
+    - ファイルは 1 MiB までメモリに置き、超えたら一時ファイルに退避する。
+    - 名前は UTF-8 でデコードし、失敗したら latin-1 にフォールバックする。
+  - DoD: Starlette の formparsers テスト相当と fuzz テストが通る。
+- [ ] **P1-13** 基盤のベンチマーク — deps: P1-04, P1-10 — agent: `test`
+  - 内容: schema のデコードと検証、およびルーティングのベンチマークを用意し、ベースラインを `docs/benchmarks.md` に記録する。
+  - DoD: `make bench` で計測でき、ベースラインが記録されている。
+- [ ] **P1-14** 名前付き型・generics・埋め込み struct の schema 命名規則の決定 — deps: P1-07 — agent: `design`
+  - 内容: Go の型名（パッケージ名、型引数、無名 struct）から OpenAPI の component 名への写像規則を決め、衝突を解決する。
+  - DoD: 規則を `docs/design/schema-naming.md` に記録し、テストで確認する。

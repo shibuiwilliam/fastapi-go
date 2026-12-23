@@ -24,10 +24,12 @@ var datePrefixRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} 完了(?:。|$)`)
 
 var stateLabels = [...]string{"未着手に戻す", "着手", "完了", "ブロック", "取りやめ"}
 
-// SetStatus changes the state of a task and keeps the derived parts of PLAN.md
-// consistent: the marker, the completion date in the task note, the progress
+// SetStatus changes the state of a task and keeps the derived parts of the plan
+// consistent (the task line is changed in the file that holds the task, the rest
+// in the index PLAN.md): the marker, the completion date in the task note, the progress
 // summary table (every row and the total) and the "最終更新" line. It returns
-// false when nothing changed.
+// false when nothing changed. The receiver is not modified; the result is a new
+// plan, and Texts of both tell which files changed.
 func (p *Plan) SetStatus(id string, to Status, opt SetOptions) (*Plan, bool, error) {
 	t := p.byID[id]
 	if t == nil {
@@ -49,20 +51,29 @@ func (p *Plan) SetStatus(id string, to Status, opt SetOptions) (*Plan, bool, err
 		}
 	}
 
-	// 1. The task line (on a copy; the receiver is left untouched).
-	cp := ParsePlan(p.String())
-	ct := cp.byID[id]
-	cp.Lines[ct.Line] = renderTaskLine(ct, to, rewriteNote(ct, to, opt))
+	// 1. The task line, in a copy of the text of the file that holds it (the
+	// receiver is left untouched).
+	texts := p.Texts()
+	lines := append([]string(nil), t.File.Lines...)
+	lines[t.Line] = renderTaskLine(t, to, rewriteNote(t, to, opt))
+	texts[t.File.Path] = (&PlanFile{Lines: lines, TrailingNL: t.File.TrailingNL}).String()
 
-	// 2. Re-parse so that the statistics reflect the new state.
-	q := ParsePlan(cp.String())
+	// 2. Re-parse so that the statistics reflect the new state; the progress
+	// summary and 最終更新 live in the index (PLAN.md).
+	q := p.reparse(texts)
 	q.updateSummary()
 
 	// 3. 最終更新.
 	if err := q.updateLastUpdated(id, to, opt.Date); err != nil {
 		return nil, false, err
 	}
-	return ParsePlan(q.String()), true, nil
+	q = q.reparse(q.Texts())
+
+	// 4. The change must not make the plan worse.
+	if before, after := errorCount(p.Lint()), errorCount(q.Lint()); after > before {
+		return nil, false, fmt.Errorf("refusing to write: the change would add %d lint error(s) (run \"plan lint\" on the result)", after-before)
+	}
+	return q, true, nil
 }
 
 func renderTaskLine(t *Task, st Status, note string) string {
@@ -151,10 +162,10 @@ func (p *Plan) updateSummary() {
 		if !ok {
 			continue
 		}
-		p.Lines[r.Line] = fmt.Sprintf("| %s | %s | %s | %d / %d | %s |", r.Phase, r.Name, r.Milestone, s.Done, s.Total, s.State)
+		p.idx().Lines[r.Line] = fmt.Sprintf("| %s | %s | %s | %d / %d | %s |", r.Phase, r.Name, r.Milestone, s.Done, s.Total, s.State)
 	}
 	if p.Total != nil {
-		p.Lines[p.Total.Line] = fmt.Sprintf("| **合計** | | | **%d / %d** | |", totalDone, totalAll)
+		p.idx().Lines[p.Total.Line] = fmt.Sprintf("| **合計** | | | **%d / %d** | |", totalDone, totalAll)
 	}
 }
 
@@ -185,6 +196,6 @@ func (p *Plan) updateLastUpdated(id string, to Status, date string) error {
 		}
 		note = strings.Join(ids, "・") + " " + label
 	}
-	p.Lines[lu.Line] = fmt.Sprintf("- 最終更新: %s（%s）", date, note)
+	p.idx().Lines[lu.Line] = fmt.Sprintf("- 最終更新: %s（%s）", date, note)
 	return nil
 }

@@ -32,10 +32,11 @@ import (
 //     would stop legitimate work on a guess.
 //
 // Rules, for sub-agents only (the orchestrator is not restricted here):
-//   - common: no edit of PLAN.md, .ref/, .git/ or the harness's own configuration
+//   - common: no edit of PLAN.md, docs/plan/ (the split plan: task files, decision
+//     log, risks), .ref/, .git/ or the harness's own configuration
 //     (.claude/settings.json, .claude/agents/, skills/, workflows/: they wire the
 //     guard itself), no git command that changes history or the work tree, no
-//     "harness plan set";
+//     "harness plan set|split" or "harness plan summary --write";
 //   - fa-reviewer: no file edits, and Bash only from a read-only allowlist;
 //   - fa-docwriter: only documentation files, no Bash.
 
@@ -112,7 +113,7 @@ func guardEdit(role string, in guardInput) guardVerdict {
 	if role == "docs" {
 		for _, p := range in.Paths {
 			if !docsAllowed(p, in.Cwd, in.Roots) {
-				return deny("fa-docwriter may only edit docs/**, README.md, CHANGELOG.md, NOTICE and examples/**/README.md (got %s)", p)
+				return deny("fa-docwriter may only edit docs/** (except docs/plan/**), README.md, CHANGELOG.md, NOTICE and examples/**/README.md (got %s)", p)
 			}
 		}
 	}
@@ -122,7 +123,7 @@ func guardEdit(role string, in guardInput) guardVerdict {
 func protectedMessage(kind, path string) string {
 	switch kind {
 	case "PLAN.md":
-		return fmt.Sprintf("PLAN.md must not be modified by sub-agents (%s): only the orchestrator edits it; report the result instead (CLAUDE.md 13)", path)
+		return fmt.Sprintf("PLAN.md and docs/plan/ must not be modified by sub-agents (%s): only the orchestrator edits the plan; report the result instead (CLAUDE.md 13)", path)
 	case ".git":
 		return fmt.Sprintf(".git/ must not be modified directly by sub-agents (%s): history belongs to the orchestrator (CLAUDE.md 16.3)", path)
 	case ".claude":
@@ -162,10 +163,13 @@ func relToRoot(p, root string) (string, bool) {
 }
 
 // kindOfRel classifies a repository-relative path (letter case is ignored).
+// The plan is PLAN.md and, in the split layout, everything below docs/plan/
+// (docs/design/doc-structure.md section 5): both are kind "PLAN.md". Other
+// files named plan.md (docs/PLAN.md) are not the plan.
 func kindOfRel(rel string) string {
 	l := strings.ToLower(rel)
 	switch {
-	case l == "plan.md":
+	case l == "plan.md" || l == "docs/plan" || strings.HasPrefix(l, "docs/plan/"):
 		return "PLAN.md"
 	case l == ".ref" || strings.HasPrefix(l, ".ref/"):
 		return ".ref"
@@ -222,6 +226,16 @@ func varsToStar(s string) string {
 }
 
 func pureWild(s string) bool { return strings.Trim(s, "*") == "" }
+
+// matchesName reports whether the glob pattern (a path element, not made of "*"
+// only) can match the plain name, ignoring letter case.
+func matchesName(pattern, name string) bool {
+	if pureWild(pattern) {
+		return false
+	}
+	ok, _ := pathpkg.Match(strings.ToLower(pattern), name)
+	return ok
+}
 
 // globKind says which protected name a glob pattern (a path element) can match.
 func globKind(pattern string) string {
@@ -287,6 +301,9 @@ func protectedKind(path, cwd string, roots []string) string {
 					return k
 				}
 			}
+			if strings.EqualFold(rel, "docs") && matchesName(base, "plan") {
+				return "PLAN.md" // "docs/pl*", "docs/pla?"
+			}
 			if strings.EqualFold(rel, ".claude") && !pureWild(base) {
 				for _, n := range claudeConfigNames {
 					if ok, _ := pathpkg.Match(strings.ToLower(base), n); ok {
@@ -301,6 +318,9 @@ func protectedKind(path, cwd string, roots []string) string {
 	for i, part := range parts {
 		if k := globKind(part); k == ".ref" || k == ".git" {
 			return k
+		}
+		if i+1 < len(parts) && matchesName(part, "docs") && matchesName(parts[i+1], "plan") {
+			return "PLAN.md" // "$ROOT/docs/plan/x", "*/docs/pl*/x"
 		}
 		if !pureWild(part) {
 			if ok, _ := pathpkg.Match(strings.ToLower(part), ".claude"); ok {
@@ -334,7 +354,7 @@ func (in guardInput) protectedAny(tok string, cwds []string) string {
 func docsAllowed(path, cwd string, roots []string) bool {
 	abs := absPath(path, cwd)
 	for _, root := range roots {
-		if rel, ok := relToRoot(abs, root); ok && matchAny(docwriterAllow, rel) {
+		if rel, ok := relToRoot(abs, root); ok && matchAny(docwriterAllow, rel) && kindOfRel(rel) != "PLAN.md" {
 			return true
 		}
 	}
@@ -590,8 +610,8 @@ func commonBashRules(c simpleCmd, in guardInput, cwds *[]string) guardVerdict {
 			return deny("git %s is not allowed for sub-agents: it changes history, the index, the configuration or the work tree, and only the orchestrator does that (CLAUDE.md 16.3)", sub)
 		}
 	}
-	if planSet(c.Words) {
-		return deny("harness plan set edits PLAN.md: only the orchestrator may run it (CLAUDE.md 13)")
+	if sub := planWrites(c.Words); sub != "" {
+		return deny("harness plan %s edits PLAN.md and docs/plan/: only the orchestrator may run it (CLAUDE.md 13)", sub)
 	}
 	if shellReadsStdin(c.Words) {
 		return deny("a shell that reads its commands from stdin cannot be checked; write the command out instead")
@@ -604,15 +624,27 @@ func commonBashRules(c simpleCmd, in guardInput, cwds *[]string) guardVerdict {
 	return permit
 }
 
-// planSet reports whether the words contain "harness plan set" (the program is
-// found anywhere, so "go run ./tools/harness plan set" and wrappers match).
-func planSet(words []string) bool {
+// planWrites returns the subcommand ("set", "split", "summary --write") if the
+// words run a "harness plan" command that writes the plan files, "" otherwise.
+// The program is found anywhere, so "go run ./tools/harness plan set" and wrappers
+// match.
+func planWrites(words []string) string {
 	for i := 0; i+2 < len(words); i++ {
-		if filepath.Base(words[i]) == "harness" && words[i+1] == "plan" && words[i+2] == "set" {
-			return true
+		if filepath.Base(words[i]) != "harness" || words[i+1] != "plan" {
+			continue
+		}
+		switch sub := words[i+2]; sub {
+		case "set", "split":
+			return sub
+		case "summary":
+			for _, w := range words[i+3:] {
+				if w == "--write" || w == "-write" || strings.HasPrefix(w, "--write=") || strings.HasPrefix(w, "-write=") {
+					return "summary --write"
+				}
+			}
 		}
 	}
-	return false
+	return ""
 }
 
 // shellReadsStdin reports whether the command is a shell that runs what it

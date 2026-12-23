@@ -38,7 +38,7 @@ events (the JSON input arrives on stdin):
   session-start    print the tasks in progress, the ready tasks and .harness/handoff.md
   subagent-start   add the main tree's .ref/ path and role notes to a fa-* sub-agent's context
   pre-tool         guard Edit/Write/MultiEdit/NotebookEdit/Bash calls of sub-agents (exit 2 = deny)
-  post-edit        gofmt edited Go files; lint PLAN.md after an edit (exit 2 = report problems)
+  post-edit        gofmt edited Go files; lint the plan after an edit of PLAN.md or docs/plan/ (exit 2 = report problems)
   subagent-stop    validate the harness-report, run verify-quick and the scope check; send the
                    agent back ({"decision":"block"}) up to 3 times
 `
@@ -368,7 +368,7 @@ func (c *cli) hookSessionStart(in *hookInput) int {
 	}
 	var b strings.Builder
 	if data, err := os.ReadFile(filepath.Join(root, "PLAN.md")); err == nil {
-		p := ParsePlan(string(data))
+		p := ParsePlanFS("PLAN.md", string(data), dirFS(root))
 		var doing []*Task
 		for _, t := range p.Tasks {
 			if t.Status == StatusDoing {
@@ -376,7 +376,7 @@ func (c *cli) hookSessionStart(in *hookInput) int {
 			}
 		}
 		ready := p.Ready()
-		b.WriteString("[harness] PLAN.md status\n")
+		b.WriteString("[harness] plan status (PLAN.md and docs/plan/)\n")
 		if len(doing) > 0 {
 			b.WriteString("in progress:\n")
 			for _, t := range doing {
@@ -416,7 +416,7 @@ var roleNotes = map[string]string{
 		"harness-report, runs scripts/verify-quick and checks the scope of your brief.",
 	"review": "You are read-only: file edits are denied and Bash is limited to read-only commands (git diff/log/show, go test/vet, " +
 		"./scripts/harness plan show, ...). Report findings with file:line and a failure scenario.",
-	"docs": "You may edit only docs/**, README.md, CHANGELOG.md, NOTICE and examples/**/README.md, and you have no Bash. " +
+	"docs": "You may edit only docs/** (except docs/plan/**, which is the plan), README.md, CHANGELOG.md, NOTICE and examples/**/README.md, and you have no Bash. " +
 		"State only facts given in your brief or found in the source; list anything unverified in followups.",
 }
 
@@ -436,7 +436,7 @@ func (c *cli) hookSubagentStart(in *hookInput) int {
 	ctx := fmt.Sprintf("[harness] You are %s (role %q).\n"+
 		"- Reference implementations (read-only, outside any worktree): %s\n"+
 		"- Main working tree: %s\n"+
-		"- Do not edit PLAN.md and do not run git commit/push/reset/rebase/checkout --/clean: hooks deny them and the orchestrator does them.\n"+
+		"- Do not edit PLAN.md or docs/plan/ (the plan) and do not run git commit/push/reset/rebase/checkout --/clean: hooks deny them and the orchestrator does them.\n"+
 		"- End your final message with a ```harness-report block (CLAUDE.md 16.6) whose role is %q.\n"+
 		"- %s",
 		in.AgentType, role, filepath.Join(root, ".ref"), root, role, roleNotes[role])
@@ -484,7 +484,7 @@ func (c *cli) hookPostEdit(in *hookInput) int {
 	case ".ref":
 		return 0
 	case "PLAN.md":
-		return c.lintPlanFile(abs)
+		return c.lintPlanFile(planIndexOf(abs, roots))
 	}
 	if goFileRe.MatchString(abs) && !pathHasElement(abs, "testdata") {
 		if out, err := c.execCmd(filepath.Dir(abs), time.Minute, "gofmt", "-w", abs); err != nil {
@@ -503,7 +503,23 @@ func pathHasElement(p, elem string) bool {
 	return false
 }
 
-// lintPlanFile reports lint errors of a PLAN.md to Claude (exit 2); warnings are ignored.
+// planIndexOf returns the PLAN.md that an edited plan file belongs to: the file
+// itself if it is a PLAN.md, else the PLAN.md of the repository root that holds
+// it (the file is below docs/plan/).
+func planIndexOf(abs string, roots []string) string {
+	if strings.EqualFold(filepath.Base(abs), "PLAN.md") {
+		return abs
+	}
+	for _, root := range roots {
+		if rel, ok := relToRoot(abs, root); ok && kindOfRel(rel) == "PLAN.md" {
+			return filepath.Join(root, "PLAN.md")
+		}
+	}
+	return abs
+}
+
+// lintPlanFile reports lint errors of the plan (PLAN.md and the files it links) to
+// Claude (exit 2); warnings are ignored.
 func (c *cli) lintPlanFile(path string) int {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -511,7 +527,7 @@ func (c *cli) lintPlanFile(path string) int {
 		return 0
 	}
 	var errs []string
-	for _, i := range ParsePlan(string(data)).Lint() {
+	for _, i := range ParsePlanFS(filepath.Base(path), string(data), dirFS(filepath.Dir(path))).Lint() {
 		if !i.Warning {
 			errs = append(errs, "  - "+i.String())
 		}
@@ -519,6 +535,6 @@ func (c *cli) lintPlanFile(path string) int {
 	if len(errs) == 0 {
 		return 0
 	}
-	fmt.Fprintf(c.err, "harness plan lint: PLAN.md has %d error(s) after this edit; fix them (./scripts/harness plan lint):\n%s\n", len(errs), strings.Join(errs, "\n"))
+	fmt.Fprintf(c.err, "harness plan lint: the plan (PLAN.md and docs/plan/) has %d error(s) after this edit; fix them (./scripts/harness plan lint):\n%s\n", len(errs), strings.Join(errs, "\n"))
 	return 2
 }

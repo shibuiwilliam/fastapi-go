@@ -1,0 +1,44 @@
+# P10 GraphQL（M5）
+
+索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+
+- [ ] **P10-01** GraphQL の設計を確定する — deps: P3-10, P0-05 — agent: `design`
+  - 内容: `docs/design/graphql.md` に API、型の対応表、実行モデル、トランスポートを書く。gqlparser を採用する理由を ADR として残す。
+  - DoD: 設計を確定し、決定ログ D-007 を更新している。
+- [ ] **P10-02** スキーマビルダ — deps: P10-01, P1-02 — agent: `impl`
+  - 内容:
+    - Go の型を GraphQL の型に写像する: object、input、enum、scalar（ID、DateTime、JSON、Upload）、interface、union。
+    - nullability の規則、description、deprecation。
+    - SDL を生成し、gqlparser でロードする。
+  - DoD: SDL の golden が一致する。
+- [ ] **P10-03** リゾルバの登録 — deps: P10-02 — agent: `impl`
+  - 内容:
+    - Query / Mutation / Subscription のルートフィールドを、引数 struct（`arg` タグ、制約タグ、`depends`）で定義できるようにする。
+    - フィールドリゾルバ（メソッドまたは `Field[T]`）。
+  - DoD: 登録時の検証テストが通る。
+- [ ] **P10-04** 実行器 — deps: P10-03 — agent: `impl`
+  - 内容:
+    - CollectFields、フラグメント、ディレクティブ（@skip / @include / @deprecated）、変数の型変換、null 伝播、エラーの path / locations / extensions。
+    - クエリは上限付きで並列実行し、mutation は直列に実行する。
+  - DoD: 仕様の例（graphql-js の主要テスト相当）が通る。
+- [ ] **P10-05** DI と検証の統合 — deps: P10-04, P3-04 — agent: `impl`
+  - 内容: operation 単位のリクエストスコープのキャッシュ、`*Request` へのアクセス、security。制約違反は `BAD_USER_INPUT` にする。
+  - DoD: REST と同じ依存を GraphQL でも使える。
+- [ ] **P10-06** DataLoader — deps: P10-05 — agent: `impl`
+  - 内容: `NewLoader[K, V]`。batch window、リクエスト単位のキャッシュ、エラーの個別伝播。
+  - DoD: N+1 が解消することをテストで確認する。
+- [ ] **P10-07** introspection・GraphiQL・SDL のエクスポート — deps: P10-04 — agent: `impl`
+  - 内容: GraphiQL は CDN から読み込む。SDL はエンドポイントと CLI でエクスポートできるようにする。
+  - DoD: introspection の golden が一致する。
+- [ ] **P10-08** HTTP トランスポート — deps: P10-04 — agent: `impl`
+  - 内容:
+    - GraphQL over HTTP 仕様: GET / POST、`application/graphql-response+json`、ステータスコードの規則。
+    - 深さと複雑度の制限。
+    - APQ とバッチ処理はオプションにする。
+  - DoD: 仕様に準拠していることをテストで確認する。
+- [ ] **P10-09** Subscriptions — deps: P10-08, P9-05, P5-06 — agent: `impl`
+  - 内容: WebSocket 上の graphql-transport-ws と、graphql-sse。
+  - DoD: プロトコルテストが通る。
+- [ ] **P10-10** telemetry・サンプル・ベンチマーク — deps: P10-09 — agent: `impl`
+  - 内容: telemetry のフック、`examples/graphql`、ベンチマーク（並列解決の効果を測る）。
+  - DoD: 結果を記録している。

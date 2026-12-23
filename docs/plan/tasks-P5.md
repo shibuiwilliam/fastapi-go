@@ -1,0 +1,63 @@
+# P5 リクエスト / レスポンス拡張（M3）
+
+索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+
+- [ ] **P5-01** form と file — deps: P2-07, P1-12 — agent: `impl`
+  - 内容:
+    - Form フィールドと form model（extra、form model の union）。
+    - `*UploadFile` / `[]*UploadFile` / `[]byte`。空のファイル入力は欠損として扱う。
+    - ExitStack で close する。
+    - form_limits の継承（キーごとに独立して継承する）。
+    - 制限を超えたら 400。
+  - DoD: request-forms、request-files、request-forms-and-files、request-form-models が一致する。
+- [ ] **P5-02** body limits — deps: P2-11 — agent: `impl`
+  - 内容:
+    - max_body_size を app / router / include / route で指定できる。最も内側の指定が勝つ。
+    - Content-Length で早期に拒否する。chunked の場合は読んだバイト数で判定する。
+    - ハンドラが body を読まなかった場合でも、送信開始時に 413 へ差し替える。
+    - 413 の JSON を返す。マウント先のアプリも制限を継承する。
+  - DoD: request-body-limits の全ケースが一致する。
+- [ ] **P5-03** StreamingResponse — deps: P2-02 — agent: `impl`
+  - 内容: `iter.Seq[[]byte]` や `io.Reader` を受け付け、チャンクごとに Flush する。切断は ctx で検知して停止する。
+  - DoD: stream-data の互換テストが通る。
+- [ ] **P5-04** FileResponse — deps: P2-02 — agent: `impl`
+  - 内容:
+    - ヘッダ: `etag`（mtime と size の md5）、`last-modified`、RFC 5987 の content-disposition、`accept-ranges`。
+    - Range: 単一範囲と複数範囲（`multipart/byteranges`）、マージ、上限 100、416 / 400 の各条件、If-Range（弱い ETag は無効）、GET / HEAD のみ対象、status=200 のときのみ。
+    - `http.ServeContent` は挙動が異なるので使わない。
+  - DoD: Starlette の FileResponse テスト相当と、Range ヘッダの fuzz テストが通る。
+- [ ] **P5-05** JSON Lines のストリーミング — deps: P2-08 — agent: `impl`
+  - 内容:
+    - `iter.Seq[T]` / `iter.Seq2[T, error]` / `<-chan T` を受け付ける。
+    - 型付きのアイテムは compact で出す。型なしは jsonable で、Python の `json.dumps` 互換の区切り文字にし、NaN は null にする。
+    - アイテムごとに Flush し、producer goroutine で背圧をかける。
+  - DoD: stream-json-lines が一致する。
+- [ ] **P5-06** Server-Sent Events — deps: P5-05 — agent: `impl`
+  - 内容:
+    - `EventSourceResponse`、`ServerSentEvent`（event / id の単一行検証、retry ≥ 0、data と raw_data は排他）、`FormatSSEEvent`。
+    - keepalive: 15 秒ごとに `": ping\n\n"` を送る。
+    - バッファ 1 の channel で背圧をかける。ヘッダは `Cache-Control: no-cache` と `X-Accel-Buffering: no`。
+  - DoD: server-sent-events が一致する（ワイヤ形式の golden）。
+- [ ] **P5-07** BackgroundTasks — deps: P2-08 — agent: `impl`
+  - 内容:
+    - レスポンス完了後に逐次実行する。途中でエラーが起きたら残りのタスクを止めてログを出す。
+    - ctx は `context.WithoutCancel` でリクエストから切り離す。
+    - app のタスクレジストリで追跡し、shutdown 時に完了を待つ（P8-04 と連携）。
+    - 上限付きワーカープールをオプションで用意する。
+  - DoD: background-tasks が一致する。shutdown 時に待機することをテストで確認する。
+- [ ] **P5-08** レスポンス操作 — deps: P2-08 — agent: `impl`
+  - 内容:
+    - 注入した `*Response` で Cookie・ヘッダ・ステータスを変更する。
+    - additional-status-codes、response-directly。
+    - custom-response: default_response_class、HTMLResponse などで非 Responder の値を描画する。
+  - DoD: 各 advanced ページが一致する。
+- [ ] **P5-09** チュートリアル互換テスト（バッチ 2） — deps: P5-01〜P5-08 — agent: `test`
+  - 内容: 次のページを `examples/` に移植し、golden と比較する。
+    - request-forms、request-files、request-forms-and-files、request-form-models
+    - background-tasks、stream-json-lines、server-sent-events
+    - custom-response、response-cookies、response-headers、response-change-status-code
+    - request-body-limits、strict-content-type、stream-data、json-base64-bytes
+  - DoD: golden が一致する。
+- [ ] **P5-10** `[]byte` の base64 JSON 表現 — deps: P1-08 — agent: `impl`
+  - 内容: Pydantic の `val_json_bytes` / `ser_json_bytes` に相当するタグ（`format:"base64"`）を実装し、schema に `contentEncoding` を出す。
+  - DoD: json-base64-bytes が一致する。

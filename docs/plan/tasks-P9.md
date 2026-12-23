@@ -1,0 +1,43 @@
+# P9 WebSocket（M3）
+
+索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+
+- [x] **P9-01** `internal/wsproto`: RFC 6455 — deps: P1-11 — agent: `impl`（2026-12-23 完了。RFC 6455 のみ。permessage-deflate・Autobahn は別タスク。1005/1006 の対応は上位層で）
+  - 内容:
+    - サーバ側のハンドシェイク、フレーミング、フラグメンテーション、制御フレーム。
+    - UTF-8 の検証（違反は 1007）、最大サイズ（超過は 1009）。
+    - close ハンドシェイク（エコーを 10 秒待つ）。
+  - DoD: 単体テストと fuzz テスト（フレームパーサ）が通る。
+- [x] **P9-02** permessage-deflate（RFC 7692） — deps: P9-01 — agent: `impl`（2026-12-23 完了。Autobahn 12/13 は別タスク。window bits の方針は D-039。compat 記録待ち）
+  - 内容: ネゴシエーションを実装する。stdlib の flate は窓サイズを指定できないので、その制約に対応し、compat.md に記録する。
+  - DoD: Autobahn の 12.* / 13.* 相当が通る。
+- [ ] **P9-03** keepalive と shutdown — deps: P9-01 — agent: `impl`
+  - 内容:
+    - ping の間隔（RTT を考慮）と timeout（超過は 1011）。
+    - shutdown 時に 1012 を送る。
+    - hijack 済み接続のレジストリ（P8-04 と連携）。
+  - DoD: synctest のテストが通る。
+- [ ] **P9-04** `fastapi.WebSocket` API — deps: P9-01, P2-01 — agent: `impl`
+  - 内容:
+    - 状態（CONNECTING / CONNECTED / RESPONSE / DISCONNECTED）。
+    - Accept（サブプロトコル、ヘッダ）。
+    - Receive / Send（text / bytes / json。mode は text または binary）。
+    - `IterText` などのイテレータ（`iter.Seq2`）、Close。
+    - accept 前に HTTP レスポンスを返す denial response。
+    - `WebSocketDisconnect` と、切断後の誤用を示すエラー。
+  - DoD: Starlette の websockets テスト相当が通る。
+- [ ] **P9-05** WebSocket ルートと DI — deps: P9-04, P3-06 — agent: `impl`
+  - 内容:
+    - `WebSocketRoute(r, path, h)` で path / query / header / cookie / depends / security を使えるようにする。
+    - `WebSocketRequestValidationError`: 1008 で close し、reason は JSON で 123 バイト以内に収める。
+    - `WebSocketException` を扱う。
+  - DoD: advanced/websockets が一致する。
+- [ ] **P9-06** TestClient の `WebSocketConnect` — deps: P9-05, P2-13 — agent: `impl`
+  - 内容: in-memory の接続で動かす。send / receive の各メソッド、denial response の検査、close を用意する。
+  - DoD: testing-websockets が一致する。
+- [ ] **P9-07** Autobahn TestSuite — deps: P9-02 — agent: `test`
+  - 内容: docker で動かす CI ジョブを追加する（任意実行）。
+  - DoD: fuzzingclient のレポートで全項目が OK（または non-strict）になる。
+- [ ] **P9-08** WebSocket と uvicorn 設定の連携 — deps: P9-03, P8-01 — agent: `impl`
+  - 内容: ws_max_size、ws_ping_interval / timeout、ws_per_message_deflate を、サーバ情報としてリクエストの context 経由でアプリに渡す（素の net/http で動かすときは既定値を使う）。
+  - DoD: 設定が反映されることを確認するテストが通る。

@@ -336,7 +336,7 @@ func (c *cli) gateChecks(root string, in *hookInput, pr *parsedReport, role stri
 		}
 	}
 
-	// scope: the reported files must be inside the brief's scope, and PLAN.md and .ref/ are never allowed
+	// scope: the reported files must be inside the brief's scope, and PLAN.md, docs/plan/ and .ref/ are never allowed
 	if viol := reportedViolations(files, latestScope(root, pr.Task, role)); len(viol) > 0 {
 		for i := range viol {
 			viol[i] = "  - " + viol[i]

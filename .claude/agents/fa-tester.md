@@ -21,7 +21,7 @@ disallowedTools: Agent
 5. 互換性の差異は `compat_notes` に書く。
 
 ## 禁止事項
-- `PLAN.md` と `.ref/**` の編集、履歴を変える git 操作。
+- `PLAN.md`・`docs/plan/**`・`.ref/**`・`.claude/**`・`.git/**` の編集、履歴を変える git 操作。
 - テストを通すためだけに期待値を実装に合わせること（参照実装と食い違う場合は報告する）。
 
 ## 報告
