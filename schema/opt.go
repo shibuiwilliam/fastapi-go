@@ -1,5 +1,7 @@
 package schema
 
+import "reflect"
+
 // Opt is a three-state field: unset, null or a value. It is the Go counterpart
 // of a pydantic field whose "set" status matters (model_fields_set,
 // exclude_unset) and of PATCH-style partial updates.
@@ -42,3 +44,37 @@ func (o Opt[T]) MarshalJSON() ([]byte, error) { panic(notImplemented) }
 
 // UnmarshalJSON implements json.Unmarshaler.
 func (o *Opt[T]) UnmarshalJSON(data []byte) error { panic(notImplemented) }
+
+// optAccessor lets the decoder and the serializer read and write an Opt[T]
+// through reflection, which cannot reach its unexported fields. Use optAccess to
+// get one from an addressable reflect.Value of an Opt type.
+type optAccessor interface {
+	// optStateOf returns whether the field is unset, null or holds a value.
+	optStateOf() optState
+	// optSetState sets the state; optUnset and optNull also zero the value.
+	optSetState(s optState)
+	// optValuePtr returns a *T pointing at the stored value, for decoding into
+	// it or reading from it. The state must be set to optValue by the caller.
+	optValuePtr() any
+}
+
+func (o *Opt[T]) optStateOf() optState { return o.state }
+
+func (o *Opt[T]) optSetState(s optState) {
+	o.state = s
+	if s != optValue {
+		var zero T
+		o.value = zero
+	}
+}
+
+func (o *Opt[T]) optValuePtr() any { return &o.value }
+
+// optAccess returns the accessor of v, an addressable value of type Opt[T].
+func optAccess(v reflect.Value) (optAccessor, bool) {
+	if !v.CanAddr() {
+		return nil, false
+	}
+	a, ok := v.Addr().Interface().(optAccessor)
+	return a, ok
+}

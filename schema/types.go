@@ -1,0 +1,263 @@
+package schema
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"sync/atomic"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
+)
+
+// Kind classifies a compiled type. It is the discriminator that the decoder,
+// the validator, the serializer and the JSON Schema generator switch on.
+type Kind uint8
+
+// The kinds of compiled types.
+const (
+	KindInvalid  Kind = iota
+	KindAny           // any (the empty interface) and json.RawMessage; JSON Schema {}
+	KindBool          // bool
+	KindInt           // int, int8 ... int64
+	KindUint          // uint, uint8 ... uint64
+	KindFloat         // float32, float64
+	KindString        // string
+	KindBytes         // []byte (a slice of bytes; arrays of bytes are KindArray)
+	KindTime          // time.Time (pydantic: datetime)
+	KindDuration      // time.Duration (pydantic: timedelta)
+	KindUUID          // schema.UUID (pydantic: UUID)
+	KindIP            // netip.Addr (pydantic: IPvAnyAddress)
+	KindPrefix        // netip.Prefix (pydantic: IPvAnyNetwork)
+	KindURL           // url.URL (pydantic: AnyUrl)
+	KindText          // a custom scalar: *T implements encoding.TextUnmarshaler
+	KindEnum          // a named type implementing Enum (pydantic: Enum)
+	KindPtr           // *T (pydantic: Optional[T])
+	KindOpt           // Opt[T] (unset / null / value)
+	KindSlice         // []T (pydantic: list[T])
+	KindArray         // [N]T (pydantic: tuple[T, ...N])
+	KindMap           // map[K]V (pydantic: dict[K, V])
+	KindStruct        // a struct (pydantic: BaseModel)
+)
+
+var kindNames = [...]string{
+	KindInvalid: "invalid", KindAny: "any", KindBool: "bool", KindInt: "int", KindUint: "uint",
+	KindFloat: "float", KindString: "string", KindBytes: "bytes", KindTime: "time",
+	KindDuration: "duration", KindUUID: "uuid", KindIP: "ip", KindPrefix: "prefix", KindURL: "url",
+	KindText: "text", KindEnum: "enum", KindPtr: "ptr", KindOpt: "opt", KindSlice: "slice",
+	KindArray: "array", KindMap: "map", KindStruct: "struct",
+}
+
+// String returns the lower-case name of the kind.
+func (k Kind) String() string {
+	if int(k) < len(kindNames) {
+		return kindNames[k]
+	}
+	return fmt.Sprintf("Kind(%d)", k)
+}
+
+// TypeName is the declared name of a defined Go type, or a type expression
+// inside the type arguments of one. It is metadata only: the naming rules for
+// JSON Schema components (docs/reference/pydantic.md §4.7, decision P1-14) are
+// applied by later stages. The zero value means the type is unnamed (a
+// predeclared type, a literal slice, an anonymous struct ...).
+//
+// Type arguments are parsed from the string reflect prints, because reflect
+// cannot return them as types. An argument is itself a TypeName:
+//
+//   - a defined type: PkgPath "github.com/x/m", Name "Item" (and Args for a
+//     generic one);
+//   - a predeclared type: PkgPath "", Name "int";
+//   - a composite type: Name "*" (one Arg), "[]" (one Arg), "[N]" such as "[3]"
+//     (one Arg) or "map" (two Args: key, value);
+//   - func, struct, interface and chan types: Name is the literal text, with no
+//     Args.
+type TypeName struct {
+	// PkgPath is the import path of the declaring package.
+	PkgPath string
+	// Name is the type name without type arguments ("Page" for Page[Item]).
+	Name string
+	// Args holds the type arguments of an instantiated generic type.
+	Args []TypeName
+}
+
+// String returns the name as Go would write it without package qualifiers:
+// "Item", "Page[Item]", "Pair[string,[]Item]".
+func (n TypeName) String() string {
+	arg := func(i int) string {
+		if i < len(n.Args) {
+			return n.Args[i].String()
+		}
+		return ""
+	}
+	switch {
+	case n.PkgPath == "" && n.Name == "*" && len(n.Args) == 1:
+		return "*" + arg(0)
+	case n.PkgPath == "" && n.Name == "[]" && len(n.Args) == 1:
+		return "[]" + arg(0)
+	case n.PkgPath == "" && n.Name == "map" && len(n.Args) == 2:
+		return "map[" + arg(0) + "]" + arg(1)
+	case n.PkgPath == "" && len(n.Args) == 1 && isArrayName(n.Name):
+		return n.Name + arg(0)
+	case len(n.Args) == 0:
+		return n.Name
+	}
+	parts := make([]string, len(n.Args))
+	for i := range n.Args {
+		parts[i] = n.Args[i].String()
+	}
+	return n.Name + "[" + strings.Join(parts, ",") + "]"
+}
+
+// Hooks records which customisation interfaces a type implements. The method
+// set of the pointer type is consulted, so a pointer-receiver method counts:
+// decoding always has an addressable destination.
+type Hooks struct {
+	// Validate: the type implements Validator.
+	Validate bool
+	// TextUnmarshal / TextMarshal: encoding.TextUnmarshaler / TextMarshaler.
+	TextUnmarshal, TextMarshal bool
+	// JSONUnmarshal / JSONMarshal: json.Unmarshaler / json.Marshaler.
+	JSONUnmarshal, JSONMarshal bool
+}
+
+// EnumValue is one member of an Enum type.
+type EnumValue struct {
+	// Value is the canonical value: string, int64, uint64 or float64 according
+	// to the enum's base kind.
+	Value any
+	// Go is the member as a value of the enum type itself.
+	Go reflect.Value
+}
+
+// EnumInfo describes a type that implements Enum.
+type EnumInfo struct {
+	// Base is KindString, KindInt, KindUint or KindFloat.
+	Base Kind
+	// Values are the members in declaration (EnumValues) order.
+	Values []EnumValue
+}
+
+// Field is one member of a struct type (pydantic: a model field).
+type Field struct {
+	// Name is the external name: the json tag name, else snake_case of GoName
+	// (docs/design/api.md §4.1).
+	Name string
+	// GoName is the Go field name.
+	GoName string
+	// Index is the path for reflect.Value.FieldByIndex; it has more than one
+	// element for fields promoted from embedded structs.
+	Index []int
+	// Type is the field's type with the field's constraint tags applied. It is
+	// the shared canonical node when there are no constraints, otherwise a
+	// derived copy (see Type.Base).
+	Type *Type
+	// Required follows docs/design/api.md §4.2: not a pointer or Opt and no
+	// default, or a pointer / Opt tagged required.
+	Required bool
+	// Meta holds default, title, description, examples, format, deprecated and
+	// hidden. Defaults are kept as the raw tag text; they are converted when
+	// the decoder is built.
+	Meta reflectx.Meta
+	// JSON holds the options of the json tag (omitempty, omitzero, string).
+	JSON reflectx.JSONTag
+	// Source is the source tag of a field returned by CompileField (path,
+	// query, ...); SourceNone for a member of a model.
+	Source Source
+}
+
+// Value returns the field's value inside root (a struct value), following Index
+// through embedded structs. A nil embedded pointer on the way is allocated when
+// alloc is true (root must then be addressable); otherwise ok is false.
+func (f *Field) Value(root reflect.Value, alloc bool) (v reflect.Value, ok bool) {
+	rf := reflectx.Field{Index: f.Index}
+	return rf.Value(root, alloc)
+}
+
+// Type is a compiled Go type: the common representation that decoding,
+// validation, serialization and JSON Schema generation are built on. Nodes are
+// immutable after Compile returns, shared between all types that mention them
+// and compared by pointer identity: Compile returns the same node for the same
+// reflect.Type, and a recursive type's node refers back to itself.
+type Type struct {
+	// Kind is the kind of the type.
+	Kind Kind
+	// GoType is the Go type this node describes.
+	GoType reflect.Type
+	// Name is the declared name; zero for unnamed types.
+	Name TypeName
+	// Bits is the size in bits of KindInt, KindUint and KindFloat (and of a
+	// numeric KindEnum); 0 for the others.
+	Bits int
+	// Len is the length of a KindArray.
+	Len int
+	// Elem is the pointee (KindPtr), the Opt's value type (KindOpt), the
+	// element (KindSlice, KindArray) or the value type (KindMap).
+	Elem *Type
+	// Key is the key type of a KindMap.
+	Key *Type
+	// Fields are the members of a KindStruct in declaration order, with
+	// untagged embedded structs flattened.
+	Fields []*Field
+	// Config is the model configuration of a KindStruct (the blank field).
+	Config reflectx.ModelConfig
+	// Enum describes a KindEnum.
+	Enum *EnumInfo
+	// Constraints holds the constraint tags of the field this node was derived
+	// for (gt, ge, min_length, pattern, ...). Always nil on canonical nodes.
+	Constraints *reflectx.Constraints
+	// Literal lists the members of an `enum:"a,b"` tag converted to the type
+	// (string, int64, uint64, float64 or bool): pydantic's Literal.
+	Literal []any
+	// Hooks records the customisation interfaces the type implements.
+	Hooks Hooks
+	// Base is the canonical node a field-specific node was derived from; nil
+	// on canonical nodes.
+	Base *Type
+
+	byName map[string]int
+	cells  [numStages]atomic.Pointer[cell]
+}
+
+// Nullable reports whether the type accepts null: a pointer, an Opt or any.
+func (t *Type) Nullable() bool {
+	return t.Kind == KindPtr || t.Kind == KindOpt || t.Kind == KindAny
+}
+
+// FieldByName returns the struct member with the external name, or nil.
+func (t *Type) FieldByName(name string) *Field {
+	if i, ok := t.byName[name]; ok {
+		return t.Fields[i]
+	}
+	return nil
+}
+
+// derive returns a copy of the canonical node t that the caller specialises
+// (Constraints, Literal, Elem). Base points at t. The copy gets its own stage
+// cells. Fields are copied one by one rather than with *t = *u because Type
+// contains atomics (go vet copylocks); the test
+// TestDeriveCopiesEveryField keeps this list in step with the struct.
+func (t *Type) derive() *Type {
+	return &Type{
+		Kind: t.Kind, GoType: t.GoType, Name: t.Name, Bits: t.Bits, Len: t.Len,
+		Elem: t.Elem, Key: t.Key, Fields: t.Fields, Config: t.Config, Enum: t.Enum,
+		Constraints: t.Constraints, Literal: t.Literal, Hooks: t.Hooks,
+		Base: t, byName: t.byName,
+	}
+}
+
+// Source identifies where a value comes from (path, query, header, cookie,
+// body, form, file). It is the tag-key enumeration of the analysis layer,
+// re-exported so that callers of CompileWith and CompileField can name it.
+type Source = reflectx.Source
+
+// The sources. SourceNone and SourceBody both mean a body (JSON) model.
+const (
+	SourceNone   = reflectx.SourceNone
+	SourcePath   = reflectx.SourcePath
+	SourceQuery  = reflectx.SourceQuery
+	SourceHeader = reflectx.SourceHeader
+	SourceCookie = reflectx.SourceCookie
+	SourceBody   = reflectx.SourceBody
+	SourceForm   = reflectx.SourceForm
+	SourceFile   = reflectx.SourceFile
+)

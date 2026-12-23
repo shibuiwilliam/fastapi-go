@@ -108,6 +108,13 @@ grpcx.Unary(svc, "GetItem", getItem)
 `Opt[T]`（`Some` / `Null` / `IsSet` / `IsNull` / `Get` / `IsZero` / JSON）、`Loc`、`ErrorDetail`、`ValidationError`、`NewValidationError`、`CustomError`、`NewCustomError`、`Validator`、`Enum`、`Mode`（`ModeValidation` / `ModeSerialization`）、`DumpOption`（`ExcludeUnset` / `ExcludeDefaults` / `ExcludeNone` / `Include` / `Exclude`）、`TypeAdapter[T]`（`NewTypeAdapter` / `Validate` / `ValidateJSON` / `DumpJSON` / `JSONSchema`）。
 
 - `Opt[T]` は `IsZero` を持つので、`json:"x,omitzero"`（Go 1.24 以降）で未設定を省ける。
+- **型モデル（P1-02）**:
+  - `Compile(reflect.Type) (*Type, error)` / `CompileFor[T]()`: 型をコンパイルして `reflect.Type` 単位でキャッシュする（キャッシュヒットは lock-free・0 alloc）。再帰型のノードは自分自身を指す。
+  - `CompileWith(t, src Source) (*Type, error)`: struct を `src` のモデルとしてコンパイルする。メンバー名は json タグ、なければ snake_case。`SourceHeader` は kebab-case。キャッシュのキーは (型, source)。`Compile(t)` は `SourceBody` に相当する。
+  - `CompileField(reflect.StructField) (*Field, error)`: 入力 struct の 1 フィールド（例: `` ItemID int `path:"item_id" ge:"1"` ``）から、制約タグを適用した派生ノード（`Field.Type`。`Base` が共有ノード）と名前・必須・Meta・Source を得る。パラメータコンパイラ（P2-05）が使う入口。ソースを持たないフィールドは body モデルのメンバーとして扱う。
+  - 型: `Type`（`Kind`、`GoType`、`Name TypeName`、`Elem` / `Key`、`Fields`、`Config`、`Enum`、`Constraints`、`Literal`、`Hooks`、`Base`）、`Field`（`Value(root, alloc)` を持つ）、`Source`（= `reflectx.Source` の別名と定数）、`CompileError`。
+  - ステージ別の成果物（decoder / encoder / schema）は `Builder[T]`（`NewBuilder(stage, fill)` / `Build(*Type)`）と `Session[T]`（fill 関数内の `Build`）で作る。再帰型は構築中の `*T` を参照する 2 相構築で、`Builder.Build` が返す成果物は常に完成している。fill の panic はエラーとして返り、その呼び出しで確保した成果物はすべて破棄される。
+  - 制約タグは pydantic の `constraint_schema_pairings` に従って型に付けられる（数値: 全部、datetime: gt/ge/lt/le、timedelta: 数値、文字列: 長さと pattern、bytes / slice / map: 長さ、URL: max_length）。slice / map への数値制約は Build 時エラー。要素への制約を書く手段は P2-05 の設計課題。
 - `ErrorDetail.Ctx` は `map[string]any` にした。ctx のキー順は JSON の意味に影響しないが、バイト一致まで求めるかは P1-03 で決める（§12）。
 
 ### 2.3 `security`

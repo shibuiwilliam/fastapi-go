@@ -233,6 +233,22 @@ func BuildPlan(t reflect.Type, o Options) (*Plan, error) {
 	return &Plan{Type: t, Fields: b.fields}, nil
 }
 
+// NewField analyses one struct field in isolation: the field's tags are parsed
+// and its name, source and required-ness are derived exactly as BuildPlan does
+// for a field of an input struct (a field without a source tag is analysed as
+// a member of a body model). Index is sf.Index. It is how a caller that has a
+// single parameter field (for example one scalar with `path:"id" ge:"1"`)
+// gets the same Field a plan would contain. Injection types are not
+// classified: use Options.Inject on the type first.
+func NewField(sf reflect.StructField, o Options) (Field, error) {
+	ft, err := ParseFieldTags(string(sf.Tag))
+	if err != nil {
+		return Field{}, err
+	}
+	b := &builder{o: o, visiting: map[reflect.Type]bool{}}
+	return b.newField(sf, sf.Index, ft)
+}
+
 // ModelPlan is the analysed form of a model struct (a body model or a param
 // model): its members and its blank-field configuration.
 type ModelPlan struct {
