@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Fail if any Go file of this module is not gofmt-formatted. Never rewrites files.
+# Covers tracked and untracked (non-ignored) files, so .ref/ and .harness/ are skipped.
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 1
+
+files=()
+while IFS= read -r f; do
+	[ -f "$f" ] && files+=("$f")
+done < <(git ls-files --cached --others --exclude-standard -- '*.go')
+
+if [ "${#files[@]}" -eq 0 ]; then
+	exit 0
+fi
+
+out="$(gofmt -l "${files[@]}")" || exit 1
+if [ -n "$out" ]; then
+	echo "gofmt needed for (run 'make fmt'):" >&2
+	echo "$out" >&2
+	exit 1
+fi

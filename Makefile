@@ -8,10 +8,10 @@ UVICORN_SHA   := 2a9369d442e16d565f51f70d3520dfd7cfcbc87b
 # pydantic v2.14.4 (bundles pydantic-core 2.50.5 under pydantic-core/).
 PYDANTIC_SHA  := 1642a816171707dd8c58da6fff8061a59348402c
 
-.PHONY: help test lint bench cover fmt ref compat
+.PHONY: help test lint bench cover fmt ref compat fmt-check verify verify-quick harness
 
 help: ## Show targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
 
 test: ## go test -race ./...
 	go test -race ./...
@@ -47,3 +47,20 @@ ref: ## Clone/update reference implementations into .ref/ at pinned commits
 
 compat: ## Differential tests against Python FastAPI (not yet available: P0-06)
 	@echo "compat harness is not implemented yet (PLAN.md P0-06)" >&2; exit 1
+
+fmt-check: ## Fail if a Go file is not gofmt-formatted (does not rewrite)
+	@./scripts/fmt-check
+
+verify: fmt-check ## Full verification: gofmt check, vet, build, test -race, lint, plan lint
+	go vet ./...
+	go build ./...
+	go test -race ./...
+	golangci-lint run ./...
+	./scripts/harness plan lint
+
+verify-quick: ## Fast verification of changed packages only (gofmt, vet, build, test)
+	@./scripts/verify-quick
+
+harness: ## Build the harness CLI into .harness/bin/harness
+	@mkdir -p .harness/bin
+	go build -o .harness/bin/harness ./tools/harness

@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Fast verification of changed packages only (CLAUDE.md section 11 / 16.7).
+#
+# Changed Go files (git diff against HEAD, staged or not, plus untracked files)
+# are mapped to package directories. Files under testdata/ map to the owning
+# package and any change under tools/harness/ maps to its package. For each
+# package, gofmt check, go vet, go build and go test -race are run separately so
+# one broken package (for example one that another agent is still editing) does
+# not stop the others; results are aggregated and the exit status is non-zero if
+# any package failed. With no changes it succeeds without doing anything.
+#
+# Environment: VERIFY_QUICK_RACE=0 drops -race.
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 1
+
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+	echo "verify-quick: not a git repository; nothing to compare against" >&2
+	exit 1
+fi
+
+if git rev-parse --verify -q HEAD >/dev/null; then
+	changed="$(git diff --name-only HEAD --; git ls-files --others --exclude-standard)"
+else
+	changed="$(git ls-files --cached --others --exclude-standard)"
+fi
+
+dirs=""
+add_dir() {
+	case "$1" in
+	.ref/* | .harness/* | .claude/* | vendor/*) return ;;
+	esac
+	dirs="$dirs"$'\n'"$1"
+}
+
+while IFS= read -r f; do
+	[ -z "$f" ] && continue
+	case "$f" in
+	go.mod | go.sum | go.work | go.work.sum)
+		add_dir "."
+		continue
+		;;
+	esac
+	case "$f" in
+	*/testdata/*) add_dir "${f%%/testdata/*}" ;;
+	testdata/*) add_dir "." ;;
+	tools/harness/*) add_dir "tools/harness" ;;
+	*.go) d="$(dirname "$f")"; add_dir "$d" ;;
+	esac
+done <<<"$changed"
+
+pkgs="$(printf '%s\n' "$dirs" | sed '/^$/d' | sort -u)"
+
+if [ -z "$pkgs" ]; then
+	echo "verify-quick: no changed Go packages"
+	exit 0
+fi
+
+race="-race"
+[ "${VERIFY_QUICK_RACE:-1}" = "0" ] && race=""
+
+# A directory belongs to this module only if no go.mod sits between it and ROOT.
+in_root_module() {
+	local d="$1"
+	while [ "$d" != "." ] && [ "$d" != "/" ]; do
+		[ -f "$d/go.mod" ] && return 1
+		d="$(dirname "$d")"
+	done
+	return 0
+}
+
+failed=""
+count=0
+start=$SECONDS
+
+fail() { # pkg step output
+	echo "FAIL [$1] $2" >&2
+	printf '%s\n' "$3" | sed 's/^/    /' >&2
+	case " $failed " in *" $1 "*) ;; *) failed="$failed $1" ;; esac
+}
+
+while IFS= read -r d; do
+	if [ ! -d "$d" ]; then
+		echo "skip  [$d] directory no longer exists"
+		continue
+	fi
+	gofiles="$(find "$d" -maxdepth 1 -type f -name '*.go' | sort)"
+	if [ -z "$gofiles" ]; then
+		echo "skip  [$d] no Go files"
+		continue
+	fi
+	if ! in_root_module "$d"; then
+		echo "skip  [$d] belongs to a nested module"
+		continue
+	fi
+	count=$((count + 1))
+	pkg="./$d"
+	[ "$d" = "." ] && pkg="."
+
+	# shellcheck disable=SC2086
+	out="$(gofmt -l $gofiles 2>&1)"
+	rc=$?
+	if [ $rc -ne 0 ]; then
+		fail "$d" "gofmt" "$out"
+	elif [ -n "$out" ]; then
+		fail "$d" "gofmt (needs formatting; run gofmt -w)" "$out"
+	fi
+
+	out="$(go vet "$pkg" 2>&1)" || fail "$d" "go vet" "$out"
+
+	if printf '%s\n' "$gofiles" | grep -qv '_test\.go$'; then
+		out="$(go build "$pkg" 2>&1)" || fail "$d" "go build" "$out"
+	fi
+
+	# shellcheck disable=SC2086
+	out="$(go test $race "$pkg" 2>&1)" || fail "$d" "go test" "$out"
+	echo "done  [$d]"
+done <<<"$pkgs"
+
+elapsed=$((SECONDS - start))
+if [ -n "$failed" ]; then
+	echo "verify-quick: FAILED in:$failed (${count} package(s), ${elapsed}s)" >&2
+	exit 1
+fi
+echo "verify-quick: ok (${count} package(s), ${elapsed}s)"

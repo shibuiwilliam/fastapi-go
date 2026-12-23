@@ -4,7 +4,7 @@
 
 - 状態マーカー: `[ ]` 未着手 / `[~]` 着手中 / `[x]` 完了 / `[!]` ブロック中 / `[-]` 取りやめ
 - 各タスクの書式: **ID** タイトル — `deps:` 依存タスク — `agent:` 担当区分。続く行に内容と DoD（完了条件）、ref（参照箇所）を書く。
-- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08 完了）
+- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08・PH-04・PH-06・P1-11 完了）
 
 ### 担当区分（`agent:`）とモデル
 
@@ -33,8 +33,8 @@
 | Phase | 名称 | Milestone | 完了 / 総数 | 状態 |
 |---|---|---|---|---|
 | P0 | プロジェクト基盤 | M0 | 5 / 8 | 着手中 |
-| PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 3 / 12 | 着手中 |
-| P1 | 基盤ライブラリ（schema / routing / internal） | M1 | 0 / 14 | 未着手 |
+| PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 5 / 12 | 着手中 |
+| P1 | 基盤ライブラリ（schema / routing / internal） | M1 | 1 / 14 | 着手中 |
 | P2 | コア: App・Router・パラメータ・レスポンス | M1–M2 | 0 / 16 | 未着手 |
 | P3 | 依存性注入 | M2 | 0 / 10 | 未着手 |
 | P4 | OpenAPI・ドキュメント UI | M1–M2 | 0 / 8 | 未着手 |
@@ -47,7 +47,7 @@
 | P11 | gRPC | M6 | 0 / 10 | 未着手 |
 | P12 | オブザーバビリティ・CLI・DX | M7 | 0 / 6 | 未着手 |
 | P13 | 品質・性能・リリース | M8 | 0 / 8 | 未着手 |
-| **合計** | | | **8 / 151** | |
+| **合計** | | | **11 / 151** | |
 
 ### 現在のフォーカス
 まず開発ハーネスを立ち上げ、その後の P0 タスクをハーネス経由で進める。
@@ -102,7 +102,7 @@ P3/P4/P9 → P10, P11 → P12 → P13
     - `.golangci.yml` を置く。有効にするのは govet、staticcheck、errcheck、revive、gocritic、**depguard**（コアパッケージは stdlib のみ。CLAUDE.md §12）。
     - `.editorconfig` を置く。
   - DoD: `make lint` が通る。depguard の違反を検出できることを確認する。
-- [ ] **P0-04** GitHub Actions CI — deps: P0-02, P0-03 — agent: `impl`
+- [~] **P0-04** GitHub Actions CI — deps: P0-02, P0-03 — agent: `impl`
   - 内容:
     - Go 1.25 と 1.26 のマトリクスで `make test lint` を実行する（`-race` 付き）。
     - カバレッジを成果物として保存する。
@@ -181,7 +181,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
       - `set` は状態マーカー・完了日・進捗サマリ・最終更新をまとめて更新する。
       - `next` は deps を解決し、並列化できる候補を示す。
   - DoD: 現在の PLAN.md で `plan lint` が通る。パーサと `set` の golden テストがある。
-- [ ] **PH-04** `brief`・`report`・`scope`・`metrics` サブコマンド — deps: PH-03 — agent: `impl`
+- [x] **PH-04** `brief`・`report`・`scope`・`metrics` サブコマンド — deps: PH-03 — agent: `impl`（2026-12-23 完了）
   - 内容:
     - `brief`: ロール別のテンプレート（`tools/harness/templates/*.md` を embed）に、次の情報を差し込む。生成した依頼文は `.harness/runs/<ID>/` に保存する。
       - タスクの内容と DoD
@@ -208,7 +208,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
       1. サブエージェントによる PLAN.md の編集と `git commit` が拒否される。
       2. レポートが無いか壊れている場合、または verify-quick が失敗した場合に、SubagentStop で差し戻される。
       3. gofmt が自動で適用される。
-- [ ] **PH-06** Makefile の検証ターゲット — deps: P0-02, PH-03 — agent: `impl`
+- [x] **PH-06** Makefile の検証ターゲット — deps: P0-02, PH-03 — agent: `impl`（2026-12-23 完了）
   - 内容:
     - `verify`: gofmt チェック、vet、build、`test -race`、lint、`plan lint`。
     - `verify-quick`: 変更のあるパッケージだけを対象に gofmt / vet / build / test を行う。
@@ -328,7 +328,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
     - **登録順を優先**して FULL / PARTIAL を判定する（trie で候補を絞り、最小の登録インデックスを採用する）。
     - Host パターン、`url_path_for`（パラメータ集合が完全一致すること、`to_string` の検証）を実装する。
   - DoD: Starlette の routing テスト相当が通る。マッチのベンチマークで 0 alloc を目指す。
-- [ ] **P1-11** `internal/exitstack`: LIFO クリーンアップスタック — deps: P0-01 — agent: `impl`
+- [x] **P1-11** `internal/exitstack`: LIFO クリーンアップスタック — deps: P0-01 — agent: `impl`（2026-12-23 完了）
   - 内容: エラーを後続のクリーンアップに伝播し、クリーンアップ内で起きたエラーを集約する。panic 時にも実行する。
   - DoD: 順序・エラー伝播・panic 時の挙動をテストで確認する。
 - [ ] **P1-12** `internal/multipart`: 制限付き form パーサ — deps: P0-01 — agent: `impl`

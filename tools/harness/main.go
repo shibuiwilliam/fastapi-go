@@ -1,8 +1,9 @@
 // Command harness is the development harness CLI (CLAUDE.md section 16).
 //
 // It deals with the deterministic parts of the sub-agent workflow: parsing and
-// updating PLAN.md, and (in later tasks) generating briefs, validating reports,
-// checking scopes and running hooks. It uses the standard library only.
+// updating PLAN.md, generating briefs, validating and recording reports,
+// checking scopes and summarizing metrics (hooks follow in a later task). It
+// uses the standard library only.
 package main
 
 import (
@@ -15,14 +16,20 @@ import (
 const usage = `usage: harness <command> [args]
 
 commands:
-  plan    inspect and update PLAN.md (list, show, next, set, lint, summary)
+  plan     inspect and update PLAN.md (list, show, next, set, lint, summary)
+  brief    generate the request for a sub-agent: brief <ID> --role R [--scope GLOB]...
+  report   record, validate and show harness-report blocks (record, validate, show)
+  scope    snapshot the git state and check the changes (snapshot, check)
+  metrics  summarize .harness/metrics.jsonl
 
-run "harness plan help" for details.
+run "harness <command> help" for details. State lives in $HARNESS_ROOT/.harness
+(default: the directory holding PLAN.md).
 `
 
 // cli carries the process environment so that commands can be tested.
 type cli struct {
 	out, err io.Writer
+	in       io.Reader // stdin for "report record|validate"
 	now      func() time.Time
 	getenv   func(string) string
 	getwd    func() (string, error)
@@ -36,6 +43,14 @@ func (c *cli) run(args []string) int {
 	switch args[0] {
 	case "plan":
 		return c.planCmd(args[1:])
+	case "brief":
+		return c.briefCmd(args[1:])
+	case "report":
+		return c.reportCmd(args[1:])
+	case "scope":
+		return c.scopeCmd(args[1:])
+	case "metrics":
+		return c.metricsCmd(args[1:])
 	case "help", "-h", "--help":
 		fmt.Fprint(c.out, usage)
 		return 0
@@ -45,6 +60,6 @@ func (c *cli) run(args []string) int {
 }
 
 func main() {
-	c := &cli{out: os.Stdout, err: os.Stderr, now: time.Now, getenv: os.Getenv, getwd: os.Getwd}
+	c := &cli{in: os.Stdin, out: os.Stdout, err: os.Stderr, now: time.Now, getenv: os.Getenv, getwd: os.Getwd}
 	os.Exit(c.run(os.Args[1:]))
 }
