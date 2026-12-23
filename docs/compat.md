@@ -313,3 +313,44 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **メンバー名**: `json` タグの無い struct のメンバーは、`encoding/json` の Go 名ではなく snake_case にする（`api.md` §4.1）。
 - **スライス・マップへの数値制約**: gt / ge / lt / le / multiple_of を付けると Build 時にエラーになる。pydantic はビルド時には受理し、リクエスト時に TypeError で 500 になる。（理由: 要確認）
 - **制約タグの適用先**: コンテナ自身に適用し、要素には適用しない。（理由: 要確認）
+
+### 4.15 StaticFiles（P7-07）
+
+- **`..` と `//` のセグメント**: Starlette は `normpath` で正規化して配信する（`/a/../b.txt` は `b.txt`、`/static//a.css` は 200）。Go は `..`・中間の空セグメント・先頭の余分な `/`・NUL・バックスラッシュ・不正な UTF-8 を 404 にする（html モードなら `404.html`）。（理由: パストラバーサル対策を単純にし、検証しやすくするため。バックスラッシュを含むファイル名は配信できない）
+- **シンボリックリンク**: 既定（`FollowSymlinks(false)`）は `os.Root` で root 外へ出るリンクを 404 にする。絶対パスのターゲットを持つリンクは、ターゲットが root 内でも 404 になる（相対ターゲットなら通る）。Starlette は realpath で判定するため、絶対パスでも root 内なら通す。`FollowSymlinks(true)` は `os.DirFS` を使うため、プロセスが読めるどこへでも公開しうる。（理由: パストラバーサル対策を `os.Root` の保証に寄せるため）
+- **エラー応答**: 404 / 405 / 401 / 403 は handler が直接プレーンテキストで書き、App の `HTTPException` ハンドラを通らない（Starlette は通る）。想定外の FS エラーは 500 を書かずに panic する（App の ServerError 層が 500 にする。素の net/http では接続が切断される）。（理由: handler を App の外でも単体で配信できるようにしつつ、想定外のエラーは App の ServerError 層に任せるため）
+- **ゼロ mtime の FS**（`embed.FS`、`MapFS` など）: Last-Modified / ETag には Handler 生成時刻を使う。`ModTime` オプションで固定できる。複数レプリカではビルド時刻を `ModTime` で渡す。（理由: mtime がゼロのままだと Last-Modified が 0001 年になり、ETag がサイズだけで決まって、同じサイズの内容変更で古い内容の 304 を返しうるため）
+- **ディレクトリの検査**: Starlette と同じく最初のリクエストで 1 回だけ検査する。以後に `Dir` が消えたら 404 になる。`CheckDir(false)` で最初から無いときはサーバエラーになる。`New` は構築時に失敗すると panic する（Starlette は `RuntimeError`）。`Open` は error を返す。（理由: Starlette の `check_config` に合わせ、デプロイ中のディレクトリ入れ替えで panic しないため。`New` の panic は CLAUDE.md §3.7 の登録時のプログラミングエラー）
+- **html モードの 307**: Location は絶対 URL。`(*App).Mount` 配下ではマウント前の完全パスを使う。`http.StripPrefix` や他のルータの下ではプレフィックスが落ちる。（Starlette は scope からマウント前を含む完全 URL を作るので、差が出るのは `StripPrefix` などマウント機構の外で使った場合のみ。理由: `Request.AbsoluteURL()` がマウント前の完全パスを使うため）
+- **パッケージ配信**（`packages=`）: Python 固有のため対応しない。代わりに `Union(...)` と `FS(embed.FS)` を使う。（理由: Python パッケージに依存する機能のため）
+
+### 4.16 include_router と raw ルート（P2-11、P2-10）
+
+- **include の循環**: FastAPI ではアサーションで検出する。Go では `Build()` がエラーを返す。ダイヤモンド（同じルータを複数の親の下に include）は循環とみなさない。（理由: CLAUDE.md §3.7 のとおり、循環は横断的な定義エラーとして `Build()` がまとめて `error` で返すため）
+- **`on_startup` / `on_shutdown` / `lifespan` のマージ**: 対象外。（理由: FastAPI Go のルータにそれらのオプションが無いため）
+- **include の拡張**: include に `StrictContentType`・`ParallelDependencies` を渡せる（優先順位は同じスロット）。Webhooks ルータは別ルータを include でき、webhook としてドキュメント化される。（理由: FastAPI には無い Go の拡張で、他のオプションと同じ優先順位に置くため）
+- **`Responses` の順序**: Go の map は無順序のため、1 回の `Responses(...)` 内のキーはソート順になる。レベル間の順序（外側が先、キーは最初の挿入位置を保つ）は FastAPI の `{**a, **b}` と同じにする。（理由: Go の map は無順序のため。同一呼び出し内のキー順のみ差が出る）
+- **raw ルート**（`AddRoute`。Starlette の `Route` 相当）: FastAPI の `APIRouter.add_route` は Starlette のものであり、`APIRouter.prefix` を前置しない。Go も前置しない（P2-10 の初期実装から変更）。include の prefix（includer ルータの prefix + include の `Prefix`）だけが適用される。ルータ / include / App の `Dependencies`・`Tags` などの既定値も raw ルートは継承しない。（理由: FastAPI の挙動に合わせた。`.ref/fastapi/fastapi/routing.py` の `add_route`（2903-2918 行）と include のコンテキスト（1815-1822 行）で確認済み）
+
+### 4.17 DI のプロバイダ（P3-01）
+
+- **依存の欠落**: FastAPI は依存を関数に束縛するため「依存の欠落」は起きない。Go は型で識別するため、プロバイダも override も struct 依存の形も無い型が要求されると Build エラーになる（要求するルート / フィールドを列挙し、5 件を上限とする）。（理由: Go は依存を型で識別するため）
+- **重複登録**: 同じ型を同じルータまたは App に 2 回 `Provide` すると Build エラーになる（最初の登録を残す）。`Override` は後勝ち。（理由: 型がキーなので、どちらを使うかが曖昧になる定義を Build で検出するため）
+- **キーの同一性**: キーは厳密な型で区別する。`T` と `*T`、interface と実装型、名前付き型はすべて別のキーになる。（理由: 型が唯一のキーなので、`T` から `*T` への暗黙の変換は曖昧さを生むため。回避策は名前付き型）
+- **`Override` の有効範囲**: App 全体に効き、Build を無効化せず、次のリクエストから有効になる。Override だけで Build が通る型は、`ClearOverride` 後に実行時に未解決になりうる。（理由: `Override` はテスト用の機能で、実行中の差し替えを許すため）
+
+### 4.18 settings（P7-11）
+
+- **map 値の `max_length`**: 保存済みエントリ数が上限を超えたら `too_long` になる（pydantic と同じ）。ただし `Load` は map のキーをバイト順で走査する（Python はドキュメント順）ため、不正な入力でどのエントリが先に保存されるかが異なりうる。（理由: `jsonx.Parse` が順序を持たない map を返すため）
+- **制約エラーの `ctx`**: 境界は float フィールドでは float になる（`gt:"0"` は `gt: 0.0`）。`field_type` は map の場合 `Dictionary` になる。（理由: pydantic の出力に合わせた。golden で確認済み）
+- **正規表現の文字クラス**: Go の RE2 では `\w`・`\d`・`\s` は ASCII のみだが、`schema` は pattern タグの `\w`・`\d`・`\s` を Unicode クラスに読み替える。（理由: 決定 D-027 D4）
+- **`Secret`**: JSON / テキストのラウンドトリップで値は戻らない（`MarshalText` がマスクを書く）。（理由: 秘密の値を平文に戻す経路を作らないため）
+- **`loc`**: 環境変数名を使う（意図的）。（理由: 設定の誤りは環境変数名で示すのが運用上分かりやすいため）
+- **`.env` の方言**: Starlette の方言に従い、インラインコメント・エスケープ・複数行を持つが、`${VAR}` の展開は無い。（理由: Starlette の `Config` が読む `.env` の方言に合わせたため）
+
+### 4.19 Pydantic のユニオン（P1-16、暫定。詳細は `docs/design/union.md` §9）
+
+- **候補の形**: 入れ子の union、null 許容・any のメンバー、重複メンバーは Build エラーになる（pydantic は平坦化する）。（理由: Go の型では平坦化された union を表現できず、曖昧になるため。`docs/design/union.md` §9）
+- **判別子**: 外部名（json 名）1 つだけを使う。tag は string / 整数の Literal のみ。callable の判別子、`Tag` による独自ラベル、union 単位の `custom_error_*` は未対応。（理由: 初期実装の範囲外。`docs/design/union.md` §9）
+- **制約付きメンバー**: Python の `Annotated[str, Field(max_length=2)]` に相当するメンバーは書けない。（理由: 初期実装の範囲外。`docs/design/union.md` §9）
+- **候補数**: 候補は 8 個まで。（理由: 初期実装の範囲。拡張する場合は `docs/design/union.md` §12 の案 D で追加できる）
