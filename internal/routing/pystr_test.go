@@ -78,10 +78,10 @@ func TestPyIntParsing(t *testing.T) {
 		}
 	}
 	// int() of a negative number is fine; the convertor then rejects it.
-	if _, err := Default.m["int"].c.ToString("-٣"); err == nil || !strings.Contains(err.Error(), "Negative integers") {
+	if _, err := (IntegerConvertor{}).ToString("-٣"); err == nil || !strings.Contains(err.Error(), "Negative integers") {
 		t.Errorf("got %v", err)
 	}
-	if s, err := Default.m["int"].c.ToString("٣"); err != nil || s != "3" {
+	if s, err := (IntegerConvertor{}).ToString("٣"); err != nil || s != "3" {
 		t.Errorf("got %q %v", s, err)
 	}
 }
