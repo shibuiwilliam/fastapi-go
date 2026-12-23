@@ -121,3 +121,22 @@ func TestNoMatchFoundMessage(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestMountSplitDoesNotAllocate(t *testing.T) {
+	// The mount of every request goes through it; it slices the route path.
+	for _, tc := range []struct{ path, param, matched, remaining string }{
+		{"/static/css/site.css", "css/site.css", "/static", "/css/site.css"},
+		{"/static/", "", "/static", "/"},
+		{"/a/b/", "b/", "/a", "/b/"},
+		{"/x//y", "/y", "/x", "//y"},
+		{"/", "", "", "/"},
+	} {
+		var m, r string
+		if n := testing.AllocsPerRun(100, func() { m, r = MountSplit(tc.path, tc.param) }); n != 0 {
+			t.Errorf("MountSplit(%q, %q) allocates %v times", tc.path, tc.param, n)
+		}
+		if m != tc.matched || r != tc.remaining {
+			t.Errorf("MountSplit(%q, %q) = %q, %q; want %q, %q", tc.path, tc.param, m, r, tc.matched, tc.remaining)
+		}
+	}
+}

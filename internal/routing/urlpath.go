@@ -126,6 +126,11 @@ func RoutePath(path, rootPath string) string {
 // the matched prefix (what is appended to root_path) and the remaining path
 // ("/" + path) the child sees.
 func MountSplit(routePath, pathParam string) (matched, remaining string) {
+	// A route path that matched a mount pattern ends with "/" + pathParam: slice it
+	// instead of building the string, which would allocate on every request.
+	if n := len(pathParam) + 1; len(routePath) >= n && routePath[len(routePath)-n] == '/' && routePath[len(routePath)-n+1:] == pathParam {
+		return routePath[:len(routePath)-n], routePath[len(routePath)-n:]
+	}
 	remaining = "/" + pathParam
 	return routePath[:len(routePath)-len(remaining)], remaining
 }

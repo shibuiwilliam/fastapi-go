@@ -71,6 +71,12 @@ type dispatchItem struct {
 	// pathValues makes the dispatcher set the path parameters as
 	// (*http.Request).PathValue, for handlers that do not know the connInfo.
 	pathValues bool
+	// name is the name of the route, mount or host for URL generation (Starlette:
+	// route.name); empty means none.
+	name string
+	// child, for a mount or host, looks the names below it up (Starlette: the
+	// "routes" of the mounted app); nil when the handler has none.
+	child urlReverser
 
 	// Computed by newDispatcher.
 	names      []string  // parameter names of the pattern

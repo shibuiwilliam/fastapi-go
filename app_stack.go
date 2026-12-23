@@ -81,7 +81,7 @@ func (a *App) withConn(r *http.Request, b *builtApp) *http.Request {
 	ls := a.lifespan.state()
 	outer := connInfoOf(r)
 	if outer == nil {
-		ci := &connInfo{app: a, formLimits: b.formLimits}
+		ci := &connInfo{app: a, rootApp: a, formLimits: b.formLimits}
 		if len(ls) > 0 {
 			ci.state = ls.Clone()
 		}
@@ -89,11 +89,14 @@ func (a *App) withConn(r *http.Request, b *builtApp) *http.Request {
 	}
 	ci := *outer
 	ci.app = a
+	if ci.rootApp == nil {
+		ci.rootApp = a
+	}
 	if ci.state == nil && len(ls) > 0 {
 		ci.state = ls.Clone()
 	}
-	if ci.appRootPath == "" {
-		ci.appRootPath = ci.rootPath
+	if !ci.hasAppRoot() {
+		ci.appRootPath, ci.appRootSet = ci.rootPath, true
 	}
 	ci.formLimits = ci.formLimits.override(b.formLimits)
 	return withConnInfo(r, &ci)

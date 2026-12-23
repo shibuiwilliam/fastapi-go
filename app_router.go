@@ -4,7 +4,7 @@ import (
 	"net/http"
 )
 
-// Contract of the mount and host items (for P2-12).
+// Contract of the mount and host items (built by mount.go, P2-12).
 //
 // A dispatchItem of kind itemMount or itemHost is built by Mount and Host
 // registration. For a mount the dispatcher, after a full match:
@@ -35,12 +35,18 @@ import (
 // The App's definition checks have run by the time it is called, so every entry
 // resolves.
 //
-// Mounts (P2-12) and the docs routes (P4) add their items here.
+// Mounts and hosts (mount.go) are items of the router like the routes; the docs
+// routes (P4) add theirs here.
 func (a *App) routerHandler() (http.Handler, error) {
-	d, err := newDispatcher(a.routeItems(), a.cfg.redirectSlashes)
+	items, err := a.routeItems()
 	if err != nil {
 		return nil, err
 	}
+	d, err := newDispatcher(items, a.cfg.redirectSlashes)
+	if err != nil {
+		return nil, err
+	}
+	a.dispatch.Store(d)
 	return d, nil
 }
 
@@ -48,22 +54,29 @@ func (a *App) routerHandler() (http.Handler, error) {
 // includes (IncludeRouter), to router items, in registration order with each
 // included router's routes at the position of the include (decision D-013). The
 // webhooks and callback routers are documentation only and not routed.
-func (a *App) routeItems() []dispatchItem {
+func (a *App) routeItems() ([]dispatchItem, error) {
 	var items []dispatchItem
+	var err error
 	w := routerWalk{enter: a.watch, visit: func(v routeVisit) {
 		// The definition errors were reported by the build check.
 		if rr, _ := v.entry.resolveAs(v.mode, v.prefix, v.parent); rr != nil {
 			items = append(items, a.itemOf(rr))
 		}
+	}, mount: func(mv mountVisit) {
+		it, merr := a.mountItem(mv)
+		if merr != nil && err == nil {
+			err = merr
+		}
+		items = append(items, it)
 	}}
 	w.walk(a.router, resolveTable, "", a.cfg.common, nil)
-	return items
+	return items, err
 }
 
 // itemOf is the router item of a resolved route.
 func (a *App) itemOf(rr *resolvedRoute) dispatchItem {
 	e := rr.entry
-	it := dispatchItem{rr: rr, pattern: rr.pattern, methods: e.methods}
+	it := dispatchItem{rr: rr, pattern: rr.pattern, methods: e.methods, name: rr.name}
 	switch e.kind {
 	case routeWebSocket:
 		it.kind = itemWebSocket

@@ -158,21 +158,19 @@ func (r *Request) Client() Address { return requestClient(r.Request, r.info()) }
 // installed, and returns the route lookup's error for an unknown name or missing
 // parameters.
 func (r *Request) URLFor(name string, params map[string]string) (URL, error) {
-	ci := r.info()
-	var path string
-	var err error
-	switch {
-	case ci != nil && ci.urlPathFor != nil:
-		path, err = ci.urlPathFor(name, params)
-	case ci != nil && ci.app != nil:
-		path, err = ci.app.URLPathFor(name, params)
-	default:
-		return URL{}, errors.New("fastapi: the `url_for` method can only be used inside a FastAPI application or with a router")
+	return urlFor(r.info(), r.BaseURL(), name, params)
+}
+
+// RootPath returns the root path of the application that is serving the request
+// (Starlette: scope["root_path"]): the root path the server was given
+// (uvicorn's --root-path) followed by the prefixes of the mounts the request went
+// through. Inside a mount it is the path of the mount, and the path of the request
+// without the root path is what the mounted handler routes by.
+func (r *Request) RootPath() string {
+	if ci := r.info(); ci != nil {
+		return ci.rootPath
 	}
-	if err != nil {
-		return URL{}, err
-	}
-	return makeAbsoluteURL(r.BaseURL(), path), nil
+	return ""
 }
 
 // AbsoluteURL implements HTTPConnection (Starlette: request.url). It is built with

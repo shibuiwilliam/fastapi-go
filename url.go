@@ -249,19 +249,3 @@ next:
 	}
 	return u.WithQuery(encodeQuery(kept))
 }
-
-// makeAbsoluteURL joins a route path to base the way URLPath.make_absolute_url
-// does: scheme and netloc of base, path = base path without trailing "/" + path.
-// Backslashes in path are escaped and a leading "//" is neutralised like URLPath.
-func makeAbsoluteURL(base URL, path string) URL {
-	path = strings.ReplaceAll(path, "\\", "%5C")
-	if strings.HasPrefix(path, "//") {
-		path = "/%2F" + path[2:]
-	}
-	bp := base.parts()
-	return URL{s: urlx.Unsplit(urlx.Parts{
-		Scheme: bp.Scheme,
-		Netloc: bp.Netloc,
-		Path:   strings.TrimRight(bp.Path, "/") + path,
-	})}
-}

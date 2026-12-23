@@ -60,6 +60,9 @@ type App struct {
 	// built is the result of the last Build; nil means "not built yet" (or
 	// invalidated by a later registration).
 	built atomic.Pointer[builtApp]
+	// dispatch is the router of the last compilation (see routerHandler), used by
+	// URLPathFor.
+	dispatch atomic.Pointer[dispatcher]
 }
 
 // New creates an App (FastAPI: FastAPI(...)).
@@ -196,12 +199,6 @@ func (a *App) IncludeRouter(r *APIRouter, opts ...IncludeOption) {
 	a.router.IncludeRouter(r, opts...)
 }
 
-// Mount serves h under path (Starlette: app.mount). h receives the request with
-// the mount prefix moved into the root path. Only Name is accepted as an option.
-func (a *App) Mount(path string, h http.Handler, opts ...RouteOption) {
-	a.router.Mount(path, h, opts...)
-}
-
 // AddRoute registers a plain net/http handler (Starlette: app.add_route). With
 // nil methods an http.HandlerFunc is GET (and HEAD) and any other http.Handler
 // takes every method (decision D-050); GET always brings HEAD along, unlike API
@@ -244,11 +241,6 @@ func (a *App) ClearOverrides() { a.overrides.clear() }
 // guard your own writes. Request.State is a different thing: a per-request copy
 // of the state returned by the lifespan function.
 func (a *App) State() State { return a.state }
-
-// URLPathFor builds the path of the named route (Starlette: app.url_path_for).
-func (a *App) URLPathFor(name string, params map[string]string) (string, error) {
-	panic(notImplemented)
-}
 
 // Routes iterates the effective routes, including routes behind included routers
 // (FastAPI: fastapi.routing.iter_route_contexts).

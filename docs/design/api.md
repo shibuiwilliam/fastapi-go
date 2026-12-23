@@ -92,7 +92,8 @@ grpcx.Unary(svc, "GetItem", getItem)
 
 | 分類 | シンボル | ファイル |
 |---|---|---|
-| アプリ | `App`、`New`、`(*App).ServeHTTP / Build / Startup / Shutdown / IncludeRouter / Mount / AddRoute / AddMiddleware / Webhooks / ClearOverrides / State / URLPathFor / Routes / OpenAPIJSON` | `app.go` |
+| アプリ | `App`、`New`、`(*App).ServeHTTP / Build / Startup / Shutdown / IncludeRouter / AddRoute / AddMiddleware / Webhooks / ClearOverrides / State / Routes / OpenAPIJSON` | `app.go` |
+| マウント・URL 生成 | `(*App).Mount / Host / URLPathFor`、`(*APIRouter).Mount / Host`、`URLPath`、`NoMatchFoundError`、`PathParamError`、`(*Request).RootPath`、`(*WebSocket).RootPath` | `mount.go`、`url_path.go` |
 | ルータ | `APIRouter`、`NewRouter`、`Registrar`、`(*APIRouter).IncludeRouter / Mount / AddRoute` | `router.go` |
 | ルート登録 | `Get`、`Post`、`Put`、`Patch`、`Delete`、`Head`、`Options`、`Trace`、`APIRoute`、`WebSocketRoute` | `routes.go` |
 | DI | `Provide`、`ProvideWithCleanup`、`ProvideValue`、`ProvideSecurity`、`Override`、`OverrideWithCleanup`、`OverrideValue`、`ClearOverride`、`Dep`、`Security`、`Dependency`、`DepOption`、`UseCache`、`DepScope`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`、`Scope`（`ScopeFunction` / `ScopeRequest` / `ScopeLifespan`）、`Cleanup`、`ResolveHook`、`CleanupHook`、`SecurityScheme[T]`、`SecuritySchemeObject`、`SecurityScopes` | `di.go` |
@@ -105,7 +106,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 
 ### 2.2 `schema`
 
-`Opt[T]`（`Some` / `Null` / `IsSet` / `IsNull` / `Get` / `IsZero` / JSON）、`Loc`、`ErrorDetail`、`ValidationError`、`NewValidationError`、`CustomError`、`NewCustomError`、`Validator`、`Enum`、`Mode`（`ModeValidation` / `ModeSerialization`）、`DumpOption`（`ExcludeUnset` / `ExcludeDefaults` / `ExcludeNone` / `Include` / `Exclude`）、`TypeAdapter[T]`（`NewTypeAdapter` / `Validate` / `ValidateJSON` / `DumpJSON` / `JSONSchema`）、デコーダ（P1-04: `(*Type).Decoder` / `Decoder` / `(*Decoder).Decode` / `ParseJSON` / `JSONParseError`）。
+`Opt[T]`（`Some` / `Null` / `IsSet` / `IsNull` / `Get` / `IsZero` / JSON）、`Loc`、`ErrorDetail`、`ValidationError`、`NewValidationError`、`CustomError`、`NewCustomError`、`Validator`、`Enum`、`Mode`（`ModeValidation` / `ModeSerialization`）、`DumpOption`（`ExcludeUnset` / `ExcludeDefaults` / `ExcludeNone` / `Include` / `Exclude`）、`TypeAdapter[T]`（`NewTypeAdapter` / `Validate` / `ValidateJSON` / `DumpJSON` / `JSONSchema`）、JSON Schema の生成（P1-07: `JSONSchema` / `SchemaGenerator`（`NewSchemaGenerator` / `Add` / `AddField` / `Definitions`）/ `SchemaOption`（`WithRefTemplate` / `WithNamer` / `WithFastAPIBytes` / `WithIntegerRanges`）/ `Namer` / `DefaultNamer` / `Object` / `Member` / `NewObject`）、デコーダ（P1-04: `(*Type).Decoder` / `Decoder` / `(*Decoder).Decode` / `ParseJSON` / `JSONParseError`）。
 
 - `Opt[T]` は `IsZero` を持つので、`json:"x,omitzero"`（Go 1.24 以降）で未設定を省ける。
 - **ユニオン（P1-16 で設計。公開 API は要確認、実装は P1-17 以降）**: `Union2[A, B]`〜`Union8`（`Value` / `GetN` / `SetN` / `IsZero`）、`KindUnion`、`Type.Members` / `Discriminator` / `UnionMode`。詳細は [`union.md`](union.md)。
@@ -140,7 +141,7 @@ grpcx.Unary(svc, "GetItem", getItem)
   - 戻り値の写像: 通常の `error` は `value_error`（`Value error, <msg>`、`ctx.error` はそのエラー値。FastAPI の JSON では `{}`）、`*CustomError` は独自の type / msg / ctx（`PydanticCustomError`）、`*ValidationError` は内側のエラーをそのまま（loc は値の loc の下）。`errors.Join`（と複数 `%w` の `fmt.Errorf`）は各エラーを順に別のエラーにする。`%w` で包んだエラーは中身として扱う。エラーの `loc` は**値自身のパス**（モデルなら `("body",)` や `("body", "items", 0)`。フィールドの loc ではない）、`input` は値の入力。
   - `Validate` の panic は握りつぶさない（pydantic も `ValueError` / `AssertionError` 以外の例外は伝播させる）。ServerError 層が 500 にする。
   - `json.Unmarshaler` / `encoding.TextUnmarshaler` は P1-04 から尊重する（エラーは `value_error`、`Validate` はその後に成功時だけ）。`json.Marshaler` / `encoding.TextMarshaler` は P1-08 のシリアライザが尊重する。
-  - **JSON Schema のフック**（呼び出しは P1-07。インタフェースと検出だけ先に定義）: `JSONSchemaer`（`JSONSchema(mode Mode) map[string]any`: 型のスキーマを丸ごと置き換える。`__get_pydantic_json_schema__` / `WithJsonSchema` 相当）、`JSONSchemaExtender`（`JSONSchemaExtra(mode Mode) map[string]any`: 生成したスキーマにキーワードを足す。`json_schema_extra` 相当で、既存のキーは置き換え、新しいキーは追加する）。キー順は pydantic の `GenerateJsonSchema.sort()` と同じく、最後に全オブジェクトのキーをアルファベット順に並べる（`properties` と `default` の直下だけ順序を保つ）ので、返す `map` のキー順は意味を持たない。ただし map で返したスキーマの `properties` の順序は失われる（順序が要る型は struct で記述する。順序付きの値を返せるようにするかは P1-07 の課題）。ゼロ値に対して呼ぶので、フィールドに依存してはいけない。`settings.Secret` は `JSONSchemaExtra` で `{"format": "password", "writeOnly": true}` を返す。
+  - **JSON Schema のフック**（P1-07 で接続済み）: `JSONSchemaer`（`JSONSchema(mode Mode) map[string]any`: 型のスキーマを丸ごと置き換える。`__get_pydantic_json_schema__` / `WithJsonSchema` 相当。struct と Enum では `$defs` の本体になる）、`JSONSchemaExtender`（`JSONSchemaExtra(mode Mode) map[string]any`: 生成したスキーマにキーワードを足す。`json_schema_extra` 相当で、既存のキーは置き換え、新しいキーは追加する。`JSONSchemaer` も実装していればその結果に足す）。キー順は pydantic の `GenerateJsonSchema.sort()` と同じく、最後に全オブジェクトのキーをアルファベット順に並べる（`properties` と `default` の直下だけ順序を保つ）ので、返す `map` のキー順は意味を持たない。**順序が要る値（`properties`、`default`）は `*schema.Object`（`schema.NewObject(schema.Member{...})`。`internal/jsonx.Object` の別名）で返す**。`map[string]any` の値は（ネストしていても）キーをソートして取り込む。ゼロ値に対して呼ぶので、フィールドに依存してはいけない。`settings.Secret` は `JSONSchemaExtra` で `{"format": "password", "writeOnly": true}` を返す。
 - **シリアライザ（P1-08）**:
   - 関数: `AppendJSON` / `DumpJSON`（pydantic の `dump_json`）、`AppendJSONable` / `DumpJSONable` / `JSONable`（`jsonable_encoder` + `JSONResponse` の `json.dumps`）。`Encoder[T]`（`NewEncoder[T]()`、`Append` / `Dump`）は型を 1 回コンパイルして繰り返し使う入口。
   - オプション: `ByAlias(bool)`（既定 true。false は Go 名の snake_case）、`PythonFloats()`、`DumpSettings`（`NewDumpSettings(opts...)`。include / exclude を事前コンパイルし、単独で渡すとオプション処理が alloc なし）。`Include` / `Exclude` はドット区切りの出力名（リスト要素は添字か `*` / `__all__`）。エラーは `*SerializationError{Loc, Err}`。
@@ -230,6 +231,8 @@ func WebSocketRoute[In any](r Registrar, path string, h func(ctx context.Context
 
 func (a *App) AddRoute(path string, methods []string, h http.Handler, opts ...RouteOption) // Starlette の add_route
 func (a *App) Mount(path string, h http.Handler, opts ...RouteOption)                      // Name だけ受け付ける
+func (a *App) Host(pattern string, h http.Handler, opts ...RouteOption)                    // Starlette の Host。Name だけ受け付ける
+func (a *App) URLPathFor(name string, params map[string]string) (URLPath, error)           // Starlette の url_path_for
 ```
 
 - `Registrar` は `*App` と `*APIRouter` が実装する封印インタフェースである。Go にはジェネリックなメソッドがないので、登録関数はパッケージ関数にした。
@@ -244,6 +247,13 @@ func (a *App) Mount(path string, h http.Handler, opts ...RouteOption)           
   - 同じ operationId が複数あると `Build()` が警告ログを出す（エラーにはしない。FastAPI は OpenAPI 生成時に警告する）。
 - **検査の分担**（CLAUDE.md §3.7）: タグの構文エラーなど登録時に局所的に分かる誤りは panic。パスパラメータと `{name}` の不一致、プロバイダ不足、循環、スコープ違反は `Build()` が `*BuildError` にまとめて返す（依存の `In` にもパスパラメータが現れるので、パスの照合は Build でまとめて行う）。
 - API ルートは GET に HEAD を自動で付けない（D-011）。`AddRoute` は Starlette と同じく付ける。`AddRoute` で methods が nil のときは、`http.HandlerFunc` なら GET（と HEAD）、それ以外の `http.Handler` なら全メソッド、空スライスも全メソッド（D-050）。`AddRoute` は `Name` と `IncludeInSchema` だけを受け付け、`MaxBodySize` は P5-02 まで Build エラー。`AddRoute` の handler には `(*http.Request).PathValue` でパスパラメータが見える。`AddRoute` は Starlette の `add_route` と同じく、ルータ自身の `Prefix` を前置しない。include 側の prefix（include の `Prefix` と、include する側ルータの `Prefix`）だけが付く。raw ルートはルータ・include の `Dependencies`・`Tags` などを継承しない（FastAPI の include は Starlette `Route` を prefix 付きパス・name・include_in_schema だけでコピーする）。
+
+- **Mount と Host**（P2-12）。ルートと同じ登録順に並ぶ（D-013）。
+  - `Mount(path, h)` の `path` は `""` か `/` で始まるもの（パラメータ可）。末尾の `/` は取り除く（`"/"` は `""` と同じでルートへのマウント）。`/sub` は 307 で `/sub/` へ（`RedirectSlashes` が有効なとき）。`h` はプレフィックスを剥がしたパスを見る（`r.URL.Path`。`http.StripPrefix` と同じく、`r` と URL のコピーを渡し、外側の層の `r` は変えない）。マウント前の完全なパスは `Request.AbsoluteURL()` に残り、`Request.RootPath()` にプレフィックスが加わる（ASGI の `scope["root_path"]`。`app_root_path` は最初のマウントが一度だけ決め、`BaseURL()` に使われる）。`h` が `*App`（sub-application）のときは `r` をそのまま渡す。`*App` は完全なパスと root path でルーティングし、ミドルウェア・例外ハンドラ・OpenAPI は親と独立。`*App` 以外の `h` には `PathValue` でマウントパスのパラメータが見える。
+  - `Host(pattern, h)` は Host ヘッダ（ポート除去、ASCII の大文字小文字を無視、不正な値は不一致）で選ぶ。パスは見ず、`h` は `r` をそのまま受け取る。パターンのパラメータは path parameter になる。
+  - `Mount` / `Host` は `Name` だけを受け付ける。ルータの `Prefix` は付かず（Starlette の `router.mount` と同じ）、include 側の prefix だけが付く。include の prefix 付きの `Host` は、FastAPI と同じく、prefix に `h` をマウントしたルータで配信する。
+  - 不正なパス・ホスト、パラメータ名の重複、未知の convertor は `Build()` のエラー。nil ハンドラと `Name` 以外のオプションは panic。
+- **URL 生成**（P2-12）。`URLPathFor(name, params)` は登録順に最初に一致したものを返す。名前はルートの名前（`Name` か導出名）で、パラメータはパスのパラメータと**完全に一致**しなければならず、値は convertor が検査・整形する（拒否は `*PathParamError`）。名前付きマウント `m` は `"m"`（パラメータ `path` にマウント以下のパス）と `"m:child"`（`h` が `*App` のとき、その中を探す）を受け付け、名前なしのマウントは名前をそのまま通す。Host は同様に、パターンから作ったホストを `URLPath.Host` に入れる。見つからないときは `*NoMatchFoundError`（メッセージは Starlette と同じ。パラメータ名は map に順序がないのでソートして並べる）。戻り値の `URLPath`（Starlette の `URLPath`）は `Path`、`Host`、`Protocol`（`"http"` / `"websocket"` / `""`）を持ち、`MakeAbsoluteURL(base URL)` で絶対 URL にする。`Request.URLFor` / `WebSocket.URLFor` は、リクエストが最初に入ったルータ（Starlette の `scope["router"]`）で名前を探し、トップレベルの app の root path の `BaseURL()` に連結する。このため sub-application のルートは、その中のハンドラからも `"mount:name"` で引く。
 
 ---
 
@@ -332,7 +342,16 @@ type FilterParams struct {
 | `json.Marshaler` / `json.Unmarshaler` | 尊重する | — |
 | `schema.Enum`（`EnumValues() []any`） | Enum 型（`$defs` に入る） | `Enum` |
 
-JSON Schema をカスタマイズするフックは P1-07 で `schema` に追加する。
+JSON Schema をカスタマイズするフック（`schema.JSONSchemaer` / `schema.JSONSchemaExtender`）は §2.2 のとおり。
+
+**JSON Schema の生成**（`schema.JSONSchema(t, mode, opts...)`、`schema.NewSchemaGenerator(opts...)`）は pydantic の `GenerateJsonSchema` と同じ構造・同じキー順を出す。`JSONSchema` は 1 つの型の自己完結したスキーマ（`$defs` 付き、全キーソート）、`SchemaGenerator` は FastAPI の `get_definitions` と同じく複数の (型, モード) を 1 つの生成器に渡して `$defs` を共有する。`Add` が返すスキーマの `$ref` は `Definitions()` が最終的な名前に書き換える（その後で読む）。
+
+- `$defs` の名前は pydantic のアルゴリズムの移植で決まる。名前の素（`Title` / `ShortName` / `QualifiedName`）だけを `schema.Namer` で差し替えられる（既定は `DefaultNamer`。P1-14 `schema-naming` が確定するまでの暫定: 型名、generics は `Page[Item]` → `Page_Item_`（型引数は Python 風に `string` → `str`、`[]T` → `list[T]` と表示）、同名は import path で修飾、同名同パスは出現順の `__1`、`__2`）。
+- validation と serialization でスキーマが異なる型だけが `Item-Input` / `Item-Output` に分かれる。組み込みの型では差が出ず（pydantic の差の原因である Decimal / computed field / `PlainSerializer` などが Go に無い）、**差を生むのは `JSONSchemaer` / `JSONSchemaExtender` がモードで返す値を変えたとき**、および再帰型を両モードで使うとき（自己参照の名前が違うため pydantic でも分かれる）である。判定は個別の規則ではなく、pydantic と同じく全定義の等価比較で行う。
+- `*T` / `Opt[T]` は `anyOf: [T, {"type":"null"}]`、必須でない `*T` は `default: null`（FastAPI の出力段が除去する）。名前付き struct と Enum は `$defs` に入り、フィールドは `$ref`（+ `default` などの兄弟キー）。名前のない struct はその場に展開する。`[N]T` は `prefixItems` + `minItems` / `maxItems`（1024 を超えると `items` + `minItems` / `maxItems`）。
+- `default:"1"` を付けた float フィールドの default は、タグの文字が整数なら整数（Python の `x: float = 1` と同じ `1`）、`1.0` なら `1.0`。
+- `[]byte` は pydantic の `{"type":"string","format":"binary"}`。FastAPI の `{"type":"string","contentMediaType":"application/octet-stream"}` にするには `WithFastAPIBytes()`。固定幅整数の範囲は既定では出さない（Python の int に範囲はない）。`WithIntegerRanges()` で `minimum` / `maximum` を出す。
+- FastAPI 固有の後処理（数値の float 化、`description` の `\f` 切り詰め、パラメータ最上位の title、`None` の除去、`Schema` モデルのキー順）は `openapi` の段で行う。
 
 ### 4.5 リクエストのバインド（P2-06 / P2-07。実装は `bind*.go`）
 

@@ -86,7 +86,7 @@
     - 循環を検出する。
     - live inclusion: 子ルータにルートを後から追加しても反映する（routes version とコピーオンライトの atomic 差し替え）。
   - DoD: `docs/reference/fastapi-core.md` §2 の各規則に対応するテストが通る。
-- [ ] **P2-12** Mount・Host・URL 生成 — deps: P2-10 — agent: `impl`
+- [x] **P2-12** Mount・Host・URL 生成 — deps: P2-10 — agent: `impl`（2026-12-23 完了。golden は Starlette a82d635。URLPathFor は (URLPath, error) を返す（string では host/protocol を運べない））
   - 内容:
     - `app.Mount(path, http.Handler)`: `/sub` は 307 で `/sub/` にリダイレクトする。root_path と app_root_path を伝播する。
     - Host ルーティング。

@@ -3,6 +3,7 @@ package fastapi
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"reflect"
 	"strings"
 
@@ -25,6 +26,12 @@ const (
 	// the router it was made on so that included and own routes stay in
 	// registration order (decision D-013). See include.go.
 	routeInclude
+	// routeMount is a mounted http.Handler (Starlette: Mount). path is the mount
+	// path without its trailing slash. See mount.go.
+	routeMount
+	// routeHost is an http.Handler served for a host pattern (Starlette: Host);
+	// the pattern is in path. See mount.go.
+	routeHost
 )
 
 func (k routeKind) String() string {
@@ -37,6 +44,10 @@ func (k routeKind) String() string {
 		return "raw"
 	case routeInclude:
 		return "include"
+	case routeMount:
+		return "mount"
+	case routeHost:
+		return "host"
 	}
 	return "unknown"
 }
@@ -118,6 +129,9 @@ type routeEntry struct {
 
 	// inc is the inclusion of a routeInclude entry (see include.go).
 	inc *include
+
+	// handler is the http.Handler of a routeMount or routeHost entry (see mount.go).
+	handler http.Handler
 }
 
 // label identifies the route in error messages: "GET /items/{item_id}".
@@ -127,6 +141,10 @@ func (e *routeEntry) label() string {
 		return "WEBSOCKET " + e.path
 	case routeInclude:
 		return "IncludeRouter"
+	case routeMount:
+		return "Mount " + e.path
+	case routeHost:
+		return "Host " + e.path
 	}
 	return strings.Join(e.methods, ",") + " " + e.path
 }

@@ -113,6 +113,10 @@ type routerWalk struct {
 	enter func(child *APIRouter)
 	// visit is called for each route.
 	visit func(v routeVisit)
+	// mount, if set, is called for each Mount and Host of a router that is part of
+	// the routing table (not for the webhooks and callback routers, which are only
+	// documented), with the pattern compiled. The mounts are never passed to visit.
+	mount func(v mountVisit)
 	// errs are the errors found by the walk itself: inclusion cycles and a route
 	// whose path and include prefix are both empty.
 	errs []error
@@ -129,7 +133,9 @@ func (w *routerWalk) walk(r *APIRouter, mode resolveMode, prefix string, parent 
 	var routers []*APIRouter // the copy of the stack, made when the first route needs it
 	for _, e := range r.snapshot() {
 		if e.kind != routeInclude {
-			if via != nil && via.cfg.group.prefix == "" && e.path == "" {
+			// A Host has no path: FastAPI's check reads the "path" attribute of the
+			// route, which Starlette's Host does not have.
+			if via != nil && via.cfg.group.prefix == "" && e.path == "" && e.kind != routeHost {
 				// FastAPI checks every route of the child when the include has no
 				// prefix of its own, whatever the prefixes around it.
 				w.errs = append(w.errs, fmt.Errorf("fastapi: IncludeRouter: Prefix and path cannot be both empty (path operation: %s) (FastAPI: FastAPIError)", e.name))
@@ -137,6 +143,16 @@ func (w *routerWalk) walk(r *APIRouter, mode resolveMode, prefix string, parent 
 			}
 			if routers == nil {
 				routers = slices.Clone(w.stack)
+			}
+			if e.kind == routeMount || e.kind == routeHost {
+				if mode != resolveDoc && len(e.errs) == 0 {
+					mv, errs := mountOf(routeVisit{entry: e, mode: mode, prefix: prefix, parent: parent, routers: routers})
+					w.errs = append(w.errs, errs...)
+					if len(errs) == 0 && w.mount != nil {
+						w.mount(mv)
+					}
+				}
+				continue
 			}
 			w.visit(routeVisit{entry: e, mode: mode, prefix: prefix, parent: parent, routers: routers})
 			continue

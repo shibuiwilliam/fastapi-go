@@ -84,6 +84,10 @@ func (l formLimits) withDefaults() formLimits {
 // values. It is owned by one request and not safe for concurrent use.
 type connInfo struct {
 	app *App
+	// rootApp is the app whose router the request entered first (Starlette:
+	// scope["router"], which is set once): URLFor looks names up there, so that a
+	// route of a mounted app is reached as "mount:name" whatever app serves it.
+	rootApp *App
 	// state is the per-request state (a shallow copy of the lifespan state).
 	state State
 	// path is the original request path (scope["path"], including the root path).
@@ -95,6 +99,10 @@ type connInfo struct {
 	// scope path already includes the root path.
 	rootPath    string
 	appRootPath string
+	// appRootSet says that appRootPath was set, possibly to "" (Starlette:
+	// "app_root_path" in the scope); appRootPath != "" implies it. Without it
+	// base_url falls back to rootPath.
+	appRootSet bool
 	// scheme, client and server override what net/http reports (uvicorn's proxy
 	// headers support rewrites scope["scheme"], ["client"] and ["server"]).
 	scheme string
@@ -119,6 +127,18 @@ type connInfo struct {
 	// urlPathFor builds the path of a named route (scope["router"].url_path_for);
 	// when nil, app.URLPathFor is used if there is an app.
 	urlPathFor func(name string, params map[string]string) (string, error)
+}
+
+// hasAppRoot reports whether app_root_path was set (by the first mount).
+func (ci *connInfo) hasAppRoot() bool { return ci.appRootSet || ci.appRootPath != "" }
+
+// appRoot is the root path of the top level app (Starlette: scope.get(
+// "app_root_path", root_path)), which base_url is built from.
+func (ci *connInfo) appRoot() string {
+	if ci.hasAppRoot() {
+		return ci.appRootPath
+	}
+	return ci.rootPath
 }
 
 type connInfoKey struct{}
@@ -214,10 +234,7 @@ func absoluteURLOf(r *http.Request, ci *connInfo, websocket bool) URL {
 func baseURLOf(r *http.Request, ci *connInfo, websocket bool) URL {
 	root := ""
 	if ci != nil {
-		root = ci.appRootPath
-		if root == "" {
-			root = ci.rootPath
-		}
+		root = ci.appRoot()
 	}
 	if !strings.HasSuffix(root, "/") {
 		root += "/"

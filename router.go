@@ -227,11 +227,6 @@ func (c *commonConfig) validateLimits(where string) (errs []error) {
 	return errs
 }
 
-// Mount serves h under path (Starlette: router.mount).
-func (r *APIRouter) Mount(path string, h http.Handler, opts ...RouteOption) {
-	panic(notImplemented)
-}
-
 // AddRoute registers a plain net/http handler (Starlette: router.add_route,
 // Route). The default methods follow Starlette's rule "a function endpoint is
 // GET, a class (ASGI app) endpoint takes every method" (decision D-050):

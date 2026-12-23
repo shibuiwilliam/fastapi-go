@@ -423,21 +423,16 @@ func (ws *WebSocket) PathParams() map[string]string {
 // URLFor implements HTTPConnection (Starlette: websocket.url_for). The result
 // has the ws or wss scheme.
 func (ws *WebSocket) URLFor(name string, params map[string]string) (URL, error) {
-	ci := ws.info()
-	var path string
-	var err error
-	switch {
-	case ci != nil && ci.urlPathFor != nil:
-		path, err = ci.urlPathFor(name, params)
-	case ci != nil && ci.app != nil:
-		path, err = ci.app.URLPathFor(name, params)
-	default:
-		return URL{}, errors.New("fastapi: the `url_for` method can only be used inside a FastAPI application or with a router")
+	return urlFor(ws.info(), ws.BaseURL(), name, params)
+}
+
+// RootPath returns the root path of the application that is serving the
+// connection (Starlette: scope["root_path"]). See Request.RootPath.
+func (ws *WebSocket) RootPath() string {
+	if ci := ws.info(); ci != nil {
+		return ci.rootPath
 	}
-	if err != nil {
-		return URL{}, err
-	}
-	return makeAbsoluteURL(ws.BaseURL(), path), nil
+	return ""
 }
 
 // Subprotocols returns the subprotocols offered by the client, in order
