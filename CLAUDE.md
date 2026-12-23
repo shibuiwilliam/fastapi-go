@@ -221,7 +221,7 @@ make verify-quick  # 変更のあるパッケージだけを対象にした高�
 - **`PLAN.md` を編集するのはオーケストレータ（メインセッション）だけ。** サブエージェントは結果を報告し、オーケストレータが反映する。
 - **設計判断**は決定ログ（`D-xxx`）に追記する。**未決事項とリスク**は「Open Questions / Risks」で管理する。
 - **作業の順序**: 依存（`deps:`）が完了していないタスクには着手しない。
-- **分割後の構成（PH-13 完了後の目標構造）**: `PLAN.md` は索引（運用の要点、担当区分、進捗サマリ、現在のフォーカス、マイルストーン、フェーズ一覧）になり、タスクは `docs/plan/tasks-<フェーズ>.md`、決定ログは `docs/plan/decisions.md`（追記専用）、Open Questions / Risks は `docs/plan/risks.md` に移る。`docs/plan/**` も `PLAN.md` と同じくオーケストレータだけが編集し、本節の「`PLAN.md`」はこれら全体を指す。**現状（過渡期）**: PH-13（harness の対応と物理分割）が終わるまでは `PLAN.md` が単一ファイルのまま全体を持ち、`docs/plan/` はまだ作らない。仕様は [`docs/design/doc-structure.md`](docs/design/doc-structure.md) §5。
+- **現在の構造（PH-13 で分割済み）**: `PLAN.md` は索引（運用の要点、担当区分、進捗サマリ、現在のフォーカス、マイルストーン、フェーズ一覧）で、タスクは `docs/plan/tasks-<フェーズ>.md`、決定ログは `docs/plan/decisions.md`（追記専用）、Open Questions / Risks は `docs/plan/risks.md` にある。`docs/plan/**` も `PLAN.md` と同じくオーケストレータだけが編集し、本節の「`PLAN.md`」はこれら全体を指す。ハーネス CLI は単一ファイルの PLAN.md も読める（両対応）。仕様は [`docs/design/doc-structure.md`](docs/design/doc-structure.md) §5。
 
 ## 14. 注意事項
 
@@ -251,7 +251,7 @@ make verify-quick  # 変更のあるパッケージだけを対象にした高�
 
 ## 16. 開発ハーネス
 
-全文は [`docs/harness/design.md`](docs/harness/design.md)（§16.6 以外を同じ節番号で移動）。破ってはいけない規則はフックと権限で機械的に強制し、完了は `make verify`・互換 golden・構造化レポートで客観的に判定する。サブエージェントの共通制限: `PLAN.md` と `.ref/**` の編集禁止、履歴や作業ツリーを変える git 操作（`commit`、`push`、`reset`、`rebase`、`checkout --`、`clean` など）の禁止、サブエージェントの入れ子の禁止。
+全文は [`docs/harness/design.md`](docs/harness/design.md)（§16.6 以外を同じ節番号で移動）。破ってはいけない規則はフックと権限で機械的に強制し、完了は `make verify`・互換 golden・構造化レポートで客観的に判定する。サブエージェントの共通制限: `PLAN.md` と `.ref/**` の編集禁止、`docs/plan/**`・`.claude/settings.json`・`.claude/settings.local.json`・`.claude/agents/**`・`.claude/skills/**`・`.claude/workflows/**`・`.git/**` はサブエージェントが編集できない（オーケストレータが行う。D-039）、履歴や作業ツリーを変える git 操作（`commit`、`push`、`reset`、`rebase`、`checkout --`、`clean` など）の禁止、サブエージェントの入れ子の禁止。
 ### 16.1 原則 → design.md §16.1
 ### 16.2 構成 → design.md §16.2
 ### 16.3 サブエージェント定義（`.claude/agents/*.md`）→ design.md §16.3

@@ -101,7 +101,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 | レスポンス | `Responder`、`ResponderFunc`、`ResponseClassType`、`ResponseClassInfo`、`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`、`EventSourceResponse`、`ServerSentEvent`、`BackgroundError`、各 `New…Response`、`CookieOption`（`CookieSecure` / `CookieHTTPOnly` / `CookieSameSite` / `CookiePartitioned`）、`ValidCookieName` | `response.go`、`cookie.go` |
 | 例外 | `HTTPException`、`NewHTTPException`、`WebSocketException`、`NewWebSocketException`、`RequestValidationError`、`WebSocketRequestValidationError`、`ResponseValidationError`、`DependencyScopeError`、`BuildError`、`EndpointContext`、`ExceptionHandler`、`StatusExceptionHandler`、`HTTPExceptionHandler`、`RequestValidationExceptionHandler` | `exceptions.go` |
 | ミドルウェア | `Middleware`（= `func(http.Handler) http.Handler` の別名）、`HTTPMiddleware`、`CallNext` | `middleware.go` |
-| その他 | `BackgroundTasks`、`NewBackgroundTasks`、`LifespanFunc`、`ShutdownFunc`、`WebSocket`、`WebSocketState`、`WebSocketDisconnect`、`AcceptOption`、`AcceptSubprotocol`、`AcceptHeaders`、`JSONableEncoder`、`Opt[T]`（= `schema.Opt[T]`） | `background.go`、`lifespan.go`、`websocket.go`、`encoders.go` |
+| その他 | `BackgroundTasks`、`NewBackgroundTasks`、`LifespanFunc`、`ShutdownFunc`、`WebSocket`、`NewWebSocket`、`WebSocketState`、`WebSocketDisconnect`、`WebSocketMode`（`WebSocketModeText` / `WebSocketModeBinary`）、`IterJSON[T]`、`ErrWebSocketDisconnected` / `ErrWebSocketUsage` / `ErrWebSocketMessageType`、`WebSocketConfig`（`Validate`）、`WebSocketDeflate`、`WithWebSocketConfig`、`AcceptOption`、`AcceptSubprotocol`、`AcceptHeaders`、`AcceptConfig`、`JSONableEncoder`、`Opt[T]`（= `schema.Opt[T]`） | `background.go`、`lifespan.go`、`websocket.go`、`encoders.go` |
 
 ### 2.2 `schema`
 
@@ -483,6 +483,35 @@ func (b *BackgroundTasks) AddTask(fn func(ctx context.Context) error)
   | `FormData` | **最後**の項目（`Get`）、最後が文字列なら `Value` | `GetList` / `Values` / `Files` | |
   | `url.Values`（net/http） | 最初の値 | — | `QueryParams.URLValues()` の結果に注意 |
 - `WebSocket` の I/O メソッドは ctx を取る（`Accept(ctx, opts...)`、`ReceiveText(ctx)`、`SendJSON(ctx, v)`、`IterText(ctx) iter.Seq2[string, error]` など）。Starlette の `client_state` / `application_state` は `ClientState()` / `ApplicationState()`（`State()` は HTTPConnection の state）。
+
+### 9.1 WebSocket API（P9-04）
+
+```go
+func NewWebSocket(w http.ResponseWriter, r *http.Request) *WebSocket // サーバ / http.Handler / テスト用。defer ws.Abort() で解放する
+func (ws *WebSocket) Accept(ctx context.Context, opts ...AcceptOption) error // AcceptSubprotocol / AcceptHeaders / AcceptConfig
+func (ws *WebSocket) SendDenialResponse(ctx context.Context, resp Responder) error // accept 前に通常の HTTP レスポンスで拒否
+func (ws *WebSocket) ReceiveText / ReceiveBytes / ReceiveJSON(ctx, v) / ReceiveJSONMode(ctx, v, mode)
+func (ws *WebSocket) SendText / SendBytes / SendJSON(ctx, v) / SendJSONMode(ctx, v, mode)
+func (ws *WebSocket) IterText / IterBytes / IterJSON(ctx) iter.Seq2[T, error]; func IterJSON[T any](ctx, ws) iter.Seq2[T, error]
+func (ws *WebSocket) Close(ctx context.Context, code int, reason string) error
+func (ws *WebSocket) Shutdown(code int, reason string) error // サーバの graceful shutdown 用（uvicorn は 1012）
+func (ws *WebSocket) Abort()                                  // 解放。冪等
+func (ws *WebSocket) Subprotocols() []string
+type WebSocketConfig struct { MaxMessageSize; MaxQueue; PingInterval; PingTimeout; CloseTimeout; Deflate *WebSocketDeflate; CheckOrigin func(*http.Request) bool; Header http.Header; Track func(*WebSocket) (untrack func()) }
+func (c WebSocketConfig) Validate() error
+func WithWebSocketConfig(r *http.Request, cfg WebSocketConfig) *http.Request // サーバが設定を載せる
+```
+
+- **状態**: `ClientState` / `ApplicationState` は `WebSocketConnecting` → `WebSocketConnected` → `WebSocketDisconnected`（denial 中は `WebSocketResponse`）。クライアント側は、ハンドシェイクに応答した時点（Accept / accept 前の Close / denial）で CONNECTED、受信メソッドが切断を返した時点で DISCONNECTED になる。
+- **accept 前**: `Close` は HTTP 403（uvicorn と同じ。code / reason は検証せず無視する）。`SendDenialResponse` は任意の `Responder` を通常の HTTP レスポンスとして返す（Starlette の `websocket.http.response.start/body` の置き換え。常に使える）。ハンドラが何もせずに返すと `Abort` が 500 を返す。
+- **accept 後**: `Close` は close frame を送り、相手の応答を最大 close timeout 待つ（ctx が終わったら中断して transport を捨てる。応答が来なくても nil）。code は 1000–1003 / 1007–1014 / 3000–4999、reason は 123 バイト以下の UTF-8 で、違反は `ErrWebSocketUsage` で何も送らない。`SendText` の不正な UTF-8 も同様。
+- **切断コード**（uvicorn 準拠）: 相手の code と reason をそのまま `*WebSocketDisconnect` で返す。close frame なしの切断（wsproto の 1006）はハンドシェイク後なので **1005** に写像する。サーバ側の失敗（1009 サイズ超過、1011 keepalive 失敗）はその code。`Shutdown` の後は `Shutdown` の code。送信時に接続が失われていれば code 1006 の `*WebSocketDisconnect` を返し、`ApplicationState` は DISCONNECTED になる。
+- **イテレータ**: `IterText` / `IterBytes` / `IterJSON` は、どの code でも `*WebSocketDisconnect` で正常終了する。ctx のキャンセル、状態エラー、JSON のデコードエラーは 1 回 yield して終わる。
+- **JSON**: `SendJSON` は Python の `json.dumps(separators=(",", ":"), ensure_ascii=False)` と同じコンパクト形式（HTML をエスケープしない）。`ReceiveJSON` は `*any` に対して `jsonx.Parse`（Python `json.loads` 準拠。整数は `int64` / `*big.Int`、`1e400` は +Inf、NaN / Infinity は拒否。D-027 D3）、他の型には `encoding/json` を使う（P1-04 の schema デコードへの接続は後続タスク）。`mode` は `WebSocketModeText`（既定）/ `WebSocketModeBinary`。型違いの受信（text を期待して binary が来た）は `ErrWebSocketMessageType`（Starlette は None を返す）。
+- **エラー**: `ErrWebSocketDisconnected`（Starlette の `WebSocketDisconnected`。close 後の送信、切断受信後の受信、accept 前の受信）、`ErrWebSocketUsage`（Starlette の `RuntimeError`。accept 前の送信、二重 accept、不正な mode / close 引数）。いずれも詳細を `%w` で包むので `errors.Is` で判定する。
+- **サーバ連携**: uvicorn（P9-03）が `WithWebSocketConfig` で `WebSocketConfig` をリクエストに載せる。`AcceptConfig(cfg)` は、設定されている（ゼロ値でない）フィールドだけを上書きする（`Track` とサーバの既定ヘッダは残る）。`Track` は accept 後に呼ばれ、戻り値の関数は `Abort` で呼ばれる。サーバはこの対で接続レジストリを持ち、shutdown で各接続の `Shutdown(1012, "")` を呼ぶ。`Deflate`（`WebSocketDeflate`）は uvicorn の `ws_per_message_deflate` に当たり、不正な `Level` は `Validate` で検出する。
+- **Origin**: 既定は uvicorn / Starlette と同じく全 Origin を許可する。Cookie などの暗黙の認証と併用する WebSocket は、`CheckOrigin` か自前のコードで Origin を検証しないと cross-site WebSocket hijacking の対象になる。拒否は HTTP 403。
+- **net/http**: ハイジャックは `http.NewResponseController` 経由なので、`Unwrap()` だけを持つラッパー `ResponseWriter` でも動く。WebSocket ルート（P9-05）は `defer ws.Abort()` を呼ぶ。
 
 ---
 

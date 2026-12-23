@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha1" //nolint:gosec // mandated by RFC 6455 section 4.2.2
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -69,12 +70,6 @@ func Upgrade(w http.ResponseWriter, r *http.Request, opts Options) (*Conn, error
 			extHeader = ""
 		}
 	}
-	hj, ok := w.(http.Hijacker)
-	if !ok {
-		return nil, reject(w, &HandshakeError{Status: http.StatusInternalServerError,
-			Message: "the ResponseWriter does not support hijacking"})
-	}
-
 	var resp bytes.Buffer
 	resp.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n")
 	resp.WriteString("Sec-WebSocket-Accept: " + AcceptKey(r.Header.Get("Sec-WebSocket-Key")) + "\r\n")
@@ -94,9 +89,15 @@ func Upgrade(w http.ResponseWriter, r *http.Request, opts Options) (*Conn, error
 	}
 	resp.WriteString("\r\n")
 
-	nc, brw, err := hj.Hijack()
+	// ResponseController finds the Hijacker through Unwrap() chains, so
+	// middleware that wraps the ResponseWriter does not break the upgrade.
+	nc, brw, err := http.NewResponseController(w).Hijack()
 	if err != nil {
-		return nil, reject(w, &HandshakeError{Status: http.StatusInternalServerError, Message: err.Error()})
+		msg := err.Error()
+		if errors.Is(err, http.ErrNotSupported) {
+			msg = "the ResponseWriter does not support hijacking"
+		}
+		return nil, reject(w, &HandshakeError{Status: http.StatusInternalServerError, Message: msg})
 	}
 	// The server's read/write timeouts must not apply to the upgraded
 	// connection, but the 101 itself must not hang forever.

@@ -106,4 +106,4 @@ FastAPI Go のドキュメントの入口である。**いつ・何を読むか*
 | `reference/*.md` | 参照実装の調査ノート（§2 を参照） | — |
 | `harness/README.md` | ハーネスの運用ガイド | —（PH-12 で作成予定） |
 | `benchmarks.md` | 性能の計測結果と再現手順 | —（P1-13、P13-01 で作成予定） |
-| `plan/` | PLAN.md のフェーズ別タスク、決定ログ、リスク | —（PH-13 で作成予定。`design/doc-structure.md` §5） |
+| `plan/` | PLAN.md のフェーズ別タスク、決定ログ、リスク | —（作成済み（PH-13）。`design/doc-structure.md` §5） |

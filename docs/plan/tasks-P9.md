@@ -17,7 +17,7 @@
     - shutdown 時に 1012 を送る。
     - hijack 済み接続のレジストリ（P8-04 と連携）。
   - DoD: synctest のテストが通る。
-- [ ] **P9-04** `fastapi.WebSocket` API — deps: P9-01, P2-01 — agent: `impl`
+- [x] **P9-04** `fastapi.WebSocket` API — deps: P9-01, P2-01 — agent: `impl`（2026-12-23 完了。wsproto の 1006→1005 変換、1012 shutdown、Origin 検証（opt-in）。P9-05（ルート）で defer ws.Abort() が必要）
   - 内容:
     - 状態（CONNECTING / CONNECTED / RESPONSE / DISCONNECTED）。
     - Accept（サブプロトコル、ヘッダ）。

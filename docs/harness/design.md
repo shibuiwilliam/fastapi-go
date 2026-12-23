@@ -5,7 +5,7 @@
 - **節番号は元 `CLAUDE.md` の番号をそのまま使う。** 「CLAUDE.md §16.7」という参照は本書の §16.7 を指す。
 - **いつ読むか**: ハーネス（`tools/harness`、フック、スキル、`.claude/`）を作る・直すとき（PH タスク）、パイプラインや CLI・フック・権限の仕様を確かめるとき。日々の運用手順は [`orchestration.md`](orchestration.md)、使い方のガイドは PH-12 で作る `README.md`（予定）にある。
 - 本文中の「§N」は元 `CLAUDE.md` の節番号である。§15 は [`orchestration.md`](orchestration.md)、§11〜§13・§16.6 は `CLAUDE.md` にある。
-- PLAN.md の分割（PH-13）に伴う `plan` コマンド・フック・scope の変更要件は [`../design/doc-structure.md`](../design/doc-structure.md) §5 にある。PH-13 の完了時に、本書の §16.2・§16.3・§16.5・§16.7・§16.9 を合わせて更新する。
+- PLAN.md の分割（PH-13）に伴う `plan` コマンド・フック・scope の変更要件は [`../design/doc-structure.md`](../design/doc-structure.md) §5 にある。PH-13（2026-12-23 完了）で、本書の §16.2・§16.3・§16.5・§16.7・§16.9 を現在の構造に合わせて更新した。
 
 ---
 
@@ -42,6 +42,8 @@
 ### 16.2 構成
 
 ```
+PLAN.md              索引（運用の要点、担当区分、進捗サマリ、現在のフォーカス、マイルストーン、フェーズ一覧）
+docs/plan/           tasks-<Phase>.md（フェーズ別のタスク）、decisions.md（決定ログ。追記専用）、risks.md（Open Questions / Risks）
 .claude/
 ├── agents/          fa-designer / fa-implementer / fa-tester / fa-reviewer / fa-docwriter
 ├── skills/          task / next / batch / review-task / plan-status / handoff
@@ -63,10 +65,11 @@ Makefile             verify / verify-quick / harness
 | `fa-implementer` | `claude-sonnet-5-5` | Read, Grep, Glob, Edit, Write, Bash | 共通制限のみ | レポートの検証 + verify-quick + スコープ検査 |
 | `fa-tester` | `claude-sonnet-5-5` | Read, Grep, Glob, Edit, Write, Bash | 共通制限のみ | レポートの検証 + verify-quick + スコープ検査 |
 | `fa-reviewer` | `claude-sonnet-5-5` | Read, Grep, Glob, Bash | ファイル編集は禁止。Bash は読み取り系コマンドの allowlist のみ | レビューレポートの検証 |
-| `fa-docwriter` | `claude-haiku-5-5` | Read, Grep, Glob, Edit, Write | `docs/**`、`README.md`、`CHANGELOG.md`、`NOTICE`、`examples/**/README.md` のみ | レポートの検証 |
+| `fa-docwriter` | `claude-haiku-5-5` | Read, Grep, Glob, Edit, Write | `docs/**`（`docs/plan/**` を除く）、`README.md`、`CHANGELOG.md`、`NOTICE`、`examples/**/README.md` のみ | レポートの検証 |
 
 - **共通制限**
   - `PLAN.md` と `.ref/**` は編集禁止。
+  - `docs/plan/**`・`.claude/settings.json`・`.claude/settings.local.json`・`.claude/agents/**`・`.claude/skills/**`・`.claude/workflows/**`・`.git/**` はサブエージェントが編集できない（オーケストレータが行う）。
   - 履歴や作業ツリーを変える git 操作は禁止（`commit`、`push`、`reset`、`rebase`、`checkout --`、`clean` など）。
   - `Agent` は `disallowedTools` で外し、サブエージェントの入れ子を禁止する。
 - **モデルのピン留め**
@@ -105,15 +108,19 @@ Makefile             verify / verify-quick / harness
 | コマンド | 用途 |
 |---|---|
 | `plan list [--phase P1] [--status todo\|doing\|done] [--agent impl]` | タスクの一覧 |
-| `plan show <ID>` | タスクの全文 |
+| `plan show <ID>` | タスク（ID）、決定（`D-xxx`）、質問（`Q-xx`）、リスク（`R-xx`）、マイルストーン（`Mn`）の全文を、ファイルと行とともに表示する |
 | `plan next [--limit N]` | 着手できるタスク（deps が完了していて未着手のもの）と、並列化できる組み合わせ |
-| `plan set <ID> <todo\|doing\|done\|blocked\|dropped> [--note "..."]` | 状態を更新する。完了日、進捗サマリ、最終更新もまとめて直す |
-| `plan lint` | 形式の検査: ID の一意性、deps の存在、循環、agent の妥当性、進捗サマリとの整合 |
+| `plan set <ID> <todo\|doing\|done\|blocked\|dropped> [--note "..."]` | 状態を更新する。該当タスクのあるファイルの状態マーカーと完了日、および `PLAN.md` の進捗サマリと最終更新を直す |
+| `plan lint` | 形式の検査: ID の一意性、deps の存在、循環、agent の妥当性、進捗サマリとの整合。決定ログの追記専用の検査として、HEAD と比べて既存の決定の削除や「決定」の書き換えを警告する（警告のみ。git が使えない環境では省く） |
+| `plan summary [--json] [--write]` | 進捗をフェーズ別に全タスクから計算する。`--write` は `PLAN.md` の進捗サマリ表を計算し直して書く |
+| `plan split [--dry-run]` | 単一ファイル形式の `PLAN.md` を索引と `docs/plan/` に分割する（`design/doc-structure.md` §5.2）。`--dry-run` は書き込まずに出力先を表示する |
 | `brief <ID> --role <design\|impl\|test\|review\|docs> [--scope <glob>...]` | 依頼文を生成する（§15.4 のテンプレート）。review 用には実装者の結論を含めない |
 | `scope snapshot <ID>` / `scope check <ID> [--allow <glob>...]` | 差分のスコープ検査 |
 | `report record\|show\|validate` | 構造化レポートの記録・表示・検証 |
 | `hook <event>` | フックの実体（§16.7） |
 | `metrics [--task <ID>]` | 実行記録の集計 |
+
+`plan` は索引（`PLAN.md`）とリンク先の `docs/plan/` を横断して読む。単一ファイル形式の `PLAN.md` も読める。
 
 ### 16.6 報告契約
 
@@ -126,12 +133,11 @@ Makefile             verify / verify-quick / harness
 
 | イベント | matcher / 条件 | 処理 | 失敗時 |
 |---|---|---|---|
-| SessionStart | — | 着手中のタスク、着手できるタスク、`.harness/handoff.md` を短く出力する（文脈に入る） | 何も出さずに続行 |
+| SessionStart | — | `PLAN.md` と `docs/plan/` から、着手中のタスク、着手できるタスク、`.harness/handoff.md` を短く出力する（文脈に入る） | 何も出さずに続行 |
 | SubagentStart | `fa-.*` | メイン作業ツリーの `.ref/` の絶対パスと、役割固有の注意を `additionalContext` で注入する（worktree 対策） | 続行 |
-| PreToolUse | `Edit\|Write\|Bash` | ガード。次を検査し、違反は exit 2 で拒否する。<br>・共通制限<br>・fa-reviewer の書き込み禁止と Bash allowlist<br>・fa-docwriter の書き込み範囲 | 判定自体に失敗したら警告して通す（fail-open） |
-| PostToolUse | `Edit\|Write` かつ `if: Edit(*.go)` | `gofmt -w` を適用する | 警告のみ |
-| PostToolUse | `Edit\|Write` かつ `if: Edit(/PLAN.md)` | `plan lint` を実行し、問題があれば Claude に返す | 警告のみ |
-| SubagentStop | `fa-.*` | 次を順に行い、不合格なら差し戻す。<br>(1) `harness-report` の抽出・検証・記録<br>(2) impl / test で Go の変更があれば verify-quick<br>(3) brief にスコープがあればスコープ検査<br>`status` が blocked / needs_design のときはゲートを省く | 判定自体に失敗したら警告して通す |
+| PreToolUse | `Edit\|Write\|Bash` | ガード。次を検査し、違反は exit 2 で拒否する。<br>・共通制限<br>・fa-reviewer の書き込み禁止と Bash allowlist<br>・fa-docwriter の書き込み範囲（`docs/plan/**` を除く）<br>・サブエージェントによる `harness plan set` / `plan split` / `plan summary --write` の実行 | 判定自体に失敗したら警告して通す（fail-open） |
+| PostToolUse | `Edit\|Write\|MultiEdit`（フック内で判定する） | Go ファイルは `gofmt -w` を適用する。`PLAN.md` または `docs/plan/` を編集したあとは、計画全体を `plan lint` し、問題があれば Claude に返す | 警告のみ |
+| SubagentStop | `fa-.*` | 次を順に行い、不合格なら差し戻す。<br>(1) `harness-report` の抽出・検証・記録<br>(2) impl / test で Go の変更があれば verify-quick<br>(3) スコープ検査（報告された `files_changed` だけを対象にする。決定 D-038）<br>`status` が blocked / needs_design のときはゲートを省く | 判定自体に失敗したら警告して通す |
 
 - **差し戻しの方式**: 公式に記述のある JSON 方式（`decision: "block"` + `reason`）を使う。連続差し戻しの上限に達したら打ち切り、オーケストレータに委ねる。
 - **前提**: フック設定は、ワークスペースを信頼（trust）した後でなければ動かない。
@@ -157,7 +163,7 @@ Makefile             verify / verify-quick / harness
 - **deny**:
   - `Edit(/.ref/**)` — 参照実装は読み取り専用。
   - `Agent(model:opus)`、`Agent(model:sonnet)`、`Agent(model:haiku)`、`Agent(model:fable)` — 呼び出し時のモデル指定を禁止し、定義のピン留めを守らせる。
-- **PLAN.md の保護**: PLAN.md はオーケストレータが編集するので permissions では禁止しない。PreToolUse フックでサブエージェントの編集だけを拒否する。
+- **保護対象（PLAN.md・`docs/plan/**`・`.claude/`・`.git/`）**: オーケストレータだけが編集する。これらは `permissions.deny` には入れておらず（現在の `.claude/settings.json` のとおり）、PreToolUse ガードでサブエージェントの編集を拒否する。SubagentStop のゲートでもスコープ検査で拒否する（決定 D-039）。対象は `docs/plan/**`、`.claude/settings.json`、`.claude/settings.local.json`、`.claude/agents/**`、`.claude/skills/**`、`.claude/workflows/**`、`.git/**` で、`.claude/worktrees/**` は対象外。
 - **worktree**: `worktree.baseRef: "head"`。
 
 ### 16.10 記録と引き継ぎ
