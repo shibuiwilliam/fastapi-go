@@ -1,12 +1,9 @@
-// Command quickstart is the first API of the documentation: the pages "FastAPI
-// Go" and "Quick Start" (docs/design/public-docs.md appendix A, rows ST-01 and
-// ST-04) include it. It is the counterpart of the example on the first page of
-// the FastAPI documentation (docs_src is not copied; the routes are the same: "/"
-// and "/items/{item_id}").
+// Command quickstart is the first API of the documentation: a response model,
+// two routes, and a server.
 //
 // To run it from your own module, after "go mod init example.com/hello" and
 // "go get github.com/shibuiwilliam/fastapi-go", save the file as main.go and
-// run "go run .". Here, in this repository:
+// run "go run .". In this repository:
 //
 //	go run ./examples/quickstart
 //

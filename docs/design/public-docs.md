@@ -927,7 +927,7 @@ See also: [Intentional differences – Parameters and body](../compatibility/dif
 | ID | Path | FastAPI | Examples | Facts | Differences | Depends | Task |
 |---|---|---|---|---|---|---|---|
 | ST-01 | index.md | index.md | examples/quickstart | architecture.md §1（目的・成功の定義）; api.md §3、§2.5（`uvicorn.Main`）、§8.4（`/docs`・`/redoc`）; README の位置づけ（P14-25） | デコレータの代わりに登録関数; `go get` だけで依存が揃う（標準ライブラリのみのコア）; 単一バイナリ; 性能の主張は `docs/benchmarks.md` の数値だけ | P14-31 | P14-04 |
-| ST-02 | features.md | features.md | examples/quickstart | architecture.md §1、§7; api.md §1（スパイクの検証）、§5、§8.3; graphql.md、grpc.md（初期設計。実装済みの範囲だけ書く） | 「Just Modern Python」→ 型・ジェネリクス・struct タグ; Starlette・Pydantic の機能の対応先（`internal/routing`・`schema`）; goroutine の並列はオプトイン | P14-31 | P14-04 |
+| ST-02 | features.md | features.md | — | architecture.md §1、§7; api.md §1（スパイクの検証）、§5、§8.3; graphql.md、grpc.md（初期設計。実装済みの範囲だけ書く） | 「Just Modern Python」→ 型・ジェネリクス・struct タグ; Starlette・Pydantic の機能の対応先（`internal/routing`・`schema`）; goroutine の並列はオプトイン | P14-31 | P14-04 |
 | ST-03 | install.md | virtual-environments.md | — | `go.mod`（`go 1.25`、module パス）; CLAUDE.md §12（Go の版、依存ポリシー）; api.md §2 | venv・pip の代わりに Go のモジュール（`go mod init`、`go get`）; 追加の依存なし（拡張の `graphql`・`grpcx`・`telemetry` だけが外部依存） | — | P14-04 |
 | ST-04 | quickstart.md | — | examples/quickstart | api.md §3、§2.5、§2.4（`fastapitest.New`）、§10 | — | P14-31 | P14-04 |
 | ST-05 | learn/index.md | learn/index.md | — | 本書 §1.3 の nav | — | — | P14-04 |

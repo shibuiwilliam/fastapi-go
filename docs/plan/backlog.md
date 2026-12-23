@@ -13,3 +13,5 @@
 - [ ] P5-03 core/responses/response_stream.go: `TestStreamingResponseKnownSize` が稀に失敗（クライアントが宣言サイズ到達で切断すると、producer の終了より先に ctx のキャンセルを見る）。`stream()` で producer の終了を `ctx.Err()` より先に確認する。バッチ回帰で再現を確認してから直す。
 - [ ] REG-1 uvicorn/httpguard: `BenchmarkGuard` の基準値が 7 allocs/op から 5 に下がった。意図的なら基準値の記録を更新する。`BenchmarkAccessLog`（19 allocs/op）の基準値を記録する（`docs/benchmarks.md`）。
 - [ ] P14-12 docs: how-to/separate-openapi-schemas は、tutorial001 の `Item` が 1 つのまま（分離はモデル設定か computed field があるとき）であることを書き、`examples/separate-openapi-schemas` の `SplitItem` を示す（参照ドキュメントの記述は古い）。
+- [ ] P8-10 uvicorn/supervisor_exe_linux.go: `/proc/self/exe` の分岐と `TestSupervisorSurvivesTheExecutableBeingReplaced` の Linux 側は macOS の開発では未実行。CI（P0-04。Linux）で実行する。
+- [ ] P8-10 serve.go: worker の pong を `main` の初期化より前に出す（`init()` で worker の役割を取る）。今は godoc に「`Run` の前の初期化は `--timeout-worker-healthcheck` より短く」と明記。`Config.RootPath` の ASCII 検証。

@@ -58,16 +58,16 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [ ] **P14-32** 担当のないページの example と golden — deps: P14-02, P4-07, P3-10 — agent: `test`
   - 内容: schema-extra-example、additional-responses、openapi-callbacks、openapi-webhooks、path-operation-advanced-configuration、advanced-python-types（Go の型）、testing-database の example（`examples/`）と、実物の FastAPI との golden（`compat/` の方式）。`docs/design/public-docs.md` 付録 A の Depends 列で他のタスクが example を持つページは対象外。
   - DoD: golden が一致する（差は理由付きで記録）。
-- [ ] **P14-03** 用語集と執筆ガイドの清書 — deps: P14-01, P14-30 — agent: `docs`
+- [x] **P14-03** 用語集と執筆ガイドの清書 — deps: P14-01, P14-30 — agent: `docs`（2026-12-24 完了。最初の英語バッチ（用語集・執筆規約・index・features・install・quickstart・learn）。docscheck が通る。事実確認はレビュー（R0 だが初回のため））
   - 内容: `site/docs/en/contributing/writing-docs.md`（執筆規約: 英語の文体、見出し、用語、admonition、例の取り込み）と `site/docs/en/about/glossary.md`（用語集: Python/FastAPI の用語と Go/FastAPI Go の用語の対応、日本語訳の列つき。日本語版の訳語の統一に使う）。`docscheck` の禁止語リストの元データにする。
   - DoD: 用語集が P14-01 の方針に従い、レビュー（review）を通っている。
 
 ## 利用者向け: はじめに・基礎
 
-- [ ] **P14-04** トップページ・特徴・インストール・Quick Start — deps: P14-03, P14-31, P2-15 — agent: `docs`
+- [x] **P14-04** トップページ・特徴・インストール・Quick Start — deps: P14-03, P14-31, P2-15 — agent: `docs`（2026-12-24 完了。最初の英語バッチ（用語集・執筆規約・index・features・install・quickstart・learn）。docscheck が通る。事実確認はレビュー（R0 だが初回のため））
   - 内容: `index.md`（概要、最小の例、`/docs` の画面、依存、インストール）、`features.md`、`install.md`、`quickstart.md`（`go mod init` から、最初の API、`uvicorn.Run`、`/docs`、テスト）、`learn/index.md`。
   - DoD: Quick Start の手順が P14-27 の検証で動く。各ページに「FastAPI との違い」欄がある。レビュー済み。
-- [ ] **P14-05** Go の基礎（learn） — deps: P14-03, P14-31 — agent: `docs`
+- [x] **P14-05** Go の基礎（learn） — deps: P14-03, P14-31 — agent: `docs`（2026-12-24 完了。最初の英語バッチ（用語集・執筆規約・index・features・install・quickstart・learn）。docscheck が通る。事実確認はレビュー（R0 だが初回のため））
   - 内容: FastAPI の `python-types.md`・`async.md` に当たる章。Go の型・struct タグ・ジェネリクス・`context.Context`・`error`・`goroutine` と並行処理の考え方（既定は逐次、並列はオプトイン）、FastAPI からの Python → Go の対応表（`architecture.md` §6）。
   - DoD: 例は `examples/` から取り込む。レビュー済み。
 
