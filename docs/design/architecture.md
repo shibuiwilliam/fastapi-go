@@ -63,7 +63,8 @@ FastAPI Go は、Python の **FastAPI**（とその土台の Starlette・Pydanti
  Pydantic                    →   schema/         検証・型変換・シリアライズ・JSON Schema
  FastAPI                     →   core/（App、APIRouter、DI、例外）, openapi/, security/, fastapitest/
                                  （公開名はすべてルート fastapi のファサード。fastapi/__init__.py と同じ役割。
-                                  core/ の内部の分割と internal/ への切り出しは layout.md §3.2 の計画）
+                                  core/ の下への分割（datastructures、responses、exceptions、di）と internal/ への
+                                  切り出し（conninfo、params、depgraph）は完了。配置は layout.md §3.2）
  (拡張)                      →   graphql/, grpcx/, telemetry/, settings/, cmd/fastapi-go/
 ```
 
@@ -77,7 +78,11 @@ fastapi-go/                      module github.com/shibuiwilliam/fastapi-go
 ├── core/                        実装パッケージ（公開だが互換性は保証しない。利用者は import しない）
 │   ├── *.go                     package core: App, APIRouter, オプション, ルート登録・解決・include・Mount,
 │   │                            Request, WebSocket, パイプライン, lifespan, 例外ハンドラ, Provide/Override,
-│   │                            SSE/JSONL, BackgroundTasks, encoders
+│   │                            encoders, ルートの依存グラフの組み立て（di_graph.go）
+│   ├── datastructures/          Headers, QueryParams, FormData, URL, URLPath, UploadFile, State（Starlette の datastructures）
+│   ├── responses/               Responder、各レスポンスクラス、Cookie、BackgroundTasks、ストリーム（Starlette の responses・background）
+│   ├── exceptions/              HTTPException ほかの例外型、BuildError（FastAPI の exceptions）
+│   ├── di/                      DI の宣言型（Scope、Cleanup、Dependency、Dep、Security、ProvideOption ほか）
 │   └── testdata/                golden（bind・response・mount）と生成スクリプト
 ├── schema/                      Pydantic 相当（公開パッケージ。単体でも使える）
 ├── openapi/                     OpenAPI 3.1 モデル（順序保持）・生成器・Swagger UI/ReDoc
@@ -92,6 +97,9 @@ fastapi-go/                      module github.com/shibuiwilliam/fastapi-go
 ├── graphql/                     コードファースト GraphQL（依存: gqlparser）
 ├── grpcx/                       gRPC 統合（依存: google.golang.org/grpc, protobuf）
 ├── internal/
+│   ├── conninfo/                接続ごとの情報（ASGI の scope 相当）と URL の導出
+│   ├── params/                  入力 struct の解析（Dependant）と束縛（path・query・header・cookie・body）
+│   ├── depgraph/                プロバイダ、override 表、依存グラフのコンパイル、プロバイダ不足の検査
 │   ├── reflectx/                タグ解析・名前変換・フィールドプラン
 │   ├── routing/                 パスコンパイル・convertor・マッチャ・url_path_for
 │   ├── wsproto/                 RFC 6455 / RFC 7692 の実装
@@ -114,7 +122,7 @@ fastapi-go/                      module github.com/shibuiwilliam/fastapi-go
 └── .ref/                        参照実装の clone（gitignore）
 ```
 
-公開名はすべて `fastapi.*` で、Starlette 層を利用者向けの別パッケージにはしない。Go では `net/http` が Starlette の多くを担う。実装は現在 `core/` に置き、ルートはそれを再公開するファサードにする（D-059・D-060）。`core/` は今後 `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` と `internal/` のエンジン部分に分ける計画で、配置と段階は [`layout.md`](layout.md) §3・§5 にある。
+公開名はすべて `fastapi.*` で、Starlette 層を利用者向けの別パッケージにはしない。Go では `net/http` が Starlette の多くを担う。実装は `core/`（とその下の `core/datastructures`・`core/responses`・`core/exceptions`・`core/di`）と `internal/` に置き、ルートはそれを再公開するファサードにする（D-059・D-060）。`core/datastructures`・`core/responses`・`core/exceptions`・`core/di`（S2）と `internal/conninfo`・`internal/params`・`internal/depgraph`（S3〜S5）への分割は完了した。`internal/dispatch`（S6。任意）は未実施で、`dispatch.go`・`url_path.go`・`mount.go` は `core/` に残っている。配置と段階は [`layout.md`](layout.md) §3・§5・§6 にある。
 
 ### 4.3 リクエストの流れ
 

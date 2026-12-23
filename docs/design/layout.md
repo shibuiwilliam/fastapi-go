@@ -244,7 +244,7 @@ App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIR
 |---|---|---|---|---|---|---|
 | `.`（ルート） | `fastapi` | 公開 API | L6 | ファサード | — | `core`、`core/datastructures`、`core/responses`、`core/exceptions`、`core/di`、`schema`、`openapi` |
 | `core` | `core` | 公開・実装 | L5 | App、APIRouter、Registrar、オプションと設定、ルート登録・解決・include・Mount/Host、Request、WebSocket、HTTPConnection、パイプライン、lifespan、ミドルウェア層、例外ハンドラ、`Provide` / `Override` 系、`SecurityScheme`、`JSONableEncoder` | 約 115 | 下のすべて |
-| `internal/depgraph` | `depgraph` | 内部 | L4 | プロバイダ、override 表、依存グラフのコンパイル、プロバイダ不足の検査（FastAPI の `solve_dependencies` の準備側） | 0 | `internal/params`、`core/di`、`core/exceptions` |
+| `internal/depgraph` | `depgraph` | 内部 | L4 | プロバイダ、override 表、依存グラフのコンパイル、プロバイダ不足の検査（FastAPI の `solve_dependencies` の準備側） | 0 | `core/di`、`internal/params`、`internal/reflectx`（実績。`core/exceptions` は import しない） |
 | `internal/dispatch`（任意） | `dispatch` | 内部 | L4 | リクエスト時のルータ（FULL → 405 → 307 → 404）、Mount への入り方、URL の逆引き | 0 | `internal/conninfo`、`core/responses`、`core/datastructures`、`internal/routing` |
 | `internal/params` | `params` | 内部 | L3 | 入力 struct の解析（Dependant）、パス・クエリ・ヘッダ・Cookie・body の束縛、特殊型の注入 | 0 | `internal/conninfo`、`core/datastructures`、`core/responses`、`core/exceptions`、`core/di`、`schema`、`internal/reflectx`、`internal/jsonx` |
 | `internal/conninfo` | `conninfo` | 内部 | L2 | 接続ごとの情報（ASGI の scope。app、state、root path、パスパラメータ、form の上限、proxy で上書きされる scheme / client / server）と URL の導出 | 0 | `core/datastructures`、`internal/urlx` |
@@ -258,6 +258,8 @@ App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIR
 - 初版で `di` にまとめていたものは 2 つに分けた。宣言型（公開。ルートが再公開する）は `core/di`、グラフとプロバイダ（ルートが再公開する型を持たない）は `internal/depgraph` である。こうすると、`params` がフックの型と `SecurityScopes` を直接 import できる（初版の T5 の構造的な判定が要らない）。公開パッケージに出す層間用の識別子も、`Dependency` と `ProvideOption` のアクセサ数個で済む。名前を `depgraph` にしたのは、`core/di` と同じ名前になって import に別名が要るのを避けるためである。
 - `Provide` 系・`Override` 系・`ProvideSecurity`・`SecurityScheme` は `core` に置く（`Registrar` / `App` / `HTTPConnection` が要るため）。プロバイダの構築（`newFuncProvider[In, T]` など）は `internal/depgraph` に置き、`core` の `Provide` がそれを呼ぶ。
 - **L-5 で「エンジン部分も公開」を選んだ場合**は、`internal/conninfo` → `core/conninfo`、`internal/params` → `core/params`、`internal/depgraph` → `core/depgraph`、`internal/dispatch` → `core/dispatch` と読み替える。層も依存の向きも同じである。層間用の公開識別子（§4.2 の約 125 個）にはすべて `//fastapi:internal` を付け、検査 3・4 の対象に入れる。
+
+- **実績（S5 後）**: `internal/depgraph` が実際に import するのは `core/di`・`internal/params`・`internal/reflectx` である（`core/exceptions` は import しない）。`internal/reflectx` は上の表に書いていなかった。`internal/dispatch`（S6）は未実施で、`dispatch.go`・`url_path.go`・`mount.go` は `core/` に残っている（`core/dispatch.go`、`core/url_path.go`、`core/mount.go`）。
 
 ### 3.3 層の図
 
@@ -315,6 +317,8 @@ App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIR
 | T4 フレームワークのメッセージの型名は `reflectx.TypeString` | `reflect.Type.String()` と同じ形で、パッケージパスが本モジュールの `core`・`core/…`・`internal/…` の名前付き型を `fastapi.X` と表示する関数を `internal/reflectx` に置く（ポインタ・スライス・配列・map は再帰的に組み立てる）。Build エラーや panic の文言で型を表示する箇所はこれを使う（`%T` を使わない）。利用者のパッケージ（`core` という名前でもよい）を書き換えないよう、文字列置換ではなくパッケージパスで判定する。利用者のコードの `%T` は変えられない（§2.2） | `core`、`internal/depgraph`、`internal/params` |
 | T5 層間用の小さな関数の置き場所 | 結合したエラーを平らにする `flatten` は `internal/params` に `FlattenErrors` として置き、`core` と `depgraph` もそれを使う（公開パッケージには置かない）。`ptr` などの 1 行の汎用関数は各パッケージに複製してよい | `internal/params` ほか |
 | T6 注入型の判定を所在に追従させる | `internal/reflectx` の `RootPkg` を、型ごとのパッケージパスの表に変える（`*Request` / `*WebSocket` / `HTTPConnection` は `core`、`*Response` / `*BackgroundTasks` は `core/responses`、`SecurityScopes` は `core/di`）。`core` のテストで `reflectx.DefaultInject(reflect.TypeFor[*Request]()) == reflectx.InjectRequest` など 6 型を検査し、型を移して表を直し忘れたら落ちるようにする | `internal/reflectx`、`core` |
+
+- **実績（T3・T2、P2-24 後）**: `depgraph.Route` は `Label`・`Raw`・`InType`・`Dependant`・`Dependencies`・`StrictContentType`・`ParallelDependencies`・`Chain`・`Overrides` を持つ plain value の struct である（`internal/depgraph/graph.go`）。`SecurityScheme` は `Value`・`Describe`・`Authenticate`（閉包）を持つ struct である（`internal/depgraph/provider.go`）。`App.compileGraph` は `depgraph.CompileGraph` になり、`App.depRoute` が `Route` に詰める（`core/di_graph.go`）。`App.checkDependencies` と `App.chainOfRoute` は `core/di_graph.go` に `App` のメソッドとして残り、前者は `depgraph.Check` を呼ぶ。チェーンの組み立ては `core` に残る。
 
 ### 3.6 新しいコードの置き場所
 
@@ -379,6 +383,7 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
 | **推奨（L-1 + L-5 = API を持つ層だけ `core/`、エンジンは `internal/`）** | 205 | **約 14**（`core/datastructures` 5、`core/responses` 5、`core/di` 4。`core` と `core/exceptions` は 0） | 約 125（`params` 49、`conninfo` 35、`depgraph` 約 20、`dispatch` 20） |
 | すべて `core/...`（L-5 で「公開」を選んだ場合） | 205 | 約 140 | 0 |
 
+- **実測（P2-22〜P2-24 後）**: 公開化した識別子の数は `internal/conninfo` 48、`internal/params` 約 68、`internal/depgraph` 約 44 である（上の見積は 35・49・約 20 で、3 つとも上回った）。
 - どの公開案でも、ルートの 205 識別子は `core/...` からも import できる（同じ型に 2 つの import パスがある）。これは L-1 の選択に伴うもので、§4.1 の方針と depguard で扱う。
 - 推奨案の層間用の識別子の内訳（すべて `export.go`、`//fastapi:internal` 付き）:
   - `core/datastructures`: `HeaderItems`、`QueryItems`、`FormItems`（複製しない読み取り用）、`HeadersFromRequest`（Host と Transfer-Encoding を含めて作る。現在の `headersFromHTTP`）、`NewURLPath`。`URL` の内部の文字列は `URL.String()` で足り、分割は `urlx.Split(u.String())` で足りるのでアクセサは要らない。
@@ -416,6 +421,7 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
 | S5 | `internal/depgraph` を切り出す | 5 | 7,750 | 排他 |
 | S6（任意） | `internal/dispatch` を切り出す | 5 | 7,100 | 排他 |
 
+- 実績（2026-12-23 時点）: S2〜S5 は完了した（S3 は `79ca29c`、S4 は `343678f`、S5 は `e4ecc55`）。S6 は未実施で任意である。
 - **S1 でユーザー指示は満たされる。** S2 以降は実装パッケージの整理で、どこで止めても一貫した状態である。S2 を終えると、ルートが再公開するすべての型が公開ページにメソッドを持つ形になる（L-1 の目的）。
 - 順序の理由:
   - S3（conninfo）を S4（params）より先にする。`params` がパスパラメータを `conninfo.Of(req.HTTPRequest())` で読めるようにするためで、リクエストごとのクロージャの割り当てを避けられる。
@@ -439,6 +445,8 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
 6. **ルートを生成し直す。** `tools/facadegen/api.txt` の定義元を直し、`go generate ./...` でルートと `surface.txt` を作り直す。
 7. **検証する。** 内容は §6 の共通の DoD。
 
+- 実績（S3〜S5）: `gopls rename` のインストール版（0.14.2）は本モジュールを読み込めなかったので、手順 2 の参照の置換は `go/types` ベースの自前ツールで行った。
+
 ### 5.3 テストの扱い
 
 - 規則: **テストは、それがコンパイルできる最も下のパッケージに置く。** 実装と同じパッケージでコンパイルできるならそこへ移し（内部テストのまま）、上位の API（`New`、`Get`、`*core.Request` の生成など）が要るなら `core` に残す。下位パッケージの内部テストは上位を import できない（循環になる）ためである。
@@ -449,6 +457,8 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
   - S4: `params_test.go`（解析だけ）と、`*core.Request` を使わない束縛のテストは `internal/params` へ移す。`bind_test.go`・`bind_golden_test.go` は `NewRequest(r).withConn(…)` で `*Request` を作り、`Request` の form 解析ごと検査しているので `core` に残す。
   - S5・S6: `graph_test.go`・`provider_test.go`・`dispatch_test.go` などは App を組み立てるので `core` に残す。グラフだけの単体テストを後から `depgraph` に足すのは自由。
 - テストの数（手順 1 で数えたもの）は段階の前後で減らない。下位パッケージのテストが少なくなる分のカバレッジは `core` のテストが持つ（`go test -coverpkg=./core/...,./internal/... ./core` で確かめられる）。
+
+- 実績（S4・S5）: 束縛の golden・fuzz・bench のテスト（`core/bind_golden_test.go`、`core/bind_fuzz_test.go`、`core/bind_bench_test.go`、`core/bind_test.go`）は `core` に残した。`internal/params` には `params_test.go` と `flatten_test.go` がある。`graph_test.go` と `provider_test.go`（`core`）は App を組み立てるので `core` に残した。`internal/depgraph` には `provider_test.go` と `helpers_test.go` がある。
 
 ### 5.4 testdata・golden・生成スクリプト
 
@@ -465,6 +475,8 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
   - パスはパッケージのディレクトリからの相対なので、スクリプトと 2 ファイルを同じパッケージへ一緒に移す限り書き換えは要らない（S2 で 3 つとも `core/responses` へ移す）。
   - 移した後に再実行して、生成結果が変わらないことを確かめる。
   - `response_file_mime.go` は生成ファイルなので、golangci-lint の対象外のままである。
+
+- 実績（S4）: `bind_golden.json.gz` と `gen_bind_golden.py` は `core/testdata/` に残った（上の表のとおり）。`core/testdata/` には bind・response・mount の golden と生成スクリプトがある。
 
 ### 5.5 docs・Makefile・lint・CI・ハーネスへの影響
 
@@ -559,14 +571,18 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
   - `reflectx` の表を直す（`*Response`、`*BackgroundTasks`、`SecurityScopes`）。`api.txt` の定義元を直す。
   - `gen_file_golden.py` と生成済みの 2 ファイルを一緒に `core/responses` へ移す（§5.4）。
   - P2-09 が未着手なら、例外の `Error()` のスタブ用の定数を `core/exceptions` に複製する。
-- **P2-22（S3）**: `request_conn.go` を `internal/conninfo` へ移す。`Info.App` / `Info.Route` を `any` にし（T2）、`Request.App()` / `WebSocket.App()` は型アサーションにする。公開化は約 35 個（内部パッケージなので名前を変えるだけ）。
-- **P2-23（S4）**: `params.go`・`params_shape.go`・`bind*.go` を `internal/params` へ移す。`params.Request` interface（T2）、注入値の `any` 化、`FlattenErrors`（T5）を入れる。公開化は約 49 個。テストを振り分ける（§5.3）。
+  - 実績: 完了。`core/datastructures`・`core/responses`・`core/exceptions`・`core/di` が定義元になった（api.md §2.1）。
+- **P2-22（S3）**: `request_conn.go` を `internal/conninfo` へ移す。`Info.App` / `Info.Route` を `any` にし（T2）、`Request.App()` / `WebSocket.App()` は型アサーションにする。公開化は約 35 個（見積。内部パッケージなので名前を変えるだけ）。
+  - 実績: コミット `79ca29c`。公開化は 48 個（実測）。`request_conn.go` は `internal/conninfo/conninfo.go` になり、`doc.go` を追加した。
+- **P2-23（S4）**: `params.go`・`params_shape.go`・`bind*.go` を `internal/params` へ移す。`params.Request` interface（T2）、注入値の `any` 化、`FlattenErrors`（T5）を入れる。公開化は約 49 個（見積）。テストを振り分ける（§5.3）。
+  - 実績: コミット `343678f`。公開化は約 68 個（実測）。`params.Request` interface と `FlattenErrors` を入れた。束縛の golden・fuzz・bench のテストは `core` に残した（§5.3）。
 - **P2-24（S5）**:
   - `provider.go`・`provider_check.go`・`graph.go`・`app_overrides.go` を `internal/depgraph` へ移す。`addProvider`・`describeRouter`・`Provide` 系は `core` に残す。
   - `depgraph.Route`（T3）を入れ、`App` の DI 用メソッドを `depgraph` の関数にする。
   - `Dependency` と `ProvideOption` は `core/di` のアクセサで読む。
-  - 公開化は約 20 個。
-- **P2-25（S6）**: `dispatch.go`・`url_path.go`（`App.URLPathFor` / `urlPathFor` は `core` に残す）を `internal/dispatch` へ移す。`Item.Route any` にし、Mount へ入る関数は `core` が関数値で渡す。公開化は約 20 個。
+  - 公開化は約 20 個（見積）。
+  - 実績: コミット `e4ecc55`。ファイルは `provider.go`・`check.go`（`provider_check.go` に当たる）・`graph.go`・`overrides.go`（`app_overrides.go` に当たる）。公開化は約 44 個（実測）。`depgraph.Route` を入れ、`App.compileGraph` は `depgraph.CompileGraph` になった。`checkDependencies` と `chainOfRoute` は `core/di_graph.go` に `App` のメソッドとして残った。
+- **P2-25（S6）**: `dispatch.go`・`url_path.go`（`App.URLPathFor` / `urlPathFor` は `core` に残す）を `internal/dispatch` へ移す。`Item.Route any` にし、Mount へ入る関数は `core` が関数値で渡す。公開化は約 20 個。実績: 未実施（任意）。`dispatch.go`・`url_path.go`・`mount.go` は `core/` に残っている。
 - **P2-26**: §7 の差分を反映する。以降の段階でも api.md §2.1 の定義元の列を追従させる。
 
 ---
@@ -710,6 +726,7 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
 | その他 | `background.go`、`lifespan.go`、`websocket.go`、`encoders.go` | `core/responses/background.go`、`core/`（`lifespan.go`、`websocket.go`、`encoders.go`） |
 
 - §4.5「実装は `bind*.go`」→「実装は `internal/params/bind*.go`」。§5.2.1「実装は `graph.go`」→「実装は `internal/depgraph/graph.go`」。§8.2 の注「`options.go` の `commonOption`」→「`core/options.go` の `commonOption`」。§1.4 のメッセージの例「`fastapi.AppOption does not implement fastapi.RouterOption (missing method applyRouter)`」に、「移行後は後半が `does not implement core.RouterOption` と定義元の名前で出る」と注記する。
+- 実績（S5 後）: 上の表の `core/provide.go` は `core/di.go` になった（`Provide` 系は `core` に残した）。`core/datastructures/urlpath.go` は `core/datastructures/url_path.go` になった。api.md §2.1 は実物の定義元に直した。
 
 ### 7.5 README.md
 
