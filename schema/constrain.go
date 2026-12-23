@@ -82,6 +82,9 @@ func checkConstraints(t *Type, cs *reflectx.Constraints) error {
 	minLen := text || t.Kind == KindBytes || t.Kind == KindSlice || t.Kind == KindMap
 	maxLen := minLen || t.Kind == KindURL
 
+	if t.Kind == KindUnion {
+		return fmt.Errorf("constraint tags cannot be applied to the union %v: put them on the member types (a named type with Validate, or a struct field)", t.GoType)
+	}
 	bad := func(tag string) error {
 		return fmt.Errorf("constraint tag %q does not apply to %v (%v)", tag, t.GoType, t.Kind)
 	}

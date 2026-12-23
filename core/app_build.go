@@ -128,7 +128,7 @@ func (a *App) invalidate() {
 
 // compile runs the checks and assembles the stack. It does not hold a.mu.
 func (a *App) compile(middlewares []Middleware, checks []func() error) (b *builtApp) {
-	b = &builtApp{formLimits: a.cfg.formLimits(), oa: &oaResult{gen: a.generateOpenAPI}}
+	b = &builtApp{formLimits: a.cfg.formLimits(), oa: &oaResult{gen: a.openAPIGenerator()}}
 	defer func() {
 		if v := recover(); v != nil {
 			b.handler = nil
@@ -136,6 +136,9 @@ func (a *App) compile(middlewares []Middleware, checks []func() error) (b *built
 		}
 	}()
 	errs := a.cfg.validate()
+	if a.docs != nil && a.docs.err != nil {
+		errs = append(errs, a.docs.err)
+	}
 	for _, check := range checks {
 		errs = append(errs, runCheck(check)...)
 	}

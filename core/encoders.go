@@ -26,3 +26,24 @@ func JSONableEncoder(v any, opts ...schema.DumpOption) (any, error) {
 // Opt is a field that distinguishes "not set", null and a value (see schema.Opt).
 // It enables exclude_unset and partial updates with PATCH.
 type Opt[T any] = schema.Opt[T]
+
+// Some returns an Opt that is set to the value v (schema.Some).
+func Some[T any](v T) Opt[T] { return schema.Some(v) }
+
+// Null returns an Opt that is set to null (schema.Null).
+func Null[T any]() Opt[T] { return schema.Null[T]() }
+
+// FieldsSet returns the external names of the Opt members of the struct v that
+// are set, in declaration order (pydantic: BaseModel.model_fields_set; see
+// schema.FieldsSet).
+func FieldsSet(v any) []string { return schema.FieldsSet(v) }
+
+// ApplyPatch copies the set Opt members of src over dst and keeps the rest of dst
+// (pydantic: stored.model_copy(update=item.model_dump(exclude_unset=True)), the
+// PATCH of the FastAPI "Body - Updates" tutorial; see schema.Patch). It is not
+// named Patch, which registers a PATCH route.
+func ApplyPatch[T any](dst *T, src T) { schema.Patch(dst, src) }
+
+// ApplyPatchFrom is ApplyPatch for a destination of another type: members are
+// matched by name, null clears a pointer or a value (see schema.PatchFrom).
+func ApplyPatchFrom(dst, src any) error { return schema.PatchFrom(dst, src) }

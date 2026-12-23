@@ -36,8 +36,8 @@ import (
 // The App's definition checks have run by the time it is called, so every entry
 // resolves.
 //
-// Mounts and hosts (mount.go) are items of the router like the routes; the docs
-// routes (P4) add theirs here.
+// Mounts and hosts (mount.go) are items of the router like the routes; the docs routes
+// (docs.go) are the first items.
 func (a *App) routerHandler() (http.Handler, error) {
 	items, err := a.routeItems()
 	if err != nil {
@@ -70,6 +70,11 @@ func (a *App) routeItems() ([]dispatchItem, error) {
 		err = errors.Join(err, merr)
 		items = append(items, it)
 	}}
+	// The docs routes (FastAPI.setup) come first.
+	if a.docs != nil && a.docs.router != nil {
+		dw := routerWalk{visit: w.visit}
+		dw.walk(a.docs.router, resolveTable, "", a.cfg.common, nil)
+	}
 	w.walk(a.router, resolveTable, "", a.cfg.common, nil)
 	return items, err
 }

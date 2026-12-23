@@ -392,12 +392,32 @@ func parseJSONTag(v string) JSONTag {
 	return t
 }
 
+// UnionTag is the parsed `discriminator` and `union_mode` tags (docs/design/union.md §3.2).
+type UnionTag struct {
+	// Discriminator is nil when the tag is absent. Its value is the external name of
+	// the members' tag field ("pet_type": Field(discriminator="pet_type")), "" for
+	// the mark on the tag field of a member struct (`discriminator:""`), or "-" to
+	// ignore the members' marks and match in smart mode.
+	Discriminator *string
+	// Mode is the `union_mode` tag: "smart" or "left_to_right"; "" when absent.
+	Mode string
+}
+
+// UnionModeLeftToRight and UnionModeSmart are the values of the union_mode tag.
+const (
+	UnionModeSmart       = "smart"
+	UnionModeLeftToRight = "left_to_right"
+)
+
 // FieldTags is everything parsed from a field's struct tag.
 type FieldTags struct {
 	Source      SourceTag
 	JSON        JSONTag
 	Constraints Constraints
 	Meta        Meta
+	// Union holds the discriminator and union_mode tags of a union-typed field
+	// (or the discriminator mark of a member struct's tag field).
+	Union UnionTag
 	// FirstConstraintTag is the first constraint / default / documentation
 	// tag key present (gt, default, description, ...), or "". The plan builder
 	// uses it to reject such tags on a field that has no source tag.
@@ -409,7 +429,7 @@ type FieldTags struct {
 var constraintKeys = map[string]struct{}{
 	"gt": {}, "ge": {}, "lt": {}, "le": {}, "multiple_of": {}, "min_length": {}, "max_length": {},
 	"pattern": {}, "enum": {}, "format": {}, "default": {}, "required": {}, "title": {},
-	"description": {}, "examples": {}, "deprecated": {}, "hidden": {},
+	"description": {}, "examples": {}, "deprecated": {}, "hidden": {}, "discriminator": {}, "union_mode": {},
 }
 
 // ParseFieldTags parses the struct tag of one field: the source tag, the
@@ -482,6 +502,16 @@ func ParseFieldTags(tag string) (FieldTags, error) {
 			ft.Meta.Hidden, err = parseBoolTag(p.Key, p.Value)
 		case "required":
 			ft.Meta.Required, err = parseBoolTag(p.Key, p.Value)
+		case "discriminator":
+			v := p.Value
+			ft.Union.Discriminator = &v
+		case "union_mode":
+			switch p.Value {
+			case UnionModeSmart, UnionModeLeftToRight:
+				ft.Union.Mode = p.Value
+			default:
+				err = fmt.Errorf("union_mode: %q must be %q or %q", p.Value, UnionModeSmart, UnionModeLeftToRight)
+			}
 		}
 		if err != nil {
 			return FieldTags{}, err
@@ -659,7 +689,8 @@ var knownTagKeys = func() []string {
 		keys = append(keys, sourceNames[s])
 	}
 	return append(keys, "gt", "ge", "lt", "le", "multiple_of", "min_length", "max_length", "pattern", "enum",
-		"format", "default", "required", "title", "description", "examples", "deprecated", "hidden")
+		"format", "default", "required", "title", "description", "examples", "deprecated", "hidden",
+		"discriminator", "union_mode")
 }()
 
 // foreignTagKeys are well-known keys of other libraries; they are never

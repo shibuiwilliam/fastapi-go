@@ -31,7 +31,18 @@ uvicorn
   参照範囲   : サーバ、設定、ライフサイクル、ログ形式、proxy headers の挙動
 
 ----------------------------------------------------------------------
+Swagger UI（OAuth2 リダイレクトページ。逐語的に移植した資産）
+  リポジトリ : https://github.com/swagger-api/swagger-ui
+  版         : v4.14.0 の dist/oauth2-redirect.html
+               （FastAPI 0.168.4 の fastapi/openapi/docs.py が同じ内容を埋め込んでおり、そこから取った）
+  ライセンス : Apache License 2.0
+  著作権表示 : Copyright 2020-2021 SmartBear Software Inc.
+  使用箇所   : core/docs_assets.go の swaggerUIOAuth2RedirectHTML（/docs/oauth2-redirect の本文。
+               fastapi.SwaggerUIOAuth2RedirectHTML）。内容は変更していない。
+  備考       : ページは利用者の入力を含まない固定の資産である。Swagger UI 本体（JavaScript と CSS）は
+               同梱せず、既定では CDN（jsDelivr）から読み込む。
+
+----------------------------------------------------------------------
 予定（参照取得後に版、commit、ライセンスを追記する）
   - pydantic / pydantic-core（P0-08 で参照取得）
-  - 逐語的に移植する資産が生じた場合（例: Swagger UI 由来の oauth2-redirect ページ、P4-04）は、
-    出典とライセンスをここに記載する。
+  - 逐語的に移植する資産が生じた場合は、出典とライセンスをここに記載する。

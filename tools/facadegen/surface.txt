@@ -20,6 +20,7 @@ method (*App) AddRoute(path string, methods []string, h http.Handler, opts ...Ro
 method (*App) Build() error
 method (*App) ClearOverrides()
 method (*App) Debug() bool
+method (*App) GenerateOpenAPI() (*openapi.Document, error)
 method (*App) Host(pattern string, h http.Handler, opts ...RouteOption)
 method (*App) IncludeRouter(r *APIRouter, opts ...IncludeOption)
 method (*App) Mount(path string, h http.Handler, opts ...RouteOption)
@@ -27,6 +28,7 @@ method (*App) OpenAPI() (*openapi.Document, error)
 method (*App) OpenAPIJSON() ([]byte, error)
 method (*App) Routes() iter.Seq[RouteContext]
 method (*App) ServeHTTP(w http.ResponseWriter, r *http.Request)
+method (*App) SetOpenAPIFunc(fn func(app *App) (*openapi.Document, error))
 method (*App) Shutdown(ctx context.Context) error
 method (*App) Startup(ctx context.Context) error
 method (*App) State() datastructures.State
@@ -34,6 +36,8 @@ method (*App) URLPathFor(name string, params map[string]string) (datastructures.
 method (*App) WaitBackground(ctx context.Context) error
 method (*App) Webhooks() *APIRouter
 type AppOption interface sealed
+func ApplyPatch[T any](dst *T, src T)
+func ApplyPatchFrom(dst, src any) error
 func BodyExamples(examples *openapi.Map[*openapi.Example]) RouteOption
 type CallNext func(ctx context.Context, r *Request) (*responses.StreamingResponse, error)
 func Callbacks(routers ...*APIRouter) Option
@@ -54,6 +58,7 @@ var ErrWebSocketDisconnected
 var ErrWebSocketMessageType
 var ErrWebSocketUsage
 func ExceptionHandler[E error](app *App, h func(ctx context.Context, r *Request, err E) (responses.Responder, error))
+func FieldsSet(v any) []string
 func GenerateUniqueID(fn func(rc RouteContext) string) Option
 func Get[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
 type GroupOption interface
@@ -91,6 +96,7 @@ func New(opts ...AppOption) *App
 func NewRequest(r *http.Request) *Request
 func NewRouter(opts ...RouterOption) *APIRouter
 func NewWebSocket(w http.ResponseWriter, r *http.Request) *WebSocket
+func Null[T any]() Opt[T]
 func OpenAPIExternalDocs(d openapi.ExternalDocumentation) AppOption
 func OpenAPIExtra(m map[string]any) RouteOption
 func OpenAPITags(tags ...openapi.Tag) AppOption
@@ -116,6 +122,13 @@ func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...di.Provide
 func ProvideValue[T any](r Registrar, v T)
 func ProvideWithCleanup[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, di.Cleanup, error), opts ...di.ProvideOption)
 func Put[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+type ReDocConfig struct
+field ReDocConfig.OpenAPIURL string
+field ReDocConfig.Title string
+field ReDocConfig.ReDocJSURL string
+field ReDocConfig.ReDocFaviconURL string
+field ReDocConfig.DisableGoogleFonts bool
+func ReDocHTML(c ReDocConfig) *responses.HTMLResponse
 func RedirectSlashes(enabled bool) AppOption
 func RedocURL(path string) AppOption
 type Registrar interface sealed
@@ -175,11 +188,24 @@ type SecuritySchemeObject = openapi.SecurityScheme
 func SeparateInputOutputSchemas(enabled bool) AppOption
 func Servers(servers ...openapi.Server) AppOption
 type ShutdownFunc func(ctx context.Context) error
+func Some[T any](v T) Opt[T]
 func Status(code int) RouteOption
 func StatusExceptionHandler(app *App, status int, h func(ctx context.Context, r *Request, err *exceptions.HTTPException) (responses.Responder, error))
 func StrictContentType(strict bool) Option
 func Summary(s string) DocOption
+type SwaggerUIConfig struct
+field SwaggerUIConfig.OpenAPIURL string
+field SwaggerUIConfig.Title string
+field SwaggerUIConfig.SwaggerJSURL string
+field SwaggerUIConfig.SwaggerCSSURL string
+field SwaggerUIConfig.SwaggerFaviconURL string
+field SwaggerUIConfig.OAuth2RedirectURL string
+field SwaggerUIConfig.InitOAuth map[string]any
+field SwaggerUIConfig.Parameters map[string]any
+func SwaggerUIDefaultParameters() map[string]any
+func SwaggerUIHTML(c SwaggerUIConfig) (*responses.HTMLResponse, error)
 func SwaggerUIInitOAuth(m map[string]any) AppOption
+func SwaggerUIOAuth2RedirectHTML() *responses.HTMLResponse
 func SwaggerUIOAuth2RedirectURL(path string) AppOption
 func SwaggerUIParameters(m map[string]any) AppOption
 func Tags(tags ...string) Option

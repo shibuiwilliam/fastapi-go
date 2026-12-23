@@ -13,6 +13,11 @@ import (
 //
 // Opt implements IsZero (true when unset), so `json:"name,omitzero"` omits an
 // unset field. In JSON Schema an Opt[T] field is documented like *T.
+//
+// A member with a `default` tag that the input omits is "defaulted": it holds the
+// default (Get returns it) but is not set (IsSet is false), as in pydantic where
+// a default is not part of model_fields_set. schema.ExcludeUnset leaves it out,
+// schema.FieldsSet does not list it and schema.Patch does not copy it.
 type Opt[T any] struct {
 	value T
 	state optState
@@ -24,6 +29,7 @@ const (
 	optUnset optState = iota
 	optNull
 	optValue
+	optDefault // not set by the input, but holding the default value
 )
 
 // Some returns a set, non-null Opt.
@@ -32,16 +38,21 @@ func Some[T any](v T) Opt[T] { return Opt[T]{value: v, state: optValue} }
 // Null returns a set Opt holding null.
 func Null[T any]() Opt[T] { return Opt[T]{state: optNull} }
 
-// IsSet reports whether the field was present (null or a value).
-func (o Opt[T]) IsSet() bool { return o.state != optUnset }
+// IsSet reports whether the field was present (null or a value). A member that
+// holds only its default is not set.
+func (o Opt[T]) IsSet() bool { return o.state == optNull || o.state == optValue }
 
 // IsNull reports whether the field was present and null.
 func (o Opt[T]) IsNull() bool { return o.state == optNull }
 
-// Get returns the value and true when the field holds a non-null value.
-func (o Opt[T]) Get() (T, bool) { return o.value, o.state == optValue }
+// Get returns the value and true when the field holds a non-null value (also a
+// default that the input did not set).
+func (o Opt[T]) Get() (T, bool) { return o.value, o.hasValue() }
 
-// IsZero reports whether the field is unset (for the omitzero json option).
+func (o Opt[T]) hasValue() bool { return o.state == optValue || o.state == optDefault }
+
+// IsZero reports whether the field is unset and has no default (for the omitzero
+// json option).
 func (o Opt[T]) IsZero() bool { return o.state == optUnset }
 
 // MarshalJSON implements json.Marshaler: null when unset or null, else the JSON
@@ -49,7 +60,7 @@ func (o Opt[T]) IsZero() bool { return o.state == optUnset }
 // sees the same output as the schema serializer, which handles Opt itself. An
 // unset field is only omitted by `omitzero` (or schema.ExcludeUnset).
 func (o Opt[T]) MarshalJSON() ([]byte, error) {
-	if o.state != optValue {
+	if !o.hasValue() {
 		return []byte("null"), nil
 	}
 	return jsonx.Marshal(o.value)
@@ -80,6 +91,11 @@ type optAccessor interface {
 	optStateOf() optState
 	// optSetState sets the state; optUnset and optNull also zero the value.
 	optSetState(s optState)
+	// optHasValue reports whether the field holds a value (set or defaulted).
+	optHasValue() bool
+	// optMarkDefault turns a field that was just filled from a default into the
+	// "defaulted" state; a default null leaves the field unset.
+	optMarkDefault()
 	// optValuePtr returns a *T pointing at the stored value, for decoding into
 	// it or reading from it. The state must be set to optValue by the caller.
 	optValuePtr() any
@@ -92,6 +108,17 @@ func (o *Opt[T]) optSetState(s optState) {
 	if s != optValue {
 		var zero T
 		o.value = zero
+	}
+}
+
+func (o *Opt[T]) optHasValue() bool { return o.hasValue() }
+
+func (o *Opt[T]) optMarkDefault() {
+	switch o.state {
+	case optValue:
+		o.state = optDefault
+	case optNull:
+		o.optSetState(optUnset)
 	}
 }
 

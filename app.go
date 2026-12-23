@@ -316,13 +316,18 @@ func BodyExamples(examples *openapi.Map[*openapi.Example]) RouteOption {
 }
 
 // SwaggerUIParameters overrides Swagger UI parameters (FastAPI:
-// swagger_ui_parameters=).
+// swagger_ui_parameters=). They are merged over SwaggerUIDefaultParameters: a default that
+// is given keeps its place in the page, the other keys follow in sorted order (a Go map has
+// no order; give an *openapi.Map[any] as a value to order its members). The values are
+// written into the page as HTML-safe JSON (see SwaggerUIHTML); a value that cannot be
+// written as JSON is a Build error.
 func SwaggerUIParameters(m map[string]any) AppOption {
 	return core.SwaggerUIParameters(m)
 }
 
 // SwaggerUIInitOAuth passes initOAuth settings to Swagger UI (FastAPI:
-// swagger_ui_init_oauth=).
+// swagger_ui_init_oauth=). The values are written into the page as HTML-safe JSON (see
+// SwaggerUIHTML); a value that cannot be written as JSON is a Build error.
 func SwaggerUIInitOAuth(m map[string]any) AppOption {
 	return core.SwaggerUIInitOAuth(m)
 }
@@ -331,6 +336,49 @@ func SwaggerUIInitOAuth(m map[string]any) AppOption {
 // swagger_ui_oauth2_redirect_url=, default "/docs/oauth2-redirect").
 func SwaggerUIOAuth2RedirectURL(path string) AppOption {
 	return core.SwaggerUIOAuth2RedirectURL(path)
+}
+
+// SwaggerUIHTML returns the page that loads Swagger UI (FastAPI:
+// fastapi.openapi.docs.get_swagger_ui_html, the body of GET /docs). Call it from your own
+// handler when the page has to differ, for example to load Swagger UI from your own files
+// (https://fastapi.tiangolo.com/how-to/custom-docs-ui-assets/).
+//
+// The parameters and InitOAuth are written as JSON in which "<", ">" and "&" are escaped,
+// so no value can close the script element. The error is returned when such a value cannot
+// be written as JSON.
+func SwaggerUIHTML(c SwaggerUIConfig) (*HTMLResponse, error) {
+	return core.SwaggerUIHTML(c)
+}
+
+// SwaggerUIConfig holds the arguments of get_swagger_ui_html. The zero value of a string
+// field selects FastAPI's default (or no value).
+type SwaggerUIConfig = core.SwaggerUIConfig
+
+// SwaggerUIDefaultParameters returns a copy of the default Swagger UI parameters
+// (FastAPI: fastapi.openapi.docs.swagger_ui_default_parameters), to use as a template for
+// SwaggerUIParameters or SwaggerUIConfig.Parameters. The page writes the defaults first, in
+// FastAPI's order (dom_id, layout, deepLinking, showExtensions, showCommonExtensions), and
+// then the parameters that are not defaults in sorted key order; a parameter that has the
+// name of a default replaces its value and keeps its place.
+func SwaggerUIDefaultParameters() map[string]any {
+	return core.SwaggerUIDefaultParameters()
+}
+
+// ReDocHTML returns the page that loads ReDoc (FastAPI: fastapi.openapi.docs.get_redoc_html,
+// the body of GET /redoc).
+func ReDocHTML(c ReDocConfig) *HTMLResponse {
+	return core.ReDocHTML(c)
+}
+
+// ReDocConfig holds the arguments of get_redoc_html. The zero value of a string field
+// selects FastAPI's default.
+type ReDocConfig = core.ReDocConfig
+
+// SwaggerUIOAuth2RedirectHTML returns the page that Swagger UI's OAuth2 flows redirect to
+// (FastAPI: fastapi.openapi.docs.get_swagger_ui_oauth2_redirect_html, the body of GET
+// /docs/oauth2-redirect). The page is a fixed asset of swagger-ui; see NOTICE.
+func SwaggerUIOAuth2RedirectHTML() *HTMLResponse {
+	return core.SwaggerUIOAuth2RedirectHTML()
 }
 
 // SeparateInputOutputSchemas controls the -Input/-Output schema split (FastAPI:
@@ -594,3 +642,174 @@ func JSONableEncoder(v any, opts ...schema.DumpOption) (any, error) {
 // Opt is a field that distinguishes "not set", null and a value (see schema.Opt).
 // It enables exclude_unset and partial updates with PATCH.
 type Opt[T any] = core.Opt[T]
+
+// Some returns an Opt that is set to the value v (schema.Some).
+func Some[T any](v T) Opt[T] {
+	return core.Some[T](v)
+}
+
+// Null returns an Opt that is set to null (schema.Null).
+func Null[T any]() Opt[T] {
+	return core.Null[T]()
+}
+
+// FieldsSet returns the external names of the Opt members of the struct v that
+// are set, in declaration order (pydantic: BaseModel.model_fields_set; see
+// schema.FieldsSet).
+func FieldsSet(v any) []string {
+	return core.FieldsSet(v)
+}
+
+// ApplyPatch copies the set Opt members of src over dst and keeps the rest of dst
+// (pydantic: stored.model_copy(update=item.model_dump(exclude_unset=True)), the
+// PATCH of the FastAPI "Body - Updates" tutorial; see schema.Patch). It is not
+// named Patch, which registers a PATCH route.
+func ApplyPatch[T any](dst *T, src T) {
+	core.ApplyPatch[T](dst, src)
+}
+
+// ApplyPatchFrom is ApplyPatch for a destination of another type: members are
+// matched by name, null clears a pointer or a value (see schema.PatchFrom).
+func ApplyPatchFrom(dst, src any) error {
+	return core.ApplyPatchFrom(dst, src)
+}
+
+// Union2 holds exactly one value of A or B (pydantic: Union[A, B]; FastAPI: a parameter,
+// body or response model annotated with a union).
+//
+// The zero value is empty: decoding never produces an empty union and
+// serializing one is an error. Read the held value with Value (a type switch) or
+// with the typed accessors Get1 ... Get2; write it with Set1 ... Set2, which are
+// checked by the compiler. Members are matched in the order of the type
+// parameters when two of them accept an input equally well (pydantic's smart mode).
+//
+// A member cannot be a pointer, Opt, any or another union: make the union
+// nullable with *Union2 or Opt[Union2] instead. Name a union with a type alias
+// (type Pet = schema.Union2[Cat, Dog]); a defined type (type Pet schema.Union2[...])
+// loses the methods and is rejected by Compile. A union field takes no
+// constraint tags; its members are compiled by their own types.
+//
+// See docs/design/union.md.
+//
+// See [schema.Union2] for the methods.
+type Union2[A, B any] = schema.Union2[A, B]
+
+// Union3 holds exactly one value of A, B or C (pydantic: Union[A, B, C]; FastAPI: a parameter,
+// body or response model annotated with a union).
+//
+// The zero value is empty: decoding never produces an empty union and
+// serializing one is an error. Read the held value with Value (a type switch) or
+// with the typed accessors Get1 ... Get3; write it with Set1 ... Set3, which are
+// checked by the compiler. Members are matched in the order of the type
+// parameters when two of them accept an input equally well (pydantic's smart mode).
+//
+// A member cannot be a pointer, Opt, any or another union: make the union
+// nullable with *Union3 or Opt[Union3] instead. Name a union with a type alias
+// (type Pet = schema.Union3[Cat, Dog]); a defined type (type Pet schema.Union3[...])
+// loses the methods and is rejected by Compile. A union field takes no
+// constraint tags; its members are compiled by their own types.
+//
+// See docs/design/union.md.
+//
+// See [schema.Union3] for the methods.
+type Union3[A, B, C any] = schema.Union3[A, B, C]
+
+// Union4 holds exactly one value of A, B, C or D (pydantic: Union[A, B, C, D]; FastAPI: a parameter,
+// body or response model annotated with a union).
+//
+// The zero value is empty: decoding never produces an empty union and
+// serializing one is an error. Read the held value with Value (a type switch) or
+// with the typed accessors Get1 ... Get4; write it with Set1 ... Set4, which are
+// checked by the compiler. Members are matched in the order of the type
+// parameters when two of them accept an input equally well (pydantic's smart mode).
+//
+// A member cannot be a pointer, Opt, any or another union: make the union
+// nullable with *Union4 or Opt[Union4] instead. Name a union with a type alias
+// (type Pet = schema.Union4[Cat, Dog]); a defined type (type Pet schema.Union4[...])
+// loses the methods and is rejected by Compile. A union field takes no
+// constraint tags; its members are compiled by their own types.
+//
+// See docs/design/union.md.
+//
+// See [schema.Union4] for the methods.
+type Union4[A, B, C, D any] = schema.Union4[A, B, C, D]
+
+// Union5 holds exactly one value of A, B, C, D or E (pydantic: Union[A, B, C, D, E]; FastAPI: a parameter,
+// body or response model annotated with a union).
+//
+// The zero value is empty: decoding never produces an empty union and
+// serializing one is an error. Read the held value with Value (a type switch) or
+// with the typed accessors Get1 ... Get5; write it with Set1 ... Set5, which are
+// checked by the compiler. Members are matched in the order of the type
+// parameters when two of them accept an input equally well (pydantic's smart mode).
+//
+// A member cannot be a pointer, Opt, any or another union: make the union
+// nullable with *Union5 or Opt[Union5] instead. Name a union with a type alias
+// (type Pet = schema.Union5[Cat, Dog]); a defined type (type Pet schema.Union5[...])
+// loses the methods and is rejected by Compile. A union field takes no
+// constraint tags; its members are compiled by their own types.
+//
+// See docs/design/union.md.
+//
+// See [schema.Union5] for the methods.
+type Union5[A, B, C, D, E any] = schema.Union5[A, B, C, D, E]
+
+// Union6 holds exactly one value of A, B, C, D, E or F (pydantic: Union[A, B, C, D, E, F]; FastAPI: a parameter,
+// body or response model annotated with a union).
+//
+// The zero value is empty: decoding never produces an empty union and
+// serializing one is an error. Read the held value with Value (a type switch) or
+// with the typed accessors Get1 ... Get6; write it with Set1 ... Set6, which are
+// checked by the compiler. Members are matched in the order of the type
+// parameters when two of them accept an input equally well (pydantic's smart mode).
+//
+// A member cannot be a pointer, Opt, any or another union: make the union
+// nullable with *Union6 or Opt[Union6] instead. Name a union with a type alias
+// (type Pet = schema.Union6[Cat, Dog]); a defined type (type Pet schema.Union6[...])
+// loses the methods and is rejected by Compile. A union field takes no
+// constraint tags; its members are compiled by their own types.
+//
+// See docs/design/union.md.
+//
+// See [schema.Union6] for the methods.
+type Union6[A, B, C, D, E, F any] = schema.Union6[A, B, C, D, E, F]
+
+// Union7 holds exactly one value of A, B, C, D, E, F or G (pydantic: Union[A, B, C, D, E, F, G]; FastAPI: a parameter,
+// body or response model annotated with a union).
+//
+// The zero value is empty: decoding never produces an empty union and
+// serializing one is an error. Read the held value with Value (a type switch) or
+// with the typed accessors Get1 ... Get7; write it with Set1 ... Set7, which are
+// checked by the compiler. Members are matched in the order of the type
+// parameters when two of them accept an input equally well (pydantic's smart mode).
+//
+// A member cannot be a pointer, Opt, any or another union: make the union
+// nullable with *Union7 or Opt[Union7] instead. Name a union with a type alias
+// (type Pet = schema.Union7[Cat, Dog]); a defined type (type Pet schema.Union7[...])
+// loses the methods and is rejected by Compile. A union field takes no
+// constraint tags; its members are compiled by their own types.
+//
+// See docs/design/union.md.
+//
+// See [schema.Union7] for the methods.
+type Union7[A, B, C, D, E, F, G any] = schema.Union7[A, B, C, D, E, F, G]
+
+// Union8 holds exactly one value of A, B, C, D, E, F, G or H (pydantic: Union[A, B, C, D, E, F, G, H]; FastAPI: a parameter,
+// body or response model annotated with a union).
+//
+// The zero value is empty: decoding never produces an empty union and
+// serializing one is an error. Read the held value with Value (a type switch) or
+// with the typed accessors Get1 ... Get8; write it with Set1 ... Set8, which are
+// checked by the compiler. Members are matched in the order of the type
+// parameters when two of them accept an input equally well (pydantic's smart mode).
+//
+// A member cannot be a pointer, Opt, any or another union: make the union
+// nullable with *Union8 or Opt[Union8] instead. Name a union with a type alias
+// (type Pet = schema.Union8[Cat, Dog]); a defined type (type Pet schema.Union8[...])
+// loses the methods and is rejected by Compile. A union field takes no
+// constraint tags; its members are compiled by their own types.
+//
+// See docs/design/union.md.
+//
+// See [schema.Union8] for the methods.
+type Union8[A, B, C, D, E, F, G, H any] = schema.Union8[A, B, C, D, E, F, G, H]

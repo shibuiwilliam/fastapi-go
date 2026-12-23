@@ -95,7 +95,7 @@ func unwrapValue(t *Type, v reflect.Value) (node *Type, inner reflect.Value, ok 
 			v = v.Elem()
 		} else {
 			acc, isOpt := optAccess(addrOf(v))
-			if !isOpt || acc.optStateOf() != optValue {
+			if !isOpt || !acc.optHasValue() {
 				return nil, v, false
 			}
 			v = reflect.ValueOf(acc.optValuePtr()).Elem()

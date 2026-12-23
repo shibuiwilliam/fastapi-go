@@ -109,6 +109,19 @@ func isOptType(t reflect.Type, schemaPkg string) bool {
 	return t.Kind() == reflect.Struct && t.PkgPath() == schemaPkg && strings.HasPrefix(t.Name(), "Opt[")
 }
 
+// DefaultIsUnion reports whether t is schema.Union2 ... schema.Union8 of this
+// module (docs/design/union.md §3.1). An alias such as `type Pet = schema.Union2[Cat, Dog]`
+// is the same type; a defined type `type Pet schema.Union2[Cat, Dog]` is not.
+func DefaultIsUnion(t reflect.Type) bool { return isUnionType(t, RootPkg+"/schema") }
+
+func isUnionType(t reflect.Type, schemaPkg string) bool {
+	if t.Kind() != reflect.Struct || t.PkgPath() != schemaPkg {
+		return false
+	}
+	n := t.Name()
+	return len(n) > 6 && strings.HasPrefix(n, "Union") && n[5] >= '2' && n[5] <= '8' && n[6] == '['
+}
+
 // Options customise type recognition. The zero value uses the module's own
 // types; tests and alternative roots override the hooks.
 type Options struct {
@@ -116,6 +129,8 @@ type Options struct {
 	Inject func(reflect.Type) InjectKind
 	// IsOpt recognises the three-state optional type; nil means DefaultIsOpt.
 	IsOpt func(reflect.Type) bool
+	// IsUnion recognises schema.Union2 ... Union8; nil means DefaultIsUnion.
+	IsUnion func(reflect.Type) bool
 }
 
 func (o Options) inject(t reflect.Type) InjectKind {
@@ -130,6 +145,13 @@ func (o Options) isOpt(t reflect.Type) bool {
 		return o.IsOpt(t)
 	}
 	return DefaultIsOpt(t)
+}
+
+func (o Options) isUnion(t reflect.Type) bool {
+	if o.IsUnion != nil {
+		return o.IsUnion(t)
+	}
+	return DefaultIsUnion(t)
 }
 
 // Field is the analysed form of one struct field: everything the parameter
@@ -435,7 +457,7 @@ func (b *builder) input(t reflect.Type, prefix []int) {
 			continue
 		}
 		if sf.Anonymous {
-			if st := structOf(sf.Type); st != nil {
+			if st := structOf(sf.Type); st != nil && !b.o.isUnion(st) {
 				if err := embedOK(sf); err != nil {
 					b.fail(b.root, sf.Name, err)
 					continue
@@ -483,7 +505,7 @@ func (b *builder) model(t reflect.Type, prefix []int) ModelConfig {
 		}
 		idx := childIndex(prefix, i)
 		if sf.Anonymous && ft.JSON.Name == "" {
-			if st := structOf(sf.Type); st != nil {
+			if st := structOf(sf.Type); st != nil && !b.o.isUnion(st) {
 				if err := embedOK(sf); err != nil {
 					b.fail(b.root, sf.Name, err)
 					continue
@@ -513,7 +535,7 @@ var textUnmarshaler = reflect.TypeFor[encoding.TextUnmarshaler]()
 // not Opt[T] and not a TextUnmarshaler such as time.Time.
 func (b *builder) isParamModelType(t reflect.Type) bool {
 	st := structOf(t)
-	if st == nil || b.o.isOpt(st) {
+	if st == nil || b.o.isOpt(st) || b.o.isUnion(st) {
 		return false
 	}
 	return !reflect.PointerTo(st).Implements(textUnmarshaler)

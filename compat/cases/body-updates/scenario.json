@@ -1,0 +1,24 @@
+{
+  "description": "Body - Updates: PUT replaces an item, PATCH changes only the fields that were sent (unset, null and a value are different)",
+  "requests": [
+    {"name": "get-foo", "method": "GET", "path": "/items/foo"},
+    {"name": "get-bar", "method": "GET", "path": "/items/bar"},
+    {"name": "get-baz", "method": "GET", "path": "/items/baz"},
+    {"name": "patch-name", "method": "PATCH", "path": "/items/bar", "json": {"name": "Barz"}},
+    {"name": "get-bar-after-patch", "method": "GET", "path": "/items/bar"},
+    {"name": "patch-null", "method": "PATCH", "path": "/items/bar", "json": {"description": null, "price": null}},
+    {"name": "patch-empty", "method": "PATCH", "path": "/items/baz", "json": {}},
+    {"name": "patch-all", "method": "PATCH", "path": "/items/foo", "json": {"name": "Fooz", "description": "Item description", "price": 3, "tax": 10.5, "tags": ["tag1", "tag2"]}},
+    {"name": "patch-tags-empty", "method": "PATCH", "path": "/items/foo", "json": {"tags": []}},
+    {"name": "patch-tax-null", "method": "PATCH", "path": "/items/bar", "json": {"tax": null}},
+    {"name": "patch-bad-types", "method": "PATCH", "path": "/items/bar", "json": {"name": 5, "price": "abc", "tags": [1, "x", null]}},
+    {"name": "patch-not-object", "method": "PATCH", "path": "/items/bar", "json": [1]},
+    {"name": "patch-no-body", "method": "PATCH", "path": "/items/bar"},
+    {"name": "patch-bad-json", "method": "PATCH", "path": "/items/bar", "headers": {"Content-Type": "application/json"}, "text": "{\"name\":"},
+    {"name": "put-replace", "method": "PUT", "path": "/items/bar", "json": {"name": "Barz", "price": 3, "description": null}},
+    {"name": "get-bar-after-put", "method": "GET", "path": "/items/bar"},
+    {"name": "put-empty", "method": "PUT", "path": "/items/foo", "json": {}},
+    {"name": "put-invalid", "method": "PUT", "path": "/items/foo", "json": {"tax": null}},
+    {"name": "method-not-allowed", "method": "DELETE", "path": "/items/foo"}
+  ]
+}

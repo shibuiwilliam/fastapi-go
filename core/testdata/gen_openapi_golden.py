@@ -1260,6 +1260,48 @@ def openapi_examples():
     return app
 
 
+class BuItem(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    price: float | None = None
+    tax: float = 10.5
+    tags: list[str] = []
+
+
+class BuBasket(BaseModel):
+    owner: BuItem | None = None
+    items: list[BuItem] = []
+    label: str | None = None
+
+
+@case
+def body_updates():
+    """docs_src/body_updates/tutorial002, with a model that holds models and exclude_unset."""
+    app = FastAPI()
+
+    @app.get("/items/{item_id}", response_model=BuItem)
+    async def read_item(item_id: str):
+        return {}
+
+    @app.put("/items/{item_id}", response_model=BuItem)
+    async def put_item(item_id: str, item: BuItem):
+        return {}
+
+    @app.patch("/items/{item_id}")
+    async def update_item(item_id: str, item: BuItem) -> BuItem:
+        return item
+
+    @app.post("/baskets/", response_model=BuBasket, response_model_exclude_unset=True)
+    async def create_basket(basket: BuBasket):
+        return basket
+
+    @app.patch("/baskets/{basket_id}")
+    async def update_basket(basket_id: int, basket: BuBasket | None = None) -> BuBasket:
+        return basket
+
+    return app
+
+
 # ---- recording ------------------------------------------------------------------
 
 ROOT_PATH_CASES = {"info": "/api/v1", "basic": "/proxy/", "path_params": ""}

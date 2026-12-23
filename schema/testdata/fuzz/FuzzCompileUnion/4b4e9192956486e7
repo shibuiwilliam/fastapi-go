@@ -1,0 +1,5 @@
+go test fuzz v1
+byte('\x06')
+byte('L')
+byte('\u0081')
+byte('\b')

@@ -63,3 +63,8 @@ __pycache__/
 /request-forms
 /request-forms-and-files
 /security-oauth2-jwt
+/conditional-openapi
+/configure-swagger-ui
+/custom-docs-ui-assets
+/extending-openapi
+/body-updates

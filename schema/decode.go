@@ -177,6 +177,7 @@ type decField struct {
 	name     string
 	d        *decoder
 	required bool
+	notNull  bool // an Opt with a default that is not null: null is an error
 	def      defaultMode
 	defVal   reflect.Value // an immutable scalar default, converted once
 	defTree  any           // the input a default is decoded from, once per use
@@ -195,6 +196,11 @@ var decoders = NewBuilder(StageDecode, func(s *Session[decoder], t *Type, out *d
 	out.t, out.kind = t, t.Kind
 	out.validate = t.Hooks.Validate
 	out.cons = t.cons
+	if t.Kind == KindUnion {
+		// Until P1-19 a union must not fall through to the scalar path, which would
+		// misdecode it silently.
+		return fmt.Errorf("schema: decoder for %v: %w", t.GoType, errUnionDecode)
+	}
 	switch {
 	case t.Literal != nil:
 		out.mode = modeLiteral
@@ -229,7 +235,7 @@ var decoders = NewBuilder(StageDecode, func(s *Session[decoder], t *Type, out *d
 			if err != nil {
 				return err
 			}
-			df := decField{f: f, name: f.Name, d: fd, required: f.Required}
+			df := decField{f: f, name: f.Name, d: fd, required: f.Required, notNull: !f.Nullable()}
 			if f.Meta.Default != nil {
 				if err := df.buildDefault(t, f); err != nil {
 					errs = append(errs, err)
@@ -449,7 +455,12 @@ func (d *decoder) decodeStruct(st *decState, dst reflect.Value, in any) {
 			continue
 		}
 		st.push(df.name)
-		df.d.decode(st, fv, v)
+		if v == nil && df.notNull {
+			// an Opt with a default is T, not T | None: null is an error of the element
+			df.d.elem.decode(st, reflect.New(df.d.t.Elem.GoType).Elem(), nil)
+		} else {
+			df.d.decode(st, fv, v)
+		}
 		st.pop()
 	}
 	if d.forbid {
@@ -467,6 +478,7 @@ func (df *decField) applyDefault(st *decState, fv reflect.Value) {
 		fv.Set(df.defVal)
 		return
 	}
+
 	// A default was checked when the decoder was built, so this does not fail; an
 	// error would be a bug, and is recorded rather than lost. A default is not
 	// validated against the constraint tags or the Validate hooks (pydantic's
@@ -475,6 +487,12 @@ func (df *decField) applyDefault(st *decState, fv reflect.Value) {
 	st.noChecks = true
 	df.d.decode(st, fv, df.defTree)
 	st.noChecks = old
+	if df.f.Type.Kind == KindOpt {
+		// pydantic: a default is not part of model_fields_set
+		if a, ok := optAccess(fv); ok {
+			a.optMarkDefault()
+		}
+	}
 }
 
 func (d *decoder) decodeSlice(st *decState, dst reflect.Value, in any) {

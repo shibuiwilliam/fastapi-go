@@ -677,7 +677,11 @@ func (g *SchemaGenerator) structSchema(t *Type, mode Mode) (*Object, error) {
 // has no title of its own gets one made from its name
 // (_named_required_fields_schema).
 func (g *SchemaGenerator) fieldSchema(f *Field, mode Mode, byName bool) (*Object, error) {
-	s, err := g.typeSchema(f.Type, mode)
+	ft := f.Type
+	if !f.Nullable() {
+		ft = ft.Elem // an Opt with a default that is not null is documented as T
+	}
+	s, err := g.typeSchema(ft, mode)
 	if err != nil {
 		return nil, err
 	}

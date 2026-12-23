@@ -68,7 +68,8 @@ type srcKey struct {
 // time.Duration, UUID, netip.Addr, netip.Prefix, url.URL, json.RawMessage and
 // any; named types implementing Enum; types whose pointer implements
 // encoding.TextUnmarshaler (custom scalars); pointers, Opt[T], slices, arrays,
-// maps with scalar keys; structs (embedded structs are flattened). Other types
+// maps with scalar keys; structs (embedded structs are flattened); the unions
+// Union2 ... Union8 (docs/design/union.md). Other types
 // (chan, func, complex, uintptr, non-empty interfaces, pointer types that never
 // reach a value) and constraint tags that do not apply to the field's type are
 // errors, reported as *CompileError.
@@ -118,6 +119,9 @@ func CompileWith(t reflect.Type, src Source) (*Type, error) {
 	for _, f := range c.deferred { // constraint application needs complete nodes
 		f()
 	}
+	for _, f := range c.late { // the union checks need the constraints applied
+		f()
+	}
 	if err := errors.Join(c.errs...); err != nil {
 		return nil, err
 	}
@@ -144,6 +148,9 @@ type compiler struct {
 	local    map[srcKey]*Type // nodes built by this run (complete when Compile returns)
 	errs     []error
 	deferred []func()
+	// late runs after deferred: the union checks read the members' fields, whose
+	// constraint tags (the Literal of a discriminator) deferred applies.
+	late []func()
 }
 
 func (c *compiler) errorf(s site, format string, args ...any) {
@@ -219,6 +226,13 @@ func (c *compiler) compile(t reflect.Type, s site) *Type {
 		n.Elem = c.compile(t.Field(0).Type, s)
 		return c.valid(n, t, s)
 	}
+	if isUnionType(t) {
+		return c.compileUnion(n, t, s)
+	}
+	if isUnionShape(t) {
+		c.errorf(s, "%v has the underlying type of a schema.UnionN but none of its methods: declare it with a type alias (type %s = schema.Union2[...]), not a defined type", t, t.Name())
+		return c.fail(t)
+	}
 	if t.Kind() != reflect.Pointer && t.Kind() != reflect.Interface {
 		if c.isEnum(t) {
 			c.compileEnum(n, t, s)
@@ -289,16 +303,20 @@ func (c *compiler) compile(t reflect.Type, s site) *Type {
 }
 
 // valid returns n, or nil when an unsupported child left it without an element.
-func (c *compiler) valid(n *Type, _ reflect.Type, _ site) *Type {
+// The broken node is forgotten, so that a second reference to the same type in
+// this run fails again instead of finding a node with a nil element.
+func (c *compiler) valid(n *Type, t reflect.Type, _ site) *Type {
+	broken := false
 	switch n.Kind {
 	case KindPtr, KindOpt, KindSlice, KindArray:
-		if n.Elem == nil {
-			return nil
-		}
+		broken = n.Elem == nil
 	case KindMap:
-		if n.Elem == nil || n.Key == nil {
-			return nil
-		}
+		broken = n.Elem == nil || n.Key == nil
+	case KindUnion:
+		broken = len(n.Members) == 0
+	}
+	if broken {
+		return c.fail(t)
 	}
 	return n
 }
@@ -460,6 +478,7 @@ func (c *compiler) compileStruct(n *Type, t reflect.Type, src Source) {
 	}
 	n.Config = plan.Config
 	n.byName = make(map[string]int, len(plan.Fields))
+	marks := 0
 	for i := range plan.Fields {
 		pf := &plan.Fields[i]
 		s := site{typ: t, field: pf.GoName}
@@ -470,6 +489,20 @@ func (c *compiler) compileStruct(n *Type, t reflect.Type, src Source) {
 		f := &Field{
 			Name: pf.Alias, GoName: pf.GoName, Index: pf.Index, Type: ft,
 			Required: pf.Required, Meta: pf.Tags.Meta, JSON: pf.Tags.JSON,
+		}
+		if ut := pf.Tags.Union; ut.Discriminator != nil && *ut.Discriminator == "" {
+			// the mark `discriminator:""`: this field tags a union member
+			marks++
+			if marks > 1 {
+				c.errorf(s, `more than one field of %v carries the discriminator mark (discriminator:""); a member has one tag field`, t)
+			}
+			f.DiscriminatorMark = c.checkMark(s, pf)
+		} else if ut.Discriminator != nil || ut.Mode != "" {
+			c.late = append(c.late, func() {
+				if d := c.applyUnionTags(s, f.Type, &ut, 0); d != nil {
+					f.Type = d
+				}
+			})
 		}
 		n.byName[f.Name] = len(n.Fields)
 		n.Fields = append(n.Fields, f)

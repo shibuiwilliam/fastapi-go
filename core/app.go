@@ -10,6 +10,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
+	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
 // App is a FastAPI Go application (FastAPI: fastapi.FastAPI). It implements
@@ -70,6 +71,10 @@ type App struct {
 	// tasks tracks the goroutines that run BackgroundTasks after the response (see
 	// pipeline_after.go); Shutdown waits for them.
 	tasks taskRegistry
+	// docs holds what New prepared for the docs routes (docs.go).
+	docs *docsState
+	// openAPIFn replaces the OpenAPI generator when set (SetOpenAPIFunc); guarded by mu.
+	openAPIFn func(*App) (*openapi.Document, error)
 	// dispatch is the router of the last compilation (see routerHandler), used by
 	// URLPathFor.
 	dispatch atomic.Pointer[dispatcher]
@@ -149,6 +154,8 @@ func New(opts ...AppOption) *App {
 		a.webhooks = NewRouter()
 	}
 	a.wireRouting()
+	a.docs = newDocsState(&a.cfg)
+	a.setupDocs()
 	return a
 }
 

@@ -63,6 +63,17 @@ func CompileField(sf reflect.StructField) (*Field, error) {
 		}
 		typ = d
 	}
+	if ut := unionTagsOf(&rf.Tags.Union); ut != nil {
+		if ut.Discriminator != nil && *ut.Discriminator == "" {
+			return fail(errors.New(`the discriminator mark (discriminator:"") belongs to the tag field of a member of a model, not to a parameter`))
+		}
+		c := &compiler{}
+		d := c.applyUnionTags(site{typ: sf.Type, field: sf.Name}, typ, ut, 0)
+		if err := errors.Join(c.errs...); err != nil {
+			return nil, err
+		}
+		typ = d
+	}
 	return &Field{
 		Name: rf.Alias, GoName: rf.GoName, Index: rf.Index, Type: typ,
 		Required: rf.Required, Meta: rf.Tags.Meta, JSON: rf.Tags.JSON, Source: src,

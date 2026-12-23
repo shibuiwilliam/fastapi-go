@@ -23,13 +23,13 @@
 - [ ] **P4-03** ストリームと特殊な schema — deps: P4-02, P5-05, P5-06 — agent: `impl`
   - 内容: JSONL の `itemSchema`、SSE の itemSchema（data / event / id / retry、型付きの場合は contentSchema）、file / binary の schema。
   - DoD: stream-json-lines と server-sent-events の OpenAPI golden が一致する。
-- [ ] **P4-04** ドキュメント UI — deps: P4-02 — agent: `impl`
+- [x] **P4-04** ドキュメント UI — deps: P4-02 — agent: `impl`（2026-12-23 完了。レビュー待ち）
   - 内容:
     - Swagger UI: 既定の CDN、`swagger_ui_parameters` のマージ、HTML 安全な JSON、init_oauth、oauth2-redirect ページ（swagger-ui 由来の資産なので NOTICE に記載する）。
     - ReDoc（Google Fonts の有無を選べる）。
     - root_path を前置する。URL を空にすると無効になる。
   - DoD: HTML の golden が一致する。configure-swagger-ui と custom-docs-ui-assets の互換テストが通る。
-- [ ] **P4-05** OpenAPI のキャッシュと拡張 — deps: P4-02 — agent: `impl`
+- [x] **P4-05** OpenAPI のキャッシュと拡張 — deps: P4-02 — agent: `impl`（2026-12-23 完了。レビュー待ち）
   - 内容:
     - 生成済みの JSON バイト列をキャッシュし、ルートが変わったら再生成する。
     - `app.SetOpenAPIFunc` で生成処理を差し替えられるようにする（extending-openapi）。

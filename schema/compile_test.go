@@ -1044,7 +1044,7 @@ func TestCompileFor(t *testing.T) {
 func TestDeriveCopiesEveryField(t *testing.T) {
 	t.Parallel()
 	// Adding a field to Type must be a conscious decision about derive.
-	if n := reflect.TypeFor[Type]().NumField(); n != 17 {
+	if n := reflect.TypeFor[Type]().NumField(); n != 20 {
 		t.Fatalf("Type has %d fields; update derive and this test", n)
 	}
 	src := &Type{
@@ -1070,7 +1070,7 @@ func TestDeriveCopiesEveryField(t *testing.T) {
 
 func TestKindString(t *testing.T) {
 	t.Parallel()
-	for k := KindInvalid; k <= KindStruct; k++ {
+	for k := KindInvalid; k <= KindUnion; k++ {
 		if s := k.String(); s == "" || strings.HasPrefix(s, "Kind(") {
 			t.Errorf("Kind(%d).String() = %q", k, s)
 		}

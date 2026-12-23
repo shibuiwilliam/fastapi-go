@@ -115,7 +115,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 `Opt[T]`（`Some` / `Null` / `IsSet` / `IsNull` / `Get` / `IsZero` / JSON）、`Loc`、`ErrorDetail`、`ValidationError`、`NewValidationError`、`CustomError`、`NewCustomError`、`Validator`、`Enum`、`Mode`（`ModeValidation` / `ModeSerialization`）、`DumpOption`（`ExcludeUnset` / `ExcludeDefaults` / `ExcludeNone` / `Include` / `Exclude`）、`TypeAdapter[T]`（`NewTypeAdapter` / `Validate` / `ValidateJSON` / `DumpJSON` / `JSONSchema`）、JSON Schema の生成（P1-07: `JSONSchema` / `SchemaGenerator`（`NewSchemaGenerator` / `Add` / `AddField` / `Definitions`）/ `SchemaOption`（`WithRefTemplate` / `WithNamer` / `WithFastAPIBytes` / `WithIntegerRanges`）/ `DefaultRefTemplate` / `Namer` / `DefaultNamer` / `Object`（`Clone` を持つ）/ `Member` / `NewObject`）、デコーダ（P1-04: `(*Type).Decoder` / `Decoder` / `(*Decoder).Decode` / `ParseJSON` / `JSONParseError`）。
 
 - `Opt[T]` は `IsZero` を持つので、`json:"x,omitzero"`（Go 1.24 以降）で未設定を省ける。
-- **ユニオン（P1-16 で設計。公開 API は要確認、実装は P1-17 以降）**: `Union2[A, B]`〜`Union8`（`Value` / `GetN` / `SetN` / `IsZero`）、`KindUnion`、`Type.Members` / `Discriminator` / `UnionMode`。詳細は [`union.md`](union.md)。
+- **ユニオン（P1-16 で設計、P1-17 で型・`Compile`・タグを実装。公開 API は Q-11 の確認待ちで暫定）**: `Union2[A, B]`〜`Union8`（`Value` / `GetN` / `SetN` / `IsZero` / `MarshalJSON` / `UnmarshalJSON`。`schema/union_gen.go`、生成は `schema/gen_union.go`）、`KindUnion`、`Type.Members` / `Discriminator` / `UnionMode`、`Discriminator` / `DiscriminatorChoice` / `UnionMode`（`UnionSmart` / `UnionLeftToRight`）、`Field.DiscriminatorMark`。デコーダ・エンコーダ・JSON Schema は P1-19〜P1-21。`fastapi.Union2`〜`Union8` は `schema.UnionN` のジェネリック型エイリアス（ファサードが `schema` から直接生成する）。詳細は [`union.md`](union.md)。
 - **型モデル（P1-02）**:
   - `Compile(reflect.Type) (*Type, error)` / `CompileFor[T]()`: 型をコンパイルして `reflect.Type` 単位でキャッシュする（キャッシュヒットは lock-free・0 alloc）。再帰型のノードは自分自身を指す。
   - `CompileWith(t, src Source) (*Type, error)`: struct を `src` のモデルとしてコンパイルする。メンバー名は json タグ、なければ snake_case。`SourceHeader` は kebab-case。キャッシュのキーは (型, source)。`Compile(t)` は `SourceBody` に相当する。
@@ -394,7 +394,7 @@ func (a *App) URLPathFor(name string, params map[string]string) (URLPath, error)
 | `openapi_examples`（**提案・未実装**） | `openapi_examples=` | 名前 → Example の JSON オブジェクト。当面は `ParameterExamples` / `BodyExamples` オプション（§8.3） |
 
 - **ブール値のタグ**は、値が `""` か `"true"` なら真、`"false"` なら偽、それ以外は panic。`deprecated:""` のように存在だけで真になる。
-- **ユニオンのタグ（P1-16 で設計。要確認）**: `discriminator:"pet_type"`（使用箇所）、`discriminator:""`（メンバー側の判別フィールドの印）、`discriminator:"-"`、`union_mode:"left_to_right"`。union のフィールドに制約タグは付けられない。詳細は [`union.md`](union.md) §3.2。
+- **ユニオンのタグ（P1-17 で実装。要確認 Q-11）**: `discriminator:"pet_type"`（使用箇所）、`discriminator:""`（メンバー側の判別フィールドの印。`enum` タグが必須）、`discriminator:"-"`、`union_mode:"left_to_right"`（`smart` は既定の明示）。union のフィールドに制約タグは付けられない（`Build()` エラー）。`UnionN` は値型なので必須かどうかは既存の行（`T`）に従い、`*UnionN` / `Opt[UnionN]` は null 許容。詳細は [`union.md`](union.md) §3.2。
 - **必須かどうか**:
 
 | Go の型 | `default` | `required` | 必須 | スキーマ |
@@ -405,6 +405,10 @@ func (a *App) URLPathFor(name string, params map[string]string) (URLPath, error)
 | `*T` | なし | あり | 必須（null 可） | `anyOf: [T, null]` |
 | `*T` | あり | — | 任意 | `anyOf: [T, null]` + `default` |
 | `Opt[T]` | なし | なし | 任意（未設定 / null / 値） | `*T` と同じ |
+| `Opt[T]` | あり（null でない） | — | 任意（未設定は既定値を持つ。未設定 / null / 値のうち null は不可） | `T` + `default`（Python の `x: T = d` と同じ。null は 422） |
+
+- **`Opt[T]` と部分更新（P2-16。FastAPI の "Body - Updates"）**: 未設定 / null / 値を区別して束縛する（JSON のキーが無い = 未設定、`null` = null、値 = 値。ネストした struct、`[]T`、`*T`、`map` の中の `Opt` も同じ）。`default` タグを持つ `Opt` は、入力にキーが無いと既定値を持つが**セットされない**（`IsSet()` が偽、`Get()` は既定値と true を返す。pydantic の `model_fields_set` に既定値は入らない）。この「既定値を持つが未設定」の状態は `exclude_unset` で省かれ、`FieldsSet` に載らず、`ApplyPatch` でコピーされない。`default` が null でない `Opt` は null を受け付けない（`tax: float = 10.5` は `float_type` の 422）。`default:"null"` か `default` なしの `Opt` は `T | None` である。
+- `fastapi.Some` / `fastapi.Null` / `fastapi.FieldsSet(v)`（`model_fields_set` 相当。`Opt` のメンバーだけを追跡する）/ `fastapi.ApplyPatch(&stored, patch)`（`stored.model_copy(update=patch.model_dump(exclude_unset=True))` 相当。セットされた `Opt` を浅くコピーし、それ以外は変えない）/ `fastapi.ApplyPatchFrom(&dst, src)`（型が違うモデルへ、名前で対応づけて適用する。null は nil / ゼロ値）。`Patch` はルート登録の名前なので `ApplyPatch` にした（`schema.Patch` / `schema.PatchFrom` は同じ関数）。`response_model_exclude_unset` は `Opt` のメンバーだけを省く（それ以外のメンバーは常に出力する）。
 
 ### 4.3 モデル単位の設定
 
@@ -745,7 +749,7 @@ type DocOption   interface{ AppOption; RouteOption }                            
 
 ### 8.3 OpenAPI の生成（P4-02。実装は `core/openapi*.go`）
 
-`(*App).OpenAPI()` は FastAPI の `app.openapi()`（`get_openapi`）に当たる。`OpenAPIJSON()` は `json.dumps(app.openapi())` のバイト列（`GET /openapi.json` の本文。エンドポイントは P4-04 以降）。
+`(*App).OpenAPI()` は FastAPI の `app.openapi()`（`get_openapi`）に当たる。`OpenAPIJSON()` は `json.dumps(app.openapi())` のバイト列（`GET /openapi.json` の本文。エンドポイントは §8.4）。
 
 - **いつ生成するか**: `OpenAPIURL` が空でなければ `Build()` が 1 回生成する。他の定義検査が通った後に走り、**schema を作れない型は Build エラー**になる（FastAPI は最初の `/openapi.json` で初めて失敗する。起動時にまとめて報告する §3 の 3 に合わせた）。`OpenAPIURL("")` のアプリは `OpenAPI()` の初回呼び出しで生成する。結果は不変で共有する。後からルートを足すと次の `Build` で作り直す。
 - **2 段階**: (1) 各ルートの依存グラフ（Override なし。FastAPI は `dependency_overrides` を文書に反映しない）を作り、パラメータ・body・response model・追加 `responses` の model・stream の item の schema を `schema.SchemaGenerator` に `Add` する。(2) `Definitions()` を取り、その後でルートを加工しながら、FastAPI のコードの挿入順で **順序付きの raw 木**（`openapi.Map[any]`）を組み、`openapi.DocumentFromMap` に渡す。FastAPI の最後の `OpenAPI(**output)` と同じく、型付けできるオブジェクトはモデルの順序・float 化を受け、`parameters` を持つ path item は FastAPI の挿入順のまま残る（P4-01 の文書を参照）。
@@ -760,6 +764,33 @@ type DocOption   interface{ AppOption; RouteOption }                            
 - **ValidationError という名前のモデル**: 422 の定義（`ValidationError`・`HTTPValidationError`）が要るときは、同名のアプリのモデルを FastAPI と同じく上書きする（`definitions.update`）。
 - **応答の順序**: `Responses` の 1 回の呼び出しのキーはソート順。FastAPI の挿入順にしたいときは、キーごとに `Responses` を呼ぶ（呼び出しは順に適用され、同じキーの上書きは位置を保つ）。`ResponsesOrdered` のような専用の API は足さない。
 - **未対応（FastAPI との差）**: `include_in_schema=false` のモデルフィールド、form model の別名（`validation_alias` の選択肢）による `_get_form_model_schema`。1 ルートに複数メソッドがあるときの operation の順は登録順（FastAPI は `set` なので不定）。
+
+
+### 8.4 ドキュメント UI とキャッシュ・拡張（P4-04、P4-05。実装は `core/docs*.go`、`core/openapi.go`）
+
+**ルート**（`FastAPI.setup`）: `New` が `OpenAPIURL`（`/openapi.json`）、`DocsURL`（`/docs`）、`SwaggerUIOAuth2RedirectURL`（`/docs/oauth2-redirect`）、`RedocURL`（`/redoc`）のルートを用意する。名前は FastAPI の関数名（`openapi`、`swagger_ui_html`、`swagger_ui_redirect`、`redoc_html`）、スキーマには出ない。`OpenAPIURL("")` で全部無効、`DocsURL("")` で `/docs` と redirect ページが無効、`RedocURL("")` で `/redoc` が無効。GET と HEAD に答える（Starlette の `Route`）。
+
+- **App のルータには入れない**。ディスパッチャが App のルートより先に並べる（FastAPI は `__init__` で登録するので、利用者の同じパスのルートに勝つ）。そのため `App.Routes()` には出ない（FastAPI の `app.routes` には出る。差分）。
+- **root_path はサーバ由来の値だけ**: `Request.RootPath()`（`conninfo.RootPath`。uvicorn の `--root-path`、マウントの接頭辞、`fastapitest.RootPath`）の末尾の `/` を除いたもの。`X-Forwarded-Prefix` などのヘッダは見ない（P8 のプロキシヘッダ処理が `RootPath` に反映したものだけが効く）。`/openapi.json` の `servers`、docs ページの `openapi_url` と oauth2 redirect の URL に前置する。
+- **HTML は FastAPI とバイト一致**（`core/testdata/gen_docs_golden.py` で実物の本文を記録。13 アプリ・59 リクエスト）。例外は次の 2 点。(1) タイトルと URL は書く場所に合わせてエスケープする（text と属性は `html.escape` と同じ `&amp; &lt; &gt; &quot; &#x27;`、JavaScript の `'...'` の中は `\u0027` などの `\uXXXX`）。FastAPI は埋め込むだけで、`</title><script>` を含むタイトルで注入できる。普通の文字列ならバイトは同じ。(2) `swagger_ui_parameters` の値（`map[string]any`）は順序を持たないので、既定のキーの後ろにソート順で並べる。順序が要る値は `*openapi.Map[any]` で渡す。
+- **HTML 安全な JSON**: パラメータと `init_oauth` は `json.dumps`（区切りは `, ` と `: `、`ensure_ascii`）の書式で書き、`<` `>` `&` を `\u003c` `\u003e` `\u0026` にする（U+2028 と U+2029 は ASCII 外なので `\uXXXX` になる）。`</script>` や `<!--` で閉じられない。書けない値（チャネルなど）は `Build` のエラー（`SwaggerUIParameters` / `SwaggerUIInitOAuth`）。fuzz（`FuzzDocsJSON`）が確かめる。
+
+**公開 API**（`custom-docs-ui-assets` 用。FastAPI の `fastapi.openapi.docs`）:
+
+| Go | FastAPI |
+|---|---|
+| `SwaggerUIHTML(SwaggerUIConfig) (*HTMLResponse, error)` | `get_swagger_ui_html`（`OpenAPIURL`、`Title`、`SwaggerJSURL`、`SwaggerCSSURL`、`SwaggerFaviconURL`、`OAuth2RedirectURL`、`InitOAuth`、`Parameters`） |
+| `ReDocHTML(ReDocConfig) *HTMLResponse` | `get_redoc_html`（`OpenAPIURL`、`Title`、`ReDocJSURL`、`ReDocFaviconURL`、`DisableGoogleFonts` = `with_google_fonts=False`） |
+| `SwaggerUIOAuth2RedirectHTML() *HTMLResponse` | `get_swagger_ui_oauth2_redirect_html` |
+| `SwaggerUIDefaultParameters() map[string]any` | `swagger_ui_default_parameters`（コピー） |
+
+文字列フィールドの空は FastAPI の既定値（jsDelivr の `swagger-ui-dist@5`、`redoc@2`、`https://fastapi.tiangolo.com/img/favicon.png`）。ハンドラは `*HTMLResponse` を返せる（`Out = *fastapi.HTMLResponse`）。`/docs/oauth2-redirect` の本文は swagger-ui v4.14.0 の固定の資産で、出典とライセンスは `NOTICE` にある。
+
+**キャッシュ**: 文書 JSON のバイトは `Build` ごと、root_path ごとに 1 回だけ作る（`/openapi.json` は 2 回目以降、作ったバイトをそのまま返す）。root_path ごとのキャッシュは 32 個まで（超えた分は毎回作る）。`OpenAPIJSON()` は共有のバイトの**コピー**を返す。後からルートを足すと次の `Build` が文書とバイトを作り直す。
+
+**拡張**（`extending-openapi`）: `app.SetOpenAPIFunc(func(*App) (*openapi.Document, error))` が生成を差し替える（FastAPI の `app.openapi = custom_openapi` と `app.openapi_schema` のキャッシュに当たる）。関数は `Build` ごとに 1 回だけ呼ばれ、結果が `OpenAPI()`・`OpenAPIJSON()`・`/openapi.json`・docs で使われる。組み込みの生成器は `app.GenerateOpenAPI()`（`get_openapi(routes=app.routes)`。毎回新しい文書を返すので、書き換えてよい）。関数の中で `App.OpenAPI()` を呼ぶとエラーになる（デッドロックしない）。エラー・nil の文書・panic は `Build` のエラー。`SetOpenAPIFunc(nil)` で戻す。
+
+**条件付き**（`conditional-openapi`）: `OpenAPIURL(settings.OpenAPIURL)` に設定の値を渡す。空なら文書と docs が無効になる。
 
 ---
 

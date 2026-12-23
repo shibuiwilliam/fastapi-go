@@ -764,3 +764,19 @@ OpenAPI:
 ### A.5 API スパイク
 
 リポジトリ外の一時ディレクトリ（コードはリポジトリに入れていない）で、§3.1 の `Union2` / `Union3`、封印インタフェースによる検出（`reflect.Type.Implements` とゼロ値の `unionMembers()`）、reflect 経由の読み書き、`fastapi` のジェネリック型エイリアス（go 1.25）、`discriminator:""` タグの構文（`go vet` の structtag）、定義型 `type X schema.Union2[...]` がメソッドを失い union として検出されないこと、コピーで保持値が共有されないことを `go vet` と `go test` で確認した。
+
+---
+
+## 付録 B. P1-17 の実装で確定した点
+
+実装（`schema/union*.go`、`internal/reflectx`）で本書の記述に足した、または具体化した点。
+
+- **ファイル**: 型は `schema/union_gen.go`（`schema/gen_union.go` が生成。`go generate ./schema`）、封印インタフェースと encoding/json のフック・検出は `schema/union.go`、`Compile` の検査は `schema/union_compile.go`。
+- **検出**: `reflectx.DefaultIsUnion`（パッケージが `schema`、名前が `Union2[`〜`Union8[`）に、封印インタフェースの実装を重ねて判定する。`UnionN` を**埋め込んだ** struct はメソッドが昇格するが名前が違うので union ではなく、モデルの平坦化でも union の埋め込みは展開せず 1 つのメンバーとして残す（`Options.IsUnion` フック）。定義型 `type X schema.Union2[...]` は、非公開フィールド `v any` と `i uint8`（`schema` で宣言）だけの struct として検出し、`type X = ...` を促す `Compile` エラーにする。
+- **`Type.Name`**: union のノードは名前を持たない（ゼロ値）。`UnionN` は生成された型で、`$defs` に入らないため。P1-14 が使う `Page[Union[int, str]]` の型引数の表示は、親の `TypeName.Args`（reflect の文字列から解析）から取る。
+- **判別子の決まり方の実装**: 正準ノード（型ごとに 1 つ）は、メンバー側の印があるとき `Discriminator` を持つ。使用箇所のタグは、`Base` を正準ノードにした派生ノードに `Discriminator` / `UnionMode` を載せる。どちらの検査も、メンバーの `enum` タグの適用が終わった後（`compiler.late`）に行う。`*UnionN` / `Opt[UnionN]` はラッパーを派生コピーして中の union にタグを適用する。
+- **使用箇所の `union_mode` と印の関係**: メンバー側の印で判別 union になる型に `union_mode` だけを付けると `Build()` エラーにする（`discriminator:"-"` を併記すれば、その mode で照合する）。`discriminator:"name"` と `union_mode`（`discriminator:"-"` 以外）の併用もエラー。
+- **印の検査（struct のコンパイル時）**: 1 つの struct に印は 1 つ、`enum` タグが必須、フィールドの型は string / 整数（uint64 の tag は int64 に収まる範囲）、印と `union_mode` は併用不可。union のフィールドに `discriminator:""` を付けた場合は「string / 整数のフィールドでない」エラーになる。`CompileField`（パラメータ）での印はエラー。
+- **候補数の検査**: `UnionN` の型引数は最大 8 個なので 9 個以上は型の上では作れない。検査（`checkUnionMembers`）は個数も見るので、将来の宣言方法（案 D）でも同じ関数を使える。
+- **`UnmarshalJSON`**: JSON を `ParseJSON` で値の木にし、正準ノードのデコーダ（smart / メンバー側の印）で検証する。`null` は何もしない（`json.Unmarshaler` の慣習）。デコーダ（P1-19）が入るまでは、union を含む型の `(*Type).Decoder()` は `errUnionDecode`（「P1-19 で実装」）を返し、`UnmarshalJSON` も同じエラーになる（黙って誤った候補を選ばない）。`MarshalJSON` は保持値を `internal/jsonx` で直列化する（空は `null`）。シリアライザ（P1-20）が入るまでは、`encoding/json` と同じ経路を通る。
+- **`compiler.valid` の修正（既存の不具合）**: 要素の型が未対応で壊れたノードを `c.local` に残していたため、同じ型を 2 回参照すると要素が nil のノードを掴んでいた。壊れたノードを捨てるようにした（union の fuzz で見つかった）。

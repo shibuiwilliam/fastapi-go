@@ -394,13 +394,18 @@ func SwaggerUIOAuth2RedirectURL(path string) AppOption {
 }
 
 // SwaggerUIInitOAuth passes initOAuth settings to Swagger UI (FastAPI:
-// swagger_ui_init_oauth=).
+// swagger_ui_init_oauth=). The values are written into the page as HTML-safe JSON (see
+// SwaggerUIHTML); a value that cannot be written as JSON is a Build error.
 func SwaggerUIInitOAuth(m map[string]any) AppOption {
 	return appOption(func(c *appConfig) { c.swaggerUIInitOAuth = m })
 }
 
 // SwaggerUIParameters overrides Swagger UI parameters (FastAPI:
-// swagger_ui_parameters=).
+// swagger_ui_parameters=). They are merged over SwaggerUIDefaultParameters: a default that
+// is given keeps its place in the page, the other keys follow in sorted order (a Go map has
+// no order; give an *openapi.Map[any] as a value to order its members). The values are
+// written into the page as HTML-safe JSON (see SwaggerUIHTML); a value that cannot be
+// written as JSON is a Build error.
 func SwaggerUIParameters(m map[string]any) AppOption {
 	return appOption(func(c *appConfig) { c.swaggerUIParameters = m })
 }

@@ -68,6 +68,24 @@ class Shop(BaseModel):
     products: list[Product]
 
 
+class BuItem(BaseModel):
+    """The model of the "Body - Updates" tutorial (docs_src/body_updates)."""
+
+    name: str | None = None
+    description: str | None = None
+    price: float | None = None
+    tax: float = 10.5
+    tags: list[str] = []
+
+
+class BuBasket(BaseModel):
+    """A model that holds models, for exclude_unset in nested models and lists."""
+
+    owner: BuItem | None = None
+    items: list[BuItem] = []
+    label: str | None = None
+
+
 class JsonApiResponse(JSONResponse):
     media_type = "application/vnd.api+json"
 
@@ -237,6 +255,105 @@ def build(app: FastAPI) -> None:
     @app.get("/m/unicode")
     def m_unicode():
         return {"name": "héllo 日本", "html": "<b>&</b>"}
+
+    # ---- body updates (docs_src/body_updates, response_model_exclude_unset) -----------
+    bu_items: dict[str, dict] = {
+        "foo": {"name": "Foo", "price": 50.2},
+        "bar": {"name": "Bar", "description": "The bartenders", "price": 62, "tax": 20.2},
+        "baz": {"name": "Baz", "description": None, "price": 50.2, "tax": 10.5, "tags": []},
+    }
+
+    @app.get("/bu/items/{item_id}", response_model=BuItem)
+    def bu_read(item_id: str):
+        return bu_items[item_id]
+
+    @app.get("/bu/unset/{item_id}", response_model=BuItem, response_model_exclude_unset=True)
+    def bu_read_unset(item_id: str):
+        return BuItem(**bu_items[item_id])
+
+    @app.put("/bu/items/{item_id}", response_model=BuItem)
+    def bu_put(item_id: str, item: BuItem):
+        update_item_encoded = jsonable_encoder(item)
+        bu_items[item_id] = update_item_encoded
+        return update_item_encoded
+
+    @app.patch("/bu/items/{item_id}")
+    def bu_patch(item_id: str, item: BuItem) -> BuItem:
+        stored_item_model = BuItem(**bu_items[item_id])
+        update_data = item.model_dump(exclude_unset=True)
+        updated_item = stored_item_model.model_copy(update=update_data)
+        bu_items[item_id] = jsonable_encoder(updated_item)
+        return updated_item
+
+    @app.patch("/bu/patch_unset/{item_id}", response_model=BuItem, response_model_exclude_unset=True)
+    def bu_patch_unset(item_id: str, item: BuItem):
+        stored_item_model = BuItem(**bu_items[item_id])
+        updated_item = stored_item_model.model_copy(update=item.model_dump(exclude_unset=True))
+        bu_items[item_id] = jsonable_encoder(updated_item)
+        return updated_item
+
+    @app.post("/bu/echo", response_model=BuItem)
+    def bu_echo(item: BuItem):
+        return item
+
+    @app.post("/bu/echo_unset", response_model=BuItem, response_model_exclude_unset=True)
+    def bu_echo_unset(item: BuItem):
+        return item
+
+    @app.post("/bu/echo_unset_none", response_model=BuItem, response_model_exclude_unset=True,
+              response_model_exclude_none=True)
+    def bu_echo_unset_none(item: BuItem):
+        return item
+
+    @app.post("/bu/echo_unset_defaults", response_model=BuItem, response_model_exclude_unset=True,
+              response_model_exclude_defaults=True)
+    def bu_echo_unset_defaults(item: BuItem):
+        return item
+
+    @app.post("/bu/echo_defaults", response_model=BuItem, response_model_exclude_defaults=True)
+    def bu_echo_defaults(item: BuItem):
+        return item
+
+    @app.post("/bu/echo_none", response_model=BuItem, response_model_exclude_none=True)
+    def bu_echo_none(item: BuItem):
+        return item
+
+    @app.post("/bu/basket", response_model=BuBasket)
+    def bu_basket(basket: BuBasket):
+        return basket
+
+    @app.post("/bu/basket_unset", response_model=BuBasket, response_model_exclude_unset=True)
+    def bu_basket_unset(basket: BuBasket):
+        return basket
+
+    @app.post("/bu/basket_unset_none", response_model=BuBasket, response_model_exclude_unset=True,
+              response_model_exclude_none=True)
+    def bu_basket_unset_none(basket: BuBasket):
+        return basket
+
+    @app.post("/bu/basket_defaults", response_model=BuBasket, response_model_exclude_defaults=True)
+    def bu_basket_defaults(basket: BuBasket):
+        return basket
+
+    @app.post("/bu/items_unset", response_model=list[BuItem], response_model_exclude_unset=True)
+    def bu_items_unset(items: list[BuItem]):
+        return items
+
+    @app.get("/bu/dict_unset", response_model=BuItem, response_model_exclude_unset=True)
+    def bu_dict_unset():
+        return {"name": "x", "tax": 3}
+
+    @app.get("/bu/dict_all", response_model=BuItem)
+    def bu_dict_all():
+        return {"name": "x"}
+
+    @app.get("/bu/dict_unset_null", response_model=BuItem, response_model_exclude_unset=True)
+    def bu_dict_unset_null():
+        return {"name": None, "description": "d"}
+
+    @app.get("/bu/dict_list_unset", response_model=list[BuItem], response_model_exclude_unset=True)
+    def bu_dict_list_unset():
+        return [{"name": "a"}, {}, {"tags": [], "price": 1}]
 
     # ---- status code ------------------------------------------------------------
 
@@ -484,6 +601,54 @@ def plan_requests() -> None:
         "/e/http", "/e/http_headers", "/e/http_dict", "/e/http_none", "/e/http_model", "/e/boom",
     ]:
         case("GET", p)
+
+    # body updates: PUT replaces, PATCH changes what was sent (the requests run in order)
+    for item_id in ["foo", "bar", "baz"]:
+        case("GET", f"/bu/items/{item_id}")
+        case("GET", f"/bu/unset/{item_id}")
+    case("PUT", "/bu/items/bar", json_body={"name": "Barz", "price": 3, "description": None})
+    case("GET", "/bu/items/bar")
+    case("PUT", "/bu/items/foo", json_body={})
+    case("PUT", "/bu/items/foo", json_body={"price": "x", "tax": None, "tags": [1]})
+    case("PUT", "/bu/items/foo", json_body={"name": 5, "description": 6, "tax": "t"})
+    case("PUT", "/bu/items/foo", json_body=[])
+    case("PUT", "/bu/items/foo", raw=b"", headers={"content-type": "application/json"})
+    case("GET", "/bu/items/foo")
+    for item_id, body in [
+        ("foo", {"name": "Fooz", "description": "Item description", "price": 3, "tax": 10.5, "tags": ["tag1", "tag2"]}),
+        ("bar", {"name": "Barz"}),
+        ("baz", {"description": None}),
+        ("baz", {}),
+        ("bar", {"tags": []}),
+        ("bar", {"price": None, "tax": 1}),
+        ("bar", {"tax": None}),
+        ("bar", {"price": "abc", "name": 5, "tags": [1]}),
+    ]:
+        case("PATCH", f"/bu/items/{item_id}", json_body=body)
+        case("GET", f"/bu/items/{item_id}")
+        case("GET", f"/bu/unset/{item_id}")
+    case("PATCH", "/bu/patch_unset/foo", json_body={"name": "A"})
+    case("PATCH", "/bu/patch_unset/foo", json_body={"description": None, "tax": 2})
+    case("PATCH", "/bu/patch_unset/baz", json_body={})
+    for body in [
+        {}, {"name": None}, {"name": "x", "tax": 10.5, "tags": []}, {"name": "x", "description": None, "price": None},
+        {"tax": 11, "tags": ["a"], "price": 0}, {"description": "", "price": 0.0},
+    ]:
+        for path in ["echo", "echo_unset", "echo_unset_none", "echo_unset_defaults", "echo_defaults", "echo_none"]:
+            case("POST", f"/bu/{path}", json_body=body)
+    for body in [
+        {}, {"owner": None}, {"owner": {"name": "A"}}, {"owner": {}, "items": []},
+        {"owner": {"name": None, "tax": 10.5}, "items": [{"name": "B", "tax": 3}, {}, {"description": None}], "label": None},
+        {"items": [{"price": 1}], "label": "L"},
+        {"owner": {"price": "x"}, "items": [{"name": 1}, {"tax": None}]},
+        {"owner": 5, "items": {}},
+    ]:
+        for path in ["basket", "basket_unset", "basket_unset_none", "basket_defaults"]:
+            case("POST", f"/bu/{path}", json_body=body)
+    case("POST", "/bu/items_unset", json_body=[{"name": "a"}, {}, {"tags": [], "price": 1}, {"tax": None}])
+    case("POST", "/bu/items_unset", json_body=[])
+    for p in ["dict_unset", "dict_all", "dict_unset_null", "dict_list_unset"]:
+        case("GET", f"/bu/{p}")
 
     # method not allowed: API routes do not answer HEAD
     case("HEAD", "/m/same")

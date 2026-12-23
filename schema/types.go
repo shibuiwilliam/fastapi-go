@@ -37,6 +37,7 @@ const (
 	KindArray         // [N]T (pydantic: tuple[T, ...N])
 	KindMap           // map[K]V (pydantic: dict[K, V])
 	KindStruct        // a struct (pydantic: BaseModel)
+	KindUnion         // schema.Union2 ... Union8 (pydantic: Union / tagged union)
 )
 
 var kindNames = [...]string{
@@ -44,7 +45,7 @@ var kindNames = [...]string{
 	KindFloat: "float", KindString: "string", KindBytes: "bytes", KindTime: "time",
 	KindDuration: "duration", KindUUID: "uuid", KindIP: "ip", KindPrefix: "prefix", KindURL: "url",
 	KindText: "text", KindEnum: "enum", KindPtr: "ptr", KindOpt: "opt", KindSlice: "slice",
-	KindArray: "array", KindMap: "map", KindStruct: "struct",
+	KindArray: "array", KindMap: "map", KindStruct: "struct", KindUnion: "union",
 }
 
 // String returns the lower-case name of the kind.
@@ -163,6 +164,10 @@ type Field struct {
 	// Source is the source tag of a field returned by CompileField (path,
 	// query, ...); SourceNone for a member of a model.
 	Source Source
+	// DiscriminatorMark reports the `discriminator:""` tag: this field holds the
+	// tag (a Literal) of a union member, and a union of structs that all mark the
+	// same field is a tagged union wherever it is used (docs/design/union.md §3.3).
+	DiscriminatorMark bool
 }
 
 // Value returns the field's value inside root (a struct value), following Index
@@ -213,6 +218,17 @@ type Type struct {
 	// Base is the canonical node a field-specific node was derived from; nil
 	// on canonical nodes.
 	Base *Type
+	// Members are the member types of a KindUnion in type-argument order. They
+	// are canonical nodes: a member never carries constraint tags.
+	Members []*Type
+	// Discriminator makes a KindUnion a tagged union (pydantic: tagged_union_schema);
+	// nil for the smart and left-to-right unions. A canonical union node has one
+	// when its members carry the `discriminator:""` mark; a node derived for a
+	// field has the one of the field's `discriminator` tag.
+	Discriminator *Discriminator
+	// UnionMode is the matching mode of a KindUnion that has no Discriminator
+	// (the `union_mode` tag).
+	UnionMode UnionMode
 
 	// cons is the compiled check of Constraints (P1-05), built with the node by
 	// constrain; nil when the node has no constraint tags.
@@ -246,6 +262,7 @@ func (t *Type) derive() *Type {
 		Elem: t.Elem, Key: t.Key, Fields: t.Fields, Config: t.Config, Enum: t.Enum,
 		Constraints: t.Constraints, Literal: t.Literal, Hooks: t.Hooks,
 		cons: t.cons, Base: t, byName: t.byName,
+		Members: t.Members, Discriminator: t.Discriminator, UnionMode: t.UnionMode,
 	}
 }
 
@@ -265,3 +282,46 @@ const (
 	SourceForm   = reflectx.SourceForm
 	SourceFile   = reflectx.SourceFile
 )
+
+// UnionMode is how a KindUnion without a discriminator matches an input to its
+// members (pydantic: union_mode).
+type UnionMode uint8
+
+// The union modes.
+const (
+	// UnionSmart is pydantic's smart mode, the default: every member is tried and
+	// the best match wins (an exact match first, then the most fields set).
+	UnionSmart UnionMode = iota
+	// UnionLeftToRight uses the first member that accepts the input.
+	UnionLeftToRight
+)
+
+// String returns the tag value of the mode ("smart", "left_to_right").
+func (m UnionMode) String() string {
+	switch m {
+	case UnionSmart:
+		return "smart"
+	case UnionLeftToRight:
+		return "left_to_right"
+	}
+	return fmt.Sprintf("UnionMode(%d)", m)
+}
+
+// Discriminator describes a tagged union (pydantic: tagged_union_schema): the
+// members are structs that each have a field, named Name in the input, whose
+// Literal value (an `enum` tag) says which member the input is.
+type Discriminator struct {
+	// Name is the external (json) name of the members' tag field.
+	Name string
+	// Choices map the tag values to members, in member order and, within a member,
+	// in the order of its enum tag (pydantic's expected_tags order).
+	Choices []DiscriminatorChoice
+}
+
+// DiscriminatorChoice is one tag value of a Discriminator.
+type DiscriminatorChoice struct {
+	// Value is the Literal value: a string or an int64.
+	Value any
+	// Member is the index into Type.Members.
+	Member int
+}

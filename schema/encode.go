@@ -448,7 +448,7 @@ func (e *encoder) append(st *encState, dst []byte, v reflect.Value, inc, exc *pa
 		if !ok {
 			a, _ = optAccess(addressable(v))
 		}
-		if a.optStateOf() != optValue {
+		if !a.optHasValue() {
 			return append(dst, "null"...), nil
 		}
 		return e.elem.append(st, dst, reflect.ValueOf(a.optValuePtr()).Elem(), inc, exc)
@@ -515,7 +515,7 @@ func (e *encoder) isNull(v reflect.Value) bool {
 		return v.IsNil()
 	case opOpt:
 		a, ok := optAccess(v)
-		return ok && a.optStateOf() != optValue
+		return ok && !a.optHasValue()
 	case opAny:
 		if v.IsNil() {
 			return true
@@ -689,7 +689,11 @@ func (f *encField) isZero(v reflect.Value) bool {
 
 func (e *encoder) isUnset(v reflect.Value) bool {
 	a, ok := optAccess(v)
-	return ok && a.optStateOf() == optUnset
+	if !ok {
+		return false
+	}
+	st := a.optStateOf()
+	return st == optUnset || st == optDefault
 }
 
 func isEmptyValue(v reflect.Value) bool {
