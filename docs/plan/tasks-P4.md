@@ -38,7 +38,7 @@
 - [ ] **P4-06** separate_input_output_schemas — deps: P4-02 — agent: `impl`
   - 内容: `-Input` / `-Output` の分離と、False のときの挙動。
   - DoD: separate-openapi-schemas の golden が一致する。
-- [ ] **P4-07** OpenAPI golden の一括比較 — deps: P4-02, P3-10 — agent: `test`
+- [ ] **P4-07** OpenAPI golden の一括比較 — deps: P4-02, P3-10, P2-15 — agent: `test`
   - 内容: P2・P3 の全チュートリアルについて、FastAPI が生成した openapi.json とバイト単位（キー順を含む）で一致することを CI で検証する。
   - DoD: CI で全ケースが通る。
 - [ ] **P4-08** generate-clients 互換の確認 — deps: P4-07 — agent: `test`
