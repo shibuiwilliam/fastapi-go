@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go build:*)",
+      "Bash(go test:*)",
+      "Bash(go vet:*)",
+      "Bash(go mod:*)",
+      "Bash(go run:*)",
+      "Bash(go list:*)",
+      "Bash(go doc:*)",
+      "Bash(go version)",
+      "Bash(gofmt:*)",
+      "Bash(make:*)",
+      "Bash(golangci-lint:*)",
+      "Bash(./scripts/harness:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)"
+    ],
+    "ask": [
+      "Bash(git push:*)"
+    ],
+    "deny": [
+      "Edit(/.ref/**)",
+      "Agent(model:opus)",
+      "Agent(model:sonnet)",
+      "Agent(model:haiku)",
+      "Agent(model:fable)"
+    ]
+  },
+  "worktree": {
+    "baseRef": "head"
+  }
+}
