@@ -412,3 +412,11 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **`$ref` の書き換え**: 定義名を変えるとき、`$ref` の値だけを置き換える（pydantic は ref と等しい任意の文字列を置き換える。ref の文字列がデータとして含まれる場合だけ差が出る）。
 - **フック**: `JSONSchemaer` / `JSONSchemaExtender` の panic は error にする（pydantic は伝播する）。フックが返す値の入れ子は 128 段まで。
 - **FastAPI 固有の後処理**は P4: 数値キーワードの float 化、`\f` での description の切り詰め、パラメータ / body の title、None の除去、Schema モデルのキー順、`UploadFile` の `format: binary`。date / time / decimal の Kind は無く何も出力しない（Union は P1-21）。`include_in_schema=false` のモデルフィールドは未対応。
+
+### 4.26 uvicorn の CLI（P8-02。参照: `.ref/uvicorn/uvicorn/main.py`、click 8.5.1）
+- **APP 引数なし**: `uvicorn.Main(handler)` はハンドラを直接受け取るので、`APP` 引数と `UVICORN_APP` は無い。位置引数は `Got unexpected extra argument (...)`（終了コード 2）。`--help` の usage 行は `Usage: <prog> [OPTIONS]`。それ以外の `--help` の本文は実物の uvicorn と同じ（golden）。
+- **`--version`**: `Running uvicorn 0.54 with Go <ver> on <OS>`（実物は `with CPython <ver>`）。`uvicorn` パッケージは `fastapi` を import できず、fastapi-go のバージョン定数がまだ無いので、uvicorn 相当のバージョンを出す。バージョン定数を `uvicorn` の外に置いた後で fastapi-go のバージョンを出す（followup）。
+- **値の検査**: `Config.Validate` が `--port`・`--fd` などの範囲を検査し、終了コード 2 にする（実物の uvicorn は検査しない）。float オプションの `nan` / `inf`、`int` の範囲を超える整数、ASCII 以外の Unicode の数字は拒否する（click / Python は受理する）。整数・小数は Python 風（`1_000`、` 5 `、`+5`、`.5`、`1e2`）を受理し、`0x10` は拒否。
+- **環境変数**: `WEB_CONCURRENCY=""` は未設定扱い（Python の `int("")` は例外）。`--env-file` は設定済みの変数を上書きしない（空でも。python-dotenv の `override=False`）。`--env-file` 内の `UVICORN_*` はオプションの解析に効かない（uvicorn は先に解析するため）。`--env-file` の方言は python-dotenv（`settings` の Starlette 方言とは別実装）。
+- **受理して無視するフラグ**: `--loop`、`--http`、`--app-dir`、`--factory`、`--reset-contextvars`（Python 固有）。`--interface wsgi` は拒否。
+- **未実装のオプション**は起動時にエラー（黙って無視しない）: `--reload`、`--workers` が 1 超、`--http2`、`--ssl-*`、`--limit-concurrency`、`--limit-max-requests`、`--timeout-lame-duck`、`--limit-connection-max-age`。実物の uvicorn は `--reload --workers 2` で reloader を起動するが、Go では `--reload` のみで未実装を報告する。

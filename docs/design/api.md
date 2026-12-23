@@ -210,6 +210,26 @@ grpcx.Unary(svc, "GetItem", getItem)
 - Python 固有の `--loop`、`--http`、`--interface`、`--app-dir`、`--factory`、`--reset-contextvars` は CLI で受理して無視し（`--interface wsgi` は拒否）、フィールドは持たない。
 - `ParseFlags` / `Main` は click と同じ構文・エラー文言・`--help` の形式（`--flag/--no-flag`、`UVICORN_<パラメータ名>`、フラグ > 環境変数 > 既定値、未知のフラグは終了コード 2）。`WEB_CONCURRENCY` と `FORWARDED_ALLOW_IPS` は `Config` が `--env-file` の読み込み後に読む。
 
+**CLI（P8-02。`uvicorn.Main(h)` / `ParseFlags(args)`。表は `uvicorn/options.go` の `optionTable` で、`--help` の文言と `UVICORN_*` の名前もここから作る。実物の `uvicorn --help` を `uvicorn/testdata/help_uvicorn.golden.txt` に取り、`cli_test.go` がフラグ名を双方向に突き合わせる）**
+
+- 構文: click と同じ。`--name value`、`--name=value`、`--flag/--no-flag`、繰り返せる項目（`--header`、`--reload-dir` ほか。最後の値でなくすべて集める）、`--` 以降は位置引数（= エラー。Go には `APP` がない）。短いオプションはない（`-h` もなく、`--help` のみ。click と同じ）。
+- 優先順位: **フラグ > `UVICORN_<パラメータ名>` > 既定値**。変数名は**パラメータ名**から作る（`--reload-dir` は `UVICORN_RELOAD_DIRS`、`--header` は `UVICORN_HEADERS`、`--access-log/--no-access-log` は `UVICORN_ACCESS_LOG`）。空の変数は未設定とみなす。複数値の項目は空白で分割する。真偽値の変数は `1/true/t/yes/y/on` と `0/false/f/no/n/off/""`。
+- `--env-file` は uvicorn と同じく、コマンドラインを読んだ**後**に `Config` の準備段階で読み込む（python-dotenv の `load_dotenv(override=False)` 相当）。実環境の変数は上書きしない。ファイル内の `UVICORN_*` はもうパーサに届かない。効くのは `WEB_CONCURRENCY`・`FORWARDED_ALLOW_IPS` とアプリが読む変数。`--workers` の既定は `WEB_CONCURRENCY`（なければ 1。`--workers 0` は 1）、`--forwarded-allow-ips` の既定は `FORWARDED_ALLOW_IPS`（なければ `127.0.0.1,::1`）。
+- エラー: click の文言と終了コード 2（`Usage: ...` / `Try '... --help' for help.` / 空行 / `Error: Invalid value for '--port': 'abc' is not a valid integer.`）。未知の長いオプションには `Did you mean ...?` が付く（difflib 相当）。`requires an argument` と `does not take a value` は click と同じく Usage 行なしで `Error:` だけを出す。`Config.Validate` のエラー（範囲・組合せ）も同じ形式の終了コード 2。
+- `--version` と `--help` は eager（他の値の検査より先に処理して終了コード 0）。`--version` は `Running uvicorn <版> with Go <版> on <OS>`。
+
+| 区分 | フラグ（環境変数は `UVICORN_` + 大文字のパラメータ名） | 型・選択肢・既定値 | 扱い |
+|---|---|---|---|
+| ソケット | `--host` `--port` `--uds` `--fd` `--backlog` | TEXT `127.0.0.1` / INTEGER `8000`（0 = 空きポート）/ TEXT / INTEGER / INTEGER | `Config` の同名フィールド。選択順は §2.5 の「リスナの選択順」 |
+| ログ | `--log-level` `--log-config` `--access-log/--no-access-log` `--use-colors/--no-use-colors` | `critical error warning info debug trace` / PATH / 真偽 / 真偽 | `--log-config` はパスの存在のみ検査（ログ設定の解釈は P8-08） |
+| プロキシ・ヘッダ | `--proxy-headers/--no-proxy-headers` `--forwarded-allow-ips` `--root-path` `--server-header/--no-server-header` `--date-header/--no-date-header` `--header Name:Value` | 真偽 / TEXT / TEXT / 真偽 / 真偽 / TEXT（繰り返し） | `--header` は `Name:Value` 形式必須（値は strip しない） |
+| タイムアウト・上限 | `--timeout-keep-alive`（5）`--timeout-graceful-shutdown` `--timeout-lame-duck`（0）`--timeout-worker-healthcheck`（5）`--limit-concurrency` `--limit-max-requests` `--limit-max-requests-jitter`（0）`--limit-connection-max-age` `--h11-max-incomplete-event-size` | INTEGER（`jitter` 以下の `x>=0` は INTEGER RANGE） | 秒は `time.Duration`（0 秒は負の値で表す。§2.5） |
+| WebSocket | `--ws` `--ws-max-size`（16777216）`--ws-max-queue`（32）`--ws-ping-interval`（20.0）`--ws-ping-timeout`（20.0）`--ws-per-message-deflate`（True） | `--ws` は TEXT（`auto`/`none`/互換名）、`--ws-ping-*` は FLOAT | |
+| TLS | `--ssl-keyfile` `--ssl-certfile` `--ssl-keyfile-password` `--ssl-version`（17）`--ssl-cert-reqs`（0）`--ssl-ca-certs` `--ssl-ciphers` | TEXT / INTEGER | 値は解析・検査するが、TLS 本体は P8-07 で実装するまで未実装（指定すると起動時にエラー） |
+| 実行 | `--lifespan` `--http2` `--env-file` `--reload` `--reload-dir` `--reload-include` `--reload-exclude` `--reload-delay`（0.25）`--workers` | `auto on off` / 真偽 / PATH ほか | `--reload`（P8-11）、`--workers` が 2 以上（P8-10）、`--http2`（P8-07）、`--limit-concurrency` ほかの上限（P8-06）は、実装されるまで**未実装のエラー**（黙って無視しない） |
+| 受理して無視 | `--loop` `--http` `--app-dir` `--factory` `--reset-contextvars` `--interface`（`wsgi` は拒否） | `--loop`/`--http` は TEXT。`--interface` は `auto asgi3 wsgi` | Python 実装だけの項目。値は検査しない（`--interface` を除く） |
+| 情報 | `--help` `--version` | | |
+
 ### 2.6 後続パッケージの方針（本タスクではスタブを作っていない）
 
 - `openapi`: OpenAPI モデル（`openapi.Contact`、`License`、`Server`、`Tag`、`ExternalDocumentation`、`SecurityScheme`、`Example`、`Document`）を置く。`fastapi` が import する。

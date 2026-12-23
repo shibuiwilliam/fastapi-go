@@ -5,7 +5,7 @@
 - [x] **P8-01** Config とプログラムから使う API — deps: P2-14 — agent: `impl`（2026-12-23 完了。Config は全オプション・既定値・検証済み。未実装オプションは Run が not implemented エラー（P8-02 以降）。--help は実物の uvicorn と一致）
   - 内容: `uvicorn.Config` に全オプションを持たせ、既定値を uvicorn と同じにし、検証する。`Run` / `NewServer` / `Server.Serve(ctx)` を用意する。
   - DoD: 既定値の表が `docs/reference/uvicorn.md` §1 と一致する。
-- [ ] **P8-02** CLI フラグと環境変数 — deps: P8-01 — agent: `impl`
+- [x] **P8-02** CLI フラグと環境変数 — deps: P8-01 — agent: `impl`（2026-12-23 完了。P8-01 に大半が入っていたものを実物の uvicorn・click と突き合わせて監査し、差分を修正。フラグ名は実物の --help の golden と双方向に照合）
   - 内容:
     - `uvicorn.Main(handler)` でフラグ名を uvicorn と揃える。
     - 環境変数: `UVICORN_<PARAM>`、`WEB_CONCURRENCY`、`FORWARDED_ALLOW_IPS`。

@@ -319,8 +319,11 @@ func (o *option) convert(raw string) (optValue, error) {
 	case kText:
 		return optValue{s: raw}, nil
 	case kInt, kRange:
-		n, err := strconv.Atoi(strings.TrimSpace(raw))
-		if err != nil {
+		n, ok := pyInt(raw)
+		if !ok {
+			if o.kind == kRange {
+				return bad("'%s' is not a valid integer range.", raw)
+			}
 			return bad("'%s' is not a valid integer.", raw)
 		}
 		if o.kind == kRange && n < 0 {
@@ -328,8 +331,8 @@ func (o *option) convert(raw string) (optValue, error) {
 		}
 		return optValue{n: n}, nil
 	case kFloat:
-		f, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
-		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		f, ok := pyFloat(raw)
+		if !ok {
 			return bad("'%s' is not a valid float.", raw)
 		}
 		return optValue{f: f}, nil
@@ -358,4 +361,60 @@ func (o *option) convert(raw string) (optValue, error) {
 		return optValue{s: raw}, nil
 	}
 	return optValue{}, nil
+}
+
+// pyInt is Python's int(text) for the text of an integer option: surrounding
+// white space, a sign, and digits that may be separated by single underscores.
+// A value that does not fit in an int is rejected, which Python would accept.
+func pyInt(s string) (int, bool) {
+	s = strings.TrimSpace(s)
+	if !validDigits(strings.TrimLeft(s, "+-"), len(s)-len(strings.TrimLeft(s, "+-")) <= 1) {
+		return 0, false
+	}
+	n, err := strconv.Atoi(strings.ReplaceAll(s, "_", ""))
+	return n, err == nil
+}
+
+// pyFloat is Python's float(text) minus "nan", "inf" and "infinity" (which
+// would need a meaning for every option): white space, a sign, digits with
+// single underscores, a decimal point and an exponent. Go's hexadecimal
+// floats are not Python's.
+func pyFloat(s string) (float64, bool) {
+	s = strings.TrimSpace(s)
+	body := strings.TrimLeft(s, "+-")
+	if len(s)-len(body) > 1 || body == "" {
+		return 0, false
+	}
+	mant, exp, hasExp := strings.Cut(strings.ToLower(body), "e")
+	whole, frac, hasPoint := strings.Cut(mant, ".")
+	if whole == "" && frac == "" {
+		return 0, false
+	}
+	if (whole != "" && !validDigits(whole, true)) || (hasPoint && frac != "" && !validDigits(frac, true)) {
+		return 0, false
+	}
+	if hasExp {
+		if sign := strings.TrimLeft(exp, "+-"); len(exp)-len(sign) > 1 || !validDigits(sign, true) {
+			return 0, false
+		}
+	}
+	f, err := strconv.ParseFloat(strings.ReplaceAll(s, "_", ""), 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
+}
+
+// validDigits reports whether s is ASCII digits with single underscores
+// between them. ok lets a caller fold a failed earlier check into the result.
+func validDigits(s string, ok bool) bool {
+	if !ok || s == "" || s[0] == '_' || s[len(s)-1] == '_' || strings.Contains(s, "__") {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if (s[i] < '0' || s[i] > '9') && s[i] != '_' {
+			return false
+		}
+	}
+	return true
 }

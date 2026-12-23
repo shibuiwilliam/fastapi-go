@@ -316,6 +316,10 @@ type ConfigError struct {
 	Option string
 	// Msg is the problem.
 	Msg string
+
+	// noUsage marks the errors that click raises from its parser without a
+	// context, which it prints without the usage block.
+	noUsage bool
 }
 
 // Error implements error.
@@ -484,7 +488,7 @@ func (c Config) warnings() []string {
 
 // notImplemented reports an option that is set but whose behaviour is not
 // implemented yet, so that Run fails instead of silently serving something
-// else. The list shrinks as P8-02 and later land.
+// else. The list shrinks as the later P8 tasks land.
 func (c Config) notImplemented() error {
 	for _, u := range []struct {
 		set  bool

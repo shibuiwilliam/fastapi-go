@@ -52,8 +52,15 @@ func runMain(h http.Handler, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Running uvicorn %s with Go %s on %s\n", Version, strings.TrimPrefix(runtime.Version(), "go"), osName())
 		return 0
 	case err != nil:
-		prog := progName()
-		fmt.Fprintf(stderr, "Usage: %s [OPTIONS]\nTry '%s --help' for help.\n\nError: %v\n", prog, prog, err)
+		// click prints the usage block with an error that has a context. The
+		// parser raises "requires an argument" and "does not take a value"
+		// without one, so for those there is only the error line.
+		var ce *ConfigError
+		if !errors.As(err, &ce) || !ce.noUsage {
+			prog := progName()
+			fmt.Fprintf(stderr, "Usage: %s [OPTIONS]\nTry '%s --help' for help.\n\n", prog, prog)
+		}
+		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return 2
 	}
 	sig, err := run(h, cfg)
@@ -112,6 +119,19 @@ func ParseFlags(args []string) (Config, error) {
 	return parseFlags(args, os.Getenv)
 }
 
+// longOptionNames is every long name of the option table, which click's parser
+// searches for the "Did you mean" hint (including the "--no-" names and --help).
+func longOptionNames() []string {
+	names := make([]string, 0, len(optionTable)+8)
+	for _, o := range optionTable {
+		names = append(names, o.flag)
+		if o.neg != "" {
+			names = append(names, o.neg)
+		}
+	}
+	return names
+}
+
 func statPath(p string) (os.FileInfo, error) { return os.Stat(p) }
 
 type parsedOption struct {
@@ -150,18 +170,24 @@ func parseFlags(args []string, getenv func(string) string) (Config, error) {
 			if !strings.HasPrefix(a, "--") && len(a) > 2 {
 				name = a[:2] // click reports the first short option
 			}
-			return Config{}, &ConfigError{Msg: fmt.Sprintf("No such option '%s'.", name)}
+			msg := fmt.Sprintf("No such option '%s'.", name)
+			if strings.HasPrefix(a, "--") { // click suggests only for long names
+				if m := closeMatches(name, longOptionNames()); len(m) > 0 {
+					msg += " " + didYouMean(m)
+				}
+			}
+			return Config{}, &ConfigError{Msg: msg}
 		}
 		if !o.takesValue() {
 			if hasInline {
-				return Config{}, &ConfigError{Msg: fmt.Sprintf("Option '%s' does not take a value.", name)}
+				return Config{}, &ConfigError{Msg: fmt.Sprintf("Option '%s' does not take a value.", name), noUsage: true}
 			}
 			given = append(given, parsedOption{o: o, on: name != o.neg})
 			continue
 		}
 		if !hasInline {
 			if i+1 >= len(args) {
-				return Config{}, &ConfigError{Msg: fmt.Sprintf("Option '%s' requires an argument.", name)}
+				return Config{}, &ConfigError{Msg: fmt.Sprintf("Option '%s' requires an argument.", name), noUsage: true}
 			}
 			i++
 			inline = args[i]
