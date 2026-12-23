@@ -95,16 +95,7 @@ func (s slot) of(root reflect.Value) reflect.Value {
 	if len(s.index) == 1 {
 		return root.Field(s.index[0])
 	}
-	v := root
-	for _, i := range s.index {
-		if v.Kind() == reflect.Pointer {
-			if v.IsNil() {
-				v.Set(reflect.New(v.Type().Elem()))
-			}
-			v = v.Elem()
-		}
-		v = v.Field(i)
-	}
+	v, _ := (&reflectx.Field{Index: s.index}).Value(root, true)
 	return v
 }
 
@@ -216,8 +207,10 @@ type dependant struct {
 	hasResolve, hasCleanup bool
 }
 
-// flatParams is the dependant's parameters with every param model replaced by
-// its members (FastAPI: get_flat_params / _get_flat_fields_from_params). Once
+// flatParams is the dependant's path, query, header and cookie parameters with
+// every param model replaced by its members (FastAPI: get_flat_params /
+// _get_flat_fields_from_params). The body list is unchanged: a form model stays
+// whole, because shouldEmbedBody and the form extraction work on the model. Once
 // sub-dependencies are analysed (P3), flat also gathers theirs.
 type flatParams struct {
 	path, query, header, cookie, body []*param
@@ -466,7 +459,9 @@ func (a *analyzer) param(f *reflectx.Field) {
 // valueRule returns how many values a parameter takes and which one a scalar
 // uses (api.md §2.2: the header takes the first value; query and form the last).
 func valueRule(src schema.Source, typ *schema.Type) (multi bool, pick pickRule) {
-	multi = shapeOf(typ) == shapeSeq
+	// A JSON body value is one value whatever its type; only the text sources
+	// take repeated keys.
+	multi = src != schema.SourceBody && shapeOf(typ) == shapeSeq
 	switch src {
 	case reflectx.SourceHeader:
 		pick = pickFirst
@@ -503,11 +498,31 @@ func (a *analyzer) checkDefault(desc string, p *param) {
 	case shapeSeq:
 		if !validJSONArray(*def) {
 			a.failf(desc, "default %q must be a JSON array for a list parameter", *def)
+			return
 		}
+		a.checkListDefault(desc, p, *def)
 	case shapeScalar:
 		dst := reflect.New(p.typ.GoType).Elem()
 		if d := p.typ.SetFromString(dst, *def); d != nil {
 			a.failf(desc, "default %q is not a valid value: %s", *def, d.Msg)
 		}
+	}
+}
+
+// checkListDefault decodes the JSON default of a list parameter with the type's
+// decoder, so that a wrong element (`[]int` with default `["x"]`) is a Build error.
+func (a *analyzer) checkListDefault(desc string, p *param, def string) {
+	dec, err := p.typ.Decoder()
+	if err != nil {
+		a.failf(desc, "cannot check default %q: %v", def, err)
+		return
+	}
+	v, err := schema.ParseJSON([]byte(def))
+	if err != nil {
+		a.failf(desc, "default %q is not valid JSON: %v", def, err)
+		return
+	}
+	if errs := dec.Decode(reflect.New(p.typ.GoType).Elem(), v, nil); len(errs) > 0 {
+		a.failf(desc, "default %q is not a valid value: %s (at %v)", def, errs[0].Msg, errs[0].Loc)
 	}
 }

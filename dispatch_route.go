@@ -33,10 +33,23 @@ func newRawEntry(r *APIRouter, path string, methods []string, h http.Handler, op
 		}
 	}
 	if bad := unsupportedRawOptions(e.cfg); len(bad) > 0 {
-		panic(fmt.Sprintf("fastapi: AddRoute(%s): the options %s are not accepted (only Name, IncludeInSchema and MaxBodySize are)",
+		panic(fmt.Sprintf("fastapi: AddRoute(%s): the options %s are not accepted (only Name and IncludeInSchema are)",
 			e.path, strings.Join(bad, ", ")))
 	}
-	e.methods, e.errs = normalizeMethods(methods, e.errs)
+	if e.cfg.common.maxBodySize != nil {
+		e.errs = append(e.errs, fmt.Errorf("fastapi: AddRoute(%s): MaxBodySize on AddRoute is not supported yet (P5-02)", e.path))
+	}
+	switch {
+	case len(methods) > 0:
+		e.methods, e.errs = normalizeMethods(methods, e.errs)
+	case methods == nil && isHandlerFunc(h):
+		// Starlette: a function endpoint defaults to GET.
+		e.methods = []string{http.MethodGet}
+	}
+	// No methods (a nil slice with a handler that is not a function, or an empty
+	// slice) means every method, as for a Starlette endpoint that is an ASGI app
+	// or has methods=[].
+	//
 	// Starlette's Route answers HEAD wherever it answers GET; API routes do not
 	// (decision D-011).
 	if slices.Contains(e.methods, http.MethodGet) && !slices.Contains(e.methods, http.MethodHead) {
@@ -57,8 +70,16 @@ func newRawEntry(r *APIRouter, path string, methods []string, h http.Handler, op
 	return e
 }
 
+// isHandlerFunc reports whether h is an http.HandlerFunc, the counterpart of a
+// Starlette function endpoint.
+func isHandlerFunc(h http.Handler) bool {
+	_, ok := h.(http.HandlerFunc)
+	return ok
+}
+
 // unsupportedRawOptions names the options set in c that a raw route does not
-// accept: everything but Name, IncludeInSchema and MaxBodySize.
+// accept: everything but Name and IncludeInSchema (MaxBodySize is a Build error,
+// see newRawEntry).
 func unsupportedRawOptions(c routeConfig) []string {
 	c.common.includeInSchema = nil
 	c.common.maxBodySize = nil

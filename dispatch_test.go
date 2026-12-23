@@ -548,16 +548,36 @@ func TestDispatcherMountItem(t *testing.T) {
 	})
 	pat := mustMountPattern(t, "/static/{v}")
 	d, err := newDispatcher([]dispatchItem{
-		{kind: itemMount, pattern: pat, handler: h, enter: func(r *http.Request, ci *connInfo, routePath, remaining string) {
+		{kind: itemMount, pattern: pat, handler: h, enter: func(r *http.Request, ci *connInfo, routePath, remaining string) *http.Request {
 			calls = append(calls, call{remaining, routePath})
+			if ci.path == "" {
+				t.Error("ci.path is not set when enter is called")
+			}
+			// The contract: give the mount a request with a cloned URL.
+			nr := r.Clone(r.Context())
+			nr.URL.Path = "/" + remaining
+			return nr
 		}},
 	}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a := New()
-	a.AddMiddleware(terminal(d.ServeHTTP))
+	var pathAfter, seenInHandler string
+	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) {
+		d.ServeHTTP(w, r)
+		pathAfter = r.URL.Path
+	}))
+	h2 := h
+	h = func(w http.ResponseWriter, r *http.Request) {
+		seenInHandler = r.URL.Path + "|" + connInfoOf(r).path
+		h2.ServeHTTP(w, r)
+	}
+	d.items[0].handler = h
 	rec := dpGet(a, "GET", "/static/x/y/z")
+	if seenInHandler != "/y/z|/static/x/y/z" || pathAfter != "/static/x/y/z" {
+		t.Fatalf("handler saw %q, outer path after = %q", seenInHandler, pathAfter)
+	}
 	if rec.Body.String() != "mounted" || len(calls) != 1 || calls[0].remaining != "y/z" || calls[0].routePath != "/static/x/y/z" {
 		t.Fatalf("mount call: %q %+v", rec.Body, calls)
 	}
@@ -588,7 +608,7 @@ func TestAddRouteOptionsAndName(t *testing.T) {
 	a.AddRoute("/a", nil, http.HandlerFunc(dpNamedHandler))
 	a.AddRoute("/b", nil, dpTypeHandler{})
 	a.AddRoute("/c", nil, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	a.AddRoute("/d", nil, dpText("d"), Name("explicit"), IncludeInSchema(false), MaxBodySize(10))
+	a.AddRoute("/d", nil, dpText("d"), Name("explicit"), IncludeInSchema(false))
 	routes := a.router.snapshot()
 	names := make([]string, len(routes))
 	for i, e := range routes {
@@ -809,10 +829,37 @@ func FuzzDispatchPath(f *testing.F) {
 		}
 		rec := httptest.NewRecorder()
 		a.ServeHTTP(rec, req)
+		if ws {
+			// There is no WebSocket route: the handshake is closed, never
+			// redirected and never answered 405.
+			if rec.Code != 403 {
+				t.Fatalf("handshake %q = %d, want 403", path, rec.Code)
+			}
+			return
+		}
 		switch rec.Code {
-		case 200, 307, 403, 404, 405:
+		case 200, 404, 405:
+		case 307:
+			// The location is the same path with a slash added, or with the
+			// trailing slashes removed.
+			want := path + "/"
+			if strings.HasSuffix(path, "/") {
+				want = strings.TrimRight(path, "/")
+			}
+			loc := rec.Header().Get("Location")
+			if !strings.HasPrefix(loc, "http://example.com") {
+				t.Fatalf("GET %q: Location = %q", path, loc)
+			}
+			// A literal "%" in the decoded path stays as it is in the Location
+			// (Starlette's quote keeps "%"), so it cannot be compared decoded.
+			if !strings.Contains(path, "%") {
+				got, err := url.PathUnescape(strings.TrimPrefix(loc, "http://example.com"))
+				if err != nil || got != want {
+					t.Fatalf("GET %q: Location %q decodes to %q (%v), want %q", path, loc, got, err, want)
+				}
+			}
 		default:
-			t.Fatalf("GET %q (ws=%v) = %d", path, ws, rec.Code)
+			t.Fatalf("GET %q = %d", path, rec.Code)
 		}
 	})
 }

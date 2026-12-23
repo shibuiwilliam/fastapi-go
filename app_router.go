@@ -4,6 +4,32 @@ import (
 	"net/http"
 )
 
+// Contract of the mount and host items (for P2-12).
+//
+// A dispatchItem of kind itemMount or itemHost is built by Mount and Host
+// registration. For a mount the dispatcher, after a full match:
+//
+//   - stores the mount's path parameters in the connInfo, without the "path"
+//     parameter that Mount.matches pops;
+//   - sets ci.path to the whole scope path if it is not set yet (scope["path"]
+//     stays whole, as in Starlette; only root_path grows), so that URLFor,
+//     AbsoluteURL and further routing keep seeing the full path;
+//   - calls item.enter(r, ci, routePath, remaining) and serves the request that
+//     enter returns (the original one when it returns nil).
+//
+// enter moves the matched prefix into ci.rootPath (and ci.appRootPath once, at
+// the top level) and returns the request for the mounted handler. If the handler
+// should see only the rest of the path, as a foreign http.Handler expects (the
+// way http.StripPrefix does), enter returns a shallow copy of r with a cloned
+// URL (new(url.URL) copy with Path and RawPath changed). It must never modify
+// r.URL or r in place: they are shared with the layers outside the mount, which
+// read them after the handler returns. The returned request must keep the
+// context of r, which carries ci.
+//
+// A host item matches whatever the path is: the dispatcher passes the Host header
+// of the request (requestHost) to every lookup, including the one of
+// redirect_slashes.
+
 // routerHandler is the innermost handler of the stack: the router (Starlette:
 // Router.app) over the routes of the App's own router, in registration order.
 // The App's definition checks have run by the time it is called, so every entry

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 )
 
@@ -52,7 +53,10 @@ func BenchmarkDispatch(b *testing.B) {
 }
 
 // BenchmarkDispatcher isolates the router: a connInfo is installed once and
-// reset for every iteration.
+// reset for every iteration. The request is reused, so the "param hit" of a raw
+// route does not pay for the map that (*http.Request).SetPathValue creates (it
+// keeps it between iterations); "param hit, fresh request" builds a request for
+// every iteration and shows that cost, which only raw routes have.
 func BenchmarkDispatcher(b *testing.B) {
 	a := benchRouterApp(b)
 	d, err := a.routerHandler()
@@ -75,5 +79,23 @@ func BenchmarkDispatcher(b *testing.B) {
 				d.ServeHTTP(w, req)
 			}
 		})
+	}
+}
+
+func BenchmarkDispatcherFreshRequest(b *testing.B) {
+	a := benchRouterApp(b)
+	d, err := a.routerHandler()
+	if err != nil {
+		b.Fatal(err)
+	}
+	u := &url.URL{Path: "/param25/12345/items/widget"}
+	h := http.Header{}
+	w := &discardWriter{h: http.Header{}}
+	b.ReportAllocs()
+	for b.Loop() {
+		clear(w.h)
+		ci := &connInfo{}
+		req := withConnInfo(&http.Request{Method: "GET", URL: u, Host: "example.com", Header: h}, ci)
+		d.ServeHTTP(w, req)
 	}
 }

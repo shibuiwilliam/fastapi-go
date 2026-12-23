@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/urlx"
 )
@@ -109,7 +110,11 @@ type connInfo struct {
 	// slices are shared and must not be modified. See dispatch.go.
 	paramNames, paramValues []string
 	// valBuf is the storage of paramValues for the first few parameters.
-	valBuf     [4]string
+	valBuf [4]string
+	// pmap caches the map pathParamMap builds from paramNames (a
+	// map[string]string; an atomic.Value, because WebSocket.PathParams is safe for
+	// concurrent use and several goroutines may ask first).
+	pmap       atomic.Value
 	formLimits formLimits
 	// urlPathFor builds the path of a named route (scope["router"].url_path_for);
 	// when nil, app.URLPathFor is used if there is an app.

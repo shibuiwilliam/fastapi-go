@@ -11,7 +11,11 @@ import (
 //
 // A word boundary is inserted before an upper-case letter when the previous
 // character is a lower-case letter or a digit, or when the previous character
-// is upper case and the next one is lower case (the end of an acronym).
+// is upper case and the next one is lower case (the end of an acronym), except
+// that a single "s" ending the word is the acronym's plural and stays attached:
+// "IDs" -> "ids", "TraceIDs" -> "trace_ids", "URLs" -> "urls". A name whose
+// first letter is a one-letter word is split after it: "ETag" -> "e_tag", so
+// the HTTP header ETag needs an explicit tag (`header:"etag"`).
 // Existing underscores and other characters are kept; no doubled underscore is
 // introduced. Letters without case (CJK, for example) never start a boundary.
 func SnakeCase(s string) string {
@@ -52,7 +56,11 @@ func convertCase(s string, sep byte) string {
 			case unicode.IsLower(prev) || unicode.IsDigit(prev):
 				boundary = true
 			case unicode.IsUpper(prev) && i+1 < len(rs) && unicode.IsLower(rs[i+1]):
-				boundary = true
+				// The end of an acronym ("HTTPServer" -> "http_server"), except
+				// for its plural: a single "s" that ends the word keeps the
+				// acronym whole ("IDs" -> "ids", "TraceIDs" -> "trace_ids").
+				plural := rs[i+1] == 's' && (i+2 == len(rs) || unicode.IsUpper(rs[i+2]) || unicode.IsDigit(rs[i+2]))
+				boundary = !plural
 			}
 			if boundary {
 				b.WriteByte(sep)

@@ -214,6 +214,21 @@ func (a *analyzer) fileParam(p *param, f *reflectx.Field, sf reflect.StructField
 	}
 	p.file = kind
 	p.multi = kind == fileUploads || kind == fileBytesList
+	// A file is required unless the tag says `optional` (decision D-049; FastAPI:
+	// `file: UploadFile` is required, `UploadFile | None = None` is not). A
+	// pointer to a slice stays optional, as for any pointer (api.md 4.2).
+	switch {
+	case f.Tags.Source.Optional:
+		if f.Tags.Meta.Required {
+			a.failf(p.desc, "the optional option of the file tag and the required tag contradict each other")
+			return false
+		}
+		p.required = false
+	case kind == fileUpload:
+		p.required = true
+	default:
+		p.required = f.Required
+	}
 	if p.hasDefault() {
 		a.failf(p.desc, "a file parameter cannot have a default (use a pointer to make it optional)")
 		return false

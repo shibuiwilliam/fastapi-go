@@ -200,9 +200,11 @@ func (a *App) Mount(path string, h http.Handler, opts ...RouteOption) {
 	a.router.Mount(path, h, opts...)
 }
 
-// AddRoute registers a plain net/http handler (Starlette: app.add_route). A nil
-// methods slice means GET, and HEAD is added automatically for GET (unlike API
-// routes). Path parameters are available through (*http.Request).PathValue.
+// AddRoute registers a plain net/http handler (Starlette: app.add_route). With
+// nil methods an http.HandlerFunc is GET (and HEAD) and any other http.Handler
+// takes every method (decision D-050); GET always brings HEAD along, unlike API
+// routes. Path parameters are available through (*http.Request).PathValue. See
+// APIRouter.AddRoute.
 func (a *App) AddRoute(path string, methods []string, h http.Handler, opts ...RouteOption) {
 	a.router.AddRoute(path, methods, h, opts...)
 }

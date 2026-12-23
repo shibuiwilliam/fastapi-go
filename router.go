@@ -211,16 +211,26 @@ func (r *APIRouter) Mount(path string, h http.Handler, opts ...RouteOption) {
 }
 
 // AddRoute registers a plain net/http handler (Starlette: router.add_route,
-// Route). A nil or empty methods slice means GET. Unlike API operations, a route
-// that allows GET also answers HEAD (decision D-011). The path may use
+// Route). The default methods follow Starlette's rule "a function endpoint is
+// GET, a class (ASGI app) endpoint takes every method" (decision D-050):
+//
+//   - nil methods with an http.HandlerFunc: GET, and HEAD as well;
+//   - nil methods with any other http.Handler (a mux, a reverse proxy, a struct):
+//     every method;
+//   - an empty non-nil slice: every method;
+//   - otherwise the given methods; GET always brings HEAD along (unlike API
+//     operations, decision D-011).
+//
+// A request with another method gets 405 and an Allow header. The path may use
 // convertors ("/files/{path:path}"); the matched parameters are available through
 // (*http.Request).PathValue and Request.PathParams. The route is not part of the
 // OpenAPI document.
 //
-// Only Name, IncludeInSchema and MaxBodySize are accepted as options; any other
-// option panics, as does a nil handler. A path that does not start with "/" or an
-// invalid method is reported by Build. The name defaults to the name of the
-// handler function or type, unchanged (Starlette: get_name).
+// Only Name and IncludeInSchema are accepted as options; any other option panics,
+// as does a nil handler. MaxBodySize is a Build error until the body limit exists
+// (P5-02). A path that does not start with "/" or an invalid method is reported by
+// Build. The name defaults to the name of the handler function or type, unchanged
+// (Starlette: get_name).
 func (r *APIRouter) AddRoute(path string, methods []string, h http.Handler, opts ...RouteOption) {
 	if h == nil {
 		panic(fmt.Sprintf("fastapi: AddRoute(%s): nil handler", path))

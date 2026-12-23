@@ -3,6 +3,7 @@ package fastapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,17 @@ type (
 		// The Go name differs from the placeholder: not a conflict.
 		Token string `header:"item_id"`
 	}
+	rpFormNamedLikePath struct {
+		Name string `form:"item_id"`
+	}
+	// Go names carry no meaning: UserID is not a placeholder reference.
+	rpUserHeaderIn struct {
+		UserID string `header:"x-user-id"`
+		Cookie string `cookie:"user_id"`
+	}
+	rpQueryOtherIn struct {
+		ItemID int `query:"id"`
+	}
 	rpBodyIn struct {
 		Item ppItem `body:""`
 	}
@@ -70,6 +82,9 @@ func rpTwo(_ context.Context, _ rpTwoIn) (rtItem, error)                    { re
 func rpQueryLike(_ context.Context, _ rpQueryNamedLikePath) (rtItem, error) { return rtItem{}, nil }
 func rpBodyLike(_ context.Context, _ rpBodyNamedLikePath) (rtItem, error)   { return rtItem{}, nil }
 func rpHdr(_ context.Context, _ rpHeaderOK) (rtItem, error)                 { return rtItem{}, nil }
+func rpFormLike(_ context.Context, _ rpFormNamedLikePath) (rtItem, error)   { return rtItem{}, nil }
+func rpUserHeader(_ context.Context, _ rpUserHeaderIn) (rtItem, error)      { return rtItem{}, nil }
+func rpQueryOther(_ context.Context, _ rpQueryOtherIn) (rtItem, error)      { return rtItem{}, nil }
 func rpBody(_ context.Context, _ rpBodyIn) (rtItem, error)                  { return rtItem{}, nil }
 func rpForm(_ context.Context, _ rpFormIn) (rtItem, error)                  { return rtItem{}, nil }
 func rpNoInput(_ context.Context, _ struct{}) (rtItem, error)               { return rtItem{}, nil }
@@ -190,8 +205,9 @@ func TestBuildReportsParameterErrorsTogether(t *testing.T) {
 
 func TestNonPathFieldNamedLikeAPlaceholder(t *testing.T) {
 	t.Parallel()
-	// analyze_param: "Cannot use `Query` for path param 'item_id'". The Go
-	// counterpart of the Python parameter name is the field name.
+	// analyze_param: "Cannot use `Query` for path param 'item_id'". The Go field
+	// name means nothing, so the external name of a query, form, file or body
+	// parameter is what is compared; a header or cookie has its own namespace.
 	for _, tc := range []struct {
 		name string
 		reg  func(r Registrar)
@@ -199,6 +215,9 @@ func TestNonPathFieldNamedLikeAPlaceholder(t *testing.T) {
 	}{
 		{"query", func(r Registrar) { Get(r, "/items/{item_id}", rpQueryLike) }, []string{"rpQueryNamedLikePath.ItemID", "query", "path parameter", "item_id"}},
 		{"body", func(r Registrar) { Post(r, "/items/{item_id}", rpBodyLike) }, []string{"rpBodyNamedLikePath.ItemID", "body", "path parameter"}},
+		{"form", func(r Registrar) { Post(r, "/items/{item_id}", rpFormLike) }, []string{"rpFormNamedLikePath.Name", "form", "path parameter"}},
+		{"a field named like the placeholder with another external name is fine", func(r Registrar) { Get(r, "/users/{user_id}", rpUserHeader) }, nil},
+		{"query under another name is fine", func(r Registrar) { Get(r, "/items/{item_id}", rpQueryOther) }, nil},
 		{"another name is fine", func(r Registrar) { Get(r, "/items/{item_id}", rpHdr) }, nil},
 		{"no placeholder is fine", func(r Registrar) { Get(r, "/items", rpQueryLike) }, nil},
 	} {
@@ -264,29 +283,51 @@ func TestWebSocketParameterRules(t *testing.T) {
 
 func rpHTTPWithWS(_ context.Context, _ rpWSHTTP) (rtItem, error) { return rtItem{}, nil }
 
-func TestBodyOnGETIsAWarningNotAnError(t *testing.T) {
+// FastAPI silently allows a body on GET and HEAD, so does the Build.
+func TestBodyOnGETIsAllowed(t *testing.T) {
 	t.Parallel()
 	a := New()
 	Get(a, "/search", rpBody)
 	Head(a, "/search-head", rpBody)
-	Post(a, "/create", rpBody)
-	Get(a, "/plain", rpNoInput)
 	Get(a, "/form", rpForm)
-	routes, errs := a.resolveRoutes()
-	if len(errs) != 0 {
-		t.Fatalf("a body on GET must not be an error (FastAPI allows it): %v", errs)
-	}
-	got := paramWarnings(routes)
-	if len(got) != 3 {
-		t.Fatalf("warnings = %q, want 3 (GET body, HEAD body, GET form)", got)
-	}
-	for i, w := range []string{"GET /search", "HEAD /search-head", "GET /form"} {
-		if !strings.Contains(got[i], w) || !strings.Contains(got[i], "body") && !strings.Contains(got[i], "form") {
-			t.Errorf("warning %d = %q, want it to name %q", i, got[i], w)
-		}
-	}
 	if err := a.Build(); err != nil {
 		t.Fatalf("Build() = %v", err)
+	}
+}
+
+type rpShared struct {
+	IDs []int          `path:"ids"`
+	M   map[string]int `query:"m"`
+}
+
+func rpSharedH(_ context.Context, _ rpShared) (rtItem, error) { return rtItem{}, nil }
+
+// A broken input struct used by many routes is reported once, with the routes.
+func TestSharedInputTypeErrorIsReportedOnce(t *testing.T) {
+	t.Parallel()
+	a := New()
+	for i := range 30 {
+		Get(a, fmt.Sprintf("/r%d/{ids}", i), rpSharedH)
+	}
+	Get(a, "/other/{id}", rpItem) // an unrelated error stays separate
+	errs := buildErrors(t, a)
+	if len(errs) != 3 {
+		t.Fatalf("errors = %d, want 3 (two for rpShared, one for rpItem):\n%v", len(errs), errs)
+	}
+	text := a.Build().Error()
+	if n := strings.Count(text, "rpShared.IDs"); n != 1 {
+		t.Errorf("rpShared.IDs reported %d times:\n%s", n, text)
+	}
+	for _, w := range []string{"used by 30 routes", "GET /r0/{ids}", "and 25 more", "rpShared.M", "rpItemIn.ItemID"} {
+		if !strings.Contains(text, w) {
+			t.Errorf("Build error does not contain %q:\n%s", w, text)
+		}
+	}
+	// One route keeps the plain message.
+	b := New()
+	Get(b, "/one/{ids}", rpSharedH)
+	if text := b.Build().Error(); strings.Contains(text, "used by") {
+		t.Errorf("a single route needs no list:\n%s", text)
 	}
 }
 

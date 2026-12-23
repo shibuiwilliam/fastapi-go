@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -129,6 +130,7 @@ func TestAnalyzeScalarSources(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.field, func(t *testing.T) {
+			t.Parallel()
 			p := ppParam(t, tc.list, tc.field)
 			if p.source != tc.source {
 				t.Errorf("source = %v, want %v", p.source, tc.source)
@@ -231,6 +233,71 @@ type ppForms struct {
 	Skip     *int     `form:"skip"`
 }
 
+type ppBodyList struct {
+	Tags  []string `body:"tags,embed"`
+	Items []ppItem `body:"items"`
+}
+
+// A JSON body value is one value whatever its type: only the text sources take
+// repeated keys, so P2-07 must not read multi here.
+func TestBodyListIsNotMulti(t *testing.T) {
+	t.Parallel()
+	d := dependantOfT[ppBodyList](t)
+	for _, p := range d.body {
+		if p.multi {
+			t.Errorf("body parameter %s is multi", p.goName)
+		}
+	}
+}
+
+type ppOptList struct {
+	Tags schema.Opt[[]string] `query:"tags"`
+	Hdr  schema.Opt[[]string] `header:"h" default:"[\"a\"]"`
+}
+
+func TestAnalyzeOptList(t *testing.T) {
+	t.Parallel()
+	d := dependantOfT[ppOptList](t)
+	for _, p := range append(slicesClone(d.query), d.header...) {
+		if !p.multi || p.required && p.hasDefault() {
+			t.Errorf("%s: multi=%v required=%v", p.goName, p.multi, p.required)
+		}
+	}
+	if ppParam(t, d.query, "Tags").required {
+		t.Error("Opt[[]string] is optional")
+	}
+}
+
+func slicesClone(ps []*param) []*param { return append([]*param(nil), ps...) }
+
+func TestDependantOfConcurrent(t *testing.T) {
+	t.Parallel()
+	types := []reflect.Type{reflect.TypeFor[ppScalars](), reflect.TypeFor[ppModels](), reflect.TypeFor[ppQueryMap](), reflect.TypeFor[ppFiles]()}
+	var wg sync.WaitGroup
+	results := make([][]*dependant, len(types))
+	for i := range results {
+		results[i] = make([]*dependant, 16)
+	}
+	for g := range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i, typ := range types {
+				d, _ := dependantOf(typ)
+				results[i][g] = d
+			}
+		}()
+	}
+	wg.Wait()
+	for i := range types {
+		for g := 1; g < 16; g++ {
+			if results[i][g] != results[i][0] {
+				t.Errorf("%v: goroutines saw different dependants", types[i])
+			}
+		}
+	}
+}
+
 func TestAnalyzeForm(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppForms](t)
@@ -252,8 +319,10 @@ func TestAnalyzeForm(t *testing.T) {
 }
 
 type ppFiles struct {
-	One      *UploadFile   `file:"one" required:""`
-	OptOne   *UploadFile   `file:"opt_one"`
+	One      *UploadFile   `file:"one"`
+	OptOne   *UploadFile   `file:"opt_one,optional"`
+	OptRaw   []byte        `file:"opt_raw,optional"`
+	OptMany  []*UploadFile `file:"opt_many,optional"`
 	Many     []*UploadFile `file:"many"`
 	Raw      []byte        `file:"raw"`
 	RawMany  [][]byte      `file:"raw_many"`
@@ -273,10 +342,12 @@ func TestAnalyzeFile(t *testing.T) {
 	}{
 		{"One", "one", fileUpload, true},
 		{"OptOne", "opt_one", fileUpload, false},
+		{"OptRaw", "opt_raw", fileBytes, false},
+		{"OptMany", "opt_many", fileUploads, false},
 		{"Many", "many", fileUploads, true},
 		{"Raw", "raw", fileBytes, true},
 		{"RawMany", "raw_many", fileBytesList, true},
-		{"Derived", "derived", fileUpload, false},
+		{"Derived", "derived", fileUpload, true},
 		{"OptBytes", "opt_bytes", fileBytes, false},
 	}
 	for _, tc := range tests {
@@ -588,6 +659,7 @@ func TestShouldEmbedBody(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := shouldEmbedBody(tc.ps); got != tc.want {
 				t.Errorf("shouldEmbedBody = %v, want %v", got, tc.want)
 			}
@@ -692,6 +764,18 @@ type (
 	ppBadJSONDef struct {
 		T []string `query:"t" default:"a"`
 	}
+	ppBadListElem struct {
+		T []int `query:"t" default:"[\"x\"]"`
+	}
+	ppBadOptList struct {
+		T schema.Opt[[]int] `header:"t" default:"[1,\"y\"]"`
+	}
+	ppOptionalReq struct {
+		F *UploadFile `file:"f,optional" required:""`
+	}
+	ppOptionalOnQuery struct {
+		Q string `query:"q,optional"`
+	}
 	ppGoodJSONDef struct {
 		T []string `query:"t" default:"[\"a\",\"b\"]"`
 	}
@@ -763,6 +847,10 @@ func TestAnalyzeErrors(t *testing.T) {
 		{"enum of bools in a form", reflect.TypeFor[ppEnumBool](), []string{"ppEnumBool.N", `form "n"`, "enum"}},
 		{"bad scalar default", reflect.TypeFor[ppBadDefault](), []string{"ppBadDefault.N", `query "n"`, "default", `"abc"`}},
 		{"bad json default", reflect.TypeFor[ppBadJSONDef](), []string{"ppBadJSONDef.T", `query "t"`, "default", "JSON"}},
+		{"bad element of a list default", reflect.TypeFor[ppBadListElem](), []string{"ppBadListElem.T", `query "t"`, "default", "valid"}},
+		{"bad element of an Opt list default", reflect.TypeFor[ppBadOptList](), []string{"ppBadOptList.T", `header "t"`, "default"}},
+		{"optional and required", reflect.TypeFor[ppOptionalReq](), []string{"ppOptionalReq.F", `file "f"`, "optional", "required"}},
+		{"optional outside a file tag", reflect.TypeFor[ppOptionalOnQuery](), []string{"ppOptionalOnQuery.Q", "unknown option"}},
 		{"typo in a tag", reflect.TypeFor[ppTypo](), []string{"ppTypo.X", "maxlength", "max_length"}},
 		{"two source tags", reflect.TypeFor[ppTwoSources](), []string{"ppTwoSources.X", "more than one source tag"}},
 		{"model member is a struct", reflect.TypeFor[ppMemberStruct](), []string{"ppMemberStruct.Inner", `query ""`, "ppNested.In", "scalar"}},
@@ -776,6 +864,7 @@ func TestAnalyzeErrors(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := dependantOf(tc.typ)
 			if err == nil {
 				t.Fatalf("no error for %v", tc.typ)
@@ -852,6 +941,7 @@ func TestShapeOf(t *testing.T) {
 		{reflect.TypeFor[any](), shapeScalar},
 		{reflect.TypeFor[[]string](), shapeSeq},
 		{reflect.TypeFor[*[]int](), shapeSeq},
+		{reflect.TypeFor[schema.Opt[[]string]](), shapeSeq},
 		{reflect.TypeFor[[2]int](), shapeSeq},
 		{reflect.TypeFor[[]*int](), shapeSeq},
 		{reflect.TypeFor[[][]string](), shapeComplex},

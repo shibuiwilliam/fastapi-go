@@ -224,7 +224,7 @@ func (a *App) Mount(path string, h http.Handler, opts ...RouteOption)           
   - `In` が struct でない、`Out` が `iter.Seq` / `iter.Seq2[T, error]` 以外の func や chan、HTTP メソッドが token でない、上限値が負、はエラー。
   - 同じ operationId が複数あると `Build()` が警告ログを出す（エラーにはしない。FastAPI は OpenAPI 生成時に警告する）。
 - **検査の分担**（CLAUDE.md §3.7）: タグの構文エラーなど登録時に局所的に分かる誤りは panic。パスパラメータと `{name}` の不一致、プロバイダ不足、循環、スコープ違反は `Build()` が `*BuildError` にまとめて返す（依存の `In` にもパスパラメータが現れるので、パスの照合は Build でまとめて行う）。
-- API ルートは GET に HEAD を自動で付けない（D-011）。`AddRoute` は Starlette と同じく付ける。`AddRoute` の handler には `(*http.Request).PathValue` でパスパラメータが見える。
+- API ルートは GET に HEAD を自動で付けない（D-011）。`AddRoute` は Starlette と同じく付ける。`AddRoute` で methods が nil のときは、`http.HandlerFunc` なら GET（と HEAD）、それ以外の `http.Handler` なら全メソッド、空スライスも全メソッド（D-050）。`AddRoute` は `Name` と `IncludeInSchema` だけを受け付け、`MaxBodySize` は P5-02 まで Build エラー。`AddRoute` の handler には `(*http.Request).PathValue` でパスパラメータが見える。
 
 ---
 
@@ -240,7 +240,7 @@ func (a *App) Mount(path string, h http.Handler, opts ...RouteOption)           
 | `cookie:"name"` | `Cookie()` | スカラー / struct（cookie param model） | snake_case |
 | `body:"name,embed"` | `Body()` | 任意 | snake_case。body フィールドが複数ある、`embed` が付く、などの条件（FastAPI の `_should_embed_body_fields`）で `{"name": ...}` に埋め込む |
 | `form:"name"` | `Form()` | スカラー / スライス / struct（form model） | snake_case |
-| `file:"name"` | `File()` / `UploadFile` | `*UploadFile` / `[]*UploadFile` / `[]byte` / `[][]byte` | snake_case |
+| `file:"name"` / `file:"name,optional"` | `File()` / `UploadFile` | `*UploadFile` / `[]*UploadFile` / `[]byte` / `[][]byte` | snake_case。**既定で必須**（FastAPI の `file: UploadFile`）。`,optional` で任意（`UploadFile \| None = None`）。`*[]byte` のようなスライスへのポインタは §4.2 のとおり任意（D-049） |
 | `depends:"opts"` | `Depends()` | 任意（§5） | — |
 | `security:"s1 s2,opts"` | `Security(scopes=[...])` | 任意（§5） | — |
 

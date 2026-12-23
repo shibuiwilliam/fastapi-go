@@ -169,13 +169,11 @@ func (a *App) resolveRoutes() (routes []*resolvedRoute, errs []error) {
 func (a *App) checkRoutes() error {
 	routes, errs := a.resolveRoutes()
 	if len(errs) > 0 {
-		return joinBuildErrors(errs)
+		return joinBuildErrors(mergeTypeErrors(errs))
 	}
-	for _, msgs := range [][]string{duplicateOperationIDs(routes), paramWarnings(routes)} {
-		for _, msg := range msgs {
-			if a.warnOnce(msg) {
-				slog.Warn(fmt.Sprintf("fastapi: %s", msg))
-			}
+	for _, msg := range duplicateOperationIDs(routes) {
+		if a.warnOnce(msg) {
+			slog.Warn(fmt.Sprintf("fastapi: %s", msg))
 		}
 	}
 	return nil

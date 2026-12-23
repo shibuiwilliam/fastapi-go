@@ -1,7 +1,9 @@
 package fastapi
 
 import (
+	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -33,7 +35,7 @@ func (e *routeEntry) checkParams(mode resolveMode, fullPath string, pattern *rou
 	if err != nil {
 		var errs []error
 		for _, sub := range flatten(nil, err) {
-			errs = append(errs, fmt.Errorf("fastapi: %s: %w", e.label(), sub))
+			errs = append(errs, &inputTypeError{typ: e.inType, msg: sub, route: e.label()})
 		}
 		return nil, errs
 	}
@@ -70,10 +72,14 @@ func (e *routeEntry) checkParams(mode resolveMode, fullPath string, pattern *rou
 					fullPath, p.alias, describePlaceholders(names))
 			}
 		}
+		// FastAPI asserts that a parameter named like a placeholder is a Path.
+		// A header or cookie lives in its own namespace, and a Go field name
+		// means nothing, so only the external name of a query, form, file or
+		// body parameter counts.
 		for _, p := range d.nonPathParams() {
-			if n := reflectx.SnakeCase(p.goName); slices.Contains(names, n) {
-				fail(p.desc, "Cannot use %s for path parameter %q: the field is named like the {%s} placeholder of %q; declare it with a path tag (FastAPI asserts \"Cannot use `%s` for path param\")",
-					p.source, n, n, fullPath, capitalize(p.source.String()))
+			if slices.Contains(names, p.alias) {
+				fail(p.desc, "Cannot use %s for path parameter %q: its name is also the {%s} placeholder of %q; declare it with a path tag (FastAPI asserts \"Cannot use `%s` for path param\")",
+					p.source, p.alias, p.alias, fullPath, capitalize(p.source.String()))
 			}
 		}
 	}
@@ -88,11 +94,15 @@ func injectDesc(d *dependant, in injection) string {
 	return fmt.Sprintf("%s.%s", typeLabel(d.typ), in.goName)
 }
 
-// nonPathParams returns the top-level parameters that are not path parameters
-// (the ones FastAPI would reject for a name that is in the path).
+// nonPathParams returns the top-level query, form, file and body parameters that
+// have a name of their own (a param model has none).
 func (d *dependant) nonPathParams() (out []*param) {
-	for _, list := range [][]*param{d.query, d.header, d.cookie, d.body} {
-		out = append(out, list...)
+	for _, list := range [][]*param{d.query, d.body} {
+		for _, p := range list {
+			if p.model == nil {
+				out = append(out, p)
+			}
+		}
 	}
 	return out
 }
@@ -104,36 +114,69 @@ func describePlaceholders(names []string) string {
 	return "its placeholders: " + strings.Join(names, ", ")
 }
 
-// paramWarnings returns one message for each operation of routes that is a GET or
-// HEAD with a request body: FastAPI allows it, but HTTP gives a GET body no
-// meaning and many clients, proxies and caches drop it.
-func paramWarnings(routes []*resolvedRoute) (msgs []string) {
-	for _, rr := range routes {
-		if rr == nil || rr.dep == nil || rr.entry.kind != routeAPI {
-			continue
-		}
-		body := rr.dep.flat().body
-		if len(body) == 0 {
-			continue
-		}
-		for _, m := range rr.entry.methods {
-			if m != "GET" && m != "HEAD" {
-				continue
-			}
-			kind := "a request body"
-			if bodyMediaOf(body) != bodyJSON {
-				kind = "a request body (a form)"
-			}
-			msgs = append(msgs, fmt.Sprintf("%s %s: the input declares %s (%s); FastAPI allows it, but a %s body has no defined meaning and many clients and proxies drop it",
-				m, rr.path, kind, body[0].desc, m))
-		}
-	}
-	return msgs
-}
-
 func capitalize(s string) string {
 	if s == "" {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// inputTypeError is a definition error of an input type: it is the same for every
+// route that uses the type, so mergeTypeErrors reports it once.
+type inputTypeError struct {
+	typ   reflect.Type
+	msg   error
+	route string // the label of the route that met it
+}
+
+func (e *inputTypeError) Error() string { return fmt.Sprintf("fastapi: %s: %v", e.route, e.msg) }
+func (e *inputTypeError) Unwrap() error { return e.msg }
+
+// mergeTypeErrors reports each (input type, message) once, however many routes
+// use the type: the first one stays where it was, and when several routes met it
+// the message names them. Other errors pass through in order.
+func mergeTypeErrors(errs []error) []error {
+	type group struct {
+		first  int
+		routes []string
+	}
+	groups := map[string]*group{}
+	key := func(e *inputTypeError) string { return e.typ.String() + "\x00" + e.msg.Error() }
+	for i, err := range errs {
+		var te *inputTypeError
+		if !errors.As(err, &te) || te != err {
+			continue
+		}
+		g := groups[key(te)]
+		if g == nil {
+			g = &group{first: i}
+			groups[key(te)] = g
+		}
+		g.routes = append(g.routes, te.route)
+	}
+	out := make([]error, 0, len(errs))
+	for i, err := range errs {
+		te, ok := err.(*inputTypeError)
+		if !ok {
+			out = append(out, err)
+			continue
+		}
+		g := groups[key(te)]
+		if g.first != i {
+			continue
+		}
+		if len(g.routes) == 1 {
+			out = append(out, err)
+			continue
+		}
+		shown := g.routes
+		more := ""
+		if len(shown) > 5 {
+			more = fmt.Sprintf(" and %d more", len(shown)-5)
+			shown = shown[:5]
+		}
+		out = append(out, fmt.Errorf("fastapi: %v\n  input type %s is used by %d routes: %s%s",
+			te.msg, te.typ, len(g.routes), strings.Join(shown, ", "), more))
+	}
+	return out
 }

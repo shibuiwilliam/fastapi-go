@@ -47,6 +47,9 @@ const (
 	itemWebSocket
 	// itemMount serves a whole path prefix (Starlette: Mount). P2-12 builds these.
 	itemMount
+	// itemHost serves every request of a host pattern (Starlette: Host). P2-12
+	// builds these.
+	itemHost
 )
 
 // dispatchItem is one entry of the router, in registration order.
@@ -62,8 +65,9 @@ type dispatchItem struct {
 	handler http.Handler
 	// enter, for itemMount, is called before handler with the route path that was
 	// matched and the rest of it (without the leading slash); it moves the mount
-	// prefix into the root path (Mount.matches).
-	enter func(r *http.Request, ci *connInfo, routePath, remaining string)
+	// prefix into the root path (Mount.matches) and returns the request that the
+	// handler is given. See the contract in app_router.go.
+	enter func(r *http.Request, ci *connInfo, routePath, remaining string) *http.Request
 	// pathValues makes the dispatcher set the path parameters as
 	// (*http.Request).PathValue, for handlers that do not know the connInfo.
 	pathValues bool
@@ -103,10 +107,20 @@ func newDispatcher(items []dispatchItem, redirectSlashes bool) (*dispatcher, err
 			scopes = routing.ScopeWebSocket
 		case itemMount:
 			scopes = routing.ScopeHTTP | routing.ScopeWebSocket
+		case itemHost:
+			if !it.pattern.IsHost() {
+				return nil, fmt.Errorf("fastapi: router item %d: a host item needs a host pattern", i)
+			}
 		default:
 			return nil, fmt.Errorf("fastapi: router item %d has an unknown kind", i)
 		}
-		idx, err := b.AddRoute(routing.Entry{Pattern: it.pattern, Scopes: scopes, Methods: it.methods})
+		var idx int
+		var err error
+		if it.kind == itemHost {
+			idx, err = b.AddHost(it.pattern)
+		} else {
+			idx, err = b.AddRoute(routing.Entry{Pattern: it.pattern, Scopes: scopes, Methods: it.methods})
+		}
 		if err != nil {
 			return nil, fmt.Errorf("fastapi: router item %d: %w", i, err)
 		}
@@ -137,6 +151,33 @@ func detailResponse(status int, detail string, headers http.Header) *Response {
 // paramsPool holds the scratch parameter lists of lookups.
 var paramsPool = sync.Pool{New: func() any { return new(routing.Params) }}
 
+// getParams returns an empty scratch parameter list; putParams gives it back.
+func getParams() *routing.Params {
+	ps := paramsPool.Get().(*routing.Params)
+	ps.Reset()
+	return ps
+}
+
+// putParams overwrites the entries in use, which are substrings of request
+// paths, so that a pooled list does not keep the paths alive, and returns ps to
+// the pool. (Best effort: Params has no way to clear entries beyond its length,
+// which a lookup that dropped a partial match may leave behind.)
+func putParams(ps *routing.Params) {
+	n := ps.Len()
+	ps.Reset()
+	for range n {
+		ps.Append("", "")
+	}
+	ps.Reset()
+	paramsPool.Put(ps)
+}
+
+// requestHost is the Host header value that host routes are matched against
+// (Starlette: headers.get("host", "")): empty when the request has none. The port
+// is removed by routing.Pattern.MatchHost, which also handles bracketed IPv6
+// literals, so the raw value is passed on.
+func requestHost(r *http.Request) string { return r.Host }
+
 // ServeHTTP implements http.Handler: Router.app.
 func (d *dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ci := connInfoOf(r)
@@ -152,23 +193,28 @@ func (d *dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	full := scopePath(r, ci)
 	path := routing.RoutePath(full, ci.rootPath)
 
-	ps := paramsPool.Get().(*routing.Params)
-	ps.Reset()
-	idx, m := d.seq.Lookup(scope, "", path, r.Method, ps)
+	ps := getParams()
+	idx, m := d.seq.Lookup(scope, requestHost(r), path, r.Method, ps)
 	if m == routing.MatchNone {
-		paramsPool.Put(ps)
+		putParams(ps)
 		d.unmatched(w, r, ci, ws, full, path)
 		return
 	}
 	it := &d.items[idx]
 	remaining := d.record(r, ci, it, ps)
-	paramsPool.Put(ps)
+	putParams(ps)
 	if m == routing.MatchPartial {
 		d.methodNotAllowed(w, r, it)
 		return
 	}
 	if it.kind == itemMount && it.enter != nil {
-		it.enter(r, ci, path, remaining)
+		// The mount sees the rest of the path, but scope["path"] stays whole.
+		if ci.path == "" {
+			ci.path = full
+		}
+		if nr := it.enter(r, ci, path, remaining); nr != nil {
+			r = nr
+		}
 	}
 	it.handler.ServeHTTP(w, r)
 }
@@ -234,10 +280,9 @@ func (d *dispatcher) unmatched(w http.ResponseWriter, r *http.Request, ci *connI
 		} else {
 			next = full + "/"
 		}
-		ps := paramsPool.Get().(*routing.Params)
-		ps.Reset()
-		_, m := d.seq.Lookup(routing.ScopeHTTP, "", routing.RoutePath(next, ci.rootPath), r.Method, ps)
-		paramsPool.Put(ps)
+		ps := getParams()
+		_, m := d.seq.Lookup(routing.ScopeHTTP, requestHost(r), routing.RoutePath(next, ci.rootPath), r.Method, ps)
+		putParams(ps)
 		if m != routing.MatchNone {
 			d.redirect(w, r, ci, next)
 			return
@@ -309,12 +354,15 @@ func headerHasToken(vals []string, token string) bool {
 
 // addParams appends matched path parameters (scope["path_params"].update): a
 // later entry with the same name wins. names may be shared and is not modified;
-// values must not be modified by the caller afterwards.
+// values must not be modified by the caller afterwards. It is called by the
+// router, before the handler runs.
 func (ci *connInfo) addParams(names, values []string) {
 	if len(names) == 0 {
 		return
 	}
-	ci.pathParams = nil
+	if ci.pmap.Load() != nil {
+		ci.pmap.Store(map[string]string(nil)) // forget the cached map
+	}
 	if len(ci.paramNames) == 0 {
 		ci.paramNames, ci.paramValues = names, values
 		return
@@ -325,7 +373,7 @@ func (ci *connInfo) addParams(names, values []string) {
 
 // pathParam returns the value of the path parameter called name.
 func (ci *connInfo) pathParam(name string) (string, bool) {
-	if ci.pathParams != nil && len(ci.paramNames) == 0 {
+	if len(ci.paramNames) == 0 {
 		v, ok := ci.pathParams[name]
 		return v, ok
 	}
@@ -337,17 +385,22 @@ func (ci *connInfo) pathParam(name string) (string, bool) {
 	return "", false
 }
 
-// pathParamMap returns the path parameters as a map (Request.PathParams): the
-// map set by whoever created the connInfo, or one built from the matched
-// parameters on first use, or nil when there are none. The map must not be
-// modified.
+// pathParamMap returns the path parameters as a map (Request.PathParams): built
+// from the matched parameters on first use, or the map set by whoever created
+// the connInfo when the router matched none, or nil. The map must not be
+// modified. It is safe for concurrent use once routing is done: goroutines that
+// ask first may each build the map, and one of the equal results is kept.
 func (ci *connInfo) pathParamMap() map[string]string {
-	if ci.pathParams == nil && len(ci.paramNames) > 0 {
-		m := make(map[string]string, len(ci.paramNames))
-		for i, n := range ci.paramNames {
-			m[n] = ci.paramValues[i]
-		}
-		ci.pathParams = m
+	if len(ci.paramNames) == 0 {
+		return ci.pathParams
 	}
-	return ci.pathParams
+	if m, _ := ci.pmap.Load().(map[string]string); m != nil {
+		return m
+	}
+	m := make(map[string]string, len(ci.paramNames))
+	for i, n := range ci.paramNames {
+		m[n] = ci.paramValues[i]
+	}
+	ci.pmap.Store(m)
+	return m
 }

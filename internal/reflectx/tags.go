@@ -153,6 +153,10 @@ type SourceTag struct {
 	Scopes []string
 	// Dep holds the options of a depends / security tag.
 	Dep DepOptions
+	// Optional is the `optional` option of a file tag: the file parameter may be
+	// absent (FastAPI: UploadFile | None = None). A file parameter is required
+	// otherwise (decision D-049).
+	Optional bool
 }
 
 // parseSourceTag extracts the (at most one) source tag from pairs.
@@ -204,6 +208,25 @@ func parseSourceTag(pairs []TagPair) (SourceTag, error) {
 						return SourceTag{}, fmt.Errorf("%s: duplicate option %q", p.Key, o)
 					}
 					st.Embed = true
+				case "":
+					return SourceTag{}, fmt.Errorf("%s: empty option", p.Key)
+				default:
+					return SourceTag{}, fmt.Errorf("%s: unknown option %q", p.Key, o)
+				}
+			}
+		}
+	case SourceFile:
+		var opts string
+		var has bool
+		st.Name, opts, has = strings.Cut(p.Value, ",")
+		if has {
+			for _, o := range strings.Split(opts, ",") {
+				switch strings.TrimSpace(o) {
+				case "optional":
+					if st.Optional {
+						return SourceTag{}, fmt.Errorf("%s: duplicate option %q", p.Key, o)
+					}
+					st.Optional = true
 				case "":
 					return SourceTag{}, fmt.Errorf("%s: empty option", p.Key)
 				default:
