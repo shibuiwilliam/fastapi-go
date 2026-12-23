@@ -440,3 +440,25 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **不正な最終ステータス**（`HTTPException` の 0、1xx（101 以外）、999 超）は、何も書く前に 500。
 - **カスタム `Render`** に渡す content は順序を保つ `*schema.Object`（FastAPI の dict の挿入順）。
 - **クライアント切断**: 書き込みの失敗（`EPIPE`、`ECONNRESET`、`net.ErrClosed`、`http.ErrAbortHandler`）は、リクエストの ctx がまだ生きていても切断として扱い、ServerError 層に報告しない。
+
+### 4.28 依存のソルバ（P3-03。参照: `.ref/fastapi/fastapi/dependencies/utils.py`）
+- **依存の順序**: FastAPI は app → include → ルータ → ルートの順（golden で確認）。Go のグラフも同じ。
+- **Q-02（再現する）**: キャッシュ済みの共有依存でも、そのパラメータのエラーは使用ごとに報告される。検証エラーのある依存は実行しないが、その兄弟は実行する。プロバイダや `Resolve` フックの `error` は即座にリクエストを止め、先に集めた検証エラーより優先される（`*HTTPException` は通常のエラー応答）。パニックは捕捉せず ServerError 層へ伝播する。
+- **lifespan スコープのノード**は、P3-05 までは通常のノードと同じくリクエストごとに解決する。Cleanup は保持するだけで、実行は P3-04。
+
+### 4.29 form と file（P5-01。参照: `.ref/starlette/starlette/formparsers.py`、`requests.py`）
+- ハンドラ内の `Request.FormData()` は、ルートに Form / File パラメータが無くても**ルートの `form_limits`** を使う（FastAPI の `request.form()` は既定値）。
+- アップロードされたファイルは最後の Background タスクが終わるまで開いたまま（FastAPI の `file_stack` と同じ）。タスクが無ければハンドラの終了時に閉じる。
+- `form_limits` は同じキーなら include の呼び出しよりルータ自身の値が勝つ（FastAPI と同じ。golden で確認）。
+- `UploadFile` の退避の閾値: ちょうど 1 MiB はメモリ、1 MiB + 1 は一時ファイル（`SpooledTemporaryFile` と同じ）。
+- 非推奨の `ErrMultipartNotImplemented` は公開識別子の集合を保つために残してあるが、返されない。
+
+### 4.30 例外とハンドラ（P2-09。参照: `.ref/starlette/starlette/middleware/exceptions.py`、`errors.py`、`.ref/fastapi/fastapi/exception_handlers.py`）
+- **`StatusExceptionHandler(app, 500, h)`** は `HTTPException(500)` だけを扱う（Starlette では key 500 は ServerError のハンドラ）。パニックと未処理のエラーは `ExceptionHandler[error]`。
+- **型ハンドラの照合順**: 登録順（既定のハンドラが先）で `errors.As`（Starlette は MRO の最も特異なクラス）。ラップされたエラーと interface にも一致する。
+- **204 / 304 のボディ**: カスタムハンドラが 204 / 304 にボディを返しても net/http は送れない（Python は送る）。
+- **`HTTPException` のリテラル**は `Detail` が nil のまま（扱われるときに phrase になる）。`NewHTTPException` は Starlette の `__init__` と同じく phrase を入れる。
+- **debug のトレースバック**は Go のスタック（HTML の構造と CSS は Starlette に合わせる）。`ExceptionHandler[error]` が受ける panic 値は、error でなければ `panic: ...` のエラーにする。
+- **WebSocket の例外ハンドラ**のカスタム登録は P9-05 まで未対応（既定は接続を閉じる: accept 前は 403、後は code と reason）。
+- **`RequestValidationError.Body`** は JSON オブジェクトなら `*schema.Object`（キー順を保つ）。
+- **404 / 405 は例外層を通る**ため panic と recover になる（約 700〜850 ns、14〜17 allocs。以前の直接書き込みは約 100 ns）。hello は 8 allocs/op のまま。

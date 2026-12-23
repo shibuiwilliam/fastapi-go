@@ -1,0 +1,115 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+type part struct{ name, filename, content, ctype string }
+
+func multipartBody(parts ...part) (string, string) {
+	var b strings.Builder
+	for _, p := range parts {
+		fmt.Fprintf(&b, "--B\r\nContent-Disposition: form-data; name=%q", p.name)
+		if p.filename != "" || p.ctype != "" {
+			fmt.Fprintf(&b, "; filename=%q", p.filename)
+		}
+		b.WriteString("\r\n")
+		if p.ctype != "" {
+			fmt.Fprintf(&b, "Content-Type: %s\r\n", p.ctype)
+		}
+		b.WriteString("\r\n" + p.content + "\r\n")
+	}
+	b.WriteString("--B--\r\n")
+	return "multipart/form-data; boundary=B", b.String()
+}
+
+func upload(t *testing.T, tutorial, target string, parts ...part) (int, map[string]any) {
+	t.Helper()
+	ct, body := multipartBody(parts...)
+	req := httptest.NewRequest("POST", target, strings.NewReader(body))
+	req.Header.Set("Content-Type", ct)
+	rec := httptest.NewRecorder()
+	tutorials[tutorial]().ServeHTTP(rec, req)
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("%s: %v (%q)", target, err, rec.Body)
+	}
+	return rec.Code, got
+}
+
+// test_tutorial/test_request_files/test_tutorial001 of FastAPI.
+func TestPostFiles(t *testing.T) {
+	code, got := upload(t, "001", "/files/", part{"file", "test.txt", "<file content>", "text/plain"})
+	if code != 200 || got["file_size"] != float64(14) {
+		t.Fatalf("= %d %v", code, got)
+	}
+	code, got = upload(t, "001", "/uploadfile/", part{"file", "test.txt", "<file content>", "text/plain"})
+	if code != 200 || got["filename"] != "test.txt" {
+		t.Fatalf("= %d %v", code, got)
+	}
+}
+
+func TestPostFilesRequired(t *testing.T) {
+	for _, target := range []string{"/files/", "/uploadfile/"} {
+		code, got := upload(t, "001", target)
+		if code != 422 {
+			t.Fatalf("%s = %d %v", target, code, got)
+		}
+		e := got["detail"].([]any)[0].(map[string]any)
+		if e["type"] != "missing" || e["loc"].([]any)[1] != "file" || e["input"] != nil {
+			t.Errorf("%s: detail = %v", target, e)
+		}
+	}
+	// A text field where a file is expected: UploadFile says so, bytes accepts it.
+	code, got := upload(t, "001", "/uploadfile/", part{name: "file", content: "plain"})
+	if code != 422 || got["detail"].([]any)[0].(map[string]any)["msg"] != "Value error, Expected UploadFile, received: <class 'str'>" {
+		t.Errorf("text for UploadFile = %d %v", code, got)
+	}
+	if code, got := upload(t, "001", "/files/", part{name: "file", content: "plain"}); code != 200 || got["file_size"] != float64(5) {
+		t.Errorf("text for bytes = %d %v", code, got)
+	}
+}
+
+// test_tutorial001_02: the file is optional, and an empty file input (what a
+// browser sends when nothing was chosen) is "no file".
+func TestOptionalFiles(t *testing.T) {
+	code, got := upload(t, "001_02", "/files/")
+	if code != 200 || got["message"] != "No file sent" {
+		t.Fatalf("= %d %v", code, got)
+	}
+	code, got = upload(t, "001_02", "/uploadfile/", part{"file", "", "", "application/octet-stream"})
+	if code != 200 || got["message"] != "No upload file sent" {
+		t.Fatalf("empty input = %d %v", code, got)
+	}
+	code, got = upload(t, "001_02", "/uploadfile/", part{"file", "a.txt", "x", "text/plain"})
+	if code != 200 || got["filename"] != "a.txt" {
+		t.Fatalf("= %d %v", code, got)
+	}
+}
+
+func TestMetadata001_03(t *testing.T) {
+	code, got := upload(t, "001_03", "/files/", part{"file", "test.txt", "abc", "text/plain"})
+	if code != 200 || got["file_size"] != float64(3) {
+		t.Fatalf("= %d %v", code, got)
+	}
+}
+
+// test_tutorial002: several files in one field.
+func TestMultipleFiles(t *testing.T) {
+	files := []part{{"files", "a.txt", "1", "text/plain"}, {"files", "b.txt", "22", "text/plain"}}
+	code, got := upload(t, "002", "/files/", files...)
+	if code != 200 || fmt.Sprint(got["file_sizes"]) != "[1 2]" {
+		t.Fatalf("= %d %v", code, got)
+	}
+	code, got = upload(t, "002", "/uploadfiles/", files...)
+	if code != 200 || fmt.Sprint(got["filenames"]) != "[a.txt b.txt]" {
+		t.Fatalf("= %d %v", code, got)
+	}
+	if code, _ := upload(t, "002", "/uploadfiles/"); code != 422 {
+		t.Errorf("no files = %d", code)
+	}
+}

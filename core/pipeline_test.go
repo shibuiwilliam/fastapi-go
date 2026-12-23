@@ -251,7 +251,7 @@ func TestPipelineResponseValidationModes(t *testing.T) {
 		if rec.Code != 500 || rec.Body.String() != "Internal Server Error" {
 			t.Errorf("%s = %d %q", path, rec.Code, rec.Body)
 		}
-		var rve *responseValidationError
+		var rve *exceptions.ResponseValidationError
 		if len(c.errs) != 1 || !errors.As(c.errs[0], &rve) {
 			t.Errorf("%s: reported %v", path, c.errs)
 			continue
@@ -260,8 +260,8 @@ func TestPipelineResponseValidationModes(t *testing.T) {
 		if string(got) != want && !errorsSameSet(string(got), want) {
 			t.Errorf("%s: errors = %s\nwant %s", path, got, want)
 		}
-		if !strings.Contains(rve.Error(), "GET /") || rve.endpoint.Function == "" {
-			t.Errorf("%s: error text %q endpoint %+v", path, rve.Error(), rve.endpoint)
+		if !strings.Contains(rve.Error(), "GET /") || rve.Endpoint.Function == "" {
+			t.Errorf("%s: error text %q endpoint %+v", path, rve.Error(), rve.Endpoint)
 		}
 	}
 	rec, _ = plDo(a, "GET", "/checked_ok", "")
@@ -274,7 +274,7 @@ func TestPipelineResponseValidationModes(t *testing.T) {
 	if rec.Code != 500 || len(c.errs) != 1 {
 		t.Errorf("/ptr_nil = %d %q reported %v", rec.Code, rec.Body, c.errs)
 	}
-	var rve *responseValidationError
+	var rve *exceptions.ResponseValidationError
 	if len(c.errs) == 1 && errors.As(c.errs[0], &rve) {
 		if es := rve.Errors(); len(es) != 1 || es[0].Loc[0] != "response" {
 			t.Errorf("/ptr_nil errors = %+v", es)
@@ -1001,7 +1001,7 @@ func TestPipelineValidationIgnoresOmitempty(t *testing.T) {
 		"/bad_nested": {"response.inner.n"},
 	} {
 		rec, c := plDo(a, "GET", path, "")
-		var rve *responseValidationError
+		var rve *exceptions.ResponseValidationError
 		if rec.Code != 500 || len(c.errs) != 1 || !errors.As(c.errs[0], &rve) {
 			t.Errorf("%s = %d reported %v", path, rec.Code, c.errs)
 			continue
@@ -1050,7 +1050,7 @@ func TestPipelineValidatesEnums(t *testing.T) {
 	}
 	for _, p := range []string{"/bad", "/bad_scalar"} {
 		rec, c := plDo(a, "GET", p, "")
-		var rve *responseValidationError
+		var rve *exceptions.ResponseValidationError
 		if rec.Code != 500 || len(c.errs) != 1 || !errors.As(c.errs[0], &rve) || rve.Errors()[0].Type != "enum" {
 			t.Errorf("%s = %d reported %v", p, rec.Code, c.errs)
 		}

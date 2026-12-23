@@ -74,11 +74,17 @@ func BenchmarkDispatcher(b *testing.B) {
 			ci := &conninfo.Info{}
 			req := conninfo.With(httptest.NewRequest(tc.method, tc.target, nil), ci)
 			w := &discardWriter{h: http.Header{}}
+			// The 404 is an HTTPException that the exception layer answers (it is
+			// part of the cost of a 404).
+			h := withExceptions(a, d)
+			if tc.name != "404" {
+				h = d
+			}
 			b.ReportAllocs()
 			for b.Loop() {
 				clear(w.h)
 				*ci = conninfo.Info{}
-				d.ServeHTTP(w, req)
+				h.ServeHTTP(w, req)
 			}
 		})
 	}

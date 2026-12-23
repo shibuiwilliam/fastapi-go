@@ -1,0 +1,254 @@
+package core
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+
+	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
+	"github.com/shibuiwilliam/fastapi-go/schema"
+)
+
+// The dependency solver (FastAPI: solve_dependencies, fastapi/dependencies/utils.py).
+//
+// It walks the compiled graph of the route (internal/depgraph, docs/design/api.md
+// §5.2.1) and builds the input struct of the handler. It never resolves a type,
+// reads a tag or looks at a scope: all of that was decided when the graph was
+// compiled. What it does, per use of a dependency and depth first, as FastAPI does:
+//
+//  1. solve the sub-dependencies in order (the Dependencies(...) entries first, then
+//     the depends / security fields in declaration order);
+//  2. bind the dependency's own path, query, header, cookie and body parameters and
+//     its injected values, with the errors appended to those of the sub-dependencies
+//     (so the 422 detail lists the deepest dependencies first);
+//  3. if nothing in the subtree failed validation, produce the value: the cached one
+//     if the key is cached, else run the provider (or the Resolve hook of a struct
+//     dependency, or the security scheme) and keep the value under the node's key.
+//
+// Three rules follow FastAPI exactly and are easy to get wrong:
+//
+//   - A dependency is solved once per use, also when its value is cached: the
+//     parameters of a shared dependency are bound, and their errors reported, for
+//     every use (Q-02). Visiting each node once would report them once and in a
+//     different place of the list.
+//   - A dependency whose subtree has validation errors is not run, but its siblings
+//     are: the errors of the whole route are collected before the 422 is sent.
+//   - An error that a provider (or hook) returns stops the request at once, whatever
+//     validation errors were collected before: it is FastAPI's "a dependency raised".
+//     A panic is not caught here; it travels to the server-error layer.
+//
+// The cache is a slice indexed by Node.CacheSlot (one slot per cache key); a `nocache`
+// use runs every time and fills the slot only if it is still empty ("if use_cache and
+// key not in cache" / "if key not in cache" of utils.py), in the order of the uses.
+//
+// The solver is sequential (D-030, Q-03): parallel resolution of siblings is the
+// opt-in of P3-09, which must keep this order for errors and for the slot.
+
+// pendingCleanup is the teardown of a dependency that ran, waiting for the cleanup
+// phase of the request.
+//
+// P3-04 extension point: the solver pushes in the order the dependencies were
+// resolved, so running the list backwards is the LIFO order that FastAPI's exit
+// stacks give. node.Computed says when the cleanup runs (function: before the
+// response is sent; request: after). Until P3-04 nothing reads the list: the
+// cleanups are held, not called.
+type pendingCleanup struct {
+	fn   di.Cleanup
+	node *depgraph.Node
+}
+
+// solver is the state of one request's solve.
+type solver struct {
+	ctx  context.Context
+	req  *Request
+	body *params.RequestBody
+	// opts are the route-level binder options (EmbedBody, LenientContentType).
+	opts params.BindOptions
+	// inj are the injected values every dependency gets; Scopes is set per node.
+	inj params.InjectValues
+	// cache holds the value of a cache key, by Node.CacheSlot.
+	cache []cacheCell
+	// errs are the validation errors of the whole tree, in FastAPI's order.
+	errs []schema.ErrorDetail
+	// cleanups are the teardowns held so far (see pendingCleanup); solve hands them to
+	// the request's injectValues when it is done. (The solver does not point at the
+	// injectValues: it is recursive, so escape analysis would move the request's
+	// state to the heap.)
+	cleanups []pendingCleanup
+	// stack holds the values of the sub-dependencies of the nodes being solved: a
+	// node reserves one entry per edge. An invalid value is one that is not stored in
+	// a field (a Dependencies entry, a dependency that failed validation).
+	stack []reflect.Value
+}
+
+// cacheCell is the cache entry of one key.
+type cacheCell struct {
+	filled bool
+	val    reflect.Value
+}
+
+// solve builds the input struct of the request from the graph g (see the table
+// above). The contract of buildInput applies: an error is one of the failures of
+// params.BindInput or an error of a provider, and stops the request; Errs are the
+// 422 details of the whole tree; In is meaningful only when Errs is empty.
+func (p *routePlan) solve(ctx context.Context, pg *planGraph, req *Request, iv *injectValues) (params.BindResult, error) {
+	g := pg.g
+	// The body is read once, before any dependency runs (FastAPI order), so a body that
+	// cannot be read or parsed answers before anything else is looked at.
+	body, err := params.ReadBody(req, g.Media, g.Lenient)
+	if err != nil {
+		return params.BindResult{}, err
+	}
+	s := solver{ctx: ctx, req: req, body: body, opts: g.BindOptions()}
+	// params takes the injected values as any: a nil pointer must stay a nil
+	// interface so that the field keeps its zero value.
+	s.inj.Request = req
+	if iv.response != nil {
+		s.inj.Response = iv.response
+	}
+	if iv.bg != nil {
+		s.inj.Background = iv.bg
+	}
+	// The stack never holds more than the edges of the graph, whatever the shape; one
+	// allocation, none for a graph without edges.
+	if pg.edges > 0 {
+		s.stack = make([]reflect.Value, 0, pg.edges)
+	}
+	if g.CacheSlots > 0 {
+		s.cache = make([]cacheCell, g.CacheSlots)
+	}
+	in, _, err := s.solveInput(g.Root)
+	// The dependencies that ran have their teardown, whether the request goes on or
+	// not (a validation error or a failing dependency is also a request that needs
+	// its cleanups).
+	iv.cleanups = s.cleanups
+	if err != nil {
+		return params.BindResult{}, err
+	}
+	return params.BindResult{In: in, Errs: s.errs, Body: body}, nil
+}
+
+// solveInput is solve_dependencies for the node n: its sub-dependencies, then its
+// own parameters. in is the input struct (invalid for a node without one: a fixed
+// value or a security scheme); ok is false when anything in the subtree failed
+// validation, in which case the errors are in s.errs.
+func (s *solver) solveInput(n *depgraph.Node) (in reflect.Value, ok bool, err error) {
+	mark := len(s.errs)
+	base := len(s.stack)
+	defer func() { s.stack = s.stack[:base] }()
+	for _, e := range n.Edges {
+		v, err := s.use(e)
+		if err != nil {
+			return reflect.Value{}, false, err
+		}
+		s.stack = append(s.stack, v)
+	}
+	if n.Dep == nil {
+		return reflect.Value{}, len(s.errs) == mark, nil
+	}
+	o := s.opts
+	inj := s.inj
+	inj.Scopes = di.SecurityScopes{Scopes: n.Scopes}
+	o.Inject = &inj
+	res := params.BindInputWith(s.req, n.Dep, s.body, o)
+	s.errs = append(s.errs, res.Errs...)
+	if len(s.errs) != mark {
+		return res.In, false, nil
+	}
+	for i, e := range n.Edges {
+		// A Dependencies entry has no field; a nil value (a provider of an interface
+		// type that returned nil) leaves the field at its zero value.
+		if v := s.stack[base+i]; e.Ref != nil && v.IsValid() {
+			e.Ref.Set(res.In, v)
+		}
+	}
+	return res.In, true, nil
+}
+
+// use solves one use of a dependency (one edge) and returns its value, which is
+// invalid when the dependency is not run because its subtree failed validation, and
+// for a nil value.
+func (s *solver) use(e *depgraph.Edge) (reflect.Value, error) {
+	n := e.To
+	in, ok, err := s.solveInput(n)
+	if err != nil || !ok {
+		return reflect.Value{}, err
+	}
+	var cell *cacheCell
+	if n.CacheSlot >= 0 {
+		cell = &s.cache[n.CacheSlot]
+		if n.UseCache && cell.filled {
+			return cell.val, nil
+		}
+	}
+	v, err := s.run(n, in)
+	if err != nil {
+		return reflect.Value{}, err
+	}
+	if cell != nil && !cell.filled {
+		cell.filled, cell.val = true, v
+	}
+	return v, nil
+}
+
+// run produces the value of the node n whose input struct is in.
+func (s *solver) run(n *depgraph.Node, in reflect.Value) (reflect.Value, error) {
+	switch n.Kind {
+	case depgraph.NodeValue:
+		return valueOf(n.Prov.Value), nil
+	case depgraph.NodeFunc:
+		var arg any
+		if in.IsValid() {
+			arg = in.Addr().Interface()
+		} else {
+			arg = n.Prov.NewIn() // the analysis of In failed; Build reports it
+		}
+		v, cleanup, err := n.Prov.Call(s.ctx, arg)
+		if err != nil {
+			return reflect.Value{}, err
+		}
+		s.hold(cleanup, n)
+		return valueOf(v), nil
+	case depgraph.NodeSecurity:
+		// P6 connects the schemes; the call is made here. The scheme gets the
+		// request as its HTTPConnection (docs/design/api.md §5.4).
+		v, err := n.Prov.Sec.Authenticate(s.ctx, s.req)
+		if err != nil {
+			return reflect.Value{}, err
+		}
+		return valueOf(v), nil
+	case depgraph.NodeStruct:
+		ptr := in.Addr()
+		if n.Dep.HasResolve {
+			if err := ptr.Interface().(di.ResolveHook).Resolve(s.ctx); err != nil {
+				return reflect.Value{}, err
+			}
+		}
+		if n.Dep.HasCleanup {
+			s.hold(ptr.Interface().(di.CleanupHook).Cleanup, n)
+		}
+		if n.Typ.Kind() == reflect.Pointer {
+			return ptr, nil
+		}
+		return in, nil
+	}
+	return reflect.Value{}, fmt.Errorf("fastapi: %s: cannot be resolved (node kind %s)", n.Desc, n.Kind)
+}
+
+// hold keeps the teardown of a dependency that ran (see pendingCleanup).
+func (s *solver) hold(fn di.Cleanup, n *depgraph.Node) {
+	if fn != nil {
+		s.cleanups = append(s.cleanups, pendingCleanup{fn: fn, node: n})
+	}
+}
+
+// valueOf boxes the value of a provider for reflect.Value.Set; nil (an interface
+// result that is nil) is the invalid Value, which leaves the field at zero.
+func valueOf(v any) reflect.Value {
+	if v == nil {
+		return reflect.Value{}
+	}
+	return reflect.ValueOf(v)
+}

@@ -29,6 +29,14 @@ func (a *App) webSocketHandler(rr *resolvedRoute) http.Handler {
 		ws := NewWebSocket(w, r)
 		defer ws.Abort()
 		if err := e.wsCall(r.Context(), ws, e.newIn()); err != nil {
+			if code, reason, ok := webSocketCloseFor(err); ok {
+				// The default handling of WebSocketException and
+				// WebSocketRequestValidationError: close with the code and reason (before
+				// Accept the handshake is refused with 403). Custom handlers for them
+				// come with the WebSocket API (P9-05).
+				_ = ws.Close(r.Context(), code, reason)
+				return
+			}
 			panic(err)
 		}
 	})

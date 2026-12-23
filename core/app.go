@@ -46,6 +46,9 @@ type App struct {
 	// (FastAPI: the exception handler registered for Exception or 500). It is
 	// read when the stack is assembled; nil selects the default 500 response.
 	serverError serverErrorHandler
+	// exc holds the handlers of ExceptionHandler and StatusExceptionHandler (guarded
+	// by mu); the exception layer takes a snapshot when the stack is assembled.
+	exc excRegistry
 
 	// mu guards middlewares, checks, checkGen and frozen. It is never held while
 	// a check or a middleware factory runs.

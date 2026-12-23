@@ -466,7 +466,7 @@ func pgCompareValidation(t *testing.T, r pgResult, res *http.Response, c *collec
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	var rve *responseValidationError
+	var rve *exceptions.ResponseValidationError
 	if len(c.errs) != 1 || !errors.As(c.errs[0], &rve) {
 		t.Fatalf("reported %v, want one response validation error", c.errs)
 	}

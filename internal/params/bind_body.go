@@ -26,7 +26,7 @@ const (
 	BodyValue
 	// BodyRaw: the body is not JSON by its Content-Type and is passed as bytes.
 	BodyRaw
-	// BodyFormData: a form (urlencoded, or multipart once P5-01 connects the parser).
+	// BodyFormData: a form (urlencoded or multipart).
 	BodyFormData
 )
 
@@ -106,8 +106,9 @@ func isJSONContentType(v string) bool {
 //
 // Errors: see BindInput. Every failure to read or parse the body except the ones
 // named there is HTTPException(400) "There was an error parsing the body"
-// (FastAPI: `except Exception`), as are the ones FormData returns for a multipart
-// body until P5-01 connects the parser (ErrMultipartNotImplemented).
+// (FastAPI: `except Exception`). The failures of the form parser that Starlette
+// reports (a limit, a malformed multipart body) are already an HTTPException(400)
+// with Starlette's detail when FormData returns them.
 func readBody(req Request, media BodyMedia, lenient bool) (*RequestBody, error) {
 	switch media {
 	case BodyNone:
@@ -115,8 +116,9 @@ func readBody(req Request, media BodyMedia, lenient bool) (*RequestBody, error) 
 	case BodyForm, BodyMultipart:
 		form, err := req.FormData()
 		if err != nil {
-			// TODO(P5-01): multipart/form-data is not parsed yet; until then it is
-			// answered like any body that cannot be parsed, not as a server error.
+			// A limit or a malformed body is an HTTPException(400); anything else
+			// (an I/O error, a temporary file that cannot be created) is "an error
+			// parsing the body", as in FastAPI.
 			return nil, bodyReadError(err)
 		}
 		return &RequestBody{Kind: BodyFormData, Form: form}, nil

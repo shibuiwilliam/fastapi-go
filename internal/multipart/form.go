@@ -231,6 +231,25 @@ func (f *File) Seek(offset int64, whence int) (int64, error) {
 	return f.off, nil
 }
 
+// Detach hands the content over to the caller and leaves f closed: it returns
+// the in-memory bytes, or the open temporary file when the content spilled
+// (exactly one of them is non-nil; both are empty for an empty file). The file's
+// offset is at the start of the content. The caller now owns the descriptor and
+// must close it; removing the file by name (os.File.Name) is only needed where
+// the temporary file could not be unlinked at creation (Windows), and is
+// harmless elsewhere. ok is false when f is already closed or detached.
+//
+// It lets the HTTP layer adopt a parsed file without copying it.
+func (f *File) Detach() (mem []byte, file *os.File, ok bool) {
+	if f.closed {
+		return nil, nil, false
+	}
+	f.closed = true
+	mem, file = f.mem, f.f
+	f.mem, f.f, f.path = nil, nil, ""
+	return mem, file, true
+}
+
 // Close releases the content and removes any temporary file. It is idempotent.
 func (f *File) Close() error {
 	if f.closed {

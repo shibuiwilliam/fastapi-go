@@ -561,7 +561,7 @@ func (p *routePlan) encodeJSON(dst []byte, out any) ([]byte, error) {
 
 // value applies the response model to the result: it returns the result itself, or
 // the value of the model type that the result was converted to, or a
-// *responseValidationError.
+// *exceptions.ResponseValidationError.
 func (p *routePlan) value(out any) (any, error) {
 	m := p.model
 	if m == nil {
@@ -585,7 +585,7 @@ func (p *routePlan) value(out any) (any, error) {
 // is still there, as the attribute of a pydantic model always is) and read back
 // through the model's decoder, which is what pydantic's validation of the
 // response content does (FastAPI: field.validate(response_content, loc=("response",))).
-// The error is a *responseValidationError, a server error.
+// The error is a *exceptions.ResponseValidationError, a server error.
 func (p *routePlan) validate(out any) (reflect.Value, error) {
 	m := p.model
 	var tree any
@@ -600,7 +600,7 @@ func (p *routePlan) validate(out any) (reflect.Value, error) {
 	}
 	dst := reflect.New(m.typ).Elem()
 	if errs := m.dec.Decode(dst, tree, schema.Loc{"response"}); len(errs) > 0 {
-		return reflect.Value{}, &responseValidationError{errs: errs, body: out, endpoint: p.endpoint}
+		return reflect.Value{}, p.newResponseValidationError(errs, out)
 	}
 	return dst, nil
 }

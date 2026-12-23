@@ -127,3 +127,55 @@ func TestSpoolSizeZeroNeverSpills(t *testing.T) {
 		}
 	}
 }
+
+// Detach hands the content (memory or the temporary file) to the caller and
+// leaves the File closed, so Form.Close afterwards neither frees it twice nor
+// removes what the caller now owns.
+func TestFileDetach(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cfg := newConfig([]Option{WithSpoolMaxSize(4), WithTempDir(dir)})
+
+	mem := newFile("m", nil, cfg)
+	mem.Write([]byte("abc"))
+	data, f, ok := mem.Detach()
+	if !ok || f != nil || string(data) != "abc" {
+		t.Fatalf("memory Detach = %q, %v, %v", data, f, ok)
+	}
+	if _, _, ok := mem.Detach(); ok {
+		t.Error("second Detach succeeded")
+	}
+	if err := mem.Close(); err != nil {
+		t.Errorf("Close after Detach: %v", err)
+	}
+
+	spilled := newFile("s", nil, cfg)
+	spilled.Write([]byte("0123456789"))
+	if spilled.InMemory() {
+		t.Fatal("did not spill")
+	}
+	data, f, ok = spilled.Detach()
+	if !ok || data != nil || f == nil {
+		t.Fatalf("spilled Detach = %q, %v, %v", data, f, ok)
+	}
+	if err := spilled.Close(); err != nil {
+		t.Errorf("Close after Detach: %v", err)
+	}
+	// The file is still open and holds the content, readable from the start.
+	b, err := io.ReadAll(f)
+	if err != nil || string(b) != "0123456789" {
+		t.Errorf("detached file = %q, %v", b, err)
+	}
+	if err := f.Close(); err != nil {
+		t.Error(err)
+	}
+
+	closed := newFile("c", nil, cfg)
+	closed.Close()
+	if _, _, ok := closed.Detach(); ok {
+		t.Error("Detach of a closed file succeeded")
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("temp files left: %d", len(ents))
+	}
+}

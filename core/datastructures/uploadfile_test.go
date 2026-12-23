@@ -307,3 +307,47 @@ func TestUploadFileFileModePositions(t *testing.T) {
 		t.Errorf("content %q", got)
 	}
 }
+
+func TestAdoptUploadFile(t *testing.T) {
+	t.Parallel()
+	h := textproto.MIMEHeader{"Content-Type": {"text/plain"}}
+
+	m := AdoptUploadFile("a.txt", h, 5, []byte("hello"), nil)
+	if m.Filename != "a.txt" || m.Size != 5 || m.ContentType() != "text/plain" || !m.InMemory() {
+		t.Fatalf("memory upload = %+v", m)
+	}
+	if got := readAllString(t, m); got != "hello" {
+		t.Errorf("read = %q", got)
+	}
+	// Writing goes at the position (the end after a read), growing Size.
+	m.Write([]byte("!"))
+	if m.Size != 6 {
+		t.Errorf("Size after write = %d", m.Size)
+	}
+
+	tmp, err := os.CreateTemp(t.TempDir(), "adopt-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp.WriteAt([]byte("spilled content"), 0)
+	s := AdoptUploadFile("b.bin", nil, 15, nil, tmp)
+	if s.InMemory() || s.Size != 15 {
+		t.Fatalf("spilled upload: inMemory=%v size=%d", s.InMemory(), s.Size)
+	}
+	if got := readAllString(t, s); got != "spilled content" {
+		t.Errorf("read = %q", got)
+	}
+	if b, err := s.ReadAll(); err != nil || string(b) != "spilled content" {
+		t.Errorf("ReadAll = %q, %v", b, err)
+	}
+	name := tmp.Name()
+	if err := s.Close(); err != nil {
+		t.Errorf("Close: %v", err)
+	}
+	if _, err := os.Stat(name); !os.IsNotExist(err) {
+		t.Errorf("temporary file still exists: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Errorf("second Close: %v", err)
+	}
+}

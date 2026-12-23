@@ -9,9 +9,9 @@ import (
 	"iter"
 	"net"
 	"net/http"
+	"net/textproto"
 	"os"
 	"slices"
-	"strings"
 	"sync/atomic"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
@@ -19,7 +19,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
-	"github.com/shibuiwilliam/fastapi-go/internal/urlx"
+	"github.com/shibuiwilliam/fastapi-go/internal/multipart"
 )
 
 // ErrStreamConsumed is returned when the body is read again after Stream already
@@ -27,8 +27,12 @@ import (
 // consumed")).
 var ErrStreamConsumed = errors.New("fastapi: request stream consumed")
 
-// ErrMultipartNotImplemented is returned by [Request.FormData] for
-// multipart/form-data bodies until the multipart parser is connected (P5).
+// ErrMultipartNotImplemented was returned by [Request.FormData] for
+// multipart/form-data bodies before the multipart parser was connected. It is
+// never returned any more.
+//
+// Deprecated: multipart/form-data is parsed; the value is kept so that existing
+// references compile.
 var ErrMultipartNotImplemented = errors.New("fastapi: multipart/form-data parsing is not implemented yet")
 
 // HTTPConnection is the part shared by *Request and *WebSocket (Starlette:
@@ -100,6 +104,10 @@ type Request struct {
 	streamConsumed bool
 	disconnected   atomic.Bool
 	form           *datastructures.FormData
+	// routeLimits are the form limits of the route that serves the request; they
+	// override the ones of the App in the request's context (see FormData).
+	routeLimits conninfo.FormLimits
+	formBody    bodyReader
 }
 
 var _ HTTPConnection = (*Request)(nil)
@@ -423,42 +431,102 @@ func (r *Request) Stream() iter.Seq2[[]byte, error] {
 }
 
 // FormData parses a urlencoded or multipart body with the route's form limits
-// (Starlette: await request.form()). Uploaded files are closed when the request
-// finishes ([Request.Close]). The result is cached, so the first call's limits
-// win. A Content-Type other than the two form types gives an empty form. Limit
-// violations are *HTTPException with status 400, as in Starlette inside an app.
-// multipart/form-data returns ErrMultipartNotImplemented until the multipart parser
-// is connected.
+// (Starlette: await request.form(max_files=, max_fields=, max_part_size=)). The
+// body is read as a stream: non-file fields are buffered up to the part size limit
+// and files are spooled (up to 1 MiB in memory, then a temporary file), so memory
+// use does not grow with the size of an upload. Uploaded files are closed when the
+// request finishes ([Request.Close]). The result is cached, so the first call's
+// limits win. A Content-Type other than the two form types gives an empty form
+// without reading the body.
+//
+// The limits are, per key, the innermost one set among the App, the routers, the
+// includes and the route (MaxFormFields, MaxFormFiles, MaxFormPartSize), else
+// Starlette's defaults (1000 fields, 1000 files, 1 MiB per part). A violation, a
+// multipart body without a boundary and a malformed body are *HTTPException with
+// status 400 and Starlette's detail, for example "Too many fields. Maximum number
+// of fields is 1000." or "Invalid multipart data.". Unlike FastAPI, a route's
+// limits also apply to a FormData call in a handler of a route that has no form
+// parameters.
 func (r *Request) FormData() (*datastructures.FormData, error) {
 	if r.form != nil {
 		return r.form, nil
 	}
-	ct, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
-	switch strings.ToLower(strings.TrimSpace(ct)) {
-	case "multipart/form-data":
-		return nil, ErrMultipartNotImplemented
-	case "application/x-www-form-urlencoded":
-		var limits conninfo.FormLimits
-		if ci := r.info(); ci != nil {
-			limits = ci.FormLimits
+	var limits conninfo.FormLimits
+	if ci := r.info(); ci != nil {
+		limits = ci.FormLimits
+	}
+	limits = limits.Override(r.routeLimits).WithDefaults()
+	r.formBody.r = r
+	parsed, err := multipart.Parse(r.Context(), r.Header.Get("Content-Type"), &r.formBody,
+		multipart.WithLimits(multipart.Limits{MaxFields: limits.MaxFields, MaxFiles: limits.MaxFiles, MaxPartSize: limits.MaxPartSize}))
+	if err != nil {
+		var me *multipart.Error
+		if errors.As(err, &me) {
+			return nil, exceptions.NewHTTPException(http.StatusBadRequest, me.Message)
 		}
-		p := urlencodedParser{limits: limits.WithDefaults()}
-		for chunk, err := range r.Stream() {
-			if err != nil {
-				return nil, err
-			}
-			if err := p.write(chunk); err != nil {
-				return nil, err
-			}
-		}
-		if err := p.finish(); err != nil {
+		if errors.Is(err, responses.ErrClientDisconnect) || isServerSide(err) {
 			return nil, err
 		}
-		r.form = datastructures.NewFormData(p.items...)
-	default:
-		r.form = datastructures.NewFormData()
+		return nil, r.readErr(err)
 	}
+	r.form = formDataOf(parsed)
 	return r.form, nil
+}
+
+// formDataOf turns the parser's form into a FormData. The files are adopted, not
+// copied: the parser's File is left closed and the UploadFile owns the content.
+func formDataOf(f *multipart.Form) *datastructures.FormData {
+	items := make([]datastructures.FormItem, len(f.Items))
+	for i, it := range f.Items {
+		if it.File == nil {
+			items[i] = datastructures.FormItem{Key: it.Name, Value: it.Value}
+			continue
+		}
+		var h textproto.MIMEHeader
+		if hs := it.File.Headers(); len(hs) > 0 {
+			h = make(textproto.MIMEHeader, len(hs))
+			for _, hh := range hs {
+				h.Add(hh.Name, hh.Value)
+			}
+		}
+		mem, file, _ := it.File.Detach()
+		items[i] = datastructures.FormItem{Key: it.Name,
+			File: datastructures.AdoptUploadFile(it.File.Filename, h, it.File.Size(), mem, file)}
+	}
+	return datastructures.FormDataOf(items)
+}
+
+// bodyReader reads the request body the way Stream does: from the cache when
+// BodyBytes has run, never twice, and with a failure of the connection reported
+// as a disconnect.
+type bodyReader struct {
+	r      *Request
+	cached *bytes.Reader
+}
+
+func (b *bodyReader) Read(p []byte) (int, error) {
+	r := b.r
+	if r.bodyDone {
+		if b.cached == nil {
+			b.cached = bytes.NewReader(r.body)
+		}
+		return b.cached.Read(p)
+	}
+	if r.streamConsumed {
+		return 0, ErrStreamConsumed
+	}
+	if !r.hasBody() {
+		r.streamConsumed = true
+		return 0, io.EOF
+	}
+	n, err := r.Body.Read(p)
+	switch {
+	case err == io.EOF:
+		r.streamConsumed = true
+	case err != nil:
+		err = r.readErr(err)
+	}
+	return n, err
 }
 
 // Close closes the uploaded files of the parsed form (Starlette: await
@@ -477,105 +545,4 @@ func (r *Request) Close() error {
 // disconnect. It may be called from other goroutines.
 func (r *Request) IsDisconnected() bool {
 	return r.disconnected.Load() || errors.Is(r.Context().Err(), context.Canceled)
-}
-
-// urlencodedParser is the incremental application/x-www-form-urlencoded parser of
-// Starlette's FormParser (python-multipart QuerystringParser): pairs split on "&",
-// the first "=" splits name and value, empty segments are skipped, names and
-// values are latin-1 decoded and then unquote_plus-ed.
-type urlencodedParser struct {
-	limits conninfo.FormLimits
-
-	state  uint8 // 0: before a field, 1: in the name, 2: in the value
-	name   []byte
-	value  []byte
-	size   int
-	fields int
-	items  []datastructures.FormItem
-}
-
-func (p *urlencodedParser) tooLarge() error {
-	return exceptions.NewHTTPException(http.StatusBadRequest,
-		fmt.Sprintf("Field exceeded maximum size of %dKB.", p.limits.MaxPartSize/1024))
-}
-
-func (p *urlencodedParser) add(dst *[]byte, seg []byte) error {
-	p.size += len(seg)
-	if p.size > p.limits.MaxPartSize {
-		return p.tooLarge()
-	}
-	*dst = append(*dst, seg...)
-	return nil
-}
-
-func (p *urlencodedParser) endField() error {
-	p.fields++
-	if p.fields > p.limits.MaxFields {
-		return exceptions.NewHTTPException(http.StatusBadRequest,
-			fmt.Sprintf("Too many fields. Maximum number of fields is %d.", p.limits.MaxFields))
-	}
-	p.items = append(p.items, datastructures.FormItem{
-		Key:   urlx.Unquote(urlx.Latin1(string(p.name)), true),
-		Value: urlx.Unquote(urlx.Latin1(string(p.value)), true),
-	})
-	p.name, p.value, p.size, p.state = p.name[:0], p.value[:0], 0, 0
-	return nil
-}
-
-func (p *urlencodedParser) write(chunk []byte) error {
-	for len(chunk) > 0 {
-		switch p.state {
-		case 0:
-			i := 0
-			for i < len(chunk) && chunk[i] == '&' {
-				i++
-			}
-			if chunk = chunk[i:]; len(chunk) > 0 {
-				p.state = 1
-			}
-		case 1:
-			i := bytes.IndexAny(chunk, "=&")
-			seg := chunk
-			if i >= 0 {
-				seg = chunk[:i]
-			}
-			if err := p.add(&p.name, seg); err != nil {
-				return err
-			}
-			if i < 0 {
-				return nil
-			}
-			sep := chunk[i]
-			chunk = chunk[i+1:]
-			if sep == '=' {
-				p.state = 2
-			} else if err := p.endField(); err != nil {
-				return err
-			}
-		default:
-			i := bytes.IndexByte(chunk, '&')
-			seg := chunk
-			if i >= 0 {
-				seg = chunk[:i]
-			}
-			if err := p.add(&p.value, seg); err != nil {
-				return err
-			}
-			if i < 0 {
-				return nil
-			}
-			chunk = chunk[i+1:]
-			if err := p.endField(); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func (p *urlencodedParser) finish() error {
-	if p.state != 0 {
-		return p.endField()
-	}
-	return nil
 }

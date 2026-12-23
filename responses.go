@@ -12,6 +12,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
 // Responder is a response that writes itself (Starlette: Response.__call__). A
@@ -312,7 +313,10 @@ type BackgroundError = responses.BackgroundError
 // See [exceptions.HTTPException] for the methods.
 type HTTPException = exceptions.HTTPException
 
-// NewHTTPException returns an *HTTPException. Set Headers on the result, or use
+// NewHTTPException returns an *HTTPException. Like Starlette's constructor, it
+// fills a nil detail with the phrase of the status ("Not Found"), so that a handler
+// sees what the client gets; an exception built as a literal keeps a nil Detail, which
+// the default handler answers with the same phrase. Set Headers on the result, or use
 // a composite literal, to add headers such as WWW-Authenticate.
 func NewHTTPException(status int, detail any) *HTTPException {
 	return exceptions.NewHTTPException(status, detail)
@@ -368,11 +372,68 @@ type DependencyScopeError = exceptions.DependencyScopeError
 // See [exceptions.BuildError] for the methods.
 type BuildError = exceptions.BuildError
 
+// FastAPIError is a generic FastAPI-specific error (FastAPI: FastAPIError, a
+// RuntimeError). DependencyScopeError is one: errors.As finds it through that
+// error's Unwrap.
+//
+// See [exceptions.FastAPIError] for the methods.
+type FastAPIError = exceptions.FastAPIError
+
+// ValidationException is what the validation errors have in common (FastAPI:
+// fastapi.exceptions.ValidationException, the base class of RequestValidationError,
+// WebSocketRequestValidationError and ResponseValidationError). Use it as the type
+// argument of ExceptionHandler, or with errors.As, to treat all three alike.
+//
+// See [exceptions.ValidationException] for the methods.
+type ValidationException = exceptions.ValidationException
+
+// NewRequestValidationError returns a *RequestValidationError (FastAPI:
+// RequestValidationError(errors, body=body)). Set Endpoint on the result to name
+// the route.
+func NewRequestValidationError(errs []schema.ErrorDetail, body any) *RequestValidationError {
+	return exceptions.NewRequestValidationError(errs, body)
+}
+
+// NewWebSocketRequestValidationError returns a *WebSocketRequestValidationError
+// (FastAPI: WebSocketRequestValidationError(errors)).
+func NewWebSocketRequestValidationError(errs []schema.ErrorDetail) *WebSocketRequestValidationError {
+	return exceptions.NewWebSocketRequestValidationError(errs)
+}
+
+// NewResponseValidationError returns a *ResponseValidationError (FastAPI:
+// ResponseValidationError(errors, body=body)).
+func NewResponseValidationError(errs []schema.ErrorDetail, body any) *ResponseValidationError {
+	return exceptions.NewResponseValidationError(errs, body)
+}
+
 // ExceptionHandler registers h for errors that match E with errors.As (FastAPI:
-// @app.exception_handler(ExcClass)). E is inferred from h. Registering for E =
-// error installs the server-error handler (FastAPI: a handler for Exception or
-// 500), which also receives recovered panics. Handlers for *HTTPException and
-// *RequestValidationError replace the default ones.
+// @app.exception_handler(ExcClass)). E is inferred from h.
+//
+// A handler runs when a route, a provider, a cleanup or the router raises an error
+// (returns it or panics with it) that is, or wraps, an E, and the response has not
+// started. It returns the response to send; an error it returns, or a panic, is a
+// server error (the handler is not asked again, so a handler that returns an
+// *HTTPException ends in a 500). The exception layer sits inside the user
+// middleware and outside the routes, so user middleware sees the response and
+// never the exception.
+//
+// The lookup is: the status handler of an *HTTPException (StatusExceptionHandler),
+// then the type handlers in registration order, first match wins. The default
+// handlers for *HTTPException and *RequestValidationError come first;
+// registering E again, also for those two, replaces the earlier handler in its
+// place. Wrapped errors match too (errors.As): a handler for *HTTPException also
+// handles fmt.Errorf("...: %w", httpException).
+//
+// Registering for E = error installs the server-error handler (FastAPI: a handler
+// for Exception, or for 500). It is the last resort: it receives what nothing else
+// handled, including recovered panics (a runtime.Error arrives as it is; a panic
+// value that is not an error arrives wrapped in an error whose text is "panic: ..."),
+// and the errors of other handlers. As in Starlette,
+// the error is still reported to the server after the response was written, and
+// debug mode shows the traceback page instead of calling it. A handler registered
+// after the app was built takes effect on the next build.
+//
+// It panics if h is nil.
 func ExceptionHandler[E error](app *App, h func(ctx context.Context, r *Request, err E) (Responder, error)) {
 	core.ExceptionHandler[E](app, h)
 }
@@ -380,7 +441,13 @@ func ExceptionHandler[E error](app *App, h func(ctx context.Context, r *Request,
 // StatusExceptionHandler registers h for *HTTPException errors with the given
 // status, including the router's own 404 and 405 (FastAPI:
 // @app.exception_handler(404)). Status handlers are consulted before type
-// handlers.
+// handlers. The Allow header of a 405 is in err.Headers.
+//
+// Unlike Starlette, a handler for 500 is not the server-error handler: it handles
+// an *HTTPException with status 500 only, as any other status. Use
+// ExceptionHandler[error] for panics and unhandled errors.
+//
+// It panics if h is nil or status is not in 100..999.
 func StatusExceptionHandler(app *App, status int, h func(ctx context.Context, r *Request, err *HTTPException) (Responder, error)) {
 	core.StatusExceptionHandler(app, status, h)
 }
@@ -388,13 +455,19 @@ func StatusExceptionHandler(app *App, status int, h func(ctx context.Context, r 
 // HTTPExceptionHandler is the default handler for *HTTPException (FastAPI:
 // fastapi.exception_handlers.http_exception_handler). Custom handlers can
 // delegate to it.
+//
+// The response has the status and the headers of err and the body
+// {"detail": err.Detail}; a nil Detail is the phrase of the status. The statuses
+// that have no body (1xx, 204, 205, 304) get no body and no Content-Type.
+// A status of 0 is an error, not a 200.
 func HTTPExceptionHandler(ctx context.Context, r *Request, err *HTTPException) (Responder, error) {
 	return core.HTTPExceptionHandler(ctx, r, err)
 }
 
 // RequestValidationExceptionHandler is the default handler for
 // *RequestValidationError (FastAPI:
-// fastapi.exception_handlers.request_validation_exception_handler).
+// fastapi.exception_handlers.request_validation_exception_handler): 422 with
+// {"detail": err.Errors()}.
 func RequestValidationExceptionHandler(ctx context.Context, r *Request, err *RequestValidationError) (Responder, error) {
 	return core.RequestValidationExceptionHandler(ctx, r, err)
 }

@@ -98,7 +98,8 @@ func TestDispatcherHostItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := New()
-	a.AddMiddleware(terminal(d.ServeHTTP))
+	// The 404 is an HTTPException that the exception layer answers.
+	a.AddMiddleware(terminal(withExceptions(a, d).ServeHTTP))
 	for _, tc := range []struct {
 		host, target, want string
 		code               int

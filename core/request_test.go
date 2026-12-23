@@ -666,15 +666,6 @@ func TestRequestFormLimits(t *testing.T) {
 	}
 }
 
-func TestRequestFormMultipartNotYet(t *testing.T) {
-	t.Parallel()
-	r := newTestRequest("POST", "/", "--b--\r\n")
-	r.Header.Set("Content-Type", "multipart/form-data; boundary=b")
-	if _, err := r.FormData(); !errors.Is(err, ErrMultipartNotImplemented) {
-		t.Errorf("FormData = %v, want ErrMultipartNotImplemented", err)
-	}
-}
-
 func TestRequestChunkedOverHTTP(t *testing.T) {
 	t.Parallel()
 	type seen struct {

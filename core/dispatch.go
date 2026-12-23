@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
@@ -35,9 +36,11 @@ import (
 //
 // The 404 and the 405 are what FastAPI answers: Starlette's router raises
 // HTTPException when it runs inside an application, and the exception handler
-// turns it into {"detail": ...}. They are written here directly until the
-// exception layer exists (P2-09); notFound, methodNotAllowed and notFoundWebSocket
-// are the single places that change then.
+// turns it into {"detail": ...}. notFound and methodNotAllowed raise it the same
+// way (a panic that the exception layer of the app recovers, see app_stack.go), so
+// that handlers for it, and status handlers for 404 and 405, apply. The redirect
+// of redirect_slashes is a response, not an exception, and the WebSocket close
+// before accept is not an HTTP answer at all.
 
 // itemKind says what a dispatchItem is.
 type itemKind uint8
@@ -81,8 +84,8 @@ type dispatchItem struct {
 	child urlReverser
 
 	// Computed by newDispatcher.
-	names      []string            // parameter names of the pattern
-	notAllowed *responses.Response // the 405 answer of an itemRoute
+	names []string // parameter names of the pattern
+	allow string   // the Allow header of the 405 of an itemRoute ("" when none)
 }
 
 // dispatcher is the compiled router: an immutable value, safe for concurrent use.
@@ -90,7 +93,6 @@ type dispatcher struct {
 	seq             *routing.Sequence
 	items           []dispatchItem
 	redirectSlashes bool
-	notFoundJSON    *responses.Response
 }
 
 // newDispatcher compiles items, which are copied. Item i of the result is item i
@@ -99,7 +101,6 @@ func newDispatcher(items []dispatchItem, redirectSlashes bool) (*dispatcher, err
 	d := &dispatcher{
 		items:           slices.Clone(items),
 		redirectSlashes: redirectSlashes,
-		notFoundJSON:    detailResponse(http.StatusNotFound, "Not Found", nil),
 	}
 	var b routing.SequenceBuilder
 	for i := range d.items {
@@ -140,20 +141,10 @@ func newDispatcher(items []dispatchItem, redirectSlashes bool) (*dispatcher, err
 	d.seq = b.Build()
 	for i := range d.items {
 		if it := &d.items[i]; it.kind == itemRoute {
-			if ms := d.seq.Methods(i); len(ms) > 0 {
-				it.notAllowed = detailResponse(http.StatusMethodNotAllowed, "Method Not Allowed",
-					http.Header{"Allow": {strings.Join(ms, ", ")}})
-			}
+			it.allow = strings.Join(d.seq.Methods(i), ", ")
 		}
 	}
 	return d, nil
-}
-
-// detailResponse is the default HTTPException response: {"detail": detail}.
-func detailResponse(status int, detail string, headers http.Header) *responses.Response {
-	r := responses.NewResponse(status, []byte(`{"detail":"`+detail+`"}`), "application/json")
-	r.Headers = headers
-	return r
 }
 
 // paramsPool holds the scratch parameter lists of lookups.
@@ -317,16 +308,21 @@ func (d *dispatcher) redirect(w http.ResponseWriter, r *http.Request, ci *connin
 	_ = responses.NewRedirectResponse(loc).WriteResponse(w, r)
 }
 
-// notFound is HTTPException(404) for an HTTP request (P2-09: raise it).
-func (d *dispatcher) notFound(w http.ResponseWriter, r *http.Request) {
-	_ = d.notFoundJSON.WriteResponse(w, r)
+// notFound raises HTTPException(404) for an HTTP request (Starlette: Router.not_found
+// raises it when it runs inside an application). The detail is the phrase of the
+// status.
+func (d *dispatcher) notFound(_ http.ResponseWriter, _ *http.Request) {
+	panic(exceptions.NewHTTPException(http.StatusNotFound, nil))
 }
 
-// methodNotAllowed is HTTPException(405, headers={"Allow": ...}) (P2-09: raise
-// it). The Allow header lists the methods of the route that matched partially,
-// sorted.
-func (d *dispatcher) methodNotAllowed(w http.ResponseWriter, r *http.Request, it *dispatchItem) {
-	_ = it.notAllowed.WriteResponse(w, r)
+// methodNotAllowed raises HTTPException(405, headers={"Allow": ...}). The Allow
+// header lists the methods of the route that matched partially, sorted.
+func (d *dispatcher) methodNotAllowed(_ http.ResponseWriter, _ *http.Request, it *dispatchItem) {
+	e := exceptions.NewHTTPException(http.StatusMethodNotAllowed, nil)
+	if it.allow != "" {
+		e.Headers = map[string]string{"Allow": it.allow}
+	}
+	panic(e)
 }
 
 // notFoundWebSocket closes a handshake before accept: servers answer 403

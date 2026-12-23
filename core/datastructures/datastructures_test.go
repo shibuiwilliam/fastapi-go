@@ -344,3 +344,26 @@ func BenchmarkParseQueryParams(b *testing.B) {
 		_ = ParseQueryParams("a=1&b=hello%20world&c=3&d=4&e=5&e=6")
 	}
 }
+
+func TestFormDataOfTakesTheSlice(t *testing.T) {
+	t.Parallel()
+	items := make([]FormItem, 0, 40)
+	for i := range 40 {
+		items = append(items, FormItem{Key: "k" + string(rune('a'+i%5)), Value: string(rune('A' + i%26))})
+	}
+	f := FormDataOf(items)
+	if v, ok := f.Value("ka"); !ok || v != string(rune('A'+35%26)) {
+		t.Errorf("last value of ka = %q, %v", v, ok)
+	}
+	if got := len(f.Values("kb")); got != 8 {
+		t.Errorf("kb values = %d", got)
+	}
+	if f.Len() != 5 || len(FormItems(f)) != 40 {
+		t.Errorf("Len = %d, items = %d", f.Len(), len(FormItems(f)))
+	}
+	// The same behaviour as NewFormData, which copies.
+	g := NewFormData(items...)
+	if !f.Equal(g) {
+		t.Error("FormDataOf and NewFormData differ")
+	}
+}

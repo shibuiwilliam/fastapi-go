@@ -3,13 +3,12 @@ package core
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
-	"html"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
@@ -23,18 +22,22 @@ import (
 //	server error      panic recovery, 500 handler, traceback page in debug mode
 //	body limit        max_body_size of the app            (placeholder, P5-02)
 //	user middleware   AddMiddleware; the last added is outermost
-//	exception         HTTPException, validation errors... (placeholder, P2-09)
+//	exception         exception handlers (exception_handlers.go; this file)
 //	exit stack        UploadFile cleanup                  (placeholder, P2-08)
 //	router            route matching and dispatch         (app_router.go, dispatch.go)
 //
 // A layer that is a placeholder is a method below that returns nil. The task that
 // implements it replaces the method body.
 //
-// Errors cross the stack the way exceptions cross ASGI middleware: an inner
-// layer that cannot handle an error panics with it, standard middleware lets the
-// panic through, and the server-error layer recovers it. A panic is therefore
-// the way to hand an unhandled error to the server-error layer, and
-// http.ErrAbortHandler is passed on to net/http untouched.
+// Errors cross the stack the way exceptions cross ASGI middleware: whoever fails
+// (a route, the router for a 404, a provider) raises the error by panicking with
+// it; standard middleware lets the panic through. The exception layer, the
+// innermost, recovers it and answers with the handler of the error's type; when
+// there is none, or the handler fails, it panics again and the server-error layer
+// recovers that and answers 500. A panic is therefore the way to hand an error to
+// the next layer outwards, and http.ErrAbortHandler is passed on to net/http
+// untouched. User middleware is between the two layers, so it sees the response of
+// a handled exception and the panic of an unhandled one.
 
 // serverErrorHandler is the handler of the server-error layer.
 type serverErrorHandler = func(ctx context.Context, r *Request, err error) (responses.Responder, error)
@@ -45,7 +48,7 @@ func (a *App) assemble(middlewares []Middleware) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, layer := range []Middleware{a.exitStackLayer(), a.exceptionLayer()} {
+	for _, layer := range []Middleware{a.exitStackLayer(), a.exceptionLayer(a.excSnapshot())} {
 		if layer != nil {
 			h = layer(h)
 		}
@@ -62,8 +65,64 @@ func (a *App) assemble(middlewares []Middleware) (http.Handler, error) {
 	return a.serverErrorLayer()(h), nil
 }
 
-// exceptionLayer is Starlette's ExceptionMiddleware. Placeholder (P2-09).
-func (a *App) exceptionLayer() Middleware { return nil }
+// exceptionLayer is Starlette's ExceptionMiddleware (see handleRaised).
+func (a *App) exceptionLayer(t *excTable) Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tw, out := wrapWriterNoSnap(w)
+			defer func() {
+				v := recover()
+				defer tw.release()
+				if v != nil {
+					a.handleRaised(t, tw, r, v)
+				}
+			}()
+			next.ServeHTTP(out, r)
+		})
+	}
+}
+
+// handleRaised answers the error that v is with its handler, or raises v again
+// for the server-error layer: a value that is not an error, http.ErrAbortHandler,
+// an error that has no handler, and any error of a WebSocket handshake (the
+// WebSocket route closes the connection itself, see webSocketCloseFor). It is
+// called from the deferred function that recovered v, so the stack of the panic
+// stays available to the server-error layer.
+//
+// A handler is not called once the response has started (Starlette: "Caught handled
+// exception, but response already started."), and a handler that fails raises its
+// own error, which nothing handles again.
+func (a *App) handleRaised(t *excTable, tw *trackedWriter, r *http.Request, v any) {
+	err, ok := v.(error)
+	if !ok || v == http.ErrAbortHandler || isWebSocketUpgrade(r) {
+		panic(v)
+	}
+	call := t.lookup(err)
+	if call == nil {
+		panic(v)
+	}
+	if tw.started {
+		panic(fmt.Errorf("fastapi: caught handled exception, but response already started: %w", err))
+	}
+	resp, herr := call(r.Context(), NewRequest(r))
+	if herr != nil {
+		panic(herr)
+	}
+	if resp == nil {
+		panic(fmt.Errorf("fastapi: the exception handler for %T returned no response", err))
+	}
+	if werr := resp.WriteResponse(tw, r); werr != nil {
+		var be *responses.BackgroundError
+		switch {
+		case errors.As(werr, &be):
+			a.reportBackground(r, werr)
+		case isTransportError(werr), r.Context().Err() != nil:
+			// The client is gone: nothing to answer.
+		default:
+			panic(werr)
+		}
+	}
+}
 
 // exitStackLayer is FastAPI's AsyncExitStackMiddleware. Placeholder (P2-08).
 func (a *App) exitStackLayer() Middleware { return nil }
@@ -170,6 +229,15 @@ func wrapWriter(w http.ResponseWriter) (tw *trackedWriter, out http.ResponseWrit
 	}
 	tw.ResponseWriter = w
 	tw.started, tw.hijacked, tw.snapped, tw.snap = false, false, false, nil
+	return tw, out
+}
+
+// wrapWriterNoSnap is wrapWriter for a layer that never restores the headers: it
+// only wants to know whether the response has started, so the first call of Header
+// does not copy them.
+func wrapWriterNoSnap(w http.ResponseWriter) (tw *trackedWriter, out http.ResponseWriter) {
+	tw, out = wrapWriter(w)
+	tw.snapped = true
 	return tw, out
 }
 
@@ -288,7 +356,9 @@ func (t *trackedWriterBO) Push(target string, opts *http.PushOptions) error {
 // Reporter that filters, or keep panic values clean.
 func (a *App) serverErrorLayer() Middleware {
 	debugMode := a.cfg.debug
+	a.mu.Lock()
 	handler := a.serverError
+	a.mu.Unlock()
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tw, out := wrapWriter(w)
@@ -366,30 +436,3 @@ func reportServerError(r *http.Request, pe *srverr.PanicError) {
 	slog.ErrorContext(r.Context(), "fastapi: unhandled error while serving "+r.Method+" "+r.URL.Path,
 		"error", pe.Error(), "stack", string(pe.Stack))
 }
-
-// debugResponse is ServerErrorMiddleware.debug_response: an HTML page when the
-// client accepts text/html, plain text otherwise. The traceback is the Go stack
-// of the panic.
-func debugResponse(r *http.Request, pe *srverr.PanicError) responses.Responder {
-	if strings.Contains(r.Header.Get("Accept"), "text/html") {
-		return responses.NewHTMLResponse(http.StatusInternalServerError, debugHTML(pe))
-	}
-	return responses.NewPlainTextResponse(http.StatusInternalServerError, pe.Error()+"\n\n"+string(pe.Stack))
-}
-
-func debugHTML(pe *srverr.PanicError) string {
-	var b strings.Builder
-	b.WriteString("<html>\n<head>\n<style type='text/css'>\n")
-	b.WriteString(debugStyles)
-	b.WriteString("</style>\n<title>FastAPI Go Debugger</title>\n</head>\n<body>\n<h1>500 Server Error</h1>\n<h2>")
-	b.WriteString(html.EscapeString(pe.Error()))
-	b.WriteString("</h2>\n<div class=\"traceback-container\">\n<p class=\"traceback-title\">Traceback</p>\n<div><pre>")
-	b.WriteString(html.EscapeString(string(pe.Stack)))
-	b.WriteString("</pre></div>\n</div>\n</body>\n</html>\n")
-	return b.String()
-}
-
-const debugStyles = `p { color: #211c1c; }
-.traceback-container { border: 1px solid #038BB8; }
-.traceback-title { background-color: #038BB8; color: lemonchiffon; padding: 12px; font-size: 20px; margin-top: 0px; }
-`

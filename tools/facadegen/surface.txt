@@ -253,6 +253,7 @@ type Address struct
 field Address.Host string
 field Address.Port int
 method (Address) String() string
+func AdoptUploadFile(filename string, header textproto.MIMEHeader, size int64, mem []byte, file *os.File, opts ...UploadFileOption) *UploadFile [internal]
 type FormData struct
 method (*FormData) Close() error
 method (*FormData) Equal(o *FormData) bool
@@ -266,6 +267,7 @@ method (*FormData) Keys() []string
 method (*FormData) Len() int
 method (*FormData) Value(key string) (value string, ok bool)
 method (*FormData) Values(key string) []string
+func FormDataOf(items []FormItem) *FormData [internal]
 type FormItem struct
 field FormItem.Key string
 field FormItem.Value string
@@ -416,18 +418,25 @@ method (*BuildError) Unwrap() []error
 type DependencyScopeError struct
 field DependencyScopeError.Message string
 method (*DependencyScopeError) Error() string
+method (*DependencyScopeError) Unwrap() error
 type EndpointContext struct
 field EndpointContext.Function string
 field EndpointContext.Path string
 field EndpointContext.File string
 field EndpointContext.Line int
+type FastAPIError struct
+field FastAPIError.Message string
+method (*FastAPIError) Error() string
 type HTTPException struct
 field HTTPException.StatusCode int
 field HTTPException.Detail any
 field HTTPException.Headers map[string]string
 method (*HTTPException) Error() string
 func NewHTTPException(status int, detail any) *HTTPException
+func NewRequestValidationError(errs []schema.ErrorDetail, body any) *RequestValidationError
+func NewResponseValidationError(errs []schema.ErrorDetail, body any) *ResponseValidationError
 func NewWebSocketException(code int, reason string) *WebSocketException
+func NewWebSocketRequestValidationError(errs []schema.ErrorDetail) *WebSocketRequestValidationError
 type RequestValidationError struct
 field RequestValidationError.Body any
 field RequestValidationError.Endpoint EndpointContext
@@ -438,6 +447,10 @@ field ResponseValidationError.Body any
 field ResponseValidationError.Endpoint EndpointContext
 method (*ResponseValidationError) Error() string
 method (*ResponseValidationError) Errors() []schema.ErrorDetail
+func StatusPhrase(code int) string [internal]
+type ValidationException interface
+iembed ValidationException error
+imethod ValidationException.Errors() []schema.ErrorDetail
 type WebSocketException struct
 field WebSocketException.Code int
 field WebSocketException.Reason string

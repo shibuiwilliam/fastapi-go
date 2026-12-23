@@ -434,11 +434,19 @@ func TestBindFormLimitsAndMultipart(t *testing.T) {
 			t.Fatalf("err = %#v", err)
 		}
 	})
-	t.Run("multipart is answered as an unparsable body until P5-01", func(t *testing.T) {
+	t.Run("multipart is parsed", func(t *testing.T) {
+		t.Parallel()
+		body := "--B\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n7\r\n--B\r\nContent-Disposition: form-data; name=\"s\"\r\n\r\nx\r\n--B--\r\n"
+		in := btMust[btFormIn](t, form(body, "multipart/form-data; boundary=B"))
+		if in.A != 7 || in.S != "x" {
+			t.Errorf("in = %+v", in)
+		}
+	})
+	t.Run("a malformed multipart body is the Starlette 400", func(t *testing.T) {
 		t.Parallel()
 		_, _, err := btBind[btFormIn](t, form("--B\r\n\r\n--B--\r\n", "multipart/form-data; boundary=B"))
 		var he *exceptions.HTTPException
-		if !errors.As(err, &he) || he.StatusCode != 400 || he.Detail != "There was an error parsing the body" {
+		if !errors.As(err, &he) || he.StatusCode != 400 || he.Detail != `The Content-Disposition header field "name" must be provided.` {
 			t.Fatalf("err = %#v", err)
 		}
 	})

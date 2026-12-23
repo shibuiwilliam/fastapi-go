@@ -34,7 +34,16 @@ func (a *App) runAfter(r *http.Request, st *afterState) {
 		return
 	}
 	runs := st.runs
+	// The uploaded files stay open until the last task is done (FastAPI closes them
+	// on the middleware's exit stack, after the background tasks).
+	fc := formCleanupOf(r)
+	if fc != nil {
+		fc.handed = true
+	}
 	a.tasks.spawn(r.Context(), func(ctx context.Context) {
+		if fc != nil {
+			defer func() { _ = fc.req.Close() }()
+		}
 		for _, run := range runs {
 			if err := run(ctx); err != nil {
 				a.reportBackground(r, err)

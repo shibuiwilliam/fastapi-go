@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
@@ -20,7 +22,7 @@ import (
 //
 //	bind        read the body once, then the path, query, header, cookie and body
 //	            parameters into the input struct (bind*.go)       [P2-06, P2-07]
-//	solve       resolve the dependencies of the input struct      [P3-03, see buildInput]
+//	solve       resolve the dependencies of the input struct      [P3-03, pipeline_solve.go]
 //	call        run the handler
 //	respond     validate the result against the response model, serialize it, merge
 //	            the injected Response, write it (pipeline_response.go)
@@ -62,11 +64,15 @@ type routePlan struct {
 	// bind are the route-level options of the binder (the injected values are the
 	// request's).
 	bind params.BindOptions
+	// formLimits are the form limits the route resolved (unset keys: the App's, else
+	// the defaults); see pipeline_form.go.
+	formLimits conninfo.FormLimits
 	// status is the route's Status option, 0 when not set.
 	status int
 	kind   planKind
 	// needResp and needBG: the input struct has a *Response / *BackgroundTasks field,
-	// so the request gets one.
+	// so the request gets one. They are the plan's own; the dependencies add theirs
+	// (planGraph.needResp, which also holds these).
 	needResp, needBG bool
 	// boxResponder is set when Out is a non-pointer type whose pointer implements
 	// Responder (a JSONResponse returned by value): the value is boxed to its pointer.
@@ -90,6 +96,13 @@ type planGraph struct {
 	gen   uint64
 	g     *depgraph.Graph
 	probs []depgraph.Problem
+	// needResp and needBG: the route or one of its dependencies has a *Response /
+	// *BackgroundTasks field, so the request gets one, shared by all of them
+	// (FastAPI: the sub_response and background_tasks of solve_dependencies).
+	needResp, needBG bool
+	// edges is the number of edges of the graph: the most values that the solver's
+	// stack can hold.
+	edges int
 }
 
 // newRoutePlan compiles rr. An error is a definition error that Build reports.
@@ -97,7 +110,8 @@ func (a *App) newRoutePlan(rr *resolvedRoute) (*routePlan, error) {
 	e := rr.entry
 	p := &routePlan{
 		app: a, rr: rr, entry: e, dep: rr.dep, label: e.label(), status: rr.status,
-		endpoint: exceptions.EndpointContext{Function: e.funcName(), Path: e.label()},
+		formLimits: commonFormLimits(&rr.common),
+		endpoint:   exceptions.EndpointContext{Function: e.funcName(), Path: e.label()},
 	}
 	if p.dep == nil {
 		dep, err := params.DependantOf(e.inType)
@@ -116,14 +130,7 @@ func (a *App) newRoutePlan(rr *resolvedRoute) (*routePlan, error) {
 	if pg := p.graphFor(); pg.g != nil {
 		p.bind = pg.g.BindOptions()
 	}
-	for _, in := range p.dep.Injects {
-		switch in.Kind {
-		case reflectx.InjectResponse:
-			p.needResp = true
-		case reflectx.InjectBackgroundTasks:
-			p.needBG = true
-		}
-	}
+	p.needResp, p.needBG = injectsOf(p.dep)
 	switch e.out.kind {
 	case outAny:
 		p.kind = planAny
@@ -145,37 +152,54 @@ func (a *App) newRoutePlan(rr *resolvedRoute) (*routePlan, error) {
 
 // injectValues are the framework values the pipeline holds for one request: the
 // ones the input struct and the response need (the Request, the sub-response and
-// the background tasks). buildInput hands them to params.BindInput as
-// params.InjectValues.
+// the background tasks). The solver hands them to params.BindInputWith as
+// params.InjectValues, for the handler's input and for every dependency.
 type injectValues struct {
 	request  *Request
 	response *responses.Response
 	bg       *responses.BackgroundTasks
+	// cleanups are the teardowns of the dependencies that ran, in the order they were
+	// resolved (see pendingCleanup; P3-04 runs them).
+	cleanups []pendingCleanup
 }
 
 // ServeHTTP runs the pipeline for one request (FastAPI: the app function of
 // get_request_handler).
 func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	req := NewRequest(r)
+	req.routeLimits = p.formLimits
+	// The uploaded files of the form are closed when the request is done, unless
+	// runAfter takes that over to run it after the background tasks.
+	var fc *formCleanup
+	defer func() {
+		if fc == nil || !fc.handed {
+			_ = req.Close()
+		}
+	}()
+	pg := p.graphFor()
 	var iv injectValues
 	iv.request = req
-	if p.needResp {
+	if pg.needResp {
 		// FastAPI: the sub-response of solve_dependencies, a Response without a status.
+		// The handler and every dependency share it.
 		iv.response = &responses.Response{Headers: http.Header{}}
 	}
-	if p.needBG {
+	if pg.needBG {
 		iv.bg = responses.NewBackgroundTasks()
 	}
 
 	// The body is read before any dependency runs (FastAPI order), so a body that
 	// cannot be read or parsed answers before anything else is looked at.
-	res, err := p.buildInput(req, &iv)
+	res, err := p.buildInput(r.Context(), pg, req, &iv)
+	if req.form != nil {
+		r, fc = withFormCleanup(r, req)
+	}
 	if err != nil {
 		p.fail(w, r, err)
 		return
 	}
 	if len(res.Errs) > 0 {
-		p.fail(w, r, &requestValidationError{errs: res.Errs, body: res.Body.Value(), endpoint: p.endpoint})
+		p.fail(w, r, p.newRequestValidationError(res.Errs, res.Body.Value()))
 		return
 	}
 
@@ -199,8 +223,35 @@ func (p *routePlan) graphFor() *planGraph {
 	}
 	g, probs := depgraph.CompileGraph(p.app.depRoute(p.rr))
 	pg := &planGraph{gen: gen, g: g, probs: probs}
+	pg.needResp, pg.needBG = p.needResp, p.needBG
+	if g != nil {
+		// The injected values of every dependency, the root included (its Dep is the
+		// plan's own).
+		g.Walk(func(n *depgraph.Node) {
+			pg.edges += len(n.Edges)
+			if n.Dep != nil {
+				r, b := injectsOf(n.Dep)
+				pg.needResp = pg.needResp || r
+				pg.needBG = pg.needBG || b
+			}
+		})
+	}
 	p.graph.Store(pg)
 	return pg
+}
+
+// injectsOf reports whether the input struct d has a *Response and a
+// *BackgroundTasks field.
+func injectsOf(d *params.Dependant) (resp, bg bool) {
+	for _, in := range d.Injects {
+		switch in.Kind {
+		case reflectx.InjectResponse:
+			resp = true
+		case reflectx.InjectBackgroundTasks:
+			bg = true
+		}
+	}
+	return resp, bg
 }
 
 // problemsError describes the definition errors that the overrides of the moment
@@ -222,49 +273,36 @@ func (pg *planGraph) problemsError(label string) error {
 	return errors.New("fastapi: " + label + ": the dependencies cannot be resolved with the current overrides: " + strings.Join(parts, "; "))
 }
 
-// buildInput builds the input struct of the request: the parameters and the body
-// (params.BindInput) and, once P3-03 exists, the dependencies. It is the extension point
-// of the solver: P3-03 replaces the body with "read the body once (readBody with
-// g.media and g.lenient), bind the root with params.BindInputWith, run the nodes",
-// keeping the contract:
+// buildInput builds the input struct of the request: the parameters, the body and
+// the dependencies. It is the solver's entry (pipeline_solve.go). The contract:
 //
 //   - an error is one of the failures of params.BindInput (see there) or an error of a
 //     provider, and stops the request;
 //   - Errs are the 422 details of the whole tree, in FastAPI's order; In is
 //     meaningful only when Errs is empty.
 //
-// Two rules for the solver (review of P3-02):
-//
-//   - FastAPI solves a dependency once per use, recursively: even when its value is
-//     cached, the parameter errors of its sub-dependencies are reported for every
-//     use (dependencies/utils.py, solve_dependencies). Walk g.root's edges per use
-//     instead of visiting g.nodes once each.
-//   - The cache is keyed by the node's key (the type, the security scopes and the
-//     computed scope), not by the node.
-//
 // A graph that does not compile with the current overrides (a definition error
-// introduced by an Override made after Build) answers with a server error.
-func (p *routePlan) buildInput(req *Request, iv *injectValues) (params.BindResult, error) {
-	pg := p.graphFor()
-	if pg.g == nil && len(pg.probs) > 0 {
-		return params.BindResult{}, pg.problemsError(p.label)
+// introduced by an Override made after Build) answers with a server error. A route
+// without a dependency graph (the analysis of its input failed; Build reports that)
+// binds only its own parameters.
+func (p *routePlan) buildInput(ctx context.Context, pg *planGraph, req *Request, iv *injectValues) (params.BindResult, error) {
+	if pg.g == nil {
+		if len(pg.probs) > 0 {
+			return params.BindResult{}, pg.problemsError(p.label)
+		}
+		o := p.bind
+		// params takes the injected values as any: a nil pointer must stay a nil
+		// interface so that the field keeps its zero value.
+		var pv params.InjectValues
+		pv.Request = req
+		if iv.response != nil {
+			pv.Response = iv.response
+		}
+		if iv.bg != nil {
+			pv.Background = iv.bg
+		}
+		o.Inject = &pv
+		return params.BindInput(req, p.dep, o)
 	}
-	o := p.bind
-	if pg.g != nil {
-		o = pg.g.BindOptions()
-	}
-	// params takes the injected values as any: a nil pointer must stay a nil
-	// interface so that the field keeps its zero value.
-	var pv params.InjectValues
-	if iv.request != nil {
-		pv.Request = iv.request
-	}
-	if iv.response != nil {
-		pv.Response = iv.response
-	}
-	if iv.bg != nil {
-		pv.Background = iv.bg
-	}
-	o.Inject = &pv
-	return params.BindInput(req, p.dep, o)
+	return p.solve(ctx, pg, req, iv)
 }

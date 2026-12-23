@@ -2,7 +2,7 @@
 
 索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
 
-- [x] **P8-01** Config とプログラムから使う API — deps: P2-14 — agent: `impl`（2026-12-23 完了。Config は全オプション・既定値・検証済み。未実装オプションは Run が not implemented エラー（P8-02 以降）。--help は実物の uvicorn と一致）
+- [x] **P8-01** Config とプログラムから使う API — deps: P2-14 — agent: `impl`（2026-12-23 完了。Config は全オプション・既定値・検証済み。未実装オプションは Run が not implemented エラー（P8-02 以降）。--help は実物の uvicorn と一致。レビュー済み）
   - 内容: `uvicorn.Config` に全オプションを持たせ、既定値を uvicorn と同じにし、検証する。`Run` / `NewServer` / `Server.Serve(ctx)` を用意する。
   - DoD: 既定値の表が `docs/reference/uvicorn.md` §1 と一致する。
 - [x] **P8-02** CLI フラグと環境変数 — deps: P8-01 — agent: `impl`（2026-12-23 完了。P8-01 に大半が入っていたものを実物の uvicorn・click と突き合わせて監査し、差分を修正。フラグ名は実物の --help の golden と双方向に照合）
@@ -12,7 +12,7 @@
     - `--env-file`、`--version`。
     - 優先順位は CLI → 環境変数 → 既定値。
   - DoD: フラグの網羅テストが通る。
-- [x] **P8-03** Listener — deps: P8-01 — agent: `impl`（2026-12-23 完了。uds/fd/systemd/IPv6/backlog。レビューは P8 まとめて実施予定）
+- [x] **P8-03** Listener — deps: P8-01 — agent: `impl`（2026-12-23 完了。uds/fd/systemd/IPv6/backlog。レビューは P8 まとめて実施予定。レビュー済み）
   - 内容: host / port（IPv6、ポート 0）、uds（0666、終了時に削除）、fd、backlog（ListenConfig）、systemd のソケットアクティベーション（拡張機能）。
   - DoD: 各方式で起動と停止を確認するテストが通る。
 - [ ] **P8-04** ライフサイクル — deps: P8-03, P7-10 — agent: `impl`
@@ -28,7 +28,7 @@
       5. タイムアウトしたら ctx を cancel する
       6. lifespan の shutdown を実行する
   - DoD: シナリオテスト（synctest とプロセステスト）が通る。
-- [ ] **P8-05** HTTP の挙動 — deps: P8-01 — agent: `impl`
+- [x] **P8-05** HTTP の挙動 — deps: P8-01 — agent: `impl`（2026-12-23 完了。uvicorn の HTTP 挙動。レビュー指摘は修正済み）
   - 内容:
     - タイムアウトとサイズ制限: keep-alive（IdleTimeout）、ReadHeaderTimeout（意図的な非互換）、MaxHeaderBytes。
     - 既定のヘッダ: server、date、カスタムヘッダ。

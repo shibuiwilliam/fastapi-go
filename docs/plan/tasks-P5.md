@@ -2,7 +2,7 @@
 
 索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
 
-- [ ] **P5-01** form と file — deps: P2-07, P1-12 — agent: `impl`
+- [x] **P5-01** form と file — deps: P2-07, P1-12 — agent: `impl`（2026-12-23 完了。レビュー待ち）
   - 内容:
     - Form フィールドと form model（extra、form model の union）。
     - `*UploadFile` / `[]*UploadFile` / `[]byte`。空のファイル入力は欠損として扱う。

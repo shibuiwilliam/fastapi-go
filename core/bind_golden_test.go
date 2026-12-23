@@ -3,14 +3,12 @@ package core
 import (
 	"bytes"
 	"compress/gzip"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/textproto"
 	"os"
 	"reflect"
 	"sort"
@@ -22,7 +20,6 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
-	"github.com/shibuiwilliam/fastapi-go/internal/multipart"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -357,50 +354,6 @@ func bgUpload(f *datastructures.UploadFile) map[string]any {
 	return map[string]any{"filename": f.Filename, "size": f.Size, "content_type": f.ContentType()}
 }
 
-// bgMultipartForm parses the recorded multipart body with internal/multipart (the
-// request's own FormData cannot until P5-01) and builds the FormData the binder
-// takes.
-func bgMultipartForm(t *testing.T, s bgSent) *datastructures.FormData {
-	t.Helper()
-	var ct string
-	for _, h := range s.Headers {
-		if h[0] == "content-type" {
-			ct = h[1]
-		}
-	}
-	body, err := base64.StdEncoding.DecodeString(*s.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	form, err := multipart.Parse(context.Background(), ct, bytes.NewReader(body))
-	if err != nil {
-		t.Fatalf("multipart.Parse: %v", err)
-	}
-	t.Cleanup(func() { form.Close() })
-	var items []datastructures.FormItem
-	for _, it := range form.Items {
-		if it.File == nil {
-			items = append(items, datastructures.FormItem{Key: it.Name, Value: it.Value})
-			continue
-		}
-		h := textproto.MIMEHeader{}
-		for _, hh := range it.File.Headers() {
-			h.Add(hh.Name, hh.Value)
-		}
-		uf := datastructures.NewUploadFile(it.File.Filename, h)
-		data, err := io.ReadAll(it.File)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := uf.Write(data); err != nil {
-			t.Fatal(err)
-		}
-		_, _ = uf.Seek(0, io.SeekStart)
-		items = append(items, datastructures.FormItem{Key: it.Name, File: uf})
-	}
-	return datastructures.NewFormData(items...)
-}
-
 // bgMaskFiles replaces the uploaded files in the inputs of errors by "<file>": FastAPI's
 // jsonable_encoder renders the UploadFile object's __dict__, which is not reproducible.
 func bgMaskFiles(errs []schema.ErrorDetail) []schema.ErrorDetail {
@@ -565,13 +518,9 @@ func TestBindGolden(t *testing.T) {
 				}
 				req := bgRequest(t, r.Sent)
 				opts := params.BindOptions{LenientContentType: !ep.Strict}
-				var res params.BindResult
-				var err error
-				if bgIsMultipart(r.Sent) {
-					res = params.BindInputWith(req, dep, &params.RequestBody{Kind: params.BodyFormData, Form: bgMultipartForm(t, r.Sent)}, opts)
-				} else {
-					res, err = params.BindInput(req, dep, opts)
-				}
+				// A multipart body goes through Request.FormData and internal/multipart
+				// like a real request.
+				res, err := params.BindInput(req, dep, opts)
 				name := ep.ID + "/" + r.Name
 				var status int
 				var got any
@@ -609,15 +558,6 @@ func TestBindGolden(t *testing.T) {
 		total += len(ep.Results)
 	}
 	t.Logf("%d endpoints, %d requests", len(doc.Endpoints), total)
-}
-
-func bgIsMultipart(s bgSent) bool {
-	for _, h := range s.Headers {
-		if h[0] == "content-type" && strings.HasPrefix(h[1], "multipart/form-data") {
-			return true
-		}
-	}
-	return false
 }
 
 func bgBodyText(b *string) string {

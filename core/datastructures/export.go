@@ -2,6 +2,8 @@ package datastructures
 
 import (
 	"net/http"
+	"net/textproto"
+	"os"
 	"slices"
 	"strings"
 
@@ -82,4 +84,32 @@ func HeadersFromRequest(host string, h http.Header, transferEncoding []string) H
 //fastapi:internal
 func NewURLPath(path, protocol, host string) URLPath {
 	return URLPath{Path: normalizeURLPath(path), Protocol: protocol, Host: host}
+}
+
+// AdoptUploadFile builds an UploadFile over content that a parser has already
+// spooled, without copying it: mem holds the content, or file does when it
+// spilled to a temporary file (at most one is set; file must be positioned at
+// its start and the UploadFile takes ownership of its descriptor and removes
+// its name on Close). size is the content size and the read position starts at
+// 0, as after Starlette's parser seeks to the start of a part.
+//
+// It is for the framework's own packages and is not part of the public API.
+//
+//fastapi:internal
+func AdoptUploadFile(filename string, header textproto.MIMEHeader, size int64, mem []byte, file *os.File, opts ...UploadFileOption) *UploadFile {
+	f := NewUploadFile(filename, header, opts...)
+	f.mem, f.file, f.Size = mem, file, size
+	return f
+}
+
+// FormDataOf builds a FormData that takes ownership of items: the caller must not
+// modify the slice afterwards. [NewFormData] copies it.
+//
+// It is for the framework's own packages and is not part of the public API.
+//
+//fastapi:internal
+func FormDataOf(items []FormItem) *FormData {
+	f := &FormData{items: items}
+	f.index()
+	return f
 }

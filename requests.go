@@ -52,8 +52,12 @@ func IterJSON[T any](ctx context.Context, ws *WebSocket) iter.Seq2[T, error] {
 // consumed")).
 var ErrStreamConsumed = core.ErrStreamConsumed
 
-// ErrMultipartNotImplemented is returned by [Request.FormData] for
-// multipart/form-data bodies until the multipart parser is connected (P5).
+// ErrMultipartNotImplemented was returned by [Request.FormData] for
+// multipart/form-data bodies before the multipart parser was connected. It is
+// never returned any more.
+//
+// Deprecated: multipart/form-data is parsed; the value is kept so that existing
+// references compile.
 var ErrMultipartNotImplemented = core.ErrMultipartNotImplemented
 
 // WebSocket is a server-side WebSocket connection (Starlette: WebSocket).

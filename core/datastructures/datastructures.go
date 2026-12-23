@@ -403,13 +403,18 @@ const formIndexThreshold = 16
 // NewFormData builds a FormData from items.
 func NewFormData(items ...FormItem) *FormData {
 	f := &FormData{items: slices.Clone(items)}
+	f.index()
+	return f
+}
+
+// index builds the index of the last item of each key for a larger form.
+func (f *FormData) index() {
 	if len(f.items) > formIndexThreshold {
 		f.last = make(map[string]int, len(f.items))
 		for i, it := range f.items {
 			f.last[it.Key] = i
 		}
 	}
-	return f
 }
 
 func (f *FormData) lastIndex(key string) int {
