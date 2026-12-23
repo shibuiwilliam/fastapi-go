@@ -32,21 +32,32 @@ type Validator interface {
 // JSONSchemaer is implemented by a type that provides its own JSON Schema, which
 // replaces the one generated from its structure (pydantic: a
 // __get_pydantic_json_schema__ that does not call the handler, or WithJsonSchema).
-// The schema generator (P1-07) calls it on a zero value of the type, for the
-// given mode, and uses the returned object as the schema of the type, with the
-// title, description, default and the other keywords of a field added around it as
-// for any other type. The map is a JSON Schema object (nested values are
-// map[string]any, []any, strings, numbers and bools). The method may have a value or
-// a pointer receiver and must not depend on the value's fields.
+// The schema generator (JSONSchema, SchemaGenerator) calls it on a zero value of the
+// type, for the given mode, and uses the returned object as the schema of the type,
+// with the title, description, default and the other keywords of a field added
+// around it as for any other type; for a struct or an Enum it is the body of the
+// definition. The map is a JSON Schema object (nested values are map[string]any,
+// *Object, []any, strings, numbers and bools). The method may have a value or a
+// pointer receiver and must not depend on the value's fields.
 //
 // Key order: a Go map has none. pydantic's generator sorts the keys of every object
 // at the end (GenerateJsonSchema.sort: alphabetical, except under "properties" and
 // "default", which keep their order), and the generator here does the same, so the
-// order of the keys of a returned map never matters except below those two keys: the
-// order of the "properties" of a schema returned as a map is lost (it is sorted). A
-// type that needs a particular property order has to be described by its struct
-// instead. Whether to let this method return an ordered object is a question for
-// P1-07.
+// order of the keys of a returned map never matters except below those two keys. A
+// map's own keys are sorted. To give "properties" (or "default") an order, return
+// an *Object (NewObject) as its value:
+//
+//	return map[string]any{
+//		"type": "object",
+//		"properties": schema.NewObject(
+//			schema.Member{Key: "z", Value: map[string]any{"type": "integer"}},
+//			schema.Member{Key: "a", Value: map[string]any{"type": "string"}},
+//		),
+//	}
+//
+// The result is exactly what pydantic gives for a dict with that "properties".
+// Values the generator does not know (structs, typed slices) are converted with
+// encoding/json.
 type JSONSchemaer interface {
 	JSONSchema(mode Mode) map[string]any
 }
@@ -206,7 +217,3 @@ func (a *TypeAdapter[T]) DumpJSON(v T, opts ...DumpOption) ([]byte, error) {
 	}
 	return a.enc.Dump(v, opts...)
 }
-
-// JSONSchema returns the JSON Schema of T as ordered JSON (pydantic:
-// json_schema).
-func (a *TypeAdapter[T]) JSONSchema(mode Mode) ([]byte, error) { panic(notImplemented) }
