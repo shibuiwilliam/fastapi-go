@@ -37,7 +37,7 @@
     - 登録時に検出するエラー: path の不一致、path パラメータが非スカラー、不正なタグの組み合わせ。
     - param model（query / header / cookie / form）を扱う。
   - DoD: 分類規則のテーブルテストが通る。エラーメッセージで原因のフィールドを特定できる。
-- [ ] **P2-06** パラメータの抽出と検証 — deps: P2-05, P1-03, P1-05 — agent: `impl`
+- [x] **P2-06** パラメータの抽出と検証 — deps: P2-05, P1-03, P1-05 — agent: `impl`（2026-12-23 完了。golden 2925 リクエストが実物の FastAPI 0.168.4 と一致。レビュー待ち）
   - 内容:
     - `request_params_to_args` 相当を実装する。
       - 複数値（getlist）を扱う。header は大文字小文字を区別しない。
@@ -45,7 +45,7 @@
     - param model では extra（`extra_forbidden`）を判定し、loc を書き換える（header は実際のヘッダ名にする）。
     - 必須 / 任意 / 既定値の規則（CLAUDE.md §5.2）を実装する。
   - DoD: 422 の detail が FastAPI と一致する（golden）。
-- [ ] **P2-07** body の処理 — deps: P2-06, P1-04 — agent: `impl`
+- [x] **P2-07** body の処理 — deps: P2-06, P1-04 — agent: `impl`（2026-12-23 完了。multipart は P5-01 で接続（暫定で 400）。R-13 の件数上限は未実装（followup））
   - 内容:
     - `strict_content_type` を実装する（Content-Type がなければ JSON としてパースしない）。
     - JSON とみなす Content-Type は `application/json` と `application/*+json`。それ以外は生のバイト列として扱う。

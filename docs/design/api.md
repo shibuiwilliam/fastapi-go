@@ -334,6 +334,18 @@ type FilterParams struct {
 
 JSON Schema をカスタマイズするフックは P1-07 で `schema` に追加する。
 
+### 4.5 リクエストのバインド（P2-06 / P2-07。実装は `bind*.go`）
+
+入力 struct の構築は FastAPI の `request_params_to_args` / `request_body_to_args` と同じ規則で行う。期待値は実物の FastAPI から作った golden（`testdata/bind_golden.json.gz`、生成は `testdata/gen_bind_golden.py`。2925 リクエスト）で検証している。
+
+- **エラーは集約**し、順序は path → query → header → cookie → body（宣言順）。`missing` の `input` は null（param model のメンバーだけは、モデルの入力 object）。
+- **値の選び方**: query / form は最後の値、header は先頭の値、スライスは全部。form では空文字と空のファイル入力（ファイル名なし・サイズ 0）を「無い」として扱う（必須なら `missing`、そうでなければ既定値）。path / query / header / cookie の値が `""` でも「ある」（form だけが違う）。
+- **param model**: メンバーの値とリクエストの残りのキー（extras。FastAPI と同じく**兄弟パラメータの名前も extras に数える**）を 1 つの順序付き object にして struct デコーダで検証する。`extra:"forbid"` は `extra_forbidden`（loc は実際のヘッダ名・キー）。`*Model` は、リクエストがメンバーの名前を含むか、モデルが extra を許す（allow / forbid）ときリクエストに何か含まれるときだけ作る。header model のエラーの順序は、net/http がヘッダの到着順を保たないため、Host の次に名前順になる（`docs/compat.md`）。
+- **body**: 空の body は「未定義」。`application/json` と `application/*+json`（`email.message` と同じ型の読み方）は JSON として解析し、それ以外は生のバイト列（`[]byte` / `string` の body パラメータはそれを受ける）。Content-Type が無い（または空）ときは `strict_content_type`（既定 true）なら解析せず、false なら JSON として解析する。JSON の構文エラーは 422 の `json_invalid`（`loc: ["body", 文字位置]`）を**他の検証より前に 1 件だけ**返し、UTF-8 でない・深すぎる・巨大整数は 400 `There was an error parsing the body`。
+- **埋め込み**: body パラメータが 1 つで埋め込みでなければ body 全体が値。複数、`embed`、またはルートが埋め込む（`embedBody`）なら body は object で、各パラメータは自分の名前のメンバーを取る。object でない body（null、配列、文字列、数値）はすべてのパラメータが `missing`。
+- **失敗の分類**（`bindInput` の戻り値）: `*bodyJSONError`（422、1 件）、`*HTTPException` 400（解析できない body、form の上限超過は Starlette の文言）、`*http.MaxBytesError`（413 は P5-02）、`ErrClientDisconnect` を包んだエラー（リクエストを中止）。multipart/form-data は P5-01 まで「解析できない body」の 400 として扱う。
+- **検証エラー数の上限は設けない**（FastAPI と同じ）。巨大な配列の全要素が不正なときのメモリは body の上限（P5-02）とデコーダ側の対策に委ねる（followup）。
+
 ---
 
 ## 5. 依存性注入

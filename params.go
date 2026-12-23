@@ -137,6 +137,9 @@ type param struct {
 	model *paramModel
 	// desc names the field in messages: `GetItemIn.ItemID (path "item_id")`.
 	desc string
+	// bind is what the request binder compiled for the parameter (bind.go); nil
+	// until dependant.prepare has run.
+	bind *paramBind
 }
 
 // hasDefault reports whether a default tag is present.
@@ -205,6 +208,13 @@ type dependant struct {
 	// hasResolve and hasCleanup: the struct (as a pointer) implements ResolveHook
 	// and CleanupHook.
 	hasResolve, hasCleanup bool
+
+	// The request binder's compiled form (bind.go), built once by prepare.
+	prep    sync.Once
+	prepErr error
+	// embed is shouldEmbedBody(body); media is bodyMediaOf(body).
+	embed bool
+	media bodyMedia
 }
 
 // flatParams is the dependant's path, query, header and cookie parameters with
