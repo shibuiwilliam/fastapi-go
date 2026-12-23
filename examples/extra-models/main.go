@@ -5,11 +5,8 @@
 // tutorial number to it. The golden files compare each app with the real FastAPI
 // (compat/cases/extra-models/NNN, see main_test.go).
 //
-// EmailStr has no Go counterpart: the email fields are strings with
-// format:"email" (the OpenAPI schema is the same) and are not validated, so the
-// requests with an invalid email are marked as known differences in the
-// scenarios. Tutorial 003 (response_model=PlaneItem | CarItem) needs a union
-// response model, which is not available yet, so it is blocked. A Go map has no
+// EmailStr is fastapi.Email. Tutorial 003 (response_model=PlaneItem | CarItem)
+// needs a union response model, which is not available yet, so it is blocked. A Go map has no
 // insertion order, so the keys of tutorial 005's dict[str, float] come out
 // sorted.
 //
@@ -25,25 +22,25 @@ import (
 
 // UserIn, UserOut and UserInDB are the three models of tutorial 001.
 type UserIn struct {
-	Username string  `json:"username"`
-	Password string  `json:"password"`
-	Email    string  `json:"email" format:"email"`
-	FullName *string `json:"full_name"`
+	Username string        `json:"username"`
+	Password string        `json:"password"`
+	Email    fastapi.Email `json:"email"`
+	FullName *string       `json:"full_name"`
 }
 
 // UserOut is UserIn without the password.
 type UserOut struct {
-	Username string  `json:"username"`
-	Email    string  `json:"email" format:"email"`
-	FullName *string `json:"full_name"`
+	Username string        `json:"username"`
+	Email    fastapi.Email `json:"email"`
+	FullName *string       `json:"full_name"`
 }
 
 // UserInDB stores the hashed password instead of the password.
 type UserInDB struct {
-	Username       string  `json:"username"`
-	HashedPassword string  `json:"hashed_password"`
-	Email          string  `json:"email" format:"email"`
-	FullName       *string `json:"full_name"`
+	Username       string        `json:"username"`
+	HashedPassword string        `json:"hashed_password"`
+	Email          fastapi.Email `json:"email"`
+	FullName       *string       `json:"full_name"`
 }
 
 func fakePasswordHasher(rawPassword string) string { return "supersecret" + rawPassword }
@@ -75,9 +72,9 @@ func tutorial001() *fastapi.App {
 // members come first (as in a pydantic subclass).
 func tutorial002() *fastapi.App {
 	type UserBase struct {
-		Username string  `json:"username"`
-		Email    string  `json:"email" format:"email"`
-		FullName *string `json:"full_name"`
+		Username string        `json:"username"`
+		Email    fastapi.Email `json:"email"`
+		FullName *string       `json:"full_name"`
 	}
 	type UserIn struct {
 		UserBase

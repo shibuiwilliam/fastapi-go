@@ -231,3 +231,21 @@ func TestHeadersCookiesQuery(t *testing.T) {
 		t.Fatalf("empty Query = %v", got)
 	}
 }
+
+// A proxy-headers layer overrides the client; RequestClient, the scheme and the URL then show it.
+func TestSetClient(t *testing.T) {
+	t.Parallel()
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "127.0.0.1:1234"
+	ci := &Info{}
+	if got := RequestClient(r, ci); got.Host != "127.0.0.1" || got.Port != 1234 {
+		t.Fatalf("before: %+v", got)
+	}
+	ci.SetClient("203.0.113.9", 0)
+	if got := RequestClient(r, ci); got.Host != "203.0.113.9" || got.Port != 0 {
+		t.Fatalf("after: %+v", got)
+	}
+	if r.RemoteAddr != "127.0.0.1:1234" {
+		t.Fatalf("the request changed: %s", r.RemoteAddr)
+	}
+}

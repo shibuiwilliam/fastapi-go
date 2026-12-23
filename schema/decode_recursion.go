@@ -94,7 +94,11 @@ func markRecursive(root *decoder) {
 		for i := range d.fields {
 			out = append(out, d.fields[i].d)
 		}
-		return append(out, d.elem, d.key)
+		out = append(out, d.elem, d.key)
+		if d.union != nil {
+			out = append(out, d.union.members...)
+		}
+		return out
 	}
 	visit = func(d *decoder) {
 		f := &frame{d: d, index: counter, lowlink: counter, onStack: true}

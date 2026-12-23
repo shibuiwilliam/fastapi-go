@@ -1,0 +1,684 @@
+[
+  {
+    "name": "chain",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "11"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "c": "ABC"
+      }
+    }
+  },
+  {
+    "name": "chain-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "87"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "A:start",
+        "B:start",
+        "C:start",
+        "handler",
+        "send",
+        "C:exit(ok)",
+        "B:exit(ok)",
+        "A:exit(ok)"
+      ]
+    }
+  },
+  {
+    "name": "chain-error",
+    "status": 418,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "I'm a teapot"
+      }
+    }
+  },
+  {
+    "name": "chain-error-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "96"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "A:start",
+        "B:start",
+        "C:start",
+        "handler",
+        "C:exit(error)",
+        "B:exit(error)",
+        "A:exit(error)",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "shared",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "c": "ABC",
+        "b": "AB"
+      }
+    }
+  },
+  {
+    "name": "shared-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "87"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "A:start",
+        "B:start",
+        "C:start",
+        "handler",
+        "send",
+        "C:exit(ok)",
+        "B:exit(ok)",
+        "A:exit(ok)"
+      ]
+    }
+  },
+  {
+    "name": "shared-reversed",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "b": "AB",
+        "c": "ABC"
+      }
+    }
+  },
+  {
+    "name": "shared-reversed-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "87"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "A:start",
+        "B:start",
+        "C:start",
+        "handler",
+        "send",
+        "C:exit(ok)",
+        "B:exit(ok)",
+        "A:exit(ok)"
+      ]
+    }
+  },
+  {
+    "name": "nocache",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "c": "ABC",
+        "b": "AB"
+      }
+    }
+  },
+  {
+    "name": "nocache-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "110"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "A:start",
+        "B:start",
+        "C:start",
+        "B:start",
+        "handler",
+        "send",
+        "B:exit(ok)",
+        "C:exit(ok)",
+        "B:exit(ok)",
+        "A:exit(ok)"
+      ]
+    }
+  },
+  {
+    "name": "fails-before-yield",
+    "status": 403,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "failing_b"
+      }
+    }
+  },
+  {
+    "name": "fails-before-yield-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "52"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "A:start",
+        "failing_b:start",
+        "A:exit(error)",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "invalid-query-missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "87"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "n"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "invalid-query-missing-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "86"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "A:start",
+        "B:start",
+        "C:start",
+        "C:exit(error)",
+        "B:exit(error)",
+        "A:exit(error)",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "invalid-query-bad",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "145"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "n"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "invalid-query-bad-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "86"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "A:start",
+        "B:start",
+        "C:start",
+        "C:exit(error)",
+        "B:exit(error)",
+        "A:exit(error)",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "invalid-query-ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "c": "ABC",
+        "n": 1
+      }
+    }
+  },
+  {
+    "name": "invalid-query-ok-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "87"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "A:start",
+        "B:start",
+        "C:start",
+        "handler",
+        "send",
+        "C:exit(ok)",
+        "B:exit(ok)",
+        "A:exit(ok)"
+      ]
+    }
+  },
+  {
+    "name": "plain",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "23"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "c": "ABC",
+        "p": "plain"
+      }
+    }
+  },
+  {
+    "name": "plain-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "95"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "A:start",
+        "B:start",
+        "C:start",
+        "plain",
+        "handler",
+        "send",
+        "C:exit(ok)",
+        "B:exit(ok)",
+        "A:exit(ok)"
+      ]
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "2591"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/chain": {
+            "get": {
+              "summary": "Read Chain",
+              "operationId": "read_chain_chain_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/chain/error": {
+            "get": {
+              "summary": "Read Chain Error",
+              "operationId": "read_chain_error_chain_error_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/chain/shared": {
+            "get": {
+              "summary": "Read Chain Shared",
+              "operationId": "read_chain_shared_chain_shared_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/chain/shared-reversed": {
+            "get": {
+              "summary": "Read Chain Shared Reversed",
+              "operationId": "read_chain_shared_reversed_chain_shared_reversed_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/chain/nocache": {
+            "get": {
+              "summary": "Read Chain Nocache",
+              "operationId": "read_chain_nocache_chain_nocache_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/chain/fails-before-yield": {
+            "get": {
+              "summary": "Read Chain Fails",
+              "operationId": "read_chain_fails_chain_fails_before_yield_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/chain/invalid": {
+            "get": {
+              "summary": "Read Chain Invalid",
+              "operationId": "read_chain_invalid_chain_invalid_get",
+              "parameters": [
+                {
+                  "name": "n",
+                  "in": "query",
+                  "required": true,
+                  "schema": {
+                    "type": "integer",
+                    "title": "N"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/chain/plain": {
+            "get": {
+              "summary": "Read Chain Plain",
+              "operationId": "read_chain_plain_chain_plain_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  }
+]

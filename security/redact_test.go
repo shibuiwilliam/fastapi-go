@@ -20,20 +20,20 @@ func secretValues() map[string]any {
 	cs := secretText + "-client"
 	cid := "client-id-visible"
 	return map[string]any{
-		"HTTPBasicCredentials":            security.HTTPBasicCredentials{Username: "alice", Password: secretText},
-		"*HTTPBasicCredentials":           &security.HTTPBasicCredentials{Username: "alice", Password: secretText},
-		"HTTPAuthorizationCredentials":    security.HTTPAuthorizationCredentials{Scheme: "Bearer", Credentials: secretText},
-		"*HTTPAuthorizationCredentials":   &security.HTTPAuthorizationCredentials{Scheme: "Bearer", Credentials: secretText},
-		"HTTPDigestCredentials":           security.HTTPDigestCredentials{Scheme: "Digest", Credentials: secretText},
-		"*HTTPDigestCredentials":          &security.HTTPDigestCredentials{Scheme: "Digest", Credentials: secretText},
-		"OAuth2PasswordRequestForm":       security.OAuth2PasswordRequestForm{Username: "alice", Password: secretText, ClientID: &cid, ClientSecret: &cs},
-		"*OAuth2PasswordRequestForm":      &security.OAuth2PasswordRequestForm{Username: "alice", Password: secretText, ClientSecret: &cs},
-		"OAuth2PasswordRequestFormStrict": security.OAuth2PasswordRequestFormStrict{GrantType: "password", Username: "alice", Password: secretText, ClientSecret: &cs},
+		"HTTPBasicCredentials":                  security.HTTPBasicCredentials{Username: "alice", Password: secretText},
+		"*HTTPBasicCredentials":                 &security.HTTPBasicCredentials{Username: "alice", Password: secretText},
+		"HTTPAuthorizationCredentials":          security.NewHTTPAuthorizationCredentials("Bearer", secretText),
+		"*HTTPAuthorizationCredentials":         ptrTo(security.NewHTTPAuthorizationCredentials("Bearer", secretText)),
+		"HTTPAuthorizationCredentials(digest)":  security.NewHTTPAuthorizationCredentials("Digest", secretText),
+		"*HTTPAuthorizationCredentials(digest)": ptrTo(security.NewHTTPAuthorizationCredentials("Digest", secretText)),
+		"OAuth2PasswordRequestForm":             security.OAuth2PasswordRequestForm{Username: "alice", Password: secretText, ClientID: &cid, ClientSecret: &cs},
+		"*OAuth2PasswordRequestForm":            &security.OAuth2PasswordRequestForm{Username: "alice", Password: secretText, ClientSecret: &cs},
+		"OAuth2PasswordRequestFormStrict":       security.OAuth2PasswordRequestFormStrict{GrantType: "password", Username: "alice", Password: secretText, ClientSecret: &cs},
 		"nested": struct {
 			Creds security.HTTPBasicCredentials
 			Ptr   *security.OAuth2PasswordRequestForm
 		}{security.HTTPBasicCredentials{Username: "alice", Password: secretText}, &security.OAuth2PasswordRequestForm{Password: secretText, ClientSecret: &cs}},
-		"slice": []security.HTTPAuthorizationCredentials{{Scheme: "Bearer", Credentials: secretText}},
+		"slice": []security.HTTPAuthorizationCredentials{security.NewHTTPAuthorizationCredentials("Bearer", secretText)},
 		"map":   map[string]security.HTTPBasicCredentials{"k": {Username: "alice", Password: secretText}},
 	}
 }
@@ -126,7 +126,7 @@ func TestSecretsStayInJSONAndFields(t *testing.T) {
 	if err := json.Unmarshal(b, &back); err != nil || back != c {
 		t.Errorf("round trip = %+v, %v", back, err)
 	}
-	a := security.HTTPAuthorizationCredentials{Scheme: "Bearer", Credentials: secretText}
+	a := security.NewHTTPAuthorizationCredentials("Bearer", secretText)
 	b, _ = json.Marshal(a)
 	if string(b) != `{"scheme":"Bearer","credentials":"`+secretText+`"}` {
 		t.Errorf("JSON = %s", b)
@@ -135,7 +135,7 @@ func TestSecretsStayInJSONAndFields(t *testing.T) {
 		t.Error("a field changed")
 	}
 	// Conversions between the credentials types keep the value.
-	if d := security.HTTPDigestCredentials(a); d.Credentials != secretText {
+	if d := security.HTTPAuthorizationCredentials(a); d.Credentials != secretText {
 		t.Error("conversion lost the value")
 	}
 }

@@ -58,6 +58,11 @@ func CompileField(sf reflect.StructField) (*Field, error) {
 	if err != nil {
 		return nil, err
 	}
+	meta := rf.Tags.Meta
+	if mode, isMode := bytesFormat(meta.Format); isMode && bytesLeaf(typ, map[*Type]bool{}) {
+		typ = withBytesMode(typ, mode, mode, map[*Type]bool{})
+		meta.Format = nil // the tag stood for the bytes mode: it is not a JSON Schema format
+	}
 	if cs := rf.Tags.Constraints; hasConstraints(&cs) {
 		c := &compiler{}
 		d := c.constrain(site{typ: sf.Type, field: sf.Name}, typ, &cs, 0)
@@ -79,6 +84,6 @@ func CompileField(sf reflect.StructField) (*Field, error) {
 	}
 	return &Field{
 		Name: rf.Alias, GoName: rf.GoName, Index: rf.Index, Type: typ,
-		Required: rf.Required, Meta: rf.Tags.Meta, JSON: rf.Tags.JSON, Source: src,
+		Required: rf.Required, Meta: meta, JSON: rf.Tags.JSON, Source: src,
 	}, nil
 }

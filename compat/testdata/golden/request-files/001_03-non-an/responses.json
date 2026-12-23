@@ -1,0 +1,343 @@
+[
+  {
+    "name": "bytes-no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "89"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bytes-json",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "89"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bytes-form-urlencoded",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 3
+      }
+    }
+  },
+  {
+    "name": "bytes-file",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 13
+      }
+    }
+  },
+  {
+    "name": "bytes-file-binary",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 256
+      }
+    }
+  },
+  {
+    "name": "bytes-file-no-content-type",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 3
+      }
+    }
+  },
+  {
+    "name": "bytes-file-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 0
+      }
+    }
+  },
+  {
+    "name": "bytes-file-large",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 1600000
+      }
+    }
+  },
+  {
+    "name": "upload-no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "89"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "upload-json",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "89"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "upload-form-urlencoded",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "156"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Value error, Expected UploadFile, received: <class 'str'>",
+            "input": "Foo",
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "upload-file",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "24"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "hello.txt"
+      }
+    }
+  },
+  {
+    "name": "upload-file-binary",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "23"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "data.bin"
+      }
+    }
+  },
+  {
+    "name": "upload-file-no-content-type",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "x.dat"
+      }
+    }
+  },
+  {
+    "name": "upload-file-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "24"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "empty.txt"
+      }
+    }
+  },
+  {
+    "name": "upload-file-large",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "big.bin"
+      }
+    }
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "source": "custom_response/tutorial005",
+  "description": "PlainTextResponse",
+  "requests": [
+    {"name":"main","method":"GET","path":"/"},
+    {"name":"method-not-allowed","method":"POST","path":"/"}
+  ]
+}

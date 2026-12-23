@@ -1,0 +1,22 @@
+{
+  "source": "dependencies/tutorial011_non_an",
+  "description": "parameterized dependency: an instance with __call__ (FixedContentQueryChecker) (without Annotated)",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/query-checker/"},
+    {"name": "q-no-match", "method": "GET", "path": "/query-checker/?q=qwerty"},
+    {"name": "q-match", "method": "GET", "path": "/query-checker/?q=foobar"},
+    {"name": "q-exact", "method": "GET", "path": "/query-checker/?q=bar"},
+    {"name": "q-case-sensitive", "method": "GET", "path": "/query-checker/?q=BAR"},
+    {"name": "q-space-plus", "method": "GET", "path": "/query-checker/?q=foo+bar"},
+    {"name": "q-empty", "method": "GET", "path": "/query-checker/?q="},
+    {"name": "q-twice-last-wins", "method": "GET", "path": "/query-checker/?q=bar&q=zzz"},
+    {"name": "q-twice-last-matches", "method": "GET", "path": "/query-checker/?q=zzz&q=bar"},
+    {"name": "q-unicode", "method": "GET", "path": "/query-checker/?q=%E3%81%82bar"},
+    {"name": "no-slash", "method": "GET", "path": "/query-checker"},
+    {"name": "no-slash-q", "method": "GET", "path": "/query-checker?q=foobar"},
+    {"name": "extra-param-ignored", "method": "GET", "path": "/query-checker/?foo=bar"},
+    {"name": "post-method-not-allowed", "method": "POST", "path": "/query-checker/"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

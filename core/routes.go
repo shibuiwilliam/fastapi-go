@@ -21,8 +21,21 @@ import (
 //     in OpenAPI; a top-level pointer *T is documented as T;
 //   - any disables the response model (no schema, jsonable encoding);
 //   - a Responder is written as is;
-//   - iter.Seq[T] / iter.Seq2[T, error] streams JSON Lines, or Server-Sent
-//     Events with ResponseClass[EventSourceResponse]().
+//   - iter.Seq[T], iter.Seq2[T, error] and <-chan T stream JSON Lines
+//     (application/jsonl), one line and one flush per item: an item is validated
+//     against T and written compactly, as pydantic's dump_json does. With T = any
+//     (FastAPI: a generator without a return annotation) the item goes through
+//     jsonable_encoder and is written as Python's json.dumps writes it, with ", "
+//     and ": " as separators, non-ASCII escaped as \uXXXX, and NaN as null (FastAPI's
+//     AsyncIterable[Any] is written compactly instead). With
+//     ResponseClass[StreamingResponse]() the items are string or []byte chunks, sent
+//     as they are; a []byte is copied when it is yielded, so the iterator may reuse
+//     its buffer. Server-Sent Events with ResponseClass[EventSourceResponse]() are
+//     not implemented yet. The iterator runs in its own goroutine, after the handler
+//     has returned and the status and headers have been sent, and stops (yield
+//     returns false) when the client goes away; a channel's sender must watch the
+//     request context itself. An error that the iterator yields, or a panic, ends the
+//     response by aborting the connection (nothing can be changed any more).
 //
 // In and Out are inferred from the handler, so a call reads
 // fastapi.Get(app, "/items/{item_id}", readItem). The functions panic when the

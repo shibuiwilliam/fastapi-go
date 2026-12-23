@@ -1,0 +1,165 @@
+[
+  {
+    "name": "update-foo",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Wrestlers",
+        "size": 20
+      }
+    }
+  },
+  {
+    "name": "update-bar",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Tenders",
+        "size": 4
+      }
+    }
+  },
+  {
+    "name": "create-baz",
+    "status": 201,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Thanks",
+        "size": 5
+      }
+    }
+  },
+  {
+    "name": "update-baz",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Thanks",
+        "size": 6
+      }
+    }
+  },
+  {
+    "name": "create-empty",
+    "status": 201,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": null,
+        "size": null
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": null,
+        "size": null
+      }
+    }
+  },
+  {
+    "name": "invalid-size",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "149"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "body",
+              "size"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "big"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "PUT"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

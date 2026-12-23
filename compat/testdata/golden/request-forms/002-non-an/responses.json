@@ -1,0 +1,192 @@
+[
+  {
+    "name": "unchecked",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "subscribe": false
+      }
+    }
+  },
+  {
+    "name": "on",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "18"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "subscribe": true
+      }
+    }
+  },
+  {
+    "name": "true",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "18"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "subscribe": true
+      }
+    }
+  },
+  {
+    "name": "false",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "subscribe": false
+      }
+    }
+  },
+  {
+    "name": "0",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "subscribe": false
+      }
+    }
+  },
+  {
+    "name": "invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "146"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bool_parsing",
+            "loc": [
+              "body",
+              "subscribe"
+            ],
+            "msg": "Input should be a valid boolean, unable to interpret input",
+            "input": "maybe"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "subscribe": false
+      }
+    }
+  },
+  {
+    "name": "other-field",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "subscribe": false
+      }
+    }
+  },
+  {
+    "name": "json",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "subscribe": false
+      }
+    }
+  },
+  {
+    "name": "multipart-on",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "18"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "subscribe": true
+      }
+    }
+  }
+]

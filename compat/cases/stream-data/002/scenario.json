@@ -1,0 +1,15 @@
+{
+  "source": "stream_data/tutorial002",
+  "description": "streaming an image with a custom response class",
+  "requests": [
+    {"name": "stream", "method": "GET", "path": "/image/stream"},
+    {"name": "stream-no-async", "method": "GET", "path": "/image/stream-no-async"},
+    {"name": "stream-no-async-yield-from", "method": "GET", "path": "/image/stream-no-async-yield-from"},
+    {"name": "stream-no-annotation", "method": "GET", "path": "/image/stream-no-annotation"},
+    {"name": "stream-no-async-no-annotation", "method": "GET", "path": "/image/stream-no-async-no-annotation"},
+    {"name": "head", "method": "HEAD", "path": "/image/stream"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/image/stream"},
+    {"name": "not-found", "method": "GET", "path": "/image/nope"},
+    {"name": "range", "method": "GET", "path": "/image/stream", "headers": {"Range": "bytes=0-9"}}
+  ]
+}

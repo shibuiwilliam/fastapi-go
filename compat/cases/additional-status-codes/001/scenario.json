@@ -1,0 +1,14 @@
+{
+  "source": "additional_status_codes/tutorial001",
+  "description": "upsert: 200 for an existing item, 201 through a JSONResponse for a new one",
+  "requests": [
+    {"name":"update-foo","method":"PUT","path":"/items/foo","json":{"name":"Wrestlers","size":20}},
+    {"name":"update-bar","method":"PUT","path":"/items/bar","json":{"name":"Tenders","size":4}},
+    {"name":"create-baz","method":"PUT","path":"/items/baz","json":{"name":"Thanks","size":5}},
+    {"name":"update-baz","method":"PUT","path":"/items/baz","json":{"name":"Thanks","size":6}},
+    {"name":"create-empty","method":"PUT","path":"/items/qux","json":{}},
+    {"name":"no-body","method":"PUT","path":"/items/foo"},
+    {"name":"invalid-size","method":"PUT","path":"/items/foo","json":{"name":"x","size":"big"}},
+    {"name":"method-not-allowed","method":"GET","path":"/items/foo"}
+  ]
+}

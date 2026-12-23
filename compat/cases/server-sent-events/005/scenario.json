@@ -1,0 +1,12 @@
+{
+  "source": "server_sent_events/tutorial005",
+  "description": "SSE over POST",
+  "requests": [
+    {"name":"chat","method":"POST","path":"/chat/stream","json":{"text":"hello world"}},
+    {"name":"one-word","method":"POST","path":"/chat/stream","json":{"text":"hi"}},
+    {"name":"empty-text","method":"POST","path":"/chat/stream","json":{"text":""}},
+    {"name":"missing-text","method":"POST","path":"/chat/stream","json":{}},
+    {"name":"no-body","method":"POST","path":"/chat/stream"},
+    {"name":"method-not-allowed","method":"GET","path":"/chat/stream"}
+  ]
+}

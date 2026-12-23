@@ -1,0 +1,8 @@
+{
+  "source": "response_cookies/tutorial002",
+  "description": "set_cookie on the injected Response",
+  "requests": [
+    {"name":"cookie","method":"POST","path":"/cookie-and-object/"},
+    {"name":"method-not-allowed","method":"GET","path":"/cookie-and-object/"}
+  ]
+}

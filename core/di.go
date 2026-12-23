@@ -72,11 +72,16 @@ func ProvideValue[T any](r Registrar, v T) {
 // Routes that depend on T, directly or indirectly, document the scheme in
 // OpenAPI. The schemes of package security implement SecurityScheme. A nil
 // interface panics; a typed nil (a nil *MyScheme) is a Build error.
+//
+// A scheme that has a `Validate() error` method (every scheme of package security that has
+// something to configure does, see security.Validate) is checked here, and a configuration
+// error (an APIKeyHeader without a Name, an OAuth2PasswordBearer without a TokenURL) is a
+// Build error instead of a scheme that rejects or accepts every request by mistake.
 func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...di.ProvideOption) {
 	if s == nil {
 		panic("fastapi: ProvideSecurity: nil security scheme")
 	}
-	addProvider(r, depgraph.NewSecurityProvider(reflect.TypeFor[T](), depgraph.SecurityScheme{
+	p := depgraph.NewSecurityProvider(reflect.TypeFor[T](), depgraph.SecurityScheme{
 		Value: s,
 		// Describe is not called for a nil scheme (typed nil included).
 		Describe: func() (string, SecuritySchemeObject) {
@@ -87,7 +92,10 @@ func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...di.Provide
 			v, err := s.Authenticate(ctx, c)
 			return v, err
 		},
-	}, opts))
+	}, opts)
+	validateScheme(p, s)
+	duplicateTypeHint(r, p)
+	addProvider(r, p)
 }
 
 // Override replaces the provider of T app-wide (FastAPI:

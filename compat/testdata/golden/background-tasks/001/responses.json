@@ -1,0 +1,77 @@
+[
+  {
+    "name": "send",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "49"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Notification sent in the background"
+      }
+    }
+  },
+  {
+    "name": "send-other",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "49"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Notification sent in the background"
+      }
+    }
+  },
+  {
+    "name": "no-email",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

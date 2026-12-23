@@ -1,0 +1,12 @@
+{
+  "source": "response_directly/tutorial001",
+  "description": "jsonable_encoder and JSONResponse",
+  "requests": [
+    {"name":"update","method":"PUT","path":"/items/foo","json":{"title":"Foo","timestamp":"2024-01-02T03:04:05"}},
+    {"name":"update-tz","method":"PUT","path":"/items/foo","json":{"title":"Foo","timestamp":"2024-01-02T03:04:05+09:00","description":"d"}},
+    {"name":"update-z","method":"PUT","path":"/items/foo","json":{"title":"Foo","timestamp":"2024-01-02T03:04:05.5Z"}},
+    {"name":"bad-timestamp","method":"PUT","path":"/items/foo","json":{"title":"Foo","timestamp":"yesterday"}},
+    {"name":"missing","method":"PUT","path":"/items/foo","json":{}},
+    {"name":"method-not-allowed","method":"GET","path":"/items/foo"}
+  ]
+}

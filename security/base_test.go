@@ -65,7 +65,7 @@ func TestNotAuthenticatedError(t *testing.T) {
 		err       *fastapi.HTTPException
 		challenge string
 	}{
-		{"HTTPBearer", security.HTTPBearer{}.MakeNotAuthenticatedError(), "Bearer"},
+		{"HTTPBearer", security.DefaultHTTPBearer{}.MakeNotAuthenticatedError(), "Bearer"},
 		{"APIKeyHeader", security.APIKeyHeader[string]{Name: "X-API-Key"}.MakeNotAuthenticatedError(), "APIKey"},
 	} {
 		if tc.err.StatusCode != http.StatusUnauthorized || tc.err.Detail != "Not authenticated" {
@@ -84,7 +84,7 @@ func TestNotAuthenticatedErrorOverride(t *testing.T) {
 	forbidden := func() *fastapi.HTTPException {
 		return fastapi.NewHTTPException(http.StatusForbidden, "Not authenticated")
 	}
-	b := security.HTTPBearer{NotAuthenticatedError: forbidden}
+	b := security.DefaultHTTPBearer{NotAuthenticatedError: forbidden}
 	_, err := b.Authenticate(context.Background(), req())
 	var he *fastapi.HTTPException
 	if !errors.As(err, &he) || he.StatusCode != http.StatusForbidden {
@@ -96,7 +96,7 @@ func TestNotAuthenticatedErrorOverride(t *testing.T) {
 		t.Fatalf("APIKeyHeader error = %v, want 403", err)
 	}
 	// Every call builds a new exception: a handler may change its headers.
-	e1, e2 := security.HTTPBearer{}.MakeNotAuthenticatedError(), security.HTTPBearer{}.MakeNotAuthenticatedError()
+	e1, e2 := security.DefaultHTTPBearer{}.MakeNotAuthenticatedError(), security.DefaultHTTPBearer{}.MakeNotAuthenticatedError()
 	e1.Headers["WWW-Authenticate"] = "changed"
 	if e2.Headers["WWW-Authenticate"] != "Bearer" {
 		t.Fatal("the default errors share their headers")
@@ -105,20 +105,20 @@ func TestNotAuthenticatedErrorOverride(t *testing.T) {
 
 func TestSchemeNameAndMetadata(t *testing.T) {
 	t.Parallel()
-	var _ security.Base = security.HTTPBearer{}
+	var _ security.Base = security.DefaultHTTPBearer{}
 	var _ security.Base = security.APIKeyHeader[string]{}
 
-	if got := (security.HTTPBearer{}).SecuritySchemeName(); got != "HTTPBearer" {
+	if got := (security.DefaultHTTPBearer{}).SecuritySchemeName(); got != "HTTPBearer" {
 		t.Errorf("default name = %q", got)
 	}
-	if got := (security.HTTPBearer{SchemeName: "Mine"}).SecuritySchemeName(); got != "Mine" {
+	if got := (security.DefaultHTTPBearer{SchemeName: "Mine"}).SecuritySchemeName(); got != "Mine" {
 		t.Errorf("name = %q", got)
 	}
 	if got := (security.APIKeyHeader[string]{}).SecuritySchemeName(); got != "APIKeyHeader" {
 		t.Errorf("default name = %q", got)
 	}
 
-	m, ok := security.HTTPBearer{BearerFormat: "JWT", Description: "d"}.OpenAPISecurityScheme().(*openapi.HTTPBearer)
+	m, ok := security.DefaultHTTPBearer{BearerFormat: "JWT", Description: "d"}.OpenAPISecurityScheme().(*openapi.HTTPBearer)
 	if !ok || m.BearerFormat != "JWT" || m.Description != "d" {
 		t.Errorf("HTTPBearer model = %#v", m)
 	}
@@ -127,7 +127,7 @@ func TestSchemeNameAndMetadata(t *testing.T) {
 		t.Errorf("APIKeyHeader model = %#v", k)
 	}
 	// A fresh model per call: the OpenAPI generator may not share state through it.
-	a, b := security.HTTPBearer{}.OpenAPISecurityScheme(), security.HTTPBearer{}.OpenAPISecurityScheme()
+	a, b := security.DefaultHTTPBearer{}.OpenAPISecurityScheme(), security.DefaultHTTPBearer{}.OpenAPISecurityScheme()
 	if a == b {
 		t.Error("OpenAPISecurityScheme returned the same model twice")
 	}
@@ -138,20 +138,20 @@ func TestHTTPBearerAuthenticate(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name   string
-		s      security.HTTPBearer
+		s      security.DefaultHTTPBearer
 		auth   []string // Authorization header values, in order
 		want   *security.HTTPAuthorizationCredentials
 		failed bool
 	}{
-		{"valid", security.HTTPBearer{}, []string{"Bearer tok"}, &security.HTTPAuthorizationCredentials{Scheme: "Bearer", Credentials: "tok"}, false},
-		{"scheme case is kept", security.HTTPBearer{}, []string{"bEaReR tok"}, &security.HTTPAuthorizationCredentials{Scheme: "bEaReR", Credentials: "tok"}, false},
-		{"first header wins", security.HTTPBearer{}, []string{"Bearer one", "Bearer two"}, &security.HTTPAuthorizationCredentials{Scheme: "Bearer", Credentials: "one"}, false},
-		{"missing", security.HTTPBearer{}, nil, nil, true},
-		{"empty", security.HTTPBearer{}, []string{""}, nil, true},
-		{"no credentials", security.HTTPBearer{}, []string{"Bearer"}, nil, true},
-		{"wrong scheme", security.HTTPBearer{}, []string{"Basic abc"}, nil, true},
-		{"missing, no error", security.HTTPBearer{DisableAutoError: true}, nil, nil, false},
-		{"wrong scheme, no error", security.HTTPBearer{DisableAutoError: true}, []string{"Basic abc"}, nil, false},
+		{"valid", security.DefaultHTTPBearer{}, []string{"Bearer tok"}, ptrTo(security.NewHTTPAuthorizationCredentials("Bearer", "tok")), false},
+		{"scheme case is kept", security.DefaultHTTPBearer{}, []string{"bEaReR tok"}, ptrTo(security.NewHTTPAuthorizationCredentials("bEaReR", "tok")), false},
+		{"first header wins", security.DefaultHTTPBearer{}, []string{"Bearer one", "Bearer two"}, ptrTo(security.NewHTTPAuthorizationCredentials("Bearer", "one")), false},
+		{"missing", security.DefaultHTTPBearer{}, nil, nil, true},
+		{"empty", security.DefaultHTTPBearer{}, []string{""}, nil, true},
+		{"no credentials", security.DefaultHTTPBearer{}, []string{"Bearer"}, nil, true},
+		{"wrong scheme", security.DefaultHTTPBearer{}, []string{"Basic abc"}, nil, true},
+		{"missing, no error", security.DefaultHTTPBearer{DisableAutoError: true}, nil, nil, false},
+		{"wrong scheme, no error", security.DefaultHTTPBearer{DisableAutoError: true}, []string{"Basic abc"}, nil, false},
 	} {
 		var hdr []string
 		for _, v := range tc.auth {
@@ -210,7 +210,7 @@ func TestAPIKeyHeaderAuthenticate(t *testing.T) {
 // called by user code with whatever it has.
 func TestAuthenticateWithoutConnection(t *testing.T) {
 	t.Parallel()
-	if _, err := (security.HTTPBearer{}).Authenticate(context.Background(), nil); err == nil {
+	if _, err := (security.DefaultHTTPBearer{}).Authenticate(context.Background(), nil); err == nil {
 		t.Error("HTTPBearer with no connection: want the not-authenticated error")
 	}
 	if got, err := (security.APIKeyHeader[string]{Name: "k", DisableAutoError: true}).Authenticate(context.Background(), nil); err != nil || got != "" {
@@ -223,7 +223,7 @@ func TestAuthenticateWithoutConnection(t *testing.T) {
 func TestSchemeRegisters(t *testing.T) {
 	t.Parallel()
 	app := fastapi.New()
-	fastapi.ProvideSecurity(app, security.HTTPBearer{BearerFormat: "JWT", Description: "d"})
+	fastapi.ProvideSecurity(app, security.DefaultHTTPBearer{BearerFormat: "JWT", Description: "d"})
 	fastapi.ProvideSecurity(app, security.APIKeyHeader[apiKey]{Name: "X-API-Key"})
 	fastapi.Get(app, "/me", func(_ context.Context, in struct {
 		Creds *security.HTTPAuthorizationCredentials `security:""`
@@ -254,7 +254,7 @@ func TestSchemeRegisters(t *testing.T) {
 		t.Fatalf("= %d %v %q", rec.Code, rec.Header(), rec.Body)
 	}
 
-	got, err := json.Marshal(security.HTTPBearer{BearerFormat: "JWT", Description: "d"}.OpenAPISecurityScheme())
+	got, err := json.Marshal(security.DefaultHTTPBearer{BearerFormat: "JWT", Description: "d"}.OpenAPISecurityScheme())
 	if err != nil || string(got) != `{"type":"http","description":"d","scheme":"bearer","bearerFormat":"JWT"}` {
 		t.Errorf("HTTPBearer JSON = %s, %v", got, err)
 	}
@@ -297,7 +297,7 @@ func TestNotAuthenticatedErrorReturningNil(t *testing.T) {
 	ctx := context.Background()
 	for name, call := range map[string]func() error{
 		"HTTPBearer": func() error {
-			_, err := security.HTTPBearer{NotAuthenticatedError: none}.Authenticate(ctx, req())
+			_, err := security.DefaultHTTPBearer{NotAuthenticatedError: none}.Authenticate(ctx, req())
 			return err
 		},
 		"APIKeyHeader": func() error {
@@ -311,7 +311,7 @@ func TestNotAuthenticatedErrorReturningNil(t *testing.T) {
 			t.Errorf("%s: err = %#v, want the default 401 with a challenge", name, err)
 		}
 	}
-	if e := (security.HTTPBearer{NotAuthenticatedError: none}).MakeNotAuthenticatedError(); e == nil || e.StatusCode != 401 {
+	if e := (security.DefaultHTTPBearer{NotAuthenticatedError: none}).MakeNotAuthenticatedError(); e == nil || e.StatusCode != 401 {
 		t.Errorf("MakeNotAuthenticatedError = %v", e)
 	}
 }
@@ -325,7 +325,7 @@ func TestAuthenticateWithTypedNilConnection(t *testing.T) {
 		"nil *Request":   (*fastapi.Request)(nil),
 		"nil *WebSocket": (*fastapi.WebSocket)(nil),
 	} {
-		_, err := security.HTTPBearer{}.Authenticate(ctx, conn)
+		_, err := security.DefaultHTTPBearer{}.Authenticate(ctx, conn)
 		var he *fastapi.HTTPException
 		if !errors.As(err, &he) || he.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s: HTTPBearer err = %v, want 401", name, err)
@@ -358,7 +358,7 @@ func FuzzHTTPBearerAuthenticate(f *testing.F) {
 	f.Fuzz(func(t *testing.T, authorization string, disable bool) {
 		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		r.Header["Authorization"] = []string{authorization}
-		creds, err := security.HTTPBearer{DisableAutoError: disable}.Authenticate(context.Background(), fastapi.NewRequest(r))
+		creds, err := security.DefaultHTTPBearer{DisableAutoError: disable}.Authenticate(context.Background(), fastapi.NewRequest(r))
 		if creds != nil {
 			if err != nil {
 				t.Fatalf("credentials %+v and error %v", creds, err)

@@ -36,7 +36,7 @@ func BenchmarkOAuth2PasswordBearer(b *testing.B) {
 }
 
 func BenchmarkHTTPBearer(b *testing.B) {
-	s := security.HTTPBearer{}
+	s := security.DefaultHTTPBearer{}
 	r := benchRequest(b, "/", "Authorization", "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.abcdef")
 	ctx := context.Background()
 	b.ReportAllocs()
@@ -46,6 +46,21 @@ func BenchmarkHTTPBearer(b *testing.B) {
 		}
 	}
 }
+
+// A credentials type of its own costs the same as the default one.
+func BenchmarkHTTPBearerCustomType(b *testing.B) {
+	s := security.HTTPBearer[benchAdminToken]{SchemeName: "Admin"}
+	r := benchRequest(b, "/", "Authorization", "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.abcdef")
+	ctx := context.Background()
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := s.Authenticate(ctx, r); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+type benchAdminToken struct{ security.HTTPCredentials }
 
 func BenchmarkHTTPBasic(b *testing.B) {
 	s := security.HTTPBasic{}

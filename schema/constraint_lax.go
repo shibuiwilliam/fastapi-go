@@ -58,11 +58,15 @@ func (t *Type) setStringChecked(dst reflect.Value, s string) *ErrorDetail {
 		}
 		return t.convertString(dst, s)
 	case KindBytes:
-		if e := p.checkBytes(len(s)); e != nil {
+		b, e := t.bytesString(s)
+		if e != nil {
+			return e
+		}
+		if e := p.checkBytes(len(b)); e != nil {
 			e.setInput(s)
 			return e
 		}
-		dst.SetBytes([]byte(s))
+		dst.SetBytes(b)
 	case KindTime:
 		tm, e := laxDateTime(s)
 		if e != nil {

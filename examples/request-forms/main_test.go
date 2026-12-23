@@ -3,6 +3,8 @@ package main
 import (
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
+
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
@@ -58,4 +60,11 @@ func TestPreferences(t *testing.T) {
 	if code, _ := post(t, "002", "/preferences/", form, "subscribe=maybe"); code != 422 {
 		t.Errorf("subscribe=maybe = %d", code)
 	}
+}
+
+// TestGolden replays compat/cases/request-forms/* against the real FastAPI's answers
+// (status, headers, body and /openapi.json).
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "request-forms", tutorials, nil)
 }

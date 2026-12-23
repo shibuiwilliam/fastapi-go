@@ -5,9 +5,7 @@
 // Every Python tutorial file is one app constructor here; tutorials maps the
 // tutorial number (and its "-non-an" twin) to it. The golden files compare each
 // app with the real FastAPI (compat/cases/query-param-models/NNN, see
-// main_test.go). Tutorial 004 needs pydantic's date type, which Go has no
-// counterpart for (time.Time is a datetime): its dates are strings with format
-// "date", and the requests that depend on a date's value are known differences.
+// main_test.go). Tutorial 004's date is fastapi.Date.
 //
 //	go run ./examples/query-param-models
 package main
@@ -107,12 +105,10 @@ func tutorial003() *fastapi.App {
 //	    start: date
 //	    end: date
 //
-// There is no date type in Go (time.Time is a datetime), so the dates are strings
-// with format "date": the OpenAPI schema is the same, but a value is neither
-// validated nor normalized (the scenarios skip the requests that depend on it).
+// A date is fastapi.Date (time.Time is a datetime).
 type DateRange struct {
-	Start string `json:"start" format:"date"`
-	End   string `json:"end" format:"date"`
+	Start fastapi.Date `json:"start"`
+	End   fastapi.Date `json:"end"`
 }
 
 // tutorial004: date_range: Annotated[DateRange | None, Query()] = None next to a

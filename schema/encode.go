@@ -385,8 +385,24 @@ func (e *encoder) append(st *encState, dst []byte, v reflect.Value, inc, exc *pa
 			return dst, fmt.Errorf("invalid utf-8 sequence of 1 bytes from index %d", i)
 		}
 		return jsonx.AppendString(dst, string(b)), nil
+	case opBytesBase64:
+		return appendBytesJSON(dst, v.Bytes(), BytesBase64), nil
+	case opBytesHex:
+		return appendBytesJSON(dst, v.Bytes(), BytesHex), nil
 	case opTime:
 		return appendTimeISO(dst, *ptrOf[time.Time](v), st.inModel > 0 || !st.jsonable)
+	case opDate:
+		d := ptrOf[Date](v)
+		if err := d.check(); err != nil {
+			return dst, err
+		}
+		return jsonx.AppendString(dst, d.String()), nil
+	case opTimeOfDay:
+		t := ptrOf[TimeOfDay](v)
+		if err := t.check(); err != nil {
+			return dst, err
+		}
+		return jsonx.AppendString(dst, t.String()), nil
 	case opDuration:
 		d := time.Duration(v.Int())
 		if st.outside() {
@@ -454,10 +470,14 @@ func (e *encoder) append(st *encState, dst []byte, v reflect.Value, inc, exc *pa
 		return e.elem.append(st, dst, reflect.ValueOf(a.optValuePtr()).Elem(), inc, exc)
 	case opSlice, opArray:
 		return e.appendList(st, dst, v, inc, exc)
+	case opSet:
+		return e.appendSet(st, dst, v)
 	case opMap:
 		return e.appendMap(st, dst, v, inc, exc)
 	case opStruct:
 		return e.appendStruct(st, dst, v, inc, exc)
+	case opUnion:
+		return e.appendUnion(st, dst, v, inc, exc)
 	}
 	return dst, fmt.Errorf("unknown encoder operation %d", e.op)
 }
@@ -524,6 +544,29 @@ func (e *encoder) isNull(v reflect.Value) bool {
 		return r.Kind() == reflect.Pointer && r.IsNil()
 	}
 	return false
+}
+
+// errEmptyUnion is the error of serializing a union that holds no member (the zero
+// value): decoding never produces one, and there is nothing to write.
+var errEmptyUnion = errors.New("the union holds no value")
+
+// appendUnion writes the member a union holds with that member's own encoder. The
+// member is picked by the held value's position, so no candidate is tried
+// (pydantic's union serializer tries each member's type check; a Go union knows its
+// member). include and exclude, exclude_none and the rest pass through: a union
+// is not a level of the value.
+func (e *encoder) appendUnion(st *encState, dst []byte, v reflect.Value, inc, exc *pathSet) ([]byte, error) {
+	var u unionValue
+	if v.CanAddr() {
+		u = v.Addr().Interface().(unionValue)
+	} else {
+		u = v.Interface().(unionValue)
+	}
+	i, held := u.unionGet()
+	if i == 0 {
+		return dst, errEmptyUnion
+	}
+	return e.members[i-1].append(st, dst, addressable(reflect.ValueOf(held)), inc, exc)
 }
 
 func (e *encoder) appendAny(st *encState, dst []byte, v reflect.Value, inc, exc *pathSet) ([]byte, error) {

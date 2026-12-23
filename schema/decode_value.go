@@ -18,6 +18,9 @@ import (
 func (d *decoder) decodeScalar(st *decState, dst reflect.Value, in any) {
 	cons := d.activeCons(st)
 	if s, ok := in.(string); ok {
+		if !strIsExact(d.kind) {
+			st.floor(exLax)
+		}
 		switch {
 		case d.kind == KindString && cons == nil:
 			dst.SetString(s)
@@ -43,6 +46,7 @@ func (d *decoder) decodeScalar(st *decState, dst reflect.Value, in any) {
 		d.decodeFloat(st, dst, in)
 	case KindString:
 		if b, ok := in.([]byte); ok {
+			st.floor(exLax)
 			if !utf8.Valid(b) {
 				st.add("string_unicode", in)
 				return
@@ -73,8 +77,20 @@ func (d *decoder) decodeScalar(st *decState, dst reflect.Value, in any) {
 		}
 		st.add("bytes_type", in)
 	case KindTime:
+		st.floor(exLax)
 		d.decodeTime(st, dst, in)
+	case KindEmail:
+		st.add("string_type", in)
+	case KindWebURL:
+		st.add("url_type", in)
+	case KindDate:
+		st.floor(exLax)
+		d.decodeDate(st, dst, in)
+	case KindTimeOfDay:
+		st.floor(exLax)
+		d.decodeTimeOfDay(st, dst, in)
 	case KindDuration:
+		st.floor(exLax)
 		d.decodeDuration(st, dst, in)
 	case KindUUID:
 		st.add("uuid_type", in)
@@ -85,6 +101,7 @@ func (d *decoder) decodeScalar(st *decState, dst reflect.Value, in any) {
 	case KindText:
 		st.add("string_type", in)
 	case KindEnum:
+		st.floor(exLax)
 		d.decodeEnum(st, dst, in)
 	default:
 		st.add("model_attributes_type", in)
@@ -98,12 +115,14 @@ func (d *decoder) decodeBool(st *decState, dst reflect.Value, in any) {
 	case bool:
 		dst.SetBool(x)
 	case int64:
+		st.floor(exLax)
 		if x != 0 && x != 1 {
 			st.add("bool_parsing", in)
 			return
 		}
 		dst.SetBool(x == 1)
 	case float64:
+		st.floor(exLax)
 		// a whole float inside the i64 range follows the int rule (float_as_int)
 		switch i, typ := floatAsInt(x); {
 		case typ != "":
@@ -152,12 +171,16 @@ func floatAsInt(f float64) (v int64, typ string) {
 // (decision D-027 D1).
 func (d *decoder) decodeInt(st *decState, dst reflect.Value, in any) {
 	iv, bv, ok := pyIntOf(in)
+	if _, isBool := in.(bool); isBool {
+		st.floor(exLax)
+	}
 	if !ok {
 		f, isFloat := in.(float64)
 		if !isFloat {
 			st.add("int_type", in)
 			return
 		}
+		st.floor(exLax)
 		var typ string
 		if iv, typ = floatAsInt(f); typ != "" {
 			st.add(typ, in)
@@ -225,12 +248,15 @@ func (d *decoder) decodeFloat(st *decState, dst reflect.Value, in any) {
 	case float64:
 		f = x
 	case int64:
+		st.floor(exStrict)
 		f = float64(x)
 	case bool:
+		st.floor(exLax)
 		if x {
 			f = 1
 		}
 	case *big.Int:
+		st.floor(exStrict)
 		var ok bool
 		if f, ok = bigToFloat(x); !ok {
 			st.add("float_type", in)
@@ -604,4 +630,16 @@ func (d *decoder) decodeLiteral(st *decState, dst reflect.Value, in any) {
 		}
 	}
 	fail()
+}
+
+// strIsExact reports whether a str input is an exact match for a node of the kind:
+// a str for a str, and for the types that pydantic validates with a plain function
+// (an IP address or network, an e-mail address, a custom text type), which does not
+// lower the exactness. Every other conversion of a str is a lax one.
+func strIsExact(k Kind) bool {
+	switch k {
+	case KindString, KindIP, KindPrefix, KindText, KindEmail:
+		return true
+	}
+	return false
 }

@@ -1,0 +1,71 @@
+[
+  {
+    "name": "get-foo",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "28"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "Listen to the Bar Fighters"
+    }
+  },
+  {
+    "name": "create-bar",
+    "status": 201,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "This didn't exist before"
+    }
+  },
+  {
+    "name": "get-bar",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "This didn't exist before"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "PUT"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

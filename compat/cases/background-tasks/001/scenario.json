@@ -1,0 +1,10 @@
+{
+  "source": "background_tasks/tutorial001",
+  "description": "write_notification in the background",
+  "requests": [
+    {"name":"send","method":"POST","path":"/send-notification/foo@example.com"},
+    {"name":"send-other","method":"POST","path":"/send-notification/bar"},
+    {"name":"no-email","method":"POST","path":"/send-notification/"},
+    {"name":"method-not-allowed","method":"GET","path":"/send-notification/foo"}
+  ]
+}

@@ -548,7 +548,7 @@ func scalarText(t *schema.Type, node any) (text string, errType string) {
 	}
 	frac := isFloat && strings.Contains(num, ".")
 	switch t.Kind {
-	case schema.KindString, schema.KindText, schema.KindBytes, schema.KindUUID, schema.KindIP, schema.KindPrefix, schema.KindURL:
+	case schema.KindString, schema.KindText, schema.KindBytes, schema.KindUUID, schema.KindIP, schema.KindPrefix, schema.KindURL, schema.KindDate, schema.KindTimeOfDay, schema.KindEmail, schema.KindWebURL:
 		return "", "string_type"
 	case schema.KindInt, schema.KindUint:
 		switch {

@@ -1,0 +1,9 @@
+{
+  "source": "response_directly/tutorial002",
+  "description": "a Response with an XML media type",
+  "requests": [
+    {"name":"legacy","method":"GET","path":"/legacy/"},
+    {"name":"redirect-slashes","method":"GET","path":"/legacy"},
+    {"name":"method-not-allowed","method":"POST","path":"/legacy/"}
+  ]
+}

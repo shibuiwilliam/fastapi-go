@@ -7,6 +7,10 @@
 // temporary file) with the filename, content type and headers, which the
 // framework closes when the request is done. A file field is required unless the
 // tag says ",optional".
+//
+// The size and the number of uploads are not limited unless you ask: a public server uses
+// fastapi.SafeLimits() (100 MiB body, 100 files, 1000 fields, 1 MiB per text part; see
+// examples/request-body-limits) or sets MaxBodySize, MaxFormFiles and the other form limits.
 package main
 
 import (
@@ -107,6 +111,49 @@ func tutorial002() *fastapi.App {
 		}
 		return map[string]any{"filenames": names}, nil
 	}, fastapi.Name("create_upload_files"))
+	fastapi.Get(app, "/", uploadForms, fastapi.Name("main"))
+	return app
+}
+
+// uploadForms is the HTML page of tutorials 002 and 003.
+func uploadForms(ctx context.Context, _ struct{}) (fastapi.Responder, error) {
+	content := `
+<body>
+<form action="/files/" enctype="multipart/form-data" method="post">
+<input name="files" type="file" multiple>
+<input type="submit">
+</form>
+<form action="/uploadfiles/" enctype="multipart/form-data" method="post">
+<input name="files" type="file" multiple>
+<input type="submit">
+</form>
+</body>
+    `
+	return fastapi.NewHTMLResponse(200, content), nil
+}
+
+// tutorial003: the same with descriptions (the description tag).
+func tutorial003() *fastapi.App {
+	app := fastapi.New()
+	fastapi.Post(app, "/files/", func(ctx context.Context, in struct {
+		Files [][]byte `file:"files" description:"Multiple files as bytes"`
+	}) (any, error) {
+		sizes := make([]int, len(in.Files))
+		for i, f := range in.Files {
+			sizes[i] = len(f)
+		}
+		return map[string]any{"file_sizes": sizes}, nil
+	}, fastapi.Name("create_files"))
+	fastapi.Post(app, "/uploadfiles/", func(ctx context.Context, in struct {
+		Files []*fastapi.UploadFile `file:"files" description:"Multiple files as UploadFile"`
+	}) (any, error) {
+		names := make([]string, len(in.Files))
+		for i, f := range in.Files {
+			names[i] = f.Filename
+		}
+		return map[string]any{"filenames": names}, nil
+	}, fastapi.Name("create_upload_files"))
+	fastapi.Get(app, "/", uploadForms, fastapi.Name("main"))
 	return app
 }
 
@@ -152,8 +199,14 @@ func saveApp(dir string) *fastapi.App {
 	return app
 }
 
+// tutorials maps the tutorial number to its app; a "-non-an" twin is the same
+// tutorial written without Annotated, which is the same app in Go.
 var tutorials = map[string]func() *fastapi.App{
-	"001": tutorial001, "001_02": tutorial00102, "001_03": tutorial00103, "002": tutorial002,
+	"001": tutorial001, "001-non-an": tutorial001,
+	"001_02": tutorial00102, "001_02-non-an": tutorial00102,
+	"001_03": tutorial00103, "001_03-non-an": tutorial00103,
+	"002": tutorial002, "002-non-an": tutorial002,
+	"003": tutorial003, "003-non-an": tutorial003,
 }
 
 func main() {

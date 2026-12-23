@@ -63,7 +63,7 @@ const (
 	outAny
 	// outResponder is a Responder: written as is, no response model.
 	outResponder
-	// outSeq is iter.Seq[T] or iter.Seq2[T, error]: a stream.
+	// outSeq is iter.Seq[T], iter.Seq2[T, error] or <-chan T: a stream.
 	outSeq
 )
 
@@ -74,6 +74,10 @@ type outInfo struct {
 	typ reflect.Type
 	// item is the element type of an outSeq, with a top-level pointer removed.
 	item reflect.Type
+	// rawItem is the element type of an outSeq as declared (a pointer is kept).
+	rawItem reflect.Type
+	// isChan: the stream is a receive channel, not an iterator function.
+	isChan bool
 }
 
 // routeEntry is one registered route, as FastAPI's APIRoute / APIWebSocketRoute
@@ -372,7 +376,9 @@ func analyzeOut(t reflect.Type) (outInfo, error) {
 		if err != nil {
 			return info, err
 		}
-		info.kind, info.item = outSeq, derefType(item)
+		info.kind, info.item, info.rawItem = outSeq, derefType(item), item
+	case t.Kind() == reflect.Chan && t.ChanDir()&reflect.RecvDir != 0:
+		info.kind, info.item, info.rawItem, info.isChan = outSeq, derefType(t.Elem()), t.Elem(), true
 	case t.Kind() == reflect.Chan || t.Kind() == reflect.UnsafePointer:
 		return info, fmt.Errorf("unsupported response type %s", reflectx.TypeString(t))
 	}

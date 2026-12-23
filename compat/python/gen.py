@@ -21,6 +21,12 @@ The specification app is the module variable "app" of either
     reference checkout (`make ref`; FASTAPI_REF overrides the location) and are
     never copied into this repository.
 
+Some tutorial apps read and write files in the working directory (log.txt of the
+background tasks, large-video-file.mp4 of the custom response page), so the generator
+changes into a temporary directory that holds large-video-file.mp4 with the bytes and the
+mtime that examples/custom-response/main_test.go gives its file (VIDEO and VIDEO_MTIME
+below), which makes last-modified and etag of the FileResponse cases reproducible.
+
 The record format and the header/body normalization mirror compat/golden
 (entry.go): lower-cased header names, volatile headers dropped, bodies stored
 as json / text / base64 / empty. A request header value may be a list, which
@@ -41,6 +47,7 @@ import importlib.util
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +60,11 @@ GOLDEN = COMPAT / "testdata" / "golden"
 
 # Keep in sync with volatileHeaders in compat/golden/entry.go.
 VOLATILE_HEADERS = {"date", "server", "connection", "keep-alive", "transfer-encoding"}
-REQUEST_KEYS = {"name", "method", "path", "headers", "json", "text", "skip", "unordered", "unordered_paths"}
+# The file the tutorials of custom_response stream and send (keep in sync with
+# examples/custom-response/main_test.go).
+VIDEO = b"0123456789abcdef" * 200
+VIDEO_MTIME = 1700000000
+REQUEST_KEYS = {"name", "method", "path", "headers", "json", "text", "skip", "unordered", "unordered_paths", "body_parts"}
 
 
 def load_source(source: str) -> Any:
@@ -114,6 +125,21 @@ def classify_body(content_type: str, data: bytes) -> dict[str, Any]:
         return {"type": "base64", "value": base64.b64encode(data).decode("ascii")}
 
 
+def body_from_parts(parts: list[dict[str, Any]]) -> bytes:
+    """Concatenate "body_parts" like compat/golden.BodyBytes."""
+    out = b""
+    for i, part in enumerate(parts):
+        if sum(k in part for k in ("text", "base64", "repeat")) != 1 or set(part) - {"text", "base64", "repeat"}:
+            raise SystemExit(f"body part {i}: want exactly one of text, base64, repeat")
+        if "text" in part:
+            out += part["text"].encode()
+        elif "base64" in part:
+            out += base64.b64decode(part["base64"], validate=True)
+        else:
+            out += part["repeat"]["text"].encode() * part["repeat"]["count"]
+    return out
+
+
 def run_request(client: Any, req: dict[str, Any]) -> dict[str, Any]:
     unknown = set(req) - REQUEST_KEYS
     if unknown:
@@ -129,6 +155,8 @@ def run_request(client: Any, req: dict[str, Any]) -> dict[str, Any]:
         kwargs["content"] = json.dumps(req["json"], separators=(",", ":"), ensure_ascii=False).encode()
         if not any(n.lower() == "content-type" for n, _ in pairs):
             kwargs["headers"] = [("Content-Type", "application/json"), *pairs]
+    elif "body_parts" in req:
+        kwargs["content"] = body_from_parts(req["body_parts"])
     elif "text" in req:
         kwargs["content"] = req["text"].encode()
     response = client.request(req["method"], req["path"], **kwargs)
@@ -181,8 +209,13 @@ def main() -> None:
         if missing:
             raise SystemExit(f"unknown case(s): {sorted(missing)}; known: {sorted(known)}")
         cases = [p for p in cases if case_name(p) in args.case]
-    for case in cases:
-        generate(case)
+    with tempfile.TemporaryDirectory() as tmp:
+        video = Path(tmp) / "large-video-file.mp4"
+        video.write_bytes(VIDEO)
+        os.utime(video, (VIDEO_MTIME, VIDEO_MTIME))
+        os.chdir(tmp)
+        for case in cases:
+            generate(case)
 
 
 if __name__ == "__main__":

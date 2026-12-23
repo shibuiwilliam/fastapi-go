@@ -30,21 +30,82 @@ type HTTPBasicCredentials struct {
 	Password string `json:"password"`
 }
 
-// HTTPAuthorizationCredentials are the scheme and credentials of an
-// Authorization header (FastAPI: HTTPAuthorizationCredentials).
-type HTTPAuthorizationCredentials struct {
-	Scheme      string `json:"scheme"`
+// HTTPCredentials are the scheme and the credentials of an Authorization header: what
+// [HTTPBearer] and [HTTPDigest] provide (FastAPI: HTTPAuthorizationCredentials, a pydantic
+// model with the same two fields).
+//
+// It is the part that a credentials type T of those schemes embeds, and where the redaction
+// of the secret lives: slog (LogValue) and fmt (every verb, String, GoString) show
+// "[REDACTED]" for Credentials, and a T that embeds HTTPCredentials gets those methods and
+// the JSON encoding {"scheme":...,"credentials":...} with it:
+//
+//	type AdminToken struct{ security.HTTPCredentials }
+//	type UserToken struct{ security.HTTPCredentials }
+//
+//	fastapi.ProvideSecurity(app, security.HTTPBearer[AdminToken]{SchemeName: "Admin"})
+//	fastapi.ProvideSecurity(app, security.HTTPBearer[UserToken]{SchemeName: "User"})
+//
+// T must have no fields besides the embedded HTTPCredentials (and no tag on it): the schemes
+// build a T from the Authorization header. Dependencies are keyed by type, so one T names
+// one scheme in an App; use another T for another scheme (FastAPI keys them by the
+// dependency function, so two instances of HTTPBearer never collide there). Use
+// [HTTPAuthorizationCredentials] when one scheme of a kind is enough.
+type HTTPCredentials struct {
+	// Scheme is the scheme as the client wrote it ("bearer", "Bearer", "BEARER").
+	Scheme string `json:"scheme"`
+	// Credentials is what follows the scheme, with white space removed from both ends: the
+	// token of a bearer, the parameters of a digest. It is a secret.
 	Credentials string `json:"credentials"`
 }
 
-// HTTPDigestCredentials are what [HTTPDigest] provides: the scheme and the parameters of a
-// Digest Authorization header, with the fields of [HTTPAuthorizationCredentials] (FastAPI
-// gives HTTPAuthorizationCredentials for HTTPDigest as for HTTPBearer).
+// HTTPAuthorizationCredentials is the credentials type of a scheme that needs no type of
+// its own (FastAPI: HTTPAuthorizationCredentials): the usual T of [HTTPBearer] and
+// [HTTPDigest]. Go has no default type argument, so the scheme is written
 //
-// It is a type of its own so that [HTTPBearer] and [HTTPDigest] can be registered in one app:
-// dependencies are keyed by type (docs/design/api.md, Q-12). Convert with
-// HTTPAuthorizationCredentials(c) where the shared type is wanted.
-type HTTPDigestCredentials HTTPAuthorizationCredentials
+//	fastapi.ProvideSecurity(app, security.DefaultHTTPBearer{})
+//	// the same: security.HTTPBearer[security.HTTPAuthorizationCredentials]{}
+//
+// and a handler or dependency declares the field
+//
+//	Creds *security.HTTPAuthorizationCredentials `security:""`
+//
+// Scheme and Credentials are the promoted fields of [HTTPCredentials], whose secret
+// redaction it has too. Build a value with [NewHTTPAuthorizationCredentials]. A type that
+// embeds HTTPCredentials prints as "security.HTTPCredentials{...}" with %#v (the promoted
+// GoString does not know the embedding type's name); %v, %+v and slog are not affected.
+type HTTPAuthorizationCredentials struct{ HTTPCredentials }
+
+// NewHTTPAuthorizationCredentials returns the credentials of an Authorization header with
+// the given scheme and credentials, for tests and for code that builds them by hand (the
+// literal needs the embedded HTTPCredentials spelt out).
+func NewHTTPAuthorizationCredentials(scheme, credentials string) HTTPAuthorizationCredentials {
+	return HTTPAuthorizationCredentials{HTTPCredentials{Scheme: scheme, Credentials: credentials}}
+}
+
+// DefaultHTTPBearer is HTTPBearer with the ready-made credentials type: the usual scheme,
+// written security.DefaultHTTPBearer{} instead of
+// security.HTTPBearer[security.HTTPAuthorizationCredentials]{} (Go has no default type
+// argument). It provides *[HTTPAuthorizationCredentials], so it cannot be registered next
+// to another scheme of that type; use HTTPBearer[T] with a type of your own for those.
+type DefaultHTTPBearer = HTTPBearer[HTTPAuthorizationCredentials]
+
+// DefaultHTTPDigest is HTTPDigest with the ready-made credentials type, like
+// [DefaultHTTPBearer]. It provides *[HTTPAuthorizationCredentials] too, so it cannot be
+// registered in the same App as DefaultHTTPBearer.
+type DefaultHTTPDigest = HTTPDigest[HTTPAuthorizationCredentials]
+
+// HTTPCredentialsType is the constraint on the credentials type T of [HTTPBearer] and
+// [HTTPDigest]: a struct that embeds [HTTPCredentials] and has nothing else (type
+// AdminToken struct{ security.HTTPCredentials }, or [HTTPAuthorizationCredentials]).
+type HTTPCredentialsType interface {
+	~struct{ HTTPCredentials }
+}
+
+// newCredentials is the *T of an Authorization header.
+func newCredentials[T HTTPCredentialsType](scheme, credentials string) *T {
+	c := T(struct{ HTTPCredentials }{HTTPCredentials{Scheme: scheme, Credentials: credentials}})
+	return &c
+}
 
 // HTTPBasic reads HTTP Basic credentials (FastAPI: HTTPBasic). It provides
 // *HTTPBasicCredentials; nil when DisableAutoError is set and the request has no
@@ -226,15 +287,16 @@ func b64Value(c byte) byte {
 	return 64
 }
 
-// HTTPBearer reads a bearer Authorization header (FastAPI: HTTPBearer). It
-// provides *HTTPAuthorizationCredentials: the scheme as the client wrote it and
-// the credentials after it.
+// HTTPBearer reads a bearer Authorization header (FastAPI: HTTPBearer). It provides *T:
+// the scheme as the client wrote it and the credentials after it. T is a struct that embeds
+// [HTTPCredentials], usually [HTTPAuthorizationCredentials]; a second bearer scheme in the
+// same App (another SchemeName) needs a type of its own, see [HTTPCredentials].
 //
 // A missing header, a header without credentials (or without a scheme) and a
 // scheme other than "bearer" (compared case-insensitively) are not authenticated:
 // the dependency fails with 401 {"detail":"Not authenticated"} and
 // WWW-Authenticate: Bearer, or, when DisableAutoError is set, provides nil.
-type HTTPBearer struct {
+type HTTPBearer[T HTTPCredentialsType] struct {
 	BearerFormat string // documented in OpenAPI only
 	SchemeName   string // default "HTTPBearer"
 	Description  string
@@ -252,13 +314,13 @@ type HTTPBearer struct {
 // MakeNotAuthenticatedError returns the error of a request without valid
 // credentials (FastAPI: make_not_authenticated_error): NotAuthenticatedError()
 // when set, else 401 "Not authenticated" with WWW-Authenticate: Bearer.
-func (s HTTPBearer) MakeNotAuthenticatedError() *fastapi.HTTPException {
+func (s HTTPBearer[T]) MakeNotAuthenticatedError() *fastapi.HTTPException {
 	return notAuthenticatedOr(s.NotAuthenticatedError, "Bearer")
 }
 
 // Authenticate implements fastapi.SecurityScheme. The result is nil, with a nil
 // error, when DisableAutoError is set and the request has no bearer token.
-func (s HTTPBearer) Authenticate(ctx context.Context, conn fastapi.HTTPConnection) (*HTTPAuthorizationCredentials, error) {
+func (s HTTPBearer[T]) Authenticate(ctx context.Context, conn fastapi.HTTPConnection) (*T, error) {
 	scheme, credentials, ok := authorizationCredentials(conn, "bearer")
 	if !ok {
 		if s.DisableAutoError {
@@ -266,27 +328,28 @@ func (s HTTPBearer) Authenticate(ctx context.Context, conn fastapi.HTTPConnectio
 		}
 		return nil, s.MakeNotAuthenticatedError()
 	}
-	return &HTTPAuthorizationCredentials{Scheme: scheme, Credentials: credentials}, nil
+	return newCredentials[T](scheme, credentials), nil
 }
 
 // SecuritySchemeName implements fastapi.SecurityScheme.
-func (s HTTPBearer) SecuritySchemeName() string { return schemeName(s.SchemeName, "HTTPBearer") }
+func (s HTTPBearer[T]) SecuritySchemeName() string { return schemeName(s.SchemeName, "HTTPBearer") }
 
 // OpenAPISecurityScheme implements fastapi.SecurityScheme: {"type": "http",
 // "scheme": "bearer", "bearerFormat": ...} (FastAPI: openapi.models.HTTPBearer).
-func (s HTTPBearer) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
+func (s HTTPBearer[T]) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
 	return &openapi.HTTPBearer{Description: s.Description, BearerFormat: s.BearerFormat}
 }
 
 // HTTPDigest reads a digest Authorization header without verifying it (FastAPI:
-// HTTPDigest). It provides *[HTTPDigestCredentials]: the scheme as the client wrote it and
-// the parameters after it (FastAPI: HTTPAuthorizationCredentials).
+// HTTPDigest). It provides *T: the scheme as the client wrote it and the parameters after it
+// (FastAPI: HTTPAuthorizationCredentials). T is as for [HTTPBearer]; give it a type of its
+// own to register a bearer and a digest scheme in one App.
 //
 // Like HTTPBearer, a missing header, one without parameters and one with another scheme
 // ("digest", compared case-insensitively) is 401 {"detail":"Not authenticated"} with
 // WWW-Authenticate: Digest, or nil with DisableAutoError. It does not check the digest
 // response (nonce, realm, hash): that is for the dependant, and FastAPI does not either.
-type HTTPDigest struct {
+type HTTPDigest[T HTTPCredentialsType] struct {
 	SchemeName  string // default "HTTPDigest"
 	Description string
 	// DisableAutoError provides nil instead of failing (FastAPI: auto_error=False).
@@ -299,12 +362,12 @@ type HTTPDigest struct {
 // MakeNotAuthenticatedError returns the error of a request without valid credentials
 // (FastAPI: make_not_authenticated_error): NotAuthenticatedError() when set, else 401
 // "Not authenticated" with WWW-Authenticate: Digest.
-func (s HTTPDigest) MakeNotAuthenticatedError() *fastapi.HTTPException {
+func (s HTTPDigest[T]) MakeNotAuthenticatedError() *fastapi.HTTPException {
 	return notAuthenticatedOr(s.NotAuthenticatedError, "Digest")
 }
 
 // Authenticate implements fastapi.SecurityScheme.
-func (s HTTPDigest) Authenticate(ctx context.Context, conn fastapi.HTTPConnection) (*HTTPDigestCredentials, error) {
+func (s HTTPDigest[T]) Authenticate(ctx context.Context, conn fastapi.HTTPConnection) (*T, error) {
 	scheme, credentials, ok := authorizationCredentials(conn, "digest")
 	if !ok {
 		if s.DisableAutoError {
@@ -312,15 +375,15 @@ func (s HTTPDigest) Authenticate(ctx context.Context, conn fastapi.HTTPConnectio
 		}
 		return nil, s.MakeNotAuthenticatedError()
 	}
-	return &HTTPDigestCredentials{Scheme: scheme, Credentials: credentials}, nil
+	return newCredentials[T](scheme, credentials), nil
 }
 
 // SecuritySchemeName implements fastapi.SecurityScheme.
-func (s HTTPDigest) SecuritySchemeName() string { return schemeName(s.SchemeName, "HTTPDigest") }
+func (s HTTPDigest[T]) SecuritySchemeName() string { return schemeName(s.SchemeName, "HTTPDigest") }
 
 // OpenAPISecurityScheme implements fastapi.SecurityScheme: {"type": "http", "scheme":
 // "digest"} (FastAPI: openapi.models.HTTPBase).
-func (s HTTPDigest) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
+func (s HTTPDigest[T]) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
 	return &openapi.HTTPBase{Description: s.Description, Scheme: "digest"}
 }
 
@@ -338,6 +401,6 @@ func authorizationCredentials(conn fastapi.HTTPConnection, want string) (scheme,
 
 var (
 	_ fastapi.SecurityScheme[*HTTPBasicCredentials]         = HTTPBasic{}
-	_ fastapi.SecurityScheme[*HTTPAuthorizationCredentials] = HTTPBearer{}
-	_ fastapi.SecurityScheme[*HTTPDigestCredentials]        = HTTPDigest{}
+	_ fastapi.SecurityScheme[*HTTPAuthorizationCredentials] = HTTPBearer[HTTPAuthorizationCredentials]{}
+	_ fastapi.SecurityScheme[*HTTPAuthorizationCredentials] = HTTPDigest[HTTPAuthorizationCredentials]{}
 )

@@ -1,0 +1,8 @@
+{
+  "source": "custom_response/tutorial006",
+  "description": "returning a RedirectResponse",
+  "requests": [
+    {"name":"redirect","method":"GET","path":"/typer"},
+    {"name":"method-not-allowed","method":"POST","path":"/typer"}
+  ]
+}

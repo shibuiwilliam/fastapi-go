@@ -1,0 +1,10 @@
+{
+  "source": "response_change_status_code/tutorial001",
+  "description": "status changed on the injected Response",
+  "requests": [
+    {"name":"get-foo","method":"PUT","path":"/get-or-create-task/foo"},
+    {"name":"create-bar","method":"PUT","path":"/get-or-create-task/bar"},
+    {"name":"get-bar","method":"PUT","path":"/get-or-create-task/bar"},
+    {"name":"method-not-allowed","method":"GET","path":"/get-or-create-task/foo"}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "source": "strict_content_type/tutorial001",
+  "description": "strict_content_type=False on the app",
+  "requests": [
+    {"name": "no-content-type", "method": "POST", "path": "/items/", "text": "{\"name\": \"Foo\", \"price\": 50.5}"},
+    {"name": "json", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":50.5}},
+    {"name": "text-plain", "method": "POST", "path": "/items/", "text": "{\"name\": \"Foo\", \"price\": 50.5}", "headers": {"Content-Type": "text/plain"}},
+    {"name": "empty-content-type", "method": "POST", "path": "/items/", "text": "{\"name\": \"Foo\", \"price\": 50.5}", "headers": {"Content-Type": ""}},
+    {"name": "json-charset", "method": "POST", "path": "/items/", "text": "{\"name\": \"Foo\", \"price\": 50.5}", "headers": {"Content-Type": "application/json; charset=utf-8"}},
+    {"name": "vendor-json", "method": "POST", "path": "/items/", "text": "{\"name\": \"Foo\", \"price\": 50.5}", "headers": {"Content-Type": "application/vnd.api+json"}},
+    {"name": "octet-stream", "method": "POST", "path": "/items/", "text": "{\"name\": \"Foo\", \"price\": 50.5}", "headers": {"Content-Type": "application/octet-stream"}},
+    {"name": "form-content-type", "method": "POST", "path": "/items/", "text": "name=Foo&price=1", "headers": {"Content-Type": "application/x-www-form-urlencoded"}},
+    {"name": "no-content-type-broken", "method": "POST", "path": "/items/", "text": "{broken"},
+    {"name": "no-content-type-array", "method": "POST", "path": "/items/", "text": "[1]"},
+    {"name": "no-content-type-empty", "method": "POST", "path": "/items/", "text": ""},
+    {"name": "no-content-type-invalid-item", "method": "POST", "path": "/items/", "text": "{\"name\": \"Foo\"}"},
+    {"name": "no-content-type-null", "method": "POST", "path": "/items/", "text": "null"},
+    {"name": "method-not-allowed", "method": "GET", "path": "/items/"}
+  ]
+}

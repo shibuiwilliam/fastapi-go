@@ -1,0 +1,8 @@
+{
+  "source": "custom_response/tutorial008",
+  "description": "StreamingResponse of a file-like object",
+  "requests": [
+    {"name":"main","method":"GET","path":"/"},
+    {"name":"method-not-allowed","method":"POST","path":"/"}
+  ]
+}

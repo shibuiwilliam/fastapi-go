@@ -22,7 +22,10 @@ COMPAT = Path(__file__).resolve().parent.parent
 REF_FASTAPI = Path(os.environ.get("FASTAPI_REF") or COMPAT.parent / ".ref" / "fastapi")
 
 # docs_src package -> directory of tests/test_tutorial, where the names differ.
-TEST_DIRS = {"path_operation_configuration": "test_path_operation_configurations"}
+TEST_DIRS = {
+    "path_operation_configuration": "test_path_operation_configurations",
+    "dependency_testing": "test_testing_dependencies",
+}
 
 
 def pages() -> list[str]:

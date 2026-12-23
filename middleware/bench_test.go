@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/middleware"
 )
 
@@ -80,6 +81,31 @@ func BenchmarkLayer(b *testing.B) {
 		r := httptest.NewRequest("GET", "https://example.com/", nil)
 		runBench(b, middleware.HTTPSRedirect()(benchHandler(small)), r)
 	})
+	b.Run("proxyheaders/none", func(b *testing.B) {
+		r := mk("", "", "")
+		r.RemoteAddr = "127.0.0.1:1234"
+		runBench(b, middleware.ProxyHeaders()(benchHandler(small)), r)
+	})
+	b.Run("proxyheaders/untrusted-peer", func(b *testing.B) {
+		r := mk("", "", "")
+		r.RemoteAddr = "203.0.113.9:1234"
+		r.Header.Set("X-Forwarded-For", "1.2.3.4")
+		r.Header.Set("X-Forwarded-Proto", "https")
+		runBench(b, middleware.ProxyHeaders()(benchHandler(small)), r)
+	})
+	b.Run("proxyheaders/trusted", func(b *testing.B) {
+		r := mk("", "", "")
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.Header.Set("X-Forwarded-For", "1.2.3.4, 10.0.0.2")
+		r.Header.Set("X-Forwarded-Proto", "https")
+		// The Info of the request is the one that the middleware changes: start from a clean one each time.
+		ci := &conninfo.Info{}
+		inner := middleware.ProxyHeaders(middleware.ProxyHeadersForwardedAllowIPs("127.0.0.1, 10.0.0.0/8"))(benchHandler(small))
+		runBench(b, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ci.Client, ci.Scheme = nil, ""
+			inner.ServeHTTP(w, r)
+		}), conninfo.With(r, ci))
+	})
 	b.Run("gzip/small-identity", func(b *testing.B) {
 		runBench(b, middleware.GZip()(benchHandler(small)), mk("", "gzip", ""))
 	})
@@ -120,4 +146,46 @@ func BenchmarkStack(b *testing.B) {
 	r.Header.Set("Origin", "https://example.org")
 	r.Header.Set("Accept-Encoding", "gzip")
 	runBench(b, h, r)
+}
+
+// The sessions: the signer alone, a request that does not use the session, one that reads it and one
+// that writes it.
+func BenchmarkSessions(b *testing.B) {
+	mw := middleware.SessionMiddleware("a-secret-that-is-long-enough-0123456789")
+	var cookie string
+	setH := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s := middleware.SessionOf(r)
+		_ = s.Set("user_id", 42)
+		_ = s.Set("name", "alice")
+	}))
+	rec := httptest.NewRecorder()
+	setH.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	cookie = strings.SplitN(strings.SplitN(rec.Header().Get("Set-Cookie"), ";", 2)[0], "=", 2)[1]
+
+	req := func() *http.Request {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("Cookie", "theme=dark; session="+cookie)
+		return r
+	}
+	b.Run("unused", func(b *testing.B) {
+		runBench(b, mw(benchHandler("{}")), req())
+	})
+	b.Run("read", func(b *testing.B) {
+		h := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = middleware.SessionOf(r).Get("user_id")
+			w.Header()["Content-Length"] = []string{"2"}
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte("{}"))
+		}))
+		runBench(b, h, req())
+	})
+	b.Run("write", func(b *testing.B) {
+		h := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = middleware.SessionOf(r).Set("seen", true)
+			w.Header()["Content-Length"] = []string{"2"}
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte("{}"))
+		}))
+		runBench(b, h, req())
+	})
 }

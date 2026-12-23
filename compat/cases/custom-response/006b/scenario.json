@@ -1,0 +1,7 @@
+{
+  "source": "custom_response/tutorial006b",
+  "description": "response_class=RedirectResponse and a str result",
+  "requests": [
+    {"name":"redirect","method":"GET","path":"/fastapi"}
+  ]
+}

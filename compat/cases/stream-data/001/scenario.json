@@ -1,0 +1,17 @@
+{
+  "source": "stream_data/tutorial001",
+  "description": "streaming strings and bytes with response_class=StreamingResponse",
+  "requests": [
+    {"name": "stream", "method": "GET", "path": "/story/stream"},
+    {"name": "stream-no-async", "method": "GET", "path": "/story/stream-no-async"},
+    {"name": "stream-no-annotation", "method": "GET", "path": "/story/stream-no-annotation"},
+    {"name": "stream-no-async-no-annotation", "method": "GET", "path": "/story/stream-no-async-no-annotation"},
+    {"name": "stream-bytes", "method": "GET", "path": "/story/stream-bytes"},
+    {"name": "stream-no-async-bytes", "method": "GET", "path": "/story/stream-no-async-bytes"},
+    {"name": "stream-no-annotation-bytes", "method": "GET", "path": "/story/stream-no-annotation-bytes"},
+    {"name": "stream-no-async-no-annotation-bytes", "method": "GET", "path": "/story/stream-no-async-no-annotation-bytes"},
+    {"name": "head", "method": "HEAD", "path": "/story/stream"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/story/stream"},
+    {"name": "not-found", "method": "GET", "path": "/story/nope"}
+  ]
+}

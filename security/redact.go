@@ -113,17 +113,26 @@ func (c HTTPBasicCredentials) Format(f fmt.State, verb rune) {
 	formatSecret(f, verb, "HTTPBasicCredentials", c.fields())
 }
 
-func (c HTTPAuthorizationCredentials) fields() []secretField {
+func (c HTTPCredentials) fields() []secretField {
 	return []secretField{{"Scheme", c.Scheme, false}, {"Credentials", c.Credentials, true}}
 }
 
-// LogValue implements slog.LogValuer: the credentials are [REDACTED].
-func (c HTTPAuthorizationCredentials) LogValue() slog.Value { return logGroup(c.fields()) }
+// LogValue implements slog.LogValuer: the credentials are [REDACTED]. A credentials type
+// that embeds HTTPCredentials has it too.
+func (c HTTPCredentials) LogValue() slog.Value { return logGroup(c.fields()) }
 
 // String is the fields in order with the credentials redacted.
-func (c HTTPAuthorizationCredentials) String() string { return plainString(c.fields()) }
+func (c HTTPCredentials) String() string { return plainString(c.fields()) }
 
 // GoString is Go syntax with the credentials redacted (%#v).
+func (c HTTPCredentials) GoString() string { return goSyntax("HTTPCredentials", c.fields()) }
+
+// Format implements fmt.Formatter: no verb shows the credentials.
+func (c HTTPCredentials) Format(f fmt.State, verb rune) {
+	formatSecret(f, verb, "HTTPCredentials", c.fields())
+}
+
+// GoString is Go syntax with the credentials redacted (%#v), named for this type.
 func (c HTTPAuthorizationCredentials) GoString() string {
 	return goSyntax("HTTPAuthorizationCredentials", c.fields())
 }
@@ -131,26 +140,6 @@ func (c HTTPAuthorizationCredentials) GoString() string {
 // Format implements fmt.Formatter: no verb shows the credentials.
 func (c HTTPAuthorizationCredentials) Format(f fmt.State, verb rune) {
 	formatSecret(f, verb, "HTTPAuthorizationCredentials", c.fields())
-}
-
-func (c HTTPDigestCredentials) fields() []secretField {
-	return []secretField{{"Scheme", c.Scheme, false}, {"Credentials", c.Credentials, true}}
-}
-
-// LogValue implements slog.LogValuer: the credentials are [REDACTED].
-func (c HTTPDigestCredentials) LogValue() slog.Value { return logGroup(c.fields()) }
-
-// String is the fields in order with the credentials redacted.
-func (c HTTPDigestCredentials) String() string { return plainString(c.fields()) }
-
-// GoString is Go syntax with the credentials redacted (%#v).
-func (c HTTPDigestCredentials) GoString() string {
-	return goSyntax("HTTPDigestCredentials", c.fields())
-}
-
-// Format implements fmt.Formatter: no verb shows the credentials.
-func (c HTTPDigestCredentials) Format(f fmt.State, verb rune) {
-	formatSecret(f, verb, "HTTPDigestCredentials", c.fields())
 }
 
 func (f OAuth2PasswordRequestForm) fields() []secretField {
@@ -210,7 +199,7 @@ func (f OAuth2PasswordRequestFormStrict) Format(s fmt.State, verb rune) {
 var (
 	_ slog.LogValuer = HTTPBasicCredentials{}
 	_ slog.LogValuer = HTTPAuthorizationCredentials{}
-	_ slog.LogValuer = HTTPDigestCredentials{}
+	_ slog.LogValuer = HTTPCredentials{}
 	_ slog.LogValuer = OAuth2PasswordRequestForm{}
 	_ slog.LogValuer = OAuth2PasswordRequestFormStrict{}
 )

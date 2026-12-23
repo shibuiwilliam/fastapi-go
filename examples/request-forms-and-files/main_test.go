@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
+
 	fastapi "github.com/shibuiwilliam/fastapi-go"
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
@@ -84,4 +86,11 @@ func TestFormLimits(t *testing.T) {
 			t.Errorf("%s: = %d %v", tc.name, code, got)
 		}
 	}
+}
+
+// TestGolden replays compat/cases/request-forms-and-files/* against the real FastAPI's answers
+// (status, headers, body and /openapi.json).
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "request-forms-and-files", tutorials, nil)
 }

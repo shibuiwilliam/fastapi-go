@@ -1,0 +1,142 @@
+[
+  {
+    "name": "release",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "7"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "1.2.3"
+    }
+  },
+  {
+    "name": "release-again",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "7"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "1.2.3"
+    }
+  },
+  {
+    "name": "release-github-404",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "release-after-error",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "7"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "1.2.3"
+    }
+  },
+  {
+    "name": "release-redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/release"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "post-method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "264"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/release": {
+            "get": {
+              "summary": "Read Release",
+              "operationId": "read_release_release_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+]

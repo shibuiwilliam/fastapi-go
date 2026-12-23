@@ -209,7 +209,7 @@ func fileForTextError(p *Param, f *datastructures.UploadFile, t *schema.Type, id
 	typ := "string_type"
 	if t != nil {
 		n := stripNullable(t)
-		if n.Kind == schema.KindSlice || n.Kind == schema.KindArray {
+		if n.Kind == schema.KindSlice || n.Kind == schema.KindArray || n.Kind == schema.KindSet {
 			n = stripNullable(n.Elem)
 		}
 		switch n.Kind {

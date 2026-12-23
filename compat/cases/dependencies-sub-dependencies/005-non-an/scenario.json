@@ -1,0 +1,27 @@
+{
+  "source": "dependencies/tutorial005_non_an",
+  "description": "sub-dependency query_extractor used by query_or_cookie_extractor (without Annotated)",
+  "requests": [
+    {"name": "cookie-only", "method": "GET", "path": "/items/", "headers": {"Cookie": "last_query=from_cookie"}},
+    {"name": "q-wins-over-cookie", "method": "GET", "path": "/items/?q=foo", "headers": {"Cookie": "last_query=from_cookie"}},
+    {"name": "nothing", "method": "GET", "path": "/items/"},
+    {"name": "q-only", "method": "GET", "path": "/items/?q=foo"},
+    {"name": "cookie-only-no-slash", "method": "GET", "path": "/items", "headers": {"Cookie": "last_query=from_cookie"}},
+    {"name": "q-no-slash", "method": "GET", "path": "/items?q=foo", "headers": {"Cookie": "last_query=from_cookie"}},
+    {"name": "q-empty-falls-back-to-cookie", "method": "GET", "path": "/items/?q=", "headers": {"Cookie": "last_query=from_cookie"}},
+    {"name": "q-empty-no-cookie", "method": "GET", "path": "/items/?q="},
+    {"name": "cookie-empty", "method": "GET", "path": "/items/", "headers": {"Cookie": "last_query="}},
+    {"name": "cookie-empty-q", "method": "GET", "path": "/items/?q=x", "headers": {"Cookie": "last_query="}},
+    {"name": "cookie-quoted", "method": "GET", "path": "/items/", "headers": {"Cookie": "last_query=\"quoted value\""}},
+    {"name": "cookie-percent-encoded-is-literal", "method": "GET", "path": "/items/", "headers": {"Cookie": "last_query=caf%C3%A9"}},
+    {"name": "other-cookie-ignored", "method": "GET", "path": "/items/", "headers": {"Cookie": "other=1"}},
+    {"name": "two-cookies", "method": "GET", "path": "/items/", "headers": {"Cookie": "other=1; last_query=second"}},
+    {"name": "cookie-twice-same-name", "method": "GET", "path": "/items/", "headers": {"Cookie": "last_query=first; last_query=second"}},
+    {"name": "q-twice", "method": "GET", "path": "/items/?q=a&q=b", "headers": {"Cookie": "last_query=c"}},
+    {"name": "q-unicode", "method": "GET", "path": "/items/?q=%E3%81%82"},
+    {"name": "extra-param-ignored", "method": "GET", "path": "/items/?foo=bar", "headers": {"Cookie": "last_query=c"}},
+    {"name": "post-method-not-allowed", "method": "POST", "path": "/items/"},
+    {"name": "not-found", "method": "GET", "path": "/users/"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

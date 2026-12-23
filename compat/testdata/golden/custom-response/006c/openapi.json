@@ -1,0 +1,20 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FastAPI",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/pydantic": {
+      "get": {
+        "summary": "Redirect Pydantic",
+        "operationId": "redirect_pydantic_pydantic_get",
+        "responses": {
+          "302": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    }
+  }
+}

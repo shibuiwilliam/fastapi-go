@@ -10,9 +10,11 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
@@ -28,6 +30,86 @@ import (
 func get(t *testing.T, name, target string) *fastapitest.Response {
 	t.Helper()
 	return fastapitest.New(t, tutorials[name](), fastapitest.RaiseServerExceptions(false)).Get(target)
+}
+
+// goldenPorts maps the cases of compat/cases/dependencies-with-yield to the apps of this
+// example. tutorial008c and 008d share one Go app: a cleanup cannot swallow an error here
+// (docs/compat.md). tutorial010b is the app with a client whose transport answers by itself
+// (the page's own test replaces the network with httpx's MockTransport the same way), and
+// the event-log cases are wrapped to record "send".
+func goldenPorts(t *testing.T) map[string]func() http.Handler {
+	app := func(mk func() *fastapi.App) func() http.Handler {
+		return func() http.Handler { return mk() }
+	}
+	// started runs the lifespan, as Starlette's TestClient does when it is used as a
+	// context manager (gen.py does): the GitHub client of tutorial010b is created at startup.
+	started := func(mk func() *fastapi.App) func() http.Handler {
+		return func() http.Handler {
+			a := mk()
+			if err := a.Startup(context.Background()); err != nil {
+				t.Errorf("Startup: %v", err)
+			}
+			t.Cleanup(func() {
+				if err := a.Shutdown(context.Background()); err != nil {
+					t.Errorf("Shutdown: %v", err)
+				}
+			})
+			return a
+		}
+	}
+	logged := func(mk func() (*fastapi.App, *Tracer)) func() http.Handler {
+		return func() http.Handler {
+			a, tr := mk()
+			return golden.WithSendLog(a, tr, "/log")
+		}
+	}
+	// startedLogged is logged and started: the lifespan dependency is created before the first request.
+	startedLogged := func(mk func() (*fastapi.App, *Tracer)) func() http.Handler {
+		return func() http.Handler {
+			a, tr := mk()
+			started(func() *fastapi.App { return a })()
+			return golden.WithSendLog(a, tr, "/log")
+		}
+	}
+	ports := map[string]func() http.Handler{
+		"008b": app(tutorial008b), "008c": app(tutorial008c), "008d": app(tutorial008d), "008e": app(tutorial008e),
+		"010b":          started(tutorial010bMocked),
+		"007-db":        logged(tutorial007Events),
+		"008-chain":     logged(tutorial008Events),
+		"008e-scopes":   logged(tutorial008eEvents),
+		"010c-lifespan": startedLogged(tutorial010cEvents),
+	}
+	for _, v := range []string{"008b", "008c", "008d", "008e", "010b"} {
+		ports[v+"-non-an"] = ports[v]
+	}
+	return ports
+}
+
+// tutorial010bMocked is tutorial010b whose GitHub client has a transport that answers: 200
+// with the latest release, except the third call, which is a 404 (raise_for_status fails).
+func tutorial010bMocked() *fastapi.App {
+	var calls atomic.Int32
+	return tutorial010bWith(roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.String() != "https://api.github.com/repos/fastapi/fastapi/releases/latest" {
+			return nil, fmt.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+		status, body := http.StatusOK, `{"tag_name": "1.2.3"}`
+		if calls.Add(1) == 3 {
+			status, body = http.StatusNotFound, `{"message": "Not Found"}`
+		}
+		return &http.Response{
+			StatusCode: status, Status: http.StatusText(status), Header: http.Header{"Content-Type": {"application/json"}},
+			Body: io.NopCloser(strings.NewReader(body)), Request: r,
+		}, nil
+	}))
+}
+
+// TestGolden replays compat/cases/dependencies-with-yield/* against the real FastAPI's
+// answers: status, headers, body and /openapi.json, and for the event-log cases the order
+// of the events around the response.
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "dependencies-with-yield", goldenPorts(t), nil)
 }
 
 func TestTutorial008bDependencyValue(t *testing.T) {

@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -8,7 +9,14 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
 
+// hasConstraints reports whether cs holds any tag, of the value or of its elements
+// (items_).
 func hasConstraints(cs *reflectx.Constraints) bool {
+	return cs.Items != nil || hasOwnConstraints(cs)
+}
+
+// hasOwnConstraints reports whether cs holds a tag of the value itself.
+func hasOwnConstraints(cs *reflectx.Constraints) bool {
 	return cs.Gt != nil || cs.Ge != nil || cs.Lt != nil || cs.Le != nil || cs.MultipleOf != nil ||
 		cs.MinLength != nil || cs.MaxLength != nil || cs.Pattern != nil || cs.Enum != nil
 }
@@ -23,6 +31,13 @@ const maxWrapperDepth = 16
 // so the wrappers are copied around a constrained copy of the element. The
 // canonical nodes are never modified: they are shared between all fields of
 // that type.
+//
+// The items_ tags (cs.Items) apply to the elements of a slice or array and to the
+// values of a map: the derived container gets a derived element node that carries
+// them (through pointers and Opt as well), so decoding, SetFromStrings and the JSON
+// Schema see them as the constraints of the element type, as in
+// list[Annotated[int, Field(gt=0)]]. The tags of the container itself stay on the
+// container node.
 func (c *compiler) constrain(s site, t *Type, cs *reflectx.Constraints, depth int) *Type {
 	if depth > maxWrapperDepth {
 		c.errorf(s, "type %v is a pointer chain too deep to apply constraints to", t.GoType)
@@ -37,11 +52,30 @@ func (c *compiler) constrain(s site, t *Type, cs *reflectx.Constraints, depth in
 		d.Elem = inner
 		return d
 	}
-	if err := checkConstraints(t, cs); err != nil {
-		c.errorf(s, "%v", err)
+	d := t.derive()
+	if hasOwnConstraints(cs) {
+		own := cs
+		if cs.Items != nil {
+			c2 := *cs
+			c2.Items = nil
+			own = &c2
+		}
+		if !c.constrainSelf(s, t, d, own) {
+			return nil
+		}
+	}
+	if cs.Items != nil && !c.constrainItems(s, d, cs.Items) {
 		return nil
 	}
-	d := t.derive()
+	return d
+}
+
+// constrainSelf applies the tags cs of the value itself to d, a copy of t.
+func (c *compiler) constrainSelf(s site, t, d *Type, cs *reflectx.Constraints) bool {
+	if err := checkConstraints(t, cs); err != nil {
+		c.errorf(s, "%v", err)
+		return false
+	}
 	d.Constraints = cs
 	// Compile the checks now: a bound that does not suit the type (a fraction on an
 	// integer, a pattern that does not compile) is a definition error, found with the
@@ -49,18 +83,46 @@ func (c *compiler) constrain(s site, t *Type, cs *reflectx.Constraints, depth in
 	plan, err := buildPlan(d)
 	if err != nil {
 		c.errorf(s, "%v", err)
-		return nil
+		return false
 	}
 	d.cons = plan
 	if cs.Enum != nil {
 		lit, err := parseLiteral(t, cs.Enum)
 		if err != nil {
 			c.errorf(s, "%v", err)
-			return nil
+			return false
 		}
 		d.Literal = lit
 	}
-	return d
+	return true
+}
+
+// constrainItems applies the items_ tags to the element type of d, a copy of a
+// container node. They are one level only (the parser rejects items_items_), and a
+// container is the only thing they suit: a scalar, a []byte or a struct has no
+// elements to constrain.
+func (c *compiler) constrainItems(s site, d *Type, items *reflectx.Constraints) bool {
+	switch d.Kind {
+	case KindSlice, KindArray, KindMap, KindSet:
+	default:
+		c.errorf(s, "the items_ tags (constraints of the elements) apply to a slice, an array, a set or a map, not to %v (%v)", d.GoType, d.Kind)
+		return false
+	}
+	sub := &compiler{}
+	elem := sub.constrain(s, d.Elem, items, 0)
+	for _, err := range sub.errs {
+		var ce *CompileError
+		if errors.As(err, &ce) {
+			c.errs = append(c.errs, &CompileError{GoType: ce.GoType, Field: ce.Field, Err: fmt.Errorf("items_ tags: %w", ce.Err)})
+		} else {
+			c.errs = append(c.errs, err)
+		}
+	}
+	if elem == nil {
+		return false
+	}
+	d.Elem = elem
+	return true
 }
 
 // checkConstraints reports a constraint tag that does not apply to the kind of
@@ -79,7 +141,7 @@ func checkConstraints(t *Type, cs *reflectx.Constraints) error {
 	inequality := numeric || t.Kind == KindTime || t.Kind == KindDuration
 	multiple := numeric || t.Kind == KindDuration
 	text := t.Kind == KindString || t.Kind == KindText
-	minLen := text || t.Kind == KindBytes || t.Kind == KindSlice || t.Kind == KindMap
+	minLen := text || t.Kind == KindBytes || t.Kind == KindSlice || t.Kind == KindMap || t.Kind == KindSet
 	maxLen := minLen || t.Kind == KindURL
 
 	if t.Kind == KindUnion {

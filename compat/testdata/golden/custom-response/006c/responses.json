@@ -1,0 +1,17 @@
+[
+  {
+    "name": "redirect",
+    "status": 302,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "https://docs.pydantic.dev/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  }
+]

@@ -80,9 +80,11 @@ func WithNamer(n Namer) SchemaOption {
 // WithFastAPIBytes makes a []byte schema what FastAPI generates,
 // {"type": "string", "contentMediaType": "application/octet-stream"}
 // (fastapi/_compat/v2.py:GenerateJsonSchema.bytes_schema), instead of pydantic's
-// {"type": "string", "format": "binary"}. The same value is used by the
-// request and the response schema; FastAPI adds "contentEncoding": "base64" only
-// when the model is configured so, which a Go model cannot be.
+// {"type": "string", "format": "binary"}. FastAPI adds "contentEncoding": "base64"
+// when the model is configured for it: val_json_bytes:"base64" in the request
+// (validation) schema and ser_json_bytes:"base64" in the response (serialization)
+// schema. Without the option, pydantic writes "format": "base64url" for a type
+// whose ser_json_bytes is "base64", in both schemas.
 func WithFastAPIBytes() SchemaOption {
 	return schemaOption(func(c *schemaConfig) { c.fastapiBytes = true })
 }

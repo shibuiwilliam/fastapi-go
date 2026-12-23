@@ -22,6 +22,7 @@ var jsFuzzBase = []reflect.Type{
 	reflect.TypeFor[JsDefaults](), reflect.TypeFor[JsConstrained](), reflect.TypeFor[JsContainers](),
 	reflect.TypeFor[Opt[int]](), reflect.TypeFor[JsDoc](), reflect.TypeFor[JsReplacedModel](), reflect.TypeFor[JsTree](), reflect.TypeFor[JsDict](),
 	reflect.TypeFor[JsAnon](), reflect.TypeFor[JsEmbedded](), reflect.TypeFor[JsOptModel](), reflect.TypeFor[JsTreeHolder](),
+	reflect.TypeFor[Union2[int, string]](), reflect.TypeFor[Union2[ugMCat, ugMDog]](), reflect.TypeFor[*Union3[JsInner, []JsInner, bool]](),
 }
 
 // jsFuzzType builds a type from the fuzz input: a base type wrapped in pointers, slices,

@@ -147,7 +147,7 @@ func sgForbidden() *fastapi.HTTPException {
 	return fastapi.NewHTTPException(http.StatusForbidden, "Not authenticated")
 }
 
-func sgBearer(path string, s security.HTTPBearer) sgEndpoint {
+func sgBearer(path string, s security.DefaultHTTPBearer) sgEndpoint {
 	return sgEndpoint{path: path, scheme: s, register: func(app *fastapi.App) {
 		fastapi.ProvideSecurity(app, s)
 		fastapi.Get(app, "/", func(_ context.Context, in struct {
@@ -182,10 +182,10 @@ func sgEndpoints() []sgEndpoint {
 
 func sgBaseEndpoints() []sgEndpoint {
 	return []sgEndpoint{
-		sgBearer("/bearer", security.HTTPBearer{}),
-		sgBearer("/bearer-noerror", security.HTTPBearer{DisableAutoError: true}),
-		sgBearer("/bearer-described", security.HTTPBearer{BearerFormat: "JWT", SchemeName: "MyBearer", Description: "A bearer token"}),
-		sgBearer("/bearer-403", security.HTTPBearer{SchemeName: "Bearer403", NotAuthenticatedError: sgForbidden}),
+		sgBearer("/bearer", security.DefaultHTTPBearer{}),
+		sgBearer("/bearer-noerror", security.DefaultHTTPBearer{DisableAutoError: true}),
+		sgBearer("/bearer-described", security.DefaultHTTPBearer{BearerFormat: "JWT", SchemeName: "MyBearer", Description: "A bearer token"}),
+		sgBearer("/bearer-403", security.DefaultHTTPBearer{SchemeName: "Bearer403", NotAuthenticatedError: sgForbidden}),
 		sgKey("/apikey", security.APIKeyHeader[keyHeader]{Name: "X-API-Key"}),
 		sgKey("/apikey-noerror", security.APIKeyHeader[keyHeader]{Name: "X-API-Key", DisableAutoError: true, SchemeName: "OptionalKey"}),
 		sgKey("/apikey-described", security.APIKeyHeader[keyHeader]{Name: "X-Token", SchemeName: "MyKey", Description: "An API key"}),

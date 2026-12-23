@@ -156,7 +156,16 @@ func MaxConcurrency(n int) ProvideOption {
 }
 
 // Concurrent marks the provider as I/O bound so that it may be resolved in
-// parallel with its siblings (FastAPI Go extension, CLAUDE.md §7).
+// parallel with its siblings (FastAPI Go extension, CLAUDE.md §7), without the
+// route opting in with ParallelDependencies. Only consecutive siblings that are
+// Concurrent run together; a sibling that is not keeps its place in the
+// sequence. An Override keeps the Concurrent of the provider it replaces. The
+// observable result is that of the sequential order, as for ParallelDependencies
+// (docs/design/api.md §5.2.6). A Concurrent provider overlaps with its Concurrent
+// siblings whatever the route's ParallelDependencies says, including false. Use it
+// for I/O-bound providers that do not write shared request state (Request.State is a
+// plain map: concurrent writes are a fatal error). The context the provider gets
+// lives as long as the request; only a failed earlier sibling cancels it.
 func Concurrent(enabled bool) ProvideOption {
 	return di.Concurrent(enabled)
 }
@@ -194,6 +203,11 @@ func ProvideValue[T any](r Registrar, v T) {
 // Routes that depend on T, directly or indirectly, document the scheme in
 // OpenAPI. The schemes of package security implement SecurityScheme. A nil
 // interface panics; a typed nil (a nil *MyScheme) is a Build error.
+//
+// A scheme that has a `Validate() error` method (every scheme of package security that has
+// something to configure does, see security.Validate) is checked here, and a configuration
+// error (an APIKeyHeader without a Name, an OAuth2PasswordBearer without a TokenURL) is a
+// Build error instead of a scheme that rejects or accepts every request by mistake.
 func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...ProvideOption) {
 	core.ProvideSecurity[T](r, s, opts...)
 }

@@ -1,0 +1,391 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FastAPI",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/users/me": {
+      "get": {
+        "summary": "Get User Me",
+        "operationId": "get_user_me_users_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/request": {
+      "get": {
+        "summary": "Get User Me Request",
+        "operationId": "get_user_me_request_users_me_request_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/request-explicit": {
+      "get": {
+        "summary": "Get User Me Request Explicit",
+        "operationId": "get_user_me_request_explicit_users_me_request_explicit_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/mixed": {
+      "get": {
+        "summary": "Get User Me Mixed",
+        "operationId": "get_user_me_mixed_users_me_mixed_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/both-scopes": {
+      "get": {
+        "summary": "Get User Me Both Scopes",
+        "operationId": "get_user_me_both_scopes_users_me_both_scopes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/error": {
+      "get": {
+        "summary": "Get User Me Error",
+        "operationId": "get_user_me_error_users_me_error_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/request-error": {
+      "get": {
+        "summary": "Get User Me Request Error",
+        "operationId": "get_user_me_request_error_users_me_request_error_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/stream": {
+      "get": {
+        "summary": "Get User Me Stream",
+        "operationId": "get_user_me_stream_users_me_stream_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/stream-request": {
+      "get": {
+        "summary": "Get User Me Stream Request",
+        "operationId": "get_user_me_stream_request_users_me_stream_request_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/background": {
+      "get": {
+        "summary": "Get User Me Background",
+        "operationId": "get_user_me_background_users_me_background_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/background-function": {
+      "get": {
+        "summary": "Get User Me Background Function",
+        "operationId": "get_user_me_background_function_users_me_background_function_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/invalid": {
+      "get": {
+        "summary": "Get User Me Invalid",
+        "operationId": "get_user_me_invalid_users_me_invalid_get",
+        "parameters": [
+          {
+            "name": "n",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "N"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exit-raises/function": {
+      "get": {
+        "summary": "Exit Raises Function",
+        "operationId": "exit_raises_function_exit_raises_function_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exit-raises/request": {
+      "get": {
+        "summary": "Exit Raises Request",
+        "operationId": "exit_raises_request_exit_raises_request_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exit-raises/function-after-handler-error": {
+      "get": {
+        "summary": "Exit Raises Function After Error",
+        "operationId": "exit_raises_function_after_error_exit_raises_function_after_handler_error_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exit-raises/request-after-handler-error": {
+      "get": {
+        "summary": "Exit Raises Request After Error",
+        "operationId": "exit_raises_request_after_error_exit_raises_request_after_handler_error_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exit-raises/runtime-error-function": {
+      "get": {
+        "summary": "Exit Boom Function",
+        "operationId": "exit_boom_function_exit_raises_runtime_error_function_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exit-raises/runtime-error-request": {
+      "get": {
+        "summary": "Exit Boom Request",
+        "operationId": "exit_boom_request_exit_raises_runtime_error_request_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exit-raises/both": {
+      "get": {
+        "summary": "Exit Raises Both",
+        "operationId": "exit_raises_both_exit_raises_both_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

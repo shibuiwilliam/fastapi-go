@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
+
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
@@ -84,4 +86,11 @@ func TestOptionalFormModel(t *testing.T) {
 	if code != 422 || fmt.Sprint(e["loc"]) != "[body age]" {
 		t.Fatalf("partial = %d %v", code, got)
 	}
+}
+
+// TestGolden replays compat/cases/request-form-models/* against the real
+// FastAPI's answers (status, headers, body and /openapi.json).
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "request-form-models", tutorials, blocked)
 }

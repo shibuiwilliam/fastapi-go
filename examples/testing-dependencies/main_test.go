@@ -2,11 +2,32 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
+
+// TestGolden replays compat/cases/dependencies-testing/* against the real FastAPI's answers
+// (status, headers, body and /openapi.json). The Python module sets
+// app.dependency_overrides when it is imported, so the apps are the ones with the override
+// in place; OpenAPI still documents the original dependency's parameters. 001 and
+// 001-non-an are the tutorial (the same Go app: the twins only differ in the use of
+// Annotated); 002-overrides has more overrides (overrides_test.go).
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	tutorial := func() http.Handler { return newTestApp() }
+	ports := map[string]func() http.Handler{
+		"001": tutorial, "001-non-an": tutorial,
+		"002-overrides": func() http.Handler {
+			app, log := overridesApp()
+			return golden.WithSendLog(app, log, "/log")
+		},
+	}
+	golden.RunPage(t, "../../compat", "dependencies-testing", ports, nil)
+}
 
 // The tests of docs_src/dependency_testing/tutorial001.py
 // (tests/test_tutorial/test_testing_dependencies/test_tutorial001.py): with the override

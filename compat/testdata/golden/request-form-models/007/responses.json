@@ -1,0 +1,337 @@
+[
+  {
+    "name": "person",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "88"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "contact": {
+          "contact_type": "person",
+          "name": "Rick"
+        },
+        "notification": null,
+        "token": "secret"
+      }
+    }
+  },
+  {
+    "name": "company",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "97"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "contact": {
+          "contact_type": "company",
+          "company_name": "Acme"
+        },
+        "notification": null,
+        "token": "secret"
+      }
+    }
+  },
+  {
+    "name": "person-email",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "contact": {
+          "contact_type": "person",
+          "name": "Rick"
+        },
+        "notification": {
+          "notification_type": "email",
+          "email": "rick@example.com"
+        },
+        "token": "secret"
+      }
+    }
+  },
+  {
+    "name": "company-sms",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "141"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "contact": {
+          "contact_type": "company",
+          "company_name": "Acme"
+        },
+        "notification": {
+          "notification_type": "sms",
+          "phone": "+123456789"
+        },
+        "token": "secret"
+      }
+    }
+  },
+  {
+    "name": "only-token",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "191"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "union_tag_not_found",
+            "loc": [
+              "body"
+            ],
+            "msg": "Unable to extract tag using discriminator 'contact_type'",
+            "input": {
+              "token": "secret"
+            },
+            "ctx": {
+              "discriminator": "'contact_type'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "incomplete-person",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "136"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "person",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "contact_type": "person",
+              "token": "secret"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "incomplete-sms",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "174"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "sms",
+              "phone"
+            ],
+            "msg": "Field required",
+            "input": {
+              "notification_type": "sms",
+              "token": "secret",
+              "contact_type": "person",
+              "name": "Rick"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unknown-contact",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "313"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "union_tag_invalid",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input tag 'alien' found using 'contact_type' does not match any of the expected tags: 'person', 'company'",
+            "input": {
+              "token": "secret",
+              "contact_type": "alien"
+            },
+            "ctx": {
+              "discriminator": "'contact_type'",
+              "tag": "alien",
+              "expected_tags": "'person', 'company'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unknown-notification",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "342"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "union_tag_invalid",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input tag 'fax' found using 'notification_type' does not match any of the expected tags: 'email', 'sms'",
+            "input": {
+              "token": "t",
+              "contact_type": "person",
+              "name": "R",
+              "notification_type": "fax"
+            },
+            "ctx": {
+              "discriminator": "'notification_type'",
+              "tag": "fax",
+              "expected_tags": "'email', 'sms'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-token",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "90"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "253"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "union_tag_not_found",
+            "loc": [
+              "body"
+            ],
+            "msg": "Unable to extract tag using discriminator 'contact_type'",
+            "input": {},
+            "ctx": {
+              "discriminator": "'contact_type'"
+            }
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  }
+]

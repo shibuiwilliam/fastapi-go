@@ -1,0 +1,14 @@
+{
+  "source": "server_sent_events/tutorial004",
+  "description": "resuming with Last-Event-ID",
+  "requests": [
+    {"name":"all","method":"GET","path":"/items/stream"},
+    {"name":"after-0","method":"GET","path":"/items/stream","headers":{"Last-Event-ID":"0"}},
+    {"name":"after-1","method":"GET","path":"/items/stream","headers":{"Last-Event-ID":"1"}},
+    {"name":"after-2","method":"GET","path":"/items/stream","headers":{"Last-Event-ID":"2"}},
+    {"name":"after-99","method":"GET","path":"/items/stream","headers":{"Last-Event-ID":"99"}},
+    {"name":"negative","method":"GET","path":"/items/stream","headers":{"Last-Event-ID":"-5"}},
+    {"name":"not-a-number","method":"GET","path":"/items/stream","headers":{"Last-Event-ID":"x"}},
+    {"name":"empty","method":"GET","path":"/items/stream","headers":{"Last-Event-ID":""}}
+  ]
+}

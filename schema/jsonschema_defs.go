@@ -161,20 +161,30 @@ func sameSet(a, b map[string]bool) bool {
 	return true
 }
 
-// remapRefs rewrites the "$ref" values of v in place.
+// remapRefs rewrites the references in v in place: the "$ref" values and, as pydantic's
+// remap_json_schema does, every string that is a reference (the values of a
+// discriminator's mapping).
 func remapRefs(v any, refs map[string]string) {
 	switch x := v.(type) {
 	case *Object:
-		if r, ok := getString(x, "$ref"); ok {
-			if to, ok := refs[r]; ok {
-				x.Set("$ref", to)
+		for k, e := range x.All() {
+			switch y := e.(type) {
+			case string:
+				if to, ok := refs[y]; ok {
+					x.Set(k, to)
+				}
+			default:
+				remapRefs(e, refs)
 			}
 		}
-		for _, e := range x.All() {
-			remapRefs(e, refs)
-		}
 	case []any:
-		for _, e := range x {
+		for i, e := range x {
+			if y, ok := e.(string); ok {
+				if to, ok := refs[y]; ok {
+					x[i] = to
+				}
+				continue
+			}
 			remapRefs(e, refs)
 		}
 	}

@@ -28,6 +28,10 @@ import (
 // (encoding.TextUnmarshaler) the constraints apply to the text, which is input when
 // it is a string, else the value's MarshalText, else the string itself.
 //
+// The constraint tags of the elements (items_gt and the like, P1-15) are those of
+// the element nodes, which Decoder and SetFromStrings check; ValidateValue does not
+// look into a slice or a map for them.
+//
 // Constraint tags that do not suit the type are rejected when the type is
 // compiled (Compile, CompileField), so a node that has constraints has valid ones.
 //
@@ -206,6 +210,14 @@ func (p *constraintPlan) checkValue(v reflect.Value, textInput any) *ErrorDetail
 		}
 		if p.minLen >= 0 && n < p.minLen {
 			return p.tooShort("Dictionary", n)
+		}
+	case KindSet:
+		n := v.Len()
+		if p.maxLen >= 0 && n > p.maxLen {
+			return p.tooLong("Set", -1)
+		}
+		if p.minLen >= 0 && n < p.minLen {
+			return p.tooShort("Set", n)
 		}
 	}
 	return nil

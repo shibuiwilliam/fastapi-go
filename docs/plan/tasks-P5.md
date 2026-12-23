@@ -32,7 +32,7 @@
     - 型付きのアイテムは compact で出す。型なしは jsonable で、Python の `json.dumps` 互換の区切り文字にし、NaN は null にする。
     - アイテムごとに Flush し、producer goroutine で背圧をかける。
   - DoD: stream-json-lines が一致する。
-- [~] **P5-06** Server-Sent Events — deps: P5-05 — agent: `impl`
+- [x] **P5-06** Server-Sent Events — deps: P5-05 — agent: `impl`（2026-12-24 完了。レビュー済み（承認）。指摘を修正済み。SSE のワイヤ形式は実物の FastAPI と byte 一致）
   - 内容:
     - `EventSourceResponse`、`ServerSentEvent`（event / id の単一行検証、retry ≥ 0、data と raw_data は排他）、`FormatSSEEvent`。
     - keepalive: 15 秒ごとに `": ping\n\n"` を送る。
@@ -51,14 +51,14 @@
     - additional-status-codes、response-directly。
     - custom-response: default_response_class、HTMLResponse などで非 Responder の値を描画する。
   - DoD: 各 advanced ページが一致する。
-- [ ] **P5-09** チュートリアル互換テスト（バッチ 2） — deps: P5-01〜P5-08 — agent: `test`
+- [x] **P5-09** チュートリアル互換テスト（バッチ 2） — deps: P5-01〜P5-08 — agent: `test`（2026-12-24 完了。バッチ 2: 8 ページ・36 ケース・585 リクエスト。request-form-models 006/007 は P2-17 待ち）
   - 内容: 次のページを `examples/` に移植し、golden と比較する。
     - request-forms、request-files、request-forms-and-files、request-form-models
     - background-tasks、stream-json-lines、server-sent-events
     - custom-response、response-cookies、response-headers、response-change-status-code
     - request-body-limits、strict-content-type、stream-data、json-base64-bytes
   - DoD: golden が一致する。
-- [~] **P5-10** `[]byte` の base64 JSON 表現 — deps: P1-08 — agent: `impl`
+- [x] **P5-10** `[]byte` の base64 JSON 表現 — deps: P1-08 — agent: `impl`（2026-12-24 完了。レビュー済み。major（Punycode の計算量・Set の要素型）を修正済み）
   - 内容: Pydantic の `val_json_bytes` / `ser_json_bytes` に相当するタグ（`format:"base64"`）を実装し、schema に `contentEncoding` を出す。
   - DoD: json-base64-bytes が一致する。
 - [x] **P5-11** `SafeLimits()`（opt-in の安全な上限） — deps: P5-02, P5-01 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-073）

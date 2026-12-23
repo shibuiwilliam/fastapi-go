@@ -1,0 +1,15 @@
+{
+  "source": "request_form_models/tutorial003",
+  "description": "several form models and a form field",
+  "requests": [
+    {"name": "ok", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "name=Rick&tags=python&tags=fastapi&token=secret"},
+    {"name": "no-tags", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "name=Rick&token=secret"},
+    {"name": "empty-tags", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "name=Rick&tags=&token=secret"},
+    {"name": "no-token", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "name=Rick"},
+    {"name": "no-name", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=t"},
+    {"name": "no-body", "method": "POST", "path": "/profiles/"},
+    {"name": "json", "method": "POST", "path": "/profiles/", "json": {"name":"Rick","token":"t"}},
+    {"name": "extra", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "name=R&token=t&zzz=1"},
+    {"name": "multipart", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "multipart/form-data; boundary=----fastapi-go-boundary"}, "body_parts": [{"text": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nRick\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"tags\"\r\n\r\na\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"tags\"\r\n\r\nb\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"token\"\r\n\r\nt\r\n------fastapi-go-boundary--\r\n"}]}
+  ]
+}

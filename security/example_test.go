@@ -56,7 +56,7 @@ type exampleUser struct{ Name string }
 func Example_scopes() {
 	granted := map[string][]string{"alice-token": {"items"}, "bob-token": {"items", "read"}}
 	app := fastapi.New()
-	fastapi.ProvideSecurity(app, security.HTTPBearer{})
+	fastapi.ProvideSecurity(app, security.DefaultHTTPBearer{})
 	fastapi.Provide(app, func(_ context.Context, in struct {
 		Creds  *security.HTTPAuthorizationCredentials `security:""`
 		Scopes fastapi.SecurityScopes
@@ -87,4 +87,37 @@ func Example_scopes() {
 	// Output:
 	// 401 Bearer scope="items read" {"detail":"Not enough permissions"}
 	// 200  {"name":"bob-token"}
+}
+
+type exampleAdminToken struct{ security.HTTPCredentials }
+
+// Dependencies are keyed by type, so a second bearer scheme in the same App needs a
+// credentials type of its own: a struct that embeds security.HTTPCredentials (which also
+// redacts the secret in logs). The first scheme uses the ready-made
+// security.HTTPAuthorizationCredentials.
+func ExampleHTTPBearer_second() {
+	app := fastapi.New()
+	fastapi.ProvideSecurity(app, security.DefaultHTTPBearer{})
+	fastapi.ProvideSecurity(app, security.HTTPBearer[exampleAdminToken]{SchemeName: "AdminBearer"})
+	fastapi.Get(app, "/user", func(_ context.Context, in struct {
+		Creds *security.HTTPAuthorizationCredentials `security:""`
+	}) (string, error) {
+		return "user " + in.Creds.Credentials, nil
+	}, fastapi.Name("user"))
+	fastapi.Get(app, "/admin", func(_ context.Context, in struct {
+		Creds *exampleAdminToken `security:""`
+	}) (string, error) {
+		return "admin " + in.Creds.Credentials, nil
+	}, fastapi.Name("admin"))
+
+	for _, path := range []string{"/user", "/admin"} {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("Authorization", "Bearer tok")
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, r)
+		fmt.Println(rec.Code, rec.Body)
+	}
+	// Output:
+	// 200 "user tok"
+	// 200 "admin tok"
 }

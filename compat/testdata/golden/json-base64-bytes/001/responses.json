@@ -1,0 +1,389 @@
+[
+  {
+    "name": "post",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "50"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "description": "A file",
+        "content": "Hello, World!"
+      }
+    }
+  },
+  {
+    "name": "get",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "45"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "description": "A plumbus",
+        "data": "aGVsbG8="
+      }
+    }
+  },
+  {
+    "name": "in-out",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "57"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "description": "A plumbus",
+        "data": "SGVsbG8sIFdvcmxkIQ=="
+      }
+    }
+  },
+  {
+    "name": "post-no-padding",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "45"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "description": "d",
+        "content": "Hello, World!"
+      }
+    }
+  },
+  {
+    "name": "post-urlsafe",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "post-not-base64",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "232"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bytes_invalid_encoding",
+            "loc": [
+              "body",
+              "data"
+            ],
+            "msg": "Data should be valid base64: Invalid symbol 32, offset 3.",
+            "input": "not base64!",
+            "ctx": {
+              "encoding": "base64",
+              "encoding_error": "Invalid symbol 32, offset 3."
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "post-plain-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "216"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bytes_invalid_encoding",
+            "loc": [
+              "body",
+              "data"
+            ],
+            "msg": "Data should be valid base64: Invalid input length: 5",
+            "input": "Hello",
+            "ctx": {
+              "encoding": "base64",
+              "encoding_error": "Invalid input length: 5"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "post-int",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bytes_type",
+            "loc": [
+              "body",
+              "data"
+            ],
+            "msg": "Input should be a valid bytes",
+            "input": 5
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "post-null",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "107"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bytes_type",
+            "loc": [
+              "body",
+              "data"
+            ],
+            "msg": "Input should be a valid bytes",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "post-missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "data"
+            ],
+            "msg": "Field required",
+            "input": {
+              "description": "d"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "post-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "32"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "description": "d",
+        "content": ""
+      }
+    }
+  },
+  {
+    "name": "post-non-utf8",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "in-out-urlsafe",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "37"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "description": "d",
+        "data": "_-8_-A=="
+      }
+    }
+  },
+  {
+    "name": "in-out-no-padding",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "33"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "description": "d",
+        "data": "AQID"
+      }
+    }
+  },
+  {
+    "name": "in-out-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "29"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "description": "d",
+        "data": ""
+      }
+    }
+  },
+  {
+    "name": "in-out-bad",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "224"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bytes_invalid_encoding",
+            "loc": [
+              "body",
+              "data"
+            ],
+            "msg": "Data should be valid base64: Invalid symbol 37, offset 0.",
+            "input": "%%%",
+            "ctx": {
+              "encoding": "base64",
+              "encoding_error": "Invalid symbol 37, offset 0."
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

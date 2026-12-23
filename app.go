@@ -4,6 +4,7 @@ package fastapi
 
 import (
 	"context"
+	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/core"
 	"github.com/shibuiwilliam/fastapi-go/openapi"
@@ -439,6 +440,20 @@ func Webhooks(r *APIRouter) AppOption {
 	return core.Webhooks(r)
 }
 
+// BackgroundWorkers limits how many BackgroundTasks lists run at the same time (FastAPI
+// Go extension; FastAPI runs every task as soon as its response is sent, without a
+// limit). The tasks of one response still run one after the other, in the order they
+// were added; the limit is on the number of responses whose tasks are running. A
+// response that finds all n workers busy waits for a free one, so its tasks, and the
+// request-scoped cleanups of its dependencies, run later. Shutdown waits for the queued
+// ones as well, and when the wait is given up the tasks still queued start with an
+// already cancelled context. Only task lists are limited: the cleanups of a request
+// that has no background tasks (dependencies with yield) are never queued behind them.
+// n <= 0 means no limit, which is the default.
+func BackgroundWorkers(n int) AppOption {
+	return core.BackgroundWorkers(n)
+}
+
 // MaxBodySize limits the request body size in bytes (FastAPI: max_body_size=). It is
 // accepted by New, NewRouter, IncludeRouter and the routes (AddRoute included); the
 // innermost one that is set wins, a mounted App inherits the one of its parent, and 0
@@ -472,6 +487,49 @@ func MaxFormFiles(n int) Option {
 // form_limits={"max_part_size": n}).
 func MaxFormPartSize(n int64) Option {
 	return core.MaxFormPartSize(n)
+}
+
+// SafeLimits sets request limits that suit a public Go server, for the ones that the App
+// does not set itself (FastAPI Go extension; FastAPI has no such option). Without it the
+// defaults stay FastAPI's: no limit on the body, and Starlette's 1000 files, 1000 fields and
+// 1 MiB per text part for a form.
+//
+// What it sets, and what each value protects:
+//
+//   - MaxBodySize 100 MiB: the whole body of every route, files and fields together
+//     (the only limit on the size of an uploaded file, which has no limit of its own).
+//     An over-limit Content-Length is answered with 413 "Content Too Large" and a body that
+//     grows over it while it is read with 413 {"detail":"Content Too Large"}. A route or a
+//     router that expects larger bodies sets its own MaxBodySize.
+//   - MaxFormFiles 100 (Starlette: 1000): every uploaded file is spooled to a temporary file
+//     and an open file descriptor until the request ends, and the form is parsed before the
+//     dependencies run, so even an unauthenticated client makes the server hold up to this
+//     many descriptors per request; 1000 is the whole default descriptor limit of a typical
+//     Linux process. More files is 400 "Too many files. Maximum number of files is 100.".
+//   - MaxFormFields 1000 (the same as Starlette, made explicit): the number of non-file
+//     fields of a form, which bounds the CPU and memory of parsing a form of tiny fields.
+//     More is 400 "Too many fields. Maximum number of fields is 1000.".
+//   - MaxFormPartSize 1 MiB (the same as Starlette, made explicit): the size of one text
+//     part of a form, which is held in memory. More is 400 "Part exceeded maximum size of
+//     1024KB.". It does not apply to files.
+//
+// 100 MiB is a limit for uploads. A JSON or urlencoded body is read into memory whole, so
+// the same value is also what one request may make the server buffer: 100 concurrent
+// requests are up to 10 GiB. A route or router that does not take uploads should set a
+// small MaxBodySize of its own (a JSON API: a few hundred KiB at most), and a server that
+// holds many connections should do so as the rule, not the exception.
+//
+// To go back to no practical limit after SafeLimits, write MaxBodySize(math.MaxInt64) at
+// the App level (0 allows only an empty body and a negative value is a Build error; there
+// is no "unset"). The same goes for the form limits: give a large value.
+//
+// A limit that the App sets itself (MaxBodySize, MaxFormFiles, MaxFormFields,
+// MaxFormPartSize given to New, in any order relative to SafeLimits) is kept, a router, an
+// include or a route that sets one overrides it as usual, and a mounted App inherits the
+// body limit. Only the App level is affected: a form limit of a router or a route is
+// resolved from its own settings, then the App's.
+func SafeLimits() AppOption {
+	return core.SafeLimits()
 }
 
 // Prefix sets a path prefix (FastAPI: APIRouter(prefix=), include_router(prefix=)).
@@ -556,8 +614,27 @@ func OperationID(id string) RouteOption {
 }
 
 // ParallelDependencies resolves independent sibling dependencies concurrently
-// (FastAPI Go extension, CLAUDE.md §7). Error and cleanup order stay in
-// declaration order.
+// (FastAPI Go extension, CLAUDE.md §7; FastAPI resolves them one after the other,
+// which stays the default). The response, the 422 details, the error that is
+// reported (the first failure in declaration order) and the order of the cleanups
+// are those of the sequential order; what changes is that the providers of
+// siblings overlap in time, so their side effects have no fixed order, and a
+// sibling after a failed one may already have run (its context is cancelled and it
+// is cleaned up). Dependencies that use the shared *Response or *BackgroundTasks,
+// a nocache use, and limited (MaxConcurrency) dependencies with a Cleanup keep
+// their place in the sequence. Code that touches state shared by the request
+// (Request.State, your own variables) must synchronize it. It pays off when the
+// dependencies wait for I/O; for dependencies that only compute, the goroutines
+// cost more than they save. See docs/design/api.md §5.2.6.
+//
+// Risk of opting in for the whole App: the providers of siblings run in separate
+// goroutines, so two of them writing the map of Request.State (req.State()["user"] = u)
+// is a "fatal error: concurrent map writes" that cannot be recovered, and a provider
+// that takes a *Request must not call BodyBytes, FormData or JSON. Prefer marking the
+// I/O-bound providers that do not share request state with Concurrent(true). The
+// context a provider gets lives as long as the request; only an earlier sibling's
+// failure cancels it. ParallelDependencies(false) does not turn off the providers that
+// are Concurrent: they overlap when the route option is false too.
 func ParallelDependencies(enabled bool) Option {
 	return core.ParallelDependencies(enabled)
 }
@@ -948,3 +1025,127 @@ type Union7[A, B, C, D, E, F, G any] = schema.Union7[A, B, C, D, E, F, G]
 //
 // See [schema.Union8] for the methods.
 type Union8[A, B, C, D, E, F, G, H any] = schema.Union8[A, B, C, D, E, F, G, H]
+
+// Set is an unordered collection of distinct values (pydantic: set[T]). It is a Go
+// map so that membership is a lookup, and it compiles to KindSet: a JSON array whose
+// items are validated one by one, with the duplicates dropped (a repeated item is not
+// an error), documented as {"type": "array", "items": ..., "uniqueItems": true}.
+// Writing a set sorts its items (numbers by value, strings by their bytes, anything
+// else by its JSON text), where Python's order of a set is undefined.
+//
+// The error of a value that is not a list is set_type; min_length and max_length count
+// the distinct items, as pydantic does (field_type "Set"), and the items_ tags
+// constrain each item. T is the item type, which must be comparable.
+//
+// Declare it as the type itself, schema.Set[string] (or fastapi.Set), not as a defined
+// type of your own: a defined type has none of the identity the compiler looks for.
+//
+// See [schema.Set] for the methods.
+type Set[T comparable] = schema.Set[T]
+
+// NewSet returns a set of the items.
+func NewSet[T comparable](items ...T) Set[T] {
+	return schema.NewSet[T](items...)
+}
+
+// Date is a calendar date without a time or a zone (pydantic: datetime.date). It
+// compiles to KindDate, is read from "2006-01-02" (or from a datetime at exactly
+// midnight, or a Unix timestamp of a whole day, as pydantic's lax date does) and
+// written as "2006-01-02". The JSON Schema is {"type": "string", "format": "date"}.
+// The zero value is not a valid date (month 0), and writing a value that is not a date is
+// an error. Unlike pydantic's date, the type takes no gt, ge, lt or le tag.
+//
+// See [schema.Date] for the methods.
+type Date = schema.Date
+
+// DateOf returns the date of t in t's own zone.
+func DateOf(t time.Time) Date {
+	return schema.DateOf(t)
+}
+
+// ParseDate reads a date as pydantic's lax date validator reads a str. The error is
+// the message of the pydantic error.
+func ParseDate(s string) (Date, error) {
+	return schema.ParseDate(s)
+}
+
+// TimeOfDay is a time of day, with an optional UTC offset (pydantic: datetime.time).
+// It compiles to KindTimeOfDay, is read from "15:04:05" with an optional fraction
+// (up to 6 digits are kept) and an optional "Z" or offset, or from a number of
+// seconds (which gives UTC, as pydantic does), and is written in isoformat(): the
+// fraction is six digits when it is not zero, and a zone is "Z" for 0 or "+01:00".
+// The JSON Schema is {"type": "string", "format": "time"}.
+//
+// See [schema.TimeOfDay] for the methods.
+type TimeOfDay = schema.TimeOfDay
+
+// ParseTimeOfDay reads a time as pydantic's lax time validator reads a str.
+func ParseTimeOfDay(s string) (TimeOfDay, error) {
+	return schema.ParseTimeOfDay(s)
+}
+
+// Email is an email address that was validated and normalized the way pydantic's
+// EmailStr does (pydantic validate_email, which calls the email-validator package
+// without the DNS checks). It compiles to KindEmail and is documented as
+// {"type": "string", "format": "email"}. A "Name <addr>" form is accepted and the name
+// dropped; the domain is lower-cased, a quoted local part that needs no quotes is
+// unquoted, and the local part of the role names of RFC 2142 (postmaster, info ...) is
+// lower-cased. A value that is not an address is the error value_error with the message
+// "value is not a valid email address: <reason>", the reason being email-validator's.
+//
+// The check is a port of email-validator 2.4 (syntax.py, validate_email.py) written
+// with the standard library only. It follows the package for every address made of
+// ASCII, and for the local part and the domain in Unicode as far as the categories of
+// the unicode package go. Not reproduced: Unicode NFC normalization, the IDNA 2008
+// tables (idna.alabel / idna.decode), and the exact Unicode character names in the
+// messages (a table of the usual ones is built in); see docs/compat.md.
+//
+// See [schema.Email] for the methods.
+type Email = schema.Email
+
+// ParseEmail validates and normalizes an address as EmailStr does. The error is the
+// pydantic message.
+func ParseEmail(s string) (Email, error) {
+	return schema.ParseEmail(s)
+}
+
+// HTTPURL is a web address that was parsed and normalized as pydantic's HttpUrl does:
+// the scheme is http or https, the host is required, and the text is at most 2083
+// characters. The value is the normalized text (the host in lower case or Punycode, a
+// default port and the dots of the path removed, an empty path "/", what needs it
+// percent-encoded; the rules of the WHATWG URL standard that pydantic-core's url crate
+// follows). It compiles to KindWebURL and is documented as
+// {"type": "string", "format": "uri", "minLength": 1, "maxLength": 2083}.
+//
+// The validation is about syntax, not safety: it is no defence against server-side request
+// forgery. Loopback, link-local and private addresses, "localhost", and the abbreviated IPv4
+// notations that normalize to them ("http://0x7f.1/" is "http://127.0.0.1/") are all accepted;
+// check the host before the server fetches the address.
+//
+// The errors are pydantic's: url_too_long (the input has more than 2083 bytes),
+// url_parsing (with the message of the url crate in ctx.error), url_scheme and, for a
+// value that is not a string, url_type.
+//
+// See [schema.HTTPURL] for the methods.
+type HTTPURL = schema.HTTPURL
+
+// AnyURL is a URL of any scheme, parsed and normalized as pydantic's AnyUrl does. It
+// is HTTPURL without the scheme and length limits, and the host may be missing
+// ("mailto:a@b.c"). KindWebURL; {"type": "string", "format": "uri", "minLength": 1}. There
+// is no limit on the length, as in pydantic, so a program that must bound its input checks
+// the length of the request first. Like HTTPURL it is not a defence against server-side
+// request forgery.
+//
+// See [schema.AnyURL] for the methods.
+type AnyURL = schema.AnyURL
+
+// ParseHTTPURL validates and normalizes an address as HttpUrl does. The error is the
+// pydantic message.
+func ParseHTTPURL(s string) (HTTPURL, error) {
+	return schema.ParseHTTPURL(s)
+}
+
+// ParseAnyURL validates and normalizes an address as AnyUrl does.
+func ParseAnyURL(s string) (AnyURL, error) {
+	return schema.ParseAnyURL(s)
+}

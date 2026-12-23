@@ -4,7 +4,6 @@ package schema
 
 import (
 	"bytes"
-	"errors"
 	"reflect"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
@@ -65,21 +64,6 @@ func isUnionShape(t reflect.Type) bool {
 		i.Name == "i" && i.Type == reflect.TypeFor[uint8]() && i.PkgPath == schemaPkgPath &&
 		n.Name == "_" && n.Type == reflect.TypeFor[[0]func()]()
 }
-
-// errUnionDecode is returned where a union would be decoded: the decoder of
-// unions is the task P1-19.
-var errUnionDecode = errors.New("decoding a union is not implemented yet (P1-19)")
-
-// errUnionParam is the error of a union filled from a string source (a query,
-// header, cookie or path value): the parameter compiler rejects such a field at
-// Build time until P2-17 implements it, so this is only seen by direct callers of
-// SetFromString.
-var errUnionParam = errors.New("union parameters are not implemented (P1-19/P2-17)")
-
-// errUnionEncode is returned where a union would be serialized by the schema
-// serializer: the serializer of unions is the task P1-20. UnionN.MarshalJSON (the
-// encoding/json path) is unaffected.
-var errUnionEncode = errors.New("serializing a union is not implemented yet (P1-20)")
 
 // unionMarshalJSON is the MarshalJSON of every UnionN: the JSON of the held
 // member, or null when the union is empty.

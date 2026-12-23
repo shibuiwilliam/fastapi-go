@@ -1,0 +1,14 @@
+{
+  "source": "dependencies/tutorial008c",
+  "description": "the dependency catches InternalError and does not raise again: FastAPIError, 500",
+  "requests": [
+    {"name": "plumbus", "method": "GET", "path": "/items/plumbus"},
+    {"name": "portal-gun-internal-error", "method": "GET", "path": "/items/portal-gun"},
+    {"name": "portal-gun-again", "method": "GET", "path": "/items/portal-gun"},
+    {"name": "unknown-item", "method": "GET", "path": "/items/foo"},
+    {"name": "plumbus-after-error", "method": "GET", "path": "/items/plumbus"},
+    {"name": "trailing-slash-redirect", "method": "GET", "path": "/items/plumbus/"},
+    {"name": "post-method-not-allowed", "method": "POST", "path": "/items/plumbus"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

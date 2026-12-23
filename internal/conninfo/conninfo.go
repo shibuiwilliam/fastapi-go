@@ -164,6 +164,12 @@ func (ci *Info) RequestState() datastructures.State {
 	return ci.State
 }
 
+// SetClient overrides the client address (scope["client"]) that RequestClient returns,
+// as a proxy-headers layer does for the address that a trusted proxy forwarded.
+func (ci *Info) SetClient(host string, port int) {
+	ci.Client = &datastructures.Address{Host: host, Port: port}
+}
+
 // HasAppRoot reports whether app_root_path was set (by the first mount).
 func (ci *Info) HasAppRoot() bool { return ci.AppRootSet || ci.AppRootPath != "" }
 

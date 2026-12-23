@@ -47,26 +47,26 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 
 | No | ページ | 対応タスク | 状態 | 備考 |
 |---|---|---|---|---|
-| 1 | `tutorial/background-tasks.md` | P5-07, P5-09 | 未着手 | |
+| 1 | `tutorial/background-tasks.md` | P5-07, P5-09 | 完了 | 001・002。応答後の実行と shutdown 時の待機を確認 |
 | 2 | `tutorial/bigger-applications.md` | P2-15 | 完了 | 37 リクエスト。307 のリダイレクトと 404/405 を含む。status・headers・body・openapi が一致 |
 | 3 | `tutorial/body-fields.md` | P2-15 | 完了 | 24 リクエスト。一致 |
 | 4 | `tutorial/body-multiple-params.md` | P2-15 | 完了 | 001〜005、104 リクエスト。一致 |
-| 5 | `tutorial/body-nested-models.md` | P2-15 | 一部近似 | 001・002・008・009 は完全一致。003〜007 は `set[str]` が `[]string`、`HttpUrl` が `url.URL` の近似（`uniqueItems` 欠落。値依存の 12 リクエストは skip）。P1-22 |
+| 5 | `tutorial/body-nested-models.md` | P2-15 | 完了 | 001〜009。`Set[string]`・`HTTPURL` で一致。残る OpenAPI の差は `Item.properties.tags.default`（`Set` の default の JSON Schema。P2-27） |
 | 6 | `tutorial/body-updates.md` | P2-15, P2-16 | 完了 | 001・002 と旧 spec case（`body-updates-spec`）。存在しない id は Python の `KeyError` 同様に 500 |
 | 7 | `tutorial/body.md` | P2-15 | 完了 | 001〜004、49 リクエスト。content-type の境界を含む。一致 |
 | 8 | `tutorial/cookie-param-models.md` | P2-15 | 完了 | 001〜003、32 リクエスト。cookie の echo は `input` のキー順のみ緩和 |
 | 9 | `tutorial/cookie-params.md` | P2-15 | 完了 | 22 リクエスト。一致 |
 | 10 | `tutorial/cors.md` | P7-02, P7-12 | 未着手 | |
 | 11 | `tutorial/debugging.md` | P12-05 | 未着手 | P12-04（debug モード）も関連 |
-| 12 | `tutorial/dependencies/classes-as-dependencies.md` | P3-10 | 未着手 | |
-| 13 | `tutorial/dependencies/dependencies-in-path-operation-decorators.md` | P3-10 | 未着手 | |
-| 14 | `tutorial/dependencies/dependencies-with-yield.md` | P3-04, P3-10 | 未着手 | |
-| 15 | `tutorial/dependencies/global-dependencies.md` | P3-10 | 未着手 | |
-| 16 | `tutorial/dependencies/index.md` | P3-10 | 未着手 | |
-| 17 | `tutorial/dependencies/sub-dependencies.md` | P3-10 | 未着手 | |
+| 12 | `tutorial/dependencies/classes-as-dependencies.md` | P3-10 | 完了 | 002〜004 と non-an（6 ケース、186 リクエスト） |
+| 13 | `tutorial/dependencies/dependencies-in-path-operation-decorators.md` | P3-10 | 完了 | 006 と non-an（48 リクエスト） |
+| 14 | `tutorial/dependencies/dependencies-with-yield.md` | P3-04, P3-10 | 完了 | 008b〜e・010b・007-db・008-chain・008e-scopes・010c（183 リクエスト）。cleanup と応答送信の順序を比較 |
+| 15 | `tutorial/dependencies/global-dependencies.md` | P3-10 | 完了 | 012 と non-an（46 リクエスト） |
+| 16 | `tutorial/dependencies/index.md` | P3-10 | 完了 | 001・001-02・001-non-an（105 リクエスト）。64 ビットを超える整数は 422（意図的な差） |
+| 17 | `tutorial/dependencies/sub-dependencies.md` | P3-10 | 完了 | 005・100-error-order（70 リクエスト）。422 のエラー順序を全ソースで比較 |
 | 18 | `tutorial/encoder.md` | P2-15 | 完了 | 11 リクエスト。一致 |
-| 19 | `tutorial/extra-data-types.md` | P2-15 | 一部近似 | `time`（時刻のみ）が文字列 + `format:"time"` の近似。値依存の 6 リクエストは skip。naive/aware の `TypeError`（500）は再現。`format` の位置が pydantic と異なる（known diff。P2-27） |
-| 20 | `tutorial/extra-models.md` | P2-15 | 一部未対応 | 001・002・004・005 は一致（`EmailStr` 検証と `dict` の順序を除く）。003 は union の response model が必要で blocked（P1-19） |
+| 19 | `tutorial/extra-data-types.md` | P2-15 | 完了 | `TimeOfDay` で一致（skip と known diff なし）。naive/aware の `TypeError`（500）は再現 |
+| 20 | `tutorial/extra-models.md` | P2-15 | 一部未対応 | 001・002・004・005 は一致（`Email` の検証を含む。`dict` の順序のみ緩和）。003 は union の response model（P1-19〜21 の後に port） |
 | 21 | `tutorial/first-steps.md` | P2-15, P2-14, P0-06 | 完了 | 001・003、8 リクエスト。一致 |
 | 22 | `tutorial/frontend.md` | P7-08 | 未着手 | |
 | 23 | `tutorial/handling-errors.md` | P2-09, P2-15 | 完了 | 001〜006、32 リクエスト。一致 |
@@ -75,16 +75,16 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | 26 | `tutorial/index.md` | — | 未着手 | 目次 |
 | 27 | `tutorial/metadata.md` | P2-15 | 完了 | 29 リクエスト。docs と ReDoc の HTML も byte 一致 |
 | 28 | `tutorial/middleware.md` | P7-01 | 未着手 | |
-| 29 | `tutorial/path-operation-configuration.md` | P2-15 | 一部近似 | 001〜006。`set[str]` が `[]string` の近似（`uniqueItems` 欠落、P1-22）。docstring は `Description(...)` で渡す |
+| 29 | `tutorial/path-operation-configuration.md` | P2-15 | 完了 | 001〜006。`Set[string]` で一致。残る OpenAPI の差は `Item.properties.tags.default`（P2-27）。docstring は `Description(...)` で渡す |
 | 30 | `tutorial/path-params-numeric-validations.md` | P2-15 | 完了 | 001〜006、94 リクエスト。一致 |
 | 31 | `tutorial/path-params.md` | P2-15 | 完了 | 001〜005、31 リクエスト。Go の `int` は 64 ビットなので Python の巨大整数（`12345678901234567890`）は 422 になる（意図的な差） |
-| 32 | `tutorial/query-param-models.md` | P2-15 | 一部近似 | 001〜004、60 リクエスト。`date` が文字列 + `format:"date"` の近似（値依存の 2 リクエストは skip。P1-22） |
+| 32 | `tutorial/query-param-models.md` | P2-15 | 完了 | 001〜004。`Date` で一致（blocked なし） |
 | 33 | `tutorial/query-params-str-validations.md` | P2-15 | 完了 | 001〜015、150 リクエスト。015 の乱択は再現しない |
 | 34 | `tutorial/query-params.md` | P2-15 | 完了 | 001〜006、45 リクエスト。一致 |
-| 35 | `tutorial/request-files.md` | P5-01, P5-09 | 未着手 | |
-| 36 | `tutorial/request-form-models.md` | P5-01, P5-09 | 未着手 | |
-| 37 | `tutorial/request-forms-and-files.md` | P5-01, P5-09 | 未着手 | |
-| 38 | `tutorial/request-forms.md` | P5-01, P5-09 | 未着手 | |
+| 35 | `tutorial/request-files.md` | P5-01, P5-09 | 完了 | 001・001_02・001_03・002・003（274 リクエスト）。境界・欠落・巨大ファイル・バイナリを含む |
+| 36 | `tutorial/request-form-models.md` | P5-01, P5-09 | 一部未対応 | 001〜005 は一致（142 リクエスト）。006・007（判別 union の form model）は P2-17 待ち。`UploadFile` の repr がエラーの input に出る 4 リクエストは skip |
+| 37 | `tutorial/request-forms-and-files.md` | P5-01, P5-09 | 完了 | 001（30 リクエスト）。`UploadFile` の repr の 1 リクエストは skip |
+| 38 | `tutorial/request-forms.md` | P5-01, P5-09 | 完了 | 001・002（52 リクエスト）。`UploadFile` の repr の 1 リクエストは skip |
 | 39 | `tutorial/response-model.md` | P2-08, P2-15 | 一部近似 | 001〜006。`EmailStr` の検証を除き一致（P1-22）。003_04 は Python が起動時に FastAPIError になるため case なし |
 | 40 | `tutorial/response-status-code.md` | P2-08, P2-15 | 完了 | 001・002、10 リクエスト。一致 |
 | 41 | `tutorial/schema-extra-example.md` | 未割当 | 未着手 | `examples` は P1-07・P4-02 の範囲に含まれるが、このページへの割当はない |
@@ -93,10 +93,10 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | 44 | `tutorial/security/index.md` | — | 未着手 | 目次 |
 | 45 | `tutorial/security/oauth2-jwt.md` | P6-06 | 未着手 | JWT ライブラリは `examples/` 側の `go.mod` に置く |
 | 46 | `tutorial/security/simple-oauth2.md` | P6-04, P6-06 | 未着手 | |
-| 47 | `tutorial/server-sent-events.md` | P5-06, P5-09 | 未着手 | |
+| 47 | `tutorial/server-sent-events.md` | P5-06, P5-09 | 完了 | 001〜005。ワイヤ形式（chunk 境界）が byte 一致。`ResetID`・`EmptyData` は Go の拡張（§4.54） |
 | 48 | `tutorial/sql-databases.md` | P12-06 | 未着手 | |
 | 49 | `tutorial/static-files.md` | P7-07, P7-12 | 未着手 | |
-| 50 | `tutorial/stream-json-lines.md` | P5-05, P5-09 | 未着手 | |
+| 50 | `tutorial/stream-json-lines.md` | P5-05, P5-09 | 完了 | stream_json_lines の全エンドポイント。chunk 境界を比較（§4.50） |
 | 51 | `tutorial/testing.md` | P2-13, P12-05 | 未着手 | |
 
 ### 3.2 advanced（36 ページ）
@@ -104,12 +104,12 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | No | ページ | 対応タスク | 状態 | 備考 |
 |---|---|---|---|---|
 | 1 | `advanced/additional-responses.md` | P4-02（推定） | 未着手 | `responses` のマージ |
-| 2 | `advanced/additional-status-codes.md` | P5-08 | 未着手 | |
-| 3 | `advanced/advanced-dependencies.md` | P3-10 | 未着手 | |
+| 2 | `advanced/additional-status-codes.md` | P5-08 | 完了 | 001 |
+| 3 | `advanced/advanced-dependencies.md` | P3-10 | 完了 | 011・013・014（fake Session）。`max_concurrency` は逐次の再生では観測できないので core のテスト（P3-08） |
 | 4 | `advanced/advanced-python-types.md` | 未割当 | 未着手 | Python 固有の型ヒントの話題。対応方針は要判断 |
 | 5 | `advanced/async-tests.md` | P12-05 | 未着手 | Go 版ガイドを書く |
 | 6 | `advanced/behind-a-proxy.md` | P7-12, P8-09 | 未着手 | |
-| 7 | `advanced/custom-response.md` | P5-08, P5-09 | 未着手 | |
+| 7 | `advanced/custom-response.md` | P5-08, P5-09 | 完了 | 002〜010。`UJSONResponse`・`ORJSONResponse` は未ポート（deprecated） |
 | 8 | `advanced/dataclasses.md` | 未割当 | 未着手 | 対応方針は要判断 |
 | 9 | `advanced/generate-clients.md` | P4-08 | 未着手 | |
 | 10 | `advanced/index.md` | — | 未着手 | 目次 |
@@ -120,20 +120,20 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | 15 | `advanced/openapi-webhooks.md` | P4-02（推定） | 未着手 | `webhooks` の OpenAPI 出力 |
 | 16 | `advanced/opentelemetry.md` | P12-01 | 未着手 | |
 | 17 | `advanced/path-operation-advanced-configuration.md` | P2-04（推定） | 未着手 | `openapi_extra` など |
-| 18 | `advanced/request-body-limits.md` | P5-02, P5-09 | 未着手 | |
-| 19 | `advanced/response-change-status-code.md` | P5-08, P5-09 | 未着手 | |
-| 20 | `advanced/response-cookies.md` | P5-08, P5-09 | 未着手 | |
-| 21 | `advanced/response-directly.md` | P5-08 | 未着手 | |
-| 22 | `advanced/response-headers.md` | P5-08, P5-09 | 未着手 | |
+| 18 | `advanced/request-body-limits.md` | P5-02, P5-09 | 完了 | 001・002（36 リクエスト）。413・400 の境界を比較。100 MiB+1 は未検証（メモリ）。`SafeLimits()` は Go の拡張（§4.50） |
+| 19 | `advanced/response-change-status-code.md` | P5-08, P5-09 | 完了 | 001 |
+| 20 | `advanced/response-cookies.md` | P5-08, P5-09 | 完了 | 001・002。`Set-Cookie` の属性を Starlette と比較 |
+| 21 | `advanced/response-directly.md` | P5-08 | 完了 | 001・002 |
+| 22 | `advanced/response-headers.md` | P5-08, P5-09 | 完了 | 001・002 |
 | 23 | `advanced/security/http-basic-auth.md` | P6-03 | 未着手 | |
 | 24 | `advanced/security/index.md` | — | 未着手 | 目次 |
 | 25 | `advanced/security/oauth2-scopes.md` | P6-04 | 未着手 | |
 | 26 | `advanced/settings.md` | P7-11 | 未着手 | |
-| 27 | `advanced/stream-data.md` | P5-03, P5-09 | 未着手 | |
-| 28 | `advanced/strict-content-type.md` | P2-07, P5-09 | 未着手 | |
+| 27 | `advanced/stream-data.md` | P5-03, P5-09 | 完了 | 001・002（20 リクエスト） |
+| 28 | `advanced/strict-content-type.md` | P2-07, P5-09 | 完了 | 001（14 リクエスト） |
 | 29 | `advanced/sub-applications.md` | P7-10 | 未着手 | |
 | 30 | `advanced/templates.md` | P7-09, P7-12 | 未着手 | |
-| 31 | `advanced/testing-dependencies.md` | P3-07, P3-10 | 未着手 | |
+| 31 | `advanced/testing-dependencies.md` | P3-07, P3-10 | 完了 | 001・002-overrides（55 リクエスト）。override は呼び出し元と別のパラメータを検証し、OpenAPI は元の依存を文書化する |
 | 32 | `advanced/testing-lifespan.md` | P7-10 | 未着手 | |
 | 33 | `advanced/testing-websockets.md` | P9-06 | 未着手 | |
 | 34 | `advanced/using-request-directly.md` | P7-12 | 未着手 | |
@@ -491,7 +491,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - Go にはサブクラスが無いので、`make_not_authenticated_error` の上書きは各スキームの `NotAuthenticatedError func() *HTTPException` フィールドで表す（403 に戻す how-to などを再現できる）。
 - `DisableAutoError` のとき `APIKeyHeader` はゼロ値の `T`（`""`）を渡す（None の代わり）。FastAPI も空のヘッダを欠損として扱うので観測できる挙動は同じ。スキームの description が空文字（非 nil）のとき OpenAPI では省略する（Go は `""` と None を区別できない）。
 - Authorization ヘッダの値は Go の文字列（バイト）として扱い、latin-1 でデコードしない。生の 0xA0 バイト（latin-1 の NBSP）は `GetAuthorizationSchemeParam` で strip されない（UTF-8 の NBSP などは Python と同じ）。
-- OpenAPI の `security` と `securitySchemes` は、Override なしでコンパイルしたグラフから作る（FastAPI の文書は `dependency_overrides` を無視する）。同じスキーム名を 2 つの異なるスキームが使うと最後が残る（FastAPI と同じ。Build の警告は P6-05 で検討）。
+- OpenAPI の `security` と `securitySchemes` は、Override なしでコンパイルしたグラフから作る（FastAPI の文書は `dependency_overrides` を無視する）。同じスキーム名を 2 つの異なるスキーム（`reflect.DeepEqual` で異なる Object）が使うと **Build エラー**（FastAPI は黙って最後を採用。意図的な非互換。P6-05。同じ Object は FastAPI 同様にマージ。callback ルートは検査しない）。
 - `core.SecuritySchemeObject` のエイリアス先は `map[string]any` から `openapi.SecurityScheme` に変わった（キー順のため）。
 
 ### 4.35 yield 依存のクリーンアップ（P3-04。参照: `.ref/fastapi/fastapi/dependencies/utils.py`、`routing.py`）
@@ -553,7 +553,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 
 ### 4.44 セキュリティのスキーム群（P6-02〜P6-04。参照: `.ref/fastapi/fastapi/security/`）
 - `HTTPBasic` の `Realm` に引用符とバックスラッシュがあるとき、`WWW-Authenticate` ではエスケープする（FastAPI は生のまま出し、壊れたヘッダになる）。それらを含まない realm は同一。base64 は Python の `b64decode` の寛容な挙動を移植（空白・アルファベット外の文字は捨て、末尾のパディングは無視。51,000 件超の表で分岐ごとに検証）。デコードできない・ASCII でない・`:` が無い値は、`DisableAutoError` でも 401。スキーム名の比較は Python の `lower()` に合わせて ASCII のみ（`strings.EqualFold` でない）。
-- `HTTPDigest` は `*HTTPDigestCredentials`（`HTTPAuthorizationCredentials` と同じフィールドの別の型）を供給する（FastAPI は `HTTPAuthorizationCredentials`）。`HTTPBearer` と同じ App に置ける（**Q-12 案 B。暫定**）。同じ App に別名の `HTTPBearer` を 2 つ置くには案 A（型パラメータ化）が要る。
+- `HTTPBearer[T]` と `HTTPDigest[T]` は資格情報の型を型パラメータにして `*T` を供給する（**Q-12 案 A、D-073**）。`T` は `security.HTTPCredentials`（`Scheme`・`Credentials`）を埋め込んだ構造体（制約 `security.HTTPCredentialsType = ~struct{ HTTPCredentials }`）で、既定は `security.HTTPAuthorizationCredentials`（`security.DefaultHTTPBearer`・`DefaultHTTPDigest` の型エイリアス、値は `NewHTTPAuthorizationCredentials`）。D-073 の文言の `~struct{Scheme, Credentials string}` でなく埋め込み基底型にしたのは、struct タグが型の同一性に含まれることと、`T` にメソッド（伏せ字）を載せられないため。FastAPI は関数で依存を同定するので 2 つの `HTTPBearer` が衝突しないが、Go は型で同定するので同じ `T` を 2 つの scheme に使えない（Build エラー。ヒント付き）。`DefaultHTTPBearer` と `DefaultHTTPDigest` は同じ型を供給するので 1 つの App に併存できない。
 - `OAuth2PasswordRequestForm` と Strict は、form model でなくクラス風の struct 依存（`depends:""` + `form:"..."`。`api.md` §2.3 に従う）で、`scopes` 属性の代わりに `Scopes()` メソッドを持つ。OpenAPI の `Body_` スキーマと 422 の detail は FastAPI と一致（golden）。
 - FastAPI と同じ挙動（再現）: `OAuth2PasswordBearer` と `OAuth2AuthorizationCodeBearer` は `Authorization: Bearer`（トークン無し）でエラーにせず空のトークンを返すので、依存側で空を拒否する。資格情報の比較は `crypto/subtle.ConstantTimeCompare`（godoc とサンプル）。`DisableAutoError` のとき文字列のスキームはゼロ値 `""` を渡す（None と区別できない）。
 - 1706 リクエストの golden（全スキーム、フォームの 422 と `Body_` スキーマ、`security` のスコープ、変異させた base64 約 300 値）が実物の FastAPI 0.168.4 と一致。oauth2-scopes のチュートリアルは JWT が要るので P6-05/06。
@@ -562,7 +562,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **`DisableAutoError` の差（具体例）**: `OAuth2PasswordBearer` で `auto_error=False` のとき、FastAPI は `Authorization: Bearer`（トークン無し）で `""`、ヘッダ無しで `None` を返す。Go は両方ゼロ値 `""`。`is None` を直訳した依存側は挙動が異なるので、空文字を未認証として扱う。
 - **`OAuth2Flow` は 4 つのフロークラスの統合**: FastAPI の `OAuthFlowImplicit`・`Password`・`ClientCredentials`・`AuthorizationCode` を 1 つの型にまとめたので、フローに属さない URL（`Implicit` の `TokenURL`、`Password`/`ClientCredentials` の `AuthorizationURL`）は FastAPI では表現できない。Go では `OAuth2Flows.Validate` が拒否する（OpenAPI 出力では黙って落ちるため）。
 - **`security.Validate`（拡張）**: 各スキームの `Validate() error`（空の `Name`・`TokenURL`・`AuthorizationURL`・OIDC の URL、`Realm` の制御文字、無名のスコープ）と `security.Validate(scheme)`。FastAPI は引数を必須にして構築時に落とす。`ProvideSecurity` が自動で呼ぶ配線は P6-05。
-- **秘密の伏せ字（拡張）**: `HTTPBasicCredentials`・`HTTPAuthorizationCredentials`・`HTTPDigestCredentials`・`OAuth2PasswordRequestForm`/`Strict` は `slog.LogValuer` と `fmt.Formatter`・`String`・`GoString` で秘密を `[REDACTED]` にする（FastAPI の repr は出す）。JSON とフィールドアクセスは不変。slog の JSON ハンドラはスライス・map・他の struct に含まれる資格情報を `encoding/json` で出すので伏せられない。
+- **秘密の伏せ字（拡張）**: `HTTPBasicCredentials`・`HTTPAuthorizationCredentials`（と `security.HTTPCredentials` を埋め込む `T`）・`OAuth2PasswordRequestForm`/`Strict` は `slog.LogValuer` と `fmt.Formatter`・`String`・`GoString` で秘密を `[REDACTED]` にする（FastAPI の repr は出す）。JSON とフィールドアクセスは不変。slog の JSON ハンドラはスライス・map・他の struct に含まれる資格情報を `encoding/json` で出すので伏せられない。
 - **`subtle.ConstantTimeCompare` の落とし穴**: 空同士は 1 を返す。godoc と例は `in.Key != "" && subtle.ConstantTimeCompare(...) == 1` に統一し、設定値が空のときは起動時に失敗させることを推奨。
 - ヘッダ値は latin-1 でデコードされるので、UTF-8 の非 ASCII の API キーは一致しない（FastAPI と同じ。fail closed）。
 
@@ -600,3 +600,48 @@ golden は `.ref/starlette` a82d635 の実物から（9029 リクエスト。pip
 - **書き込み**: ログの書き込みは同期で、出力先（writer）ごとに直列化する。アクセスログはリクエストの goroutine から書くので、遅い `AccessLogWriter` はリクエストを遅くする。
 - **エラー終了**: listener が失敗すると graceful に停止して `*ExitError{Code:1}`（ログ済み。`Main` は二重に表示しない）。不正な `--log-config` は `Run` が `*ConfigError`（`Main` 経由で終了コード 1。click の usage エラーではない）。
 - 追加した公開 API: `Config.AccessLogWriter`（既定 stdout）、`Server.WaitStarted(ctx)`、`Config.LogWriter`（既存）。
+
+### 4.50 ストリーミング・BackgroundTasks・応答の操作（P5-05・P5-07・P5-08。参照: `.ref/fastapi/fastapi/routing.py`・`background.py`）
+- **JSON Lines**: `iter.Seq[T]`・`iter.Seq2[T, error]`・`<-chan T` を返すと `application/jsonl` でアイテムごとに Flush する。型付きのアイテムは compact（pydantic の `dump_json`）、`iter.Seq[any]` は注釈の無い generator として Python の `json.dumps` 形式（`", "`・`": "`・ASCII エスケープ・NaN と Inf は null）。FastAPI の注釈付き `AsyncIterable[Any]` は compact だが、Go は注釈の有無を区別できない。明示した `ResponseModel` があるとアイテムは型なし（FastAPI と同じ）。イテレータは producer goroutine で動き、クライアントの切断で止まる。ステータス送信後のエラー・検証失敗・panic は接続を中断する（500 にしない）。FastAPI は generator の本体が注入した `Response` に加えた変更を失うが、Go はイテレータを返す前の変更を反映する（依存による変更は両方で有効）。raw の `StreamingResponse` は `[]byte`・`string` のチャンクを受け付け、`[]byte` はコピーする。SSE は P5-06 で実装済み（§4.54）。
+- **`BackgroundWorkers(n)`（Go の拡張）**: 応答単位の背景タスクリストの同時実行数を制限する（応答内は逐次）。cleanup（request スコープ）は制限しない。`Shutdown` は待機中の応答も drain し、待機を断念した場合は cancelled な ctx で cleanup を実行する。
+- **未ポート**: `UJSONResponse`・`ORJSONResponse`（deprecated）。
+- **`SafeLimits()`（Go の拡張）**: `MaxBodySize` 100 MiB、`MaxFormFiles` 100、`MaxFormFields` 1000、`MaxFormPartSize` 1 MiB を、App が未設定の上限にだけ設定する（既定は FastAPI と同じ無制限）。100 MiB は JSON/urlencoded 本文のメモリ内バッファの上限でもある。`MaxFormPartSize` はファイルには効かない。`SafeLimits` の後に App レベルで無制限にするには `MaxBodySize(math.MaxInt64)`。
+- **`ProvideSecurity` の `Validate`**: scheme が `Validate() error` を持てば自動で呼び、設定ミス（空の `Name`・`TokenURL`・フローに属さない URL）は Build エラー。
+
+### 4.51 依存の並列解決（P3-09。Go の拡張）
+`ParallelDependencies(bool)`（App・ルート）と `Concurrent(bool)`（プロバイダ）でオプトインする。既定は FastAPI と同じ逐次。並列にしても観測できる結果（応答・ヘッダ・エラー順序・cleanup 順序）は逐次と同じ（エラーは宣言順で最初に失敗した枝）で、プロバイダの副作用の開始順は不定、先行の枝が失敗した後でも後続の枝が既に走っていることがある（ctx はキャンセルされ cleanup される）。`*Response`・`*BackgroundTasks`・`nocache` を使う部分木と、`max_concurrency` と Cleanup を併せ持つプロバイダは逐次の位置に残る。分岐内の panic の元のスタックは debug ログ。ベンチ（I/O 待ちの兄弟 4 つで約 3.6 倍速、CPU のみでは約 7 倍遅い）から、**Q-03 の結論: 既定は逐次、I/O バウンドなプロバイダに `Concurrent(true)`**（D-076）。
+
+### 4.52 ProxyHeaders・Sessions・Authentication（P7-06・P7-05。参照: `.ref/uvicorn/uvicorn/middleware/proxy_headers.py`、`.ref/starlette/starlette/middleware/sessions.py`・`authentication.py`）
+golden は実物の uvicorn 2a9369d・itsdangerous 2.2.0・`.ref` の Starlette から（ProxyHeaders 39240 ケース、sessions は署名 275・検証 1456・リクエスト 932 で `Set-Cookie` が byte 一致）。
+- **ProxyHeaders**: 信頼しないピアの `X-Forwarded-*` は無視する。`X-Forwarded-For` のホストは uvicorn と同じく文字列のまま通す（net/http が CR/LF と制御文字を拒否するのでヘッダ・ログインジェクションにならない）。ポートが int64 を超える値は「数値でない」。巨大な XFF の計算量は長さに比例（信頼するピアだけが起こせる。uvicorn の h11 はヘッダを約 64 KiB で打ち切るが Go の既定の `MaxHeaderBytes` は 1 MiB）。`internal/proxyheaders` は `middleware.ProxyHeaders` が使い、`uvicorn/forwarded.go`（netmask/hostmask・scope id に未対応の別実装）の置き換えは P8-09。TrustedHost・HTTPSRedirect より外側に置く。
+- **Sessions**: cookie は Starlette と相互に検証でき、Go が出す `Set-Cookie` は Starlette と byte 一致。署名の base64 は URL-safe のみ（`+`・`/` は別名として受理）で、Python が黙って飛ばす余分な文字を Go は拒否する（Go の方が厳しい）。署名済みの payload が JSON オブジェクトでない・非有限の数を含むときは空のセッション（Starlette は 500）。`Session.Delete` で存在しないキーは変更と見なさない（Python は `KeyError`）。`Update(map)` の新規キーはソート順。値は JSON の型に正規化され、ネストしたオブジェクトのキーは出力でソートされる。`Session.Get` が返す map/slice は変更するとセッション自身が変わるので、変更後に `Set` し直す。空の `domain` は domain なし。**`SameSite=None` または `Partitioned` で `SessionHTTPSOnly(true)` が無いと登録時に panic**（Starlette は黙って受理するが、ブラウザが cookie を捨てるため。意図的な非互換）。空の secret・不正な cookie 名・path・domain も登録時に panic。ハンドラへの提供は `middleware.SessionOf(r)`・`SessionFromContext`（`Request.Session()` は core に足さない。D-083）。
+- **Authentication**: `AuthenticationMiddleware` は WebSocket のハンドシェイクで `on_error` を呼ばず 403 で拒否する（Starlette は `on_error` を呼んで結果を捨てる）。`Requires` は例外ハンドラを通らず `{"detail": <Python の phrase>}` を直接書く（204・304 は本文なし）。ステータスの phrase は公開した `fastapi.StatusPhrase`（422 は "Unprocessable Content"）。バックエンドの panic と `AuthenticationError` でないエラーは 500（fail closed）。ルート単位のオプションは無く、ハンドラを包む／Mount する。
+
+### 4.53 追加の値型・`items_`・bytes のモード（P1-15・P5-10・P1-22。参照: `.ref/pydantic`）
+golden は実物の pydantic 2.14.4 から（items 約 3000 ケース、bytes 約 2000、types 約 2500）。
+- **`items_*` タグ**: 要素（slice・array・set・map の値）への制約。**1 段のみ**（`items_items_*`・`items_format`・`items_discriminator` は Build エラー）。スカラー・`[]byte`・struct への `items_` は Build エラー。`ValidateValue` は要素制約を検査しない（Decoder と `SetFromStrings` は検査する）。
+- **bytes**: `val_json_bytes`/`ser_json_bytes`（`utf8|base64|hex`）はブランクフィールド `_ struct{}` のタグ（pydantic の `model_config` に相当）で、ネストした struct には伝播しない。Go 拡張: メンバーの `format:"base64"|"hex"` は両方向の shorthand（JSON Schema の `format` としては出さない）。読み取りは URL-safe と標準の base64（パディング任意）、書き込みは URL-safe + パディング、または小文字の hex。`bytes_invalid_encoding` のメッセージとオフセットは Rust の base64・hex crate を再現。JSON Schema は FastAPI に合わせて `contentMediaType` と、base64 の方向に `contentEncoding: base64`（素の pydantic は `format: base64url`/`binary`）。`default` タグの bytes は生のバイト列。
+- **`schema.Set[T]`**（`map[T]struct{}`）: 重複を落とし、`set_type` を報告し、`min`/`max_length` は重複を除いた個数（field_type "Set"）、出力はソート（Python は順序不定）、`uniqueItems: true`。`T` は値比較できる種別のみ（`Set[any]`・`Set[*T]`・`Set[[N]T]`・`Set[struct]` は Build エラー）。`type Tags schema.Set[string]` の定義型は map として扱われる。
+- **`Date`・`TimeOfDay`**: `format: date`/`time`。ゼロ値や不正な日付・時刻（2020-02-30・hour 24 など）はエンコードエラー（pydantic はそもそも作れない）。`gt`/`ge`/`lt`/`le` は Build エラー（pydantic は date に許す）。数値入力の `TimeOfDay` は UTC。
+- **`Email`**: email-validator 2.4 の stdlib 版。**再現しない**: Unicode の NFC 正規化（分解形の local part はそのまま）、idna パッケージの不正な Punycode ラベルのメッセージ（`a@xn--ab.com`）、全 Unicode 文字名。UTS 46 のマッピングは部分的（全角 ASCII U+FF01〜FF5E の ASCII 化、U+3002/U+FF0E/U+FF61 の `.` 化、U+00AD/200B/2060/FEFF の除去、小文字化。合字・丸数字などは未対応）。golden の 2 入力が `typesGoldenKnownDiffs`。
+- **`HTTPURL`・`AnyURL`**（root の `URL` は Starlette の `datastructures.URL` なので別名）: WHATWG（Rust の url crate）に従い、`url_too_long`（2083 バイト。パース前の入力長で検査）・`url_scheme`・`url_parsing` と正規化（末尾 `/`・ホストの小文字化・既定ポートの除去）を再現。**検証は SSRF 対策ではない**（ループバック・リンクローカル・プライベート・`0x7f.1` などの省略表記も受理）。`AnyURL` に長さ制限は無い（pydantic と同じ）が、Punycode は O(N log N)。`max_length` を旧 `url.URL` につけた場合は `too_long`（field_type Value。pydantic の `Annotated[AnyUrl, Field(max_length=N)]` と同じ）で、`url_too_long` は `HTTPURL` が出す。
+
+### 4.54 Server-Sent Events（P5-06。参照: `.ref/fastapi/fastapi/sse.py`・`routing.py`）
+ワイヤ形式は実物の FastAPI の ASGI メッセージ（chunk 境界を含む）と byte 一致（golden 30 リクエスト）。`FormatSSEEvent` は `format_sse_event` と一致し、`data`・`raw_data`・`comment` は `\r`・`\n`・`\r\n` で行に分割して各行に接頭辞を付ける（インジェクションで別のフィールドやイベントを作れない）。
+- **フィールドの検証**: `event`・`id` は単一行、`id` に NUL 無し、`retry` ≥ 0、`data` と `raw_data` は排他（メッセージは Python の文言に従うものと Go の文言のものがある）。フレームワークが各イベントの書き込み前に呼ぶ。`FormatSSEEvent` を直接使う場合は検証されない。VT・FF・U+0085・U+2028・U+2029 は許す（FastAPI・仕様と同じ。`splitlines` で行分割するクライアントでは行の切れ目に見える）。
+- **空文字の `id`・`raw_data`**: FastAPI は `id=""` で `id: `（クライアントの Last-Event-ID をリセット）、`raw_data=""` で `data: ` を送る。Go は string のゼロ値と区別できないので、Go の拡張 `ServerSentEvent.ResetID`・`EmptyData` で送る。空の `Event` は送らない。`Data` が nil インタフェース・typed-nil ポインタ・nil map・nil slice のときは未設定（Python の `None`）、空の非 nil slice は `data: []`。
+- **エラー時**: FastAPI は task group をキャンセルしてバッファ済みのイベントを失うことがあるが、Go は yield 済みのイベントをすべて配送してから中断する。FastAPI は応答の開始前に producer を始めて 2 イベントを prefetch するが、Go はヘッダを送ってから反復する。`ServerSentEvent.Data` が struct のときは compact（Python の dataclass は `json.dumps` 形式）。keepalive の間隔（15 秒）に公開オプションは無い（FastAPI も私的な定数のみ）。
+- **Build エラー**: ストリーム用のレスポンスクラス（`StreamingResponse`・`EventSourceResponse`）で戻り値が struct・slice・map・スカラーのルートは Build エラー（FastAPI はリクエスト時に失敗）。
+
+### 4.55 ユニオン型（P1-19・P1-20。参照: `.ref/pydantic-core/src/validators/union.rs`）
+実物の pydantic 2.14.4 の golden（132 スペック・1571 ケースのデコード、47 ケースのエンコード）と一致する。smart の exactness とフィールド数の同点処理、left_to_right、判別 union（`union_tag_*`・`model_attributes_type`）、エラーの `loc` のメンバーラベル、`Optional`・ネストした union・default。
+- **JSON モードは実装しない**（D-085）: FastAPI は本文を Python モードで検証する。`UnionN.UnmarshalJSON` も Python モード。
+- `(*Type).SetFromString` は戻り値が 1 件なので、union では先頭のエラーだけを返す。全エラーは `SetFromStrings`（パラメータの束縛が使う）。空の `UnionN` のエンコードは `SerializationError`。
+- 非対応（`docs/design/union.md` §9）: callable の discriminator・custom error・ネストした判別 union・`Literal` メンバー・制約付きメンバー・`set`/`any` メンバー（pydantic の挙動は参考として golden に記録）。
+
+（§4.46 の更新: P1-15・P1-22・P5-10 で `Set`・`Date`・`TimeOfDay`・`Email`・`HTTPURL` が入り、P2-15 の近似はすべて外れた。残る差は `Set` の `default` の JSON Schema・header model の `missing` の `input` のキー・`*schema.Object` の jsonable（いずれも P2-27）と、union の response model（`extra-models/003`）、union の form model（`request-form-models` 006・007。P2-17）。）
+
+### 4.56 チュートリアル互換テスト バッチ 2・DI（P5-09・P3-10）
+- 件数: P3-10 は 36 ケース・759 リクエスト、P5-09 は 8 ページ・36 ケース・585 リクエスト。実物の FastAPI の ASGI 出力（status・headers・body・`/openapi.json`）と比較する。`compat/golden` に `body_parts`（binary・大きな本文の生成）、HEAD の本文の扱い、flush したレスポンスの `Content-Length` なし、`WithSendLog`（イベント順序）を追加。
+- **意図的な差**: Go の `int` は 64 ビットなので 64 ビットを超える整数は 422（Python は 200）。tutorial008c は Go の cleanup が例外を握りつぶせない（api.md §5.2.3）ので、ステータス・本文・ヘッダは FastAPI の 500 と一致するがログだけが異なる。エラーの `input` に Python の `UploadFile` の repr が出る 6 リクエストは skip。`json-base64-bytes` の不正な UTF-8 の 2 リクエストは skip。
+- **未対応**: `request-form-models` 006・007（判別 union の form model。P2-17）、`extra-models/003`（union の response model）、`request-body-limits` の 100 MiB+1（メモリのため未検証）、`golden.RunPage` が `Startup`/`Shutdown` を呼ばない（lifespan のあるページは port 側で起動）。

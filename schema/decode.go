@@ -67,6 +67,9 @@ func (d *Decoder) Type() *Type { return d.t }
 func (d *Decoder) Decode(dst reflect.Value, input any, loc Loc) []ErrorDetail {
 	st := decState{prefix: loc}
 	d.d.decode(&st, dst, input)
+	if len(st.errs) == 0 {
+		return nil
+	}
 	return st.errs
 }
 
@@ -90,6 +93,36 @@ type decState struct {
 	// validate a default (validate_default is false), so a default is decoded with
 	// the type conversions only.
 	noChecks bool
+	// exact is how exactly the value being decoded matched its type, floored by the
+	// converters; fieldsSet is the number of model fields set in it. Only the union
+	// decoder reads them (pydantic: state.exactness and state.fields_set_count); the
+	// zero values are "exact" and "no count".
+	exact     exactness
+	fieldsSet int
+	hasFields bool
+}
+
+// exactness is how exactly an input matched a type (pydantic-core Exactness): a
+// smaller value is a better match, so flooring raises the number.
+type exactness uint8
+
+const (
+	exExact  exactness = iota // the input already is the type (a str for a str)
+	exStrict                  // acceptable in strict mode (an int for a float)
+	exLax                     // needed a lax conversion (a str for an int)
+)
+
+// floor lowers the exactness of the value being decoded to at most e.
+func (st *decState) floor(e exactness) {
+	if e > st.exact {
+		st.exact = e
+	}
+}
+
+// addFieldsSet adds n to the number of model fields set (pydantic: add_fields_set).
+func (st *decState) addFieldsSet(n int) {
+	st.fieldsSet += n
+	st.hasFields = true
 }
 
 func (st *decState) push(name string) { st.stack = append(st.stack, locItem{name: name}) }
@@ -164,6 +197,8 @@ type decoder struct {
 	fields []decField // struct
 	forbid bool       // extra:"forbid"
 
+	union *unionDecoder // KindUnion
+
 	validate bool            // the type implements Validator
 	cons     *constraintPlan // the constraint tags of the node (P1-05), nil when there are none
 
@@ -197,9 +232,7 @@ var decoders = NewBuilder(StageDecode, func(s *Session[decoder], t *Type, out *d
 	out.validate = t.Hooks.Validate
 	out.cons = t.cons
 	if t.Kind == KindUnion {
-		// Until P1-19 a union must not fall through to the scalar path, which would
-		// misdecode it silently.
-		return fmt.Errorf("schema: decoder for %v: %w", t.GoType, errUnionDecode)
+		return out.buildUnion(s, t)
 	}
 	switch {
 	case t.Literal != nil:
@@ -210,7 +243,7 @@ var decoders = NewBuilder(StageDecode, func(s *Session[decoder], t *Type, out *d
 		return nil
 	}
 	switch t.Kind {
-	case KindPtr, KindOpt, KindSlice, KindArray:
+	case KindPtr, KindOpt, KindSlice, KindArray, KindSet:
 		e, err := s.Build(t.Elem)
 		if err != nil {
 			return err
@@ -291,6 +324,12 @@ func (df *decField) buildDefault(owner *Type, f *Field) error {
 		df.def, df.defVal = defScalar, v
 		return nil
 	}
+	if bytesDefault(f.Type) {
+		// the text of a bytes default is the bytes (b"abc"), whatever the mode of the
+		// JSON strings: it is not base64 or hex to read
+		df.def, df.defTree = defDecoded, []byte(text)
+		return nil
+	}
 	df.def, df.defTree = defDecoded, text // a pointer, Opt, any or custom scalar: decoded from the text
 	return nil
 }
@@ -307,7 +346,7 @@ func compositeKind(t *Type) bool {
 		return t.Kind != KindString
 	}
 	switch t.Kind {
-	case KindSlice, KindArray, KindMap, KindStruct, KindAny:
+	case KindSlice, KindArray, KindMap, KindStruct, KindAny, KindSet, KindUnion:
 		return true
 	}
 	return false
@@ -316,7 +355,7 @@ func compositeKind(t *Type) bool {
 func immutableKind(k Kind) bool {
 	switch k {
 	case KindBool, KindInt, KindUint, KindFloat, KindString, KindTime, KindDuration, KindUUID,
-		KindIP, KindPrefix, KindEnum:
+		KindIP, KindPrefix, KindEnum, KindDate, KindTimeOfDay, KindEmail, KindWebURL:
 		return true
 	}
 	return false
@@ -349,6 +388,13 @@ func (d *decoder) checkDefaults(seen map[*decoder]bool) error {
 	for _, c := range []*decoder{d.elem, d.key} {
 		if err := c.checkDefaults(seen); err != nil {
 			errs = append(errs, err)
+		}
+	}
+	if d.union != nil {
+		for _, m := range d.union.members {
+			if err := m.checkDefaults(seen); err != nil {
+				errs = append(errs, err)
+			}
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
@@ -424,11 +470,18 @@ func (d *decoder) decodeKind(st *decState, dst reflect.Value, in any) {
 	case KindSlice:
 		d.decodeSlice(st, dst, in)
 	case KindArray:
+		st.floor(exLax) // a tuple from a list
 		d.decodeArray(st, dst, in)
 	case KindMap:
 		d.decodeMap(st, dst, in)
+	case KindSet:
+		st.floor(exLax) // a set from a list
+		d.decodeSet(st, dst, in)
 	case KindAny:
+		st.floor(exStrict)
 		d.decodeAny(st, dst, in)
+	case KindUnion:
+		d.decodeUnion(st, dst, in)
 	default:
 		d.decodeScalar(st, dst, in)
 	}
@@ -442,6 +495,8 @@ func (d *decoder) decodeStruct(st *decState, dst reflect.Value, in any) {
 		st.add("model_attributes_type", in)
 		return
 	}
+	st.floor(exStrict) // a new model is built from the dict
+	errsBefore, set := len(st.errs), 0
 	for i := range d.fields {
 		df := &d.fields[i]
 		v, present := dv.get(df.name)
@@ -461,6 +516,7 @@ func (d *decoder) decodeStruct(st *decState, dst reflect.Value, in any) {
 			continue
 		}
 		st.push(df.name)
+		fieldErrs := len(st.errs)
 		if v == nil && df.notNull {
 			// an Opt with a default is T, not T | None: null is an error of the element
 			// (a type that accepts null, Opt[any] or Opt[*T], keeps it: the member is null)
@@ -475,6 +531,9 @@ func (d *decoder) decodeStruct(st *decState, dst reflect.Value, in any) {
 			df.d.decode(st, fv, v)
 		}
 		st.pop()
+		if len(st.errs) == fieldErrs {
+			set++
+		}
 	}
 	if d.forbid {
 		dv.each(func(k string, v any) {
@@ -482,6 +541,11 @@ func (d *decoder) decodeStruct(st *decState, dst reflect.Value, in any) {
 				st.addAt(k, "extra_forbidden", v)
 			}
 		})
+	}
+	if len(st.errs) == errsBefore {
+		// the fields set by the input (not the defaults), for the union decoder to
+		// pick the member that matches the most (pydantic: fields_set_count)
+		st.addFieldsSet(set)
 	}
 }
 
@@ -496,10 +560,11 @@ func (df *decField) applyDefault(st *decState, fv reflect.Value) {
 	// error would be a bug, and is recorded rather than lost. A default is not
 	// validated against the constraint tags or the Validate hooks (pydantic's
 	// validate_default is false).
-	old := st.noChecks
+	old, oldExact, oldFS, oldHas := st.noChecks, st.exact, st.fieldsSet, st.hasFields
 	st.noChecks = true
 	df.d.decode(st, fv, df.defTree)
-	st.noChecks = old
+	// a default says nothing about how well the input matched
+	st.noChecks, st.exact, st.fieldsSet, st.hasFields = old, oldExact, oldFS, oldHas
 	if df.f.Type.Kind == KindOpt {
 		// pydantic: a default is not part of model_fields_set
 		if a, ok := optAccess(fv); ok {
@@ -588,6 +653,9 @@ func (d *decoder) decodeMap(st *decState, dst reflect.Value, in any) {
 			return
 		}
 		kv := reflect.New(kt).Elem()
+		if d.key.kind != KindString {
+			st.floor(exLax) // a key is a str in the input
+		}
 		failed := false
 		if e := d.key.t.setString(kv, k); e != nil {
 			// a key error is located at (key, "[key]"); the value is validated all the same
@@ -674,4 +742,12 @@ func (d *decoder) decodeJSON(st *decState, dst reflect.Value, in any) {
 func bigToFloat(b *big.Int) (float64, bool) {
 	f, _ := new(big.Float).SetInt(b).Float64()
 	return f, !(f > 1.7976931348623157e308 || f < -1.7976931348623157e308)
+}
+
+// bytesDefault reports whether t is a bytes node, also behind pointers and Opt.
+func bytesDefault(t *Type) bool {
+	for t.Kind == KindPtr || t.Kind == KindOpt {
+		t = t.Elem
+	}
+	return t.Kind == KindBytes
 }

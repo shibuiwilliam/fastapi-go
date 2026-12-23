@@ -1,0 +1,12 @@
+{
+  "source": "dependencies/tutorial008e_non_an",
+  "description": "Depends(get_username, scope=\"function\") (without Annotated)",
+  "requests": [
+    {"name": "users-me", "method": "GET", "path": "/users/me"},
+    {"name": "users-me-again", "method": "GET", "path": "/users/me"},
+    {"name": "trailing-slash-redirect", "method": "GET", "path": "/users/me/"},
+    {"name": "post-method-not-allowed", "method": "POST", "path": "/users/me"},
+    {"name": "not-found", "method": "GET", "path": "/users/you"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

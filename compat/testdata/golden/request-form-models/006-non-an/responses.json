@@ -1,0 +1,256 @@
+[
+  {
+    "name": "empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "4"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": null
+    }
+  },
+  {
+    "name": "person",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "kind": "person",
+        "name": "Rick"
+      }
+    }
+  },
+  {
+    "name": "company",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "40"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "kind": "company",
+        "company_name": "Acme"
+      }
+    }
+  },
+  {
+    "name": "incomplete-person",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "111"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "person",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "kind": "person"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "incomplete-company",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "121"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "company",
+              "company_name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "kind": "company"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-kind",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "172"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "union_tag_not_found",
+            "loc": [
+              "body"
+            ],
+            "msg": "Unable to extract tag using discriminator 'kind'",
+            "input": {
+              "name": "Rick"
+            },
+            "ctx": {
+              "discriminator": "'kind'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unknown-kind",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "278"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "union_tag_invalid",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input tag 'unknown' found using 'kind' does not match any of the expected tags: 'person', 'company'",
+            "input": {
+              "kind": "unknown"
+            },
+            "ctx": {
+              "discriminator": "'kind'",
+              "tag": "unknown",
+              "expected_tags": "'person', 'company'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "person-extra-field",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "kind": "person",
+        "name": "Rick"
+      }
+    }
+  },
+  {
+    "name": "empty-kind",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "257"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "union_tag_invalid",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input tag '' found using 'kind' does not match any of the expected tags: 'person', 'company'",
+            "input": {
+              "kind": ""
+            },
+            "ctx": {
+              "discriminator": "'kind'",
+              "tag": "",
+              "expected_tags": "'person', 'company'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "multipart-person",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "kind": "person",
+        "name": "Rick"
+      }
+    }
+  }
+]

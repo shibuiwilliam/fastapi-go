@@ -1,0 +1,868 @@
+[
+  {
+    "name": "items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "71"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_name": "Foo"
+          },
+          {
+            "item_name": "Bar"
+          },
+          {
+            "item_name": "Baz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "items-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "81"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": "foo",
+        "items": [
+          {
+            "item_name": "Foo"
+          },
+          {
+            "item_name": "Bar"
+          },
+          {
+            "item_name": "Baz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "items-q-skip",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "61"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": "foo",
+        "items": [
+          {
+            "item_name": "Bar"
+          },
+          {
+            "item_name": "Baz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "items-q-limit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "61"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": "bar",
+        "items": [
+          {
+            "item_name": "Foo"
+          },
+          {
+            "item_name": "Bar"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "items-q-skip-limit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "41"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": "bar",
+        "items": [
+          {
+            "item_name": "Bar"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "items-limit-q-skip",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "41"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": "bar",
+        "items": [
+          {
+            "item_name": "Bar"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "items-no-slash",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/items/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "items-no-slash-q",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/items/?q=foo&skip=1"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "q-empty-is-falsy",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "71"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_name": "Foo"
+          },
+          {
+            "item_name": "Bar"
+          },
+          {
+            "item_name": "Baz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "q-space-is-truthy",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "79"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": " ",
+        "items": [
+          {
+            "item_name": "Foo"
+          },
+          {
+            "item_name": "Bar"
+          },
+          {
+            "item_name": "Baz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "q-twice",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "79"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": "b",
+        "items": [
+          {
+            "item_name": "Foo"
+          },
+          {
+            "item_name": "Bar"
+          },
+          {
+            "item_name": "Baz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "q-unicode",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "81"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": "あ",
+        "items": [
+          {
+            "item_name": "Foo"
+          },
+          {
+            "item_name": "Bar"
+          },
+          {
+            "item_name": "Baz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "skip-past-end",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "12"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "skip-at-end",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "12"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "limit-zero",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "12"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "limit-huge",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "71"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_name": "Foo"
+          },
+          {
+            "item_name": "Bar"
+          },
+          {
+            "item_name": "Baz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "skip-negative",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_name": "Baz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "skip-negative-limit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_name": "Foo"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "skip-negative-limit-negative",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "12"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "limit-negative",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "51"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_name": "Foo"
+          },
+          {
+            "item_name": "Bar"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "limit-negative-big",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "12"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "skip-limit-negative-skip-positive",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "12"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "skip-string",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "150"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "skip"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "limit-string",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "151"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "skip-float",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "150"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "skip"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "1.5"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "skip-empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "147"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "skip"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": ""
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "both-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "285"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "skip"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          },
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "y"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "extra-param-ignored",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "71"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_name": "Foo"
+          },
+          {
+            "item_name": "Bar"
+          },
+          {
+            "item_name": "Baz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "post-method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1299"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/items/": {
+            "get": {
+              "summary": "Read Items",
+              "operationId": "read_items_items__get",
+              "parameters": [
+                {
+                  "name": "q",
+                  "in": "query",
+                  "required": false,
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Q"
+                  }
+                },
+                {
+                  "name": "skip",
+                  "in": "query",
+                  "required": false,
+                  "schema": {
+                    "type": "integer",
+                    "default": 0,
+                    "title": "Skip"
+                  }
+                },
+                {
+                  "name": "limit",
+                  "in": "query",
+                  "required": false,
+                  "schema": {
+                    "type": "integer",
+                    "default": 100,
+                    "title": "Limit"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  }
+]

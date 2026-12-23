@@ -7,8 +7,14 @@
     {"name": "range", "method": "GET", "path": "/items/?start=2020-01-01&end=2020-12-31"},
     {"name": "range-limit", "method": "GET", "path": "/items/?limit=3&start=2020-01-01&end=2020-12-31"},
     {"name": "only-start", "method": "GET", "path": "/items/?start=2020-01-01"},
-    {"name": "bad-date", "method": "GET", "path": "/items/?start=x&end=2020-13-01", "skip": "pydantic date has no Go counterpart; the port keeps the text (string, format date), which is not parsed or normalized"},
-    {"name": "datetime-as-date", "method": "GET", "path": "/items/?start=2020-01-01T00:00:00&end=2020-01-02", "skip": "pydantic date has no Go counterpart; the port keeps the text (string, format date), which is not parsed or normalized"},
-    {"name": "bad-limit", "method": "GET", "path": "/items/?limit=a"}
+    {"name": "bad-date", "method": "GET", "path": "/items/?start=x&end=2020-13-01"},
+    {"name": "datetime-as-date", "method": "GET", "path": "/items/?start=2020-01-01T00:00:00&end=2020-01-02"},
+    {"name": "bad-limit", "method": "GET", "path": "/items/?limit=a"},
+    {"name": "date-midnight-datetime", "method": "GET", "path": "/items/?start=2020-01-01T00:00:00Z&end=2020-01-02T00:00:00"},
+    {"name": "date-not-midnight", "method": "GET", "path": "/items/?start=2020-01-01T10:00:00&end=2020-01-02"},
+    {"name": "date-feb-30", "method": "GET", "path": "/items/?start=2020-02-30&end=2020-03-01"},
+    {"name": "date-timestamp", "method": "GET", "path": "/items/?start=1577836800&end=1577923200"},
+    {"name": "date-empty", "method": "GET", "path": "/items/?start=&end="},
+    {"name": "date-leap", "method": "GET", "path": "/items/?start=2024-02-29&end=2023-02-29"}
   ]
 }

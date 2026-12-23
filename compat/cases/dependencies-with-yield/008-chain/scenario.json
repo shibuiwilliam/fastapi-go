@@ -1,0 +1,26 @@
+{
+  "description": "tutorial008 sub-dependencies with yield: start order, exit order (reverse), caching, nocache, failures; with the event log",
+  "requests": [
+    {"name": "chain", "method": "GET", "path": "/chain"},
+    {"name": "chain-log", "method": "GET", "path": "/log"},
+    {"name": "chain-error", "method": "GET", "path": "/chain/error"},
+    {"name": "chain-error-log", "method": "GET", "path": "/log"},
+    {"name": "shared", "method": "GET", "path": "/chain/shared"},
+    {"name": "shared-log", "method": "GET", "path": "/log"},
+    {"name": "shared-reversed", "method": "GET", "path": "/chain/shared-reversed"},
+    {"name": "shared-reversed-log", "method": "GET", "path": "/log"},
+    {"name": "nocache", "method": "GET", "path": "/chain/nocache"},
+    {"name": "nocache-log", "method": "GET", "path": "/log"},
+    {"name": "fails-before-yield", "method": "GET", "path": "/chain/fails-before-yield"},
+    {"name": "fails-before-yield-log", "method": "GET", "path": "/log"},
+    {"name": "invalid-query-missing", "method": "GET", "path": "/chain/invalid"},
+    {"name": "invalid-query-missing-log", "method": "GET", "path": "/log"},
+    {"name": "invalid-query-bad", "method": "GET", "path": "/chain/invalid?n=x"},
+    {"name": "invalid-query-bad-log", "method": "GET", "path": "/log"},
+    {"name": "invalid-query-ok", "method": "GET", "path": "/chain/invalid?n=1"},
+    {"name": "invalid-query-ok-log", "method": "GET", "path": "/log"},
+    {"name": "plain", "method": "GET", "path": "/chain/plain"},
+    {"name": "plain-log", "method": "GET", "path": "/log"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

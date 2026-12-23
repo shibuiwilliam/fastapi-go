@@ -1,0 +1,17 @@
+[
+  {
+    "name": "redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "https://fastapi.tiangolo.com"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  }
+]

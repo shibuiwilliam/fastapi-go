@@ -1,0 +1,12 @@
+{
+  "source": "server_sent_events/tutorial001",
+  "description": "typed and untyped generators with EventSourceResponse",
+  "requests": [
+    {"name":"stream","method":"GET","path":"/items/stream"},
+    {"name":"stream-no-async","method":"GET","path":"/items/stream-no-async"},
+    {"name":"stream-no-annotation","method":"GET","path":"/items/stream-no-annotation"},
+    {"name":"stream-no-async-no-annotation","method":"GET","path":"/items/stream-no-async-no-annotation"},
+    {"name":"method-not-allowed","method":"POST","path":"/items/stream"},
+    {"name":"not-found","method":"GET","path":"/items/nope"}
+  ]
+}

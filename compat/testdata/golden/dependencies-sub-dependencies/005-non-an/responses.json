@@ -1,0 +1,500 @@
+[
+  {
+    "name": "cookie-only",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "29"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "from_cookie"
+      }
+    }
+  },
+  {
+    "name": "q-wins-over-cookie",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "foo"
+      }
+    }
+  },
+  {
+    "name": "nothing",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": null
+      }
+    }
+  },
+  {
+    "name": "q-only",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "foo"
+      }
+    }
+  },
+  {
+    "name": "cookie-only-no-slash",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/items/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "q-no-slash",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/items/?q=foo"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "q-empty-falls-back-to-cookie",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "29"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "from_cookie"
+      }
+    }
+  },
+  {
+    "name": "q-empty-no-cookie",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": null
+      }
+    }
+  },
+  {
+    "name": "cookie-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "18"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": ""
+      }
+    }
+  },
+  {
+    "name": "cookie-empty-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "x"
+      }
+    }
+  },
+  {
+    "name": "cookie-quoted",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "quoted value"
+      }
+    }
+  },
+  {
+    "name": "cookie-percent-encoded-is-literal",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "caf%C3%A9"
+      }
+    }
+  },
+  {
+    "name": "other-cookie-ignored",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": null
+      }
+    }
+  },
+  {
+    "name": "two-cookies",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "24"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "second"
+      }
+    }
+  },
+  {
+    "name": "cookie-twice-same-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "24"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "second"
+      }
+    }
+  },
+  {
+    "name": "q-twice",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "b"
+      }
+    }
+  },
+  {
+    "name": "q-unicode",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "あ"
+      }
+    }
+  },
+  {
+    "name": "extra-param-ignored",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q_or_cookie": "c"
+      }
+    }
+  },
+  {
+    "name": "post-method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1222"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/items/": {
+            "get": {
+              "summary": "Read Query",
+              "operationId": "read_query_items__get",
+              "parameters": [
+                {
+                  "name": "q",
+                  "in": "query",
+                  "required": false,
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Q"
+                  }
+                },
+                {
+                  "name": "last_query",
+                  "in": "cookie",
+                  "required": false,
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Last Query"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  }
+]

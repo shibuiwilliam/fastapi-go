@@ -1,0 +1,29 @@
+{
+  "source": "dependencies/tutorial012",
+  "description": "FastAPI(dependencies=[Depends(verify_token), Depends(verify_key)])",
+  "requests": [
+    {"name": "items-no-headers", "method": "GET", "path": "/items/"},
+    {"name": "users-no-headers", "method": "GET", "path": "/users/"},
+    {"name": "items-token-invalid", "method": "GET", "path": "/items/", "headers": {"X-Token": "invalid"}},
+    {"name": "users-token-invalid", "method": "GET", "path": "/users/", "headers": {"X-Token": "invalid"}},
+    {"name": "items-key-invalid", "method": "GET", "path": "/items/", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "invalid"}},
+    {"name": "users-key-invalid", "method": "GET", "path": "/users/", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "invalid"}},
+    {"name": "items-valid", "method": "GET", "path": "/items/", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "fake-super-secret-key"}},
+    {"name": "users-valid", "method": "GET", "path": "/users/", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "fake-super-secret-key"}},
+    {"name": "items-token-missing-key-invalid", "method": "GET", "path": "/items/", "headers": {"X-Key": "invalid"}},
+    {"name": "items-token-invalid-key-missing", "method": "GET", "path": "/items/", "headers": {"X-Token": "invalid"}},
+    {"name": "items-token-valid-key-missing", "method": "GET", "path": "/items/", "headers": {"X-Token": "fake-super-secret-token"}},
+    {"name": "items-token-missing-key-valid", "method": "GET", "path": "/items/", "headers": {"X-Key": "fake-super-secret-key"}},
+    {"name": "items-no-slash-valid", "method": "GET", "path": "/items", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "fake-super-secret-key"}},
+    {"name": "items-no-slash-no-headers", "method": "GET", "path": "/items"},
+    {"name": "users-no-slash-no-headers", "method": "GET", "path": "/users"},
+    {"name": "not-found-no-headers", "method": "GET", "path": "/nope"},
+    {"name": "not-found-valid", "method": "GET", "path": "/nope", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "fake-super-secret-key"}},
+    {"name": "method-not-allowed-no-headers", "method": "POST", "path": "/items/"},
+    {"name": "method-not-allowed-valid", "method": "POST", "path": "/users/", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "fake-super-secret-key"}},
+    {"name": "openapi-needs-no-headers", "method": "GET", "path": "/openapi.json"},
+    {"name": "docs-needs-no-headers", "method": "GET", "path": "/docs"},
+    {"name": "redoc-needs-no-headers", "method": "GET", "path": "/redoc"},
+    {"name": "oauth2-redirect-needs-no-headers", "method": "GET", "path": "/docs/oauth2-redirect"}
+  ]
+}

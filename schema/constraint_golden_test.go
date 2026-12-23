@@ -349,7 +349,7 @@ func stringConvertible(t *Type) bool {
 		t = t.Elem
 	}
 	switch t.Kind {
-	case KindStruct, KindSlice, KindMap, KindArray:
+	case KindStruct, KindSlice, KindMap, KindArray, KindSet:
 		return false
 	}
 	return true

@@ -1,0 +1,8 @@
+{
+  "source": "custom_response/tutorial007",
+  "description": "StreamingResponse of a generator",
+  "requests": [
+    {"name":"main","method":"GET","path":"/"},
+    {"name":"method-not-allowed","method":"POST","path":"/"}
+  ]
+}

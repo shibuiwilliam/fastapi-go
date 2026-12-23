@@ -1,0 +1,232 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "51"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile": {
+          "name": "Rick"
+        },
+        "filename": "avatar.png"
+      }
+    }
+  },
+  {
+    "name": "missing-file",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "91"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "avatar"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing-name",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "460"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "avatar": {
+                "filename": "avatar.png",
+                "file": {
+                  "_file": {},
+                  "_max_size": 1048576,
+                  "_rolled": false,
+                  "_TemporaryFileArgs": {
+                    "mode": "w+b",
+                    "buffering": -1,
+                    "suffix": null,
+                    "prefix": null,
+                    "encoding": null,
+                    "newline": null,
+                    "dir": null,
+                    "errors": null
+                  }
+                },
+                "size": 5,
+                "headers": {
+                  "content-disposition": "form-data; name=\"avatar\"; filename=\"avatar.png\"",
+                  "content-type": "image/png"
+                },
+                "_max_mem_size": 1048576
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "avatar-as-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "159"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "avatar"
+            ],
+            "msg": "Value error, Expected UploadFile, received: <class 'str'>",
+            "input": "text",
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "both-missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "177"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "other": "x"
+            }
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "avatar"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "166"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "avatar"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "binary-file",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "46"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile": {
+          "name": "Rick"
+        },
+        "filename": "a.bin"
+      }
+    }
+  }
+]

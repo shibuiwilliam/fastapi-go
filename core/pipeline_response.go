@@ -75,8 +75,8 @@ const (
 	classRaw
 	// classCustom renders with ResponseClassInfo.Render.
 	classCustom
-	// classNone cannot render a value (StreamingResponse and EventSourceResponse
-	// need an iter.Seq, P5-06).
+	// classNone cannot render a value (StreamingResponse and EventSourceResponse,
+	// and the classes that embed them, need an iter.Seq: pipeline_stream.go).
 	classNone
 )
 
@@ -90,6 +90,9 @@ type classPlan struct {
 	// contentType is the complete Content-Type value ("" for none).
 	contentType string
 	render      func(status int, content any) (responses.Responder, error)
+	// streaming: the class is StreamingResponse or embeds it (a raw stream is sent
+	// with it).
+	streaming bool
 }
 
 var (
@@ -123,7 +126,10 @@ func compileClass(t reflect.Type) (*classPlan, error) {
 	case responseType:
 		c.kind = classRaw
 		return c, nil
-	case streamingResponseType, eventSourceType:
+	case streamingResponseType:
+		c.kind, c.streaming = classNone, true
+		return c, nil
+	case eventSourceType:
 		c.kind = classNone
 		return c, nil
 	}
@@ -134,6 +140,11 @@ func compileClass(t reflect.Type) (*classPlan, error) {
 	info := rc.ResponseClass()
 	c.contentType = responses.MediaTypeHeader(info.MediaType)
 	switch {
+	case embedsStruct(base, streamingResponseType, map[reflect.Type]bool{}):
+		// A user-defined class that embeds StreamingResponse (FastAPI: a subclass).
+		c.kind, c.streaming = classNone, true
+	case isEventSourceClass(base):
+		c.kind = classNone
 	case info.Render != nil:
 		c.kind, c.render = classCustom, info.Render
 	case isJSONMediaType(info.MediaType):
@@ -162,9 +173,21 @@ func (p *routePlan) compileResponse() error {
 		return fmt.Errorf("fastapi: %s: %w", p.label, err)
 	}
 	p.class = c
+	if c.kind == classNone && p.kind == planModel {
+		// StreamingResponse and EventSourceResponse (and the classes that embed them) render
+		// a stream; a handler that returns a struct, slice, map or scalar cannot use them.
+		// (A handler that returns any or a Responder can: its value may be a response.)
+		return fmt.Errorf("fastapi: %s: the response class %s renders a stream: the handler must return an iter.Seq, an iter.Seq2, a channel or a Responder, not %s",
+			p.label, c.name, reflectx.TypeString(p.entry.out.typ))
+	}
+	if p.kind == planSeq {
+		// A stream has no response model: its items are validated one by one
+		// (pipeline_stream.go).
+		return p.compileStream()
+	}
 	t := p.rr.responseModel
-	if t == nil || p.kind == planResponder || p.kind == planSeq {
-		// A Responder result is never validated; streams are P5-06.
+	if t == nil || p.kind == planResponder {
+		// A Responder result is never validated.
 		return nil
 	}
 	m, err := p.newRespModel(t)
@@ -176,15 +199,22 @@ func (p *routePlan) compileResponse() error {
 }
 
 func (p *routePlan) newRespModel(t reflect.Type) (*respModel, error) {
+	return p.buildModel(t, p.entry.out.typ, p.kind == planModel)
+}
+
+// buildModel compiles the model t. out is the type of the values that are
+// validated against it; same says that they have the model's own type (a result
+// of Out, or an item of a stream), so that the check can be skipped or done
+// without a conversion.
+func (p *routePlan) buildModel(t, out reflect.Type, same bool) (*respModel, error) {
 	node, err := schema.Compile(t)
 	if err != nil {
 		return nil, err
 	}
 	m := &respModel{typ: t, mode: respConvert}
-	out := p.entry.out
-	if p.kind == planModel {
-		m.ptrOut = out.typ.Kind() == reflect.Pointer
-		if derefType(out.typ) == t {
+	if same {
+		m.ptrOut = out.Kind() == reflect.Pointer
+		if derefType(out) == t {
 			m.mode = respDirect
 			if hasChecks(node, map[*schema.Type]bool{}) {
 				m.mode = respValidate
@@ -221,8 +251,8 @@ func (p *routePlan) newRespModel(t reflect.Type) (*respModel, error) {
 	}
 	// Warm the encoder cache, so that the first request does not pay for it. A
 	// failure is not reported: it may be the zero value that cannot be written.
-	if p.kind == planModel {
-		_, _ = schema.AppendJSON(nil, reflect.Zero(out.typ).Interface())
+	if same {
+		_, _ = schema.AppendJSON(nil, reflect.Zero(out).Interface())
 	}
 	return m, nil
 }
@@ -279,7 +309,8 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 			panic(fmt.Errorf("fastapi: %s: the handler returned a nil Responder", p.label))
 		}
 	case planSeq:
-		panic(fmt.Errorf("fastapi: %s: streaming results (iter.Seq) are not implemented yet (P5-06)", p.label))
+		p.respondStream(w, r, out, iv)
+		return
 	}
 
 	status := p.status
@@ -340,7 +371,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 		}
 		p.writeResponder(w, r, resp, iv)
 	default:
-		panic(fmt.Errorf("fastapi: %s: the response class %s cannot render the handler's result (it needs an iter.Seq, P5-06)",
+		panic(fmt.Errorf("fastapi: %s: the response class %s cannot render the handler's result (it needs an iter.Seq, an iter.Seq2 or a channel)",
 			p.label, p.class.name))
 	}
 }
@@ -569,14 +600,19 @@ func (p *routePlan) encodeJSON(dst []byte, out any) ([]byte, error) {
 // the value of the model type that the result was converted to, or a
 // *exceptions.ResponseValidationError.
 func (p *routePlan) value(out any) (any, error) {
-	m := p.model
+	return p.valueWith(p.model, out)
+}
+
+// valueWith is value for the model m (the model of a route, or of the items of a
+// stream).
+func (p *routePlan) valueWith(m *respModel, out any) (any, error) {
 	if m == nil {
 		return out, nil
 	}
 	if m.mode == respDirect && (!m.ptrOut || !isNilPointer(out)) {
 		return out, nil
 	}
-	dst, err := p.validate(out)
+	dst, err := p.validate(m, out)
 	if err != nil {
 		return nil, err
 	}
@@ -592,8 +628,7 @@ func (p *routePlan) value(out any) (any, error) {
 // through the model's decoder, which is what pydantic's validation of the
 // response content does (FastAPI: field.validate(response_content, loc=("response",))).
 // The error is a *exceptions.ResponseValidationError, a server error.
-func (p *routePlan) validate(out any) (reflect.Value, error) {
-	m := p.model
+func (p *routePlan) validate(m *respModel, out any) (reflect.Value, error) {
 	var tree any
 	if out != nil && (!m.ptrOut || !isNilPointer(out)) {
 		b, err := schema.DumpJSON(out, schema.ForValidation())

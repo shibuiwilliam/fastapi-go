@@ -338,6 +338,78 @@ type Constraints struct {
 	Pattern *string
 	// Enum lists the `enum:"a,b"` members as text (Literal["a", "b"]).
 	Enum []string
+	// Items holds the `items_` tags (items_gt:"0", items_min_length:"3", ...): the
+	// constraints of the elements of a slice or array, or of the values of a map
+	// (pydantic: list[Annotated[int, Field(gt=0)]]). nil when there are none. Only
+	// one level exists: Items.Items is always nil, and the tags of an element of an
+	// element (items_items_gt) are rejected by ParseFieldTags.
+	Items *Constraints
+}
+
+// ItemsPrefix is the prefix that turns a constraint tag into the same constraint on
+// the elements of a slice, array or map (`items_gt:"0"`).
+const ItemsPrefix = "items_"
+
+// itemKeys are the constraint tags that may follow ItemsPrefix, in the order the
+// error messages list them.
+var itemKeys = []string{"gt", "ge", "lt", "le", "multiple_of", "min_length", "max_length", "pattern", "enum"}
+
+// setConstraint parses the constraint tag name (gt, ge, ... enum) with the value
+// into c. key is the key as written in the tag (items_gt), for the error messages.
+// It reports false when name is not a constraint tag.
+func setConstraint(c *Constraints, key, name, value string) (ok bool, err error) {
+	ok = true
+	switch name {
+	case "gt":
+		c.Gt, err = parseNumber(key, value)
+	case "ge":
+		c.Ge, err = parseNumber(key, value)
+	case "lt":
+		c.Lt, err = parseNumber(key, value)
+	case "le":
+		c.Le, err = parseNumber(key, value)
+	case "multiple_of":
+		c.MultipleOf, err = parseNumber(key, value)
+		if err == nil && c.MultipleOf.Float <= 0 {
+			err = fmt.Errorf("%s: %q must be greater than 0", key, value)
+		}
+	case "min_length":
+		c.MinLength, err = parseLength(key, value)
+	case "max_length":
+		c.MaxLength, err = parseLength(key, value)
+	case "pattern":
+		if _, cerr := regexp.Compile(value); cerr != nil {
+			err = fmt.Errorf("%s: invalid regular expression %q: %w", key, value, cerr)
+		} else {
+			v := value
+			c.Pattern = &v
+		}
+	case "enum":
+		c.Enum, err = parseEnum(value)
+		if err != nil && key != name {
+			err = fmt.Errorf("%s: %w", key, err)
+		}
+	default:
+		ok = false
+	}
+	return ok, err
+}
+
+// parseItemTag handles a key that starts with ItemsPrefix: the constraint of the same
+// name on the elements.
+func parseItemTag(c *Constraints, key, value string) error {
+	name := strings.TrimPrefix(key, ItemsPrefix)
+	if strings.HasPrefix(name, ItemsPrefix) {
+		return fmt.Errorf("%s: only one level of items_ exists (the constraints of the elements of the elements are not supported: give the inner type a named type with a Validate method)", key)
+	}
+	if c.Items == nil {
+		c.Items = &Constraints{}
+	}
+	ok, err := setConstraint(c.Items, key, name, value)
+	if !ok {
+		return fmt.Errorf("unknown tag %q: the tags that may follow %q are %s", key, ItemsPrefix, strings.Join(itemKeys, ", "))
+	}
+	return err
 }
 
 // Meta is the documentation / default part of the tags.
@@ -450,38 +522,25 @@ func ParseFieldTags(tag string) (FieldTags, error) {
 	}
 	firstConstraint := ""
 	for _, p := range pairs {
-		if _, ok := constraintKeys[p.Key]; ok && firstConstraint == "" {
+		_, isConstraintKey := constraintKeys[p.Key]
+		if (isConstraintKey || strings.HasPrefix(p.Key, ItemsPrefix)) && firstConstraint == "" {
 			firstConstraint = p.Key
+		}
+		if strings.HasPrefix(p.Key, ItemsPrefix) {
+			if ierr := parseItemTag(&ft.Constraints, p.Key, p.Value); ierr != nil {
+				return FieldTags{}, ierr
+			}
+			continue
+		}
+		if isCons, cerr := setConstraint(&ft.Constraints, p.Key, p.Key, p.Value); isCons {
+			if cerr != nil {
+				return FieldTags{}, cerr
+			}
+			continue
 		}
 		switch p.Key {
 		case "json":
 			ft.JSON = parseJSONTag(p.Value)
-		case "gt":
-			ft.Constraints.Gt, err = parseNumber(p.Key, p.Value)
-		case "ge":
-			ft.Constraints.Ge, err = parseNumber(p.Key, p.Value)
-		case "lt":
-			ft.Constraints.Lt, err = parseNumber(p.Key, p.Value)
-		case "le":
-			ft.Constraints.Le, err = parseNumber(p.Key, p.Value)
-		case "multiple_of":
-			ft.Constraints.MultipleOf, err = parseNumber(p.Key, p.Value)
-			if err == nil && ft.Constraints.MultipleOf.Float <= 0 {
-				err = fmt.Errorf("%s: %q must be greater than 0", p.Key, p.Value)
-			}
-		case "min_length":
-			ft.Constraints.MinLength, err = parseLength(p.Key, p.Value)
-		case "max_length":
-			ft.Constraints.MaxLength, err = parseLength(p.Key, p.Value)
-		case "pattern":
-			if _, cerr := regexp.Compile(p.Value); cerr != nil {
-				err = fmt.Errorf("pattern: invalid regular expression %q: %w", p.Value, cerr)
-			} else {
-				v := p.Value
-				ft.Constraints.Pattern = &v
-			}
-		case "enum":
-			ft.Constraints.Enum, err = parseEnum(p.Value)
 		case "format":
 			v := p.Value
 			ft.Meta.Format = &v
@@ -585,6 +644,41 @@ const (
 	ExtraIgnore
 )
 
+// BytesMode is how a []byte is written in a JSON string (pydantic: the values of
+// val_json_bytes and ser_json_bytes).
+type BytesMode uint8
+
+// The bytes modes. BytesUTF8 is the default: the string's UTF-8 bytes.
+const (
+	BytesUTF8 BytesMode = iota
+	BytesBase64
+	BytesHex
+)
+
+// String returns the name pydantic uses ("utf8", "base64", "hex").
+func (m BytesMode) String() string {
+	switch m {
+	case BytesBase64:
+		return "base64"
+	case BytesHex:
+		return "hex"
+	}
+	return "utf8"
+}
+
+// ParseBytesMode converts "utf8", "base64" or "hex" to a BytesMode.
+func ParseBytesMode(s string) (BytesMode, bool) {
+	switch s {
+	case "utf8":
+		return BytesUTF8, true
+	case "base64":
+		return BytesBase64, true
+	case "hex":
+		return BytesHex, true
+	}
+	return BytesUTF8, false
+}
+
 // ModelConfig is the model-level configuration written on blank-identifier
 // fields (`_ struct{} `extra:"forbid" description:"..."“, api.md §4.3).
 type ModelConfig struct {
@@ -592,6 +686,12 @@ type ModelConfig struct {
 	Title       *string
 	Description *string
 	Examples    json.RawMessage
+	// ValJSONBytes and SerJSONBytes are `val_json_bytes` and `ser_json_bytes`
+	// (pydantic: model_config["val_json_bytes"], ["ser_json_bytes"]): how the
+	// []byte members of the model are read from and written to a JSON string. The
+	// zero value is BytesUTF8; the Set flags tell an explicit "utf8" apart.
+	ValJSONBytes, SerJSONBytes BytesMode
+	valBytesSet, serBytesSet   bool
 }
 
 // ParseModelConfig parses the tag of a blank-identifier field. Unknown keys
@@ -628,6 +728,16 @@ func ParseModelConfig(tag string) (ModelConfig, error) {
 			if mc.Examples, err = parseExamples(p.Value); err != nil {
 				return ModelConfig{}, err
 			}
+		case "val_json_bytes", "ser_json_bytes":
+			m, ok := ParseBytesMode(p.Value)
+			if !ok {
+				return ModelConfig{}, fmt.Errorf("%s: %q must be utf8, base64 or hex", p.Key, p.Value)
+			}
+			if p.Key == "val_json_bytes" {
+				mc.ValJSONBytes, mc.valBytesSet = m, true
+			} else {
+				mc.SerJSONBytes, mc.serBytesSet = m, true
+			}
 		}
 	}
 	return mc, nil
@@ -659,6 +769,18 @@ func (dst *ModelConfig) merge(src ModelConfig) error {
 		}
 		dst.Examples = src.Examples
 	}
+	if src.valBytesSet {
+		if dst.valBytesSet {
+			return errors.New("val_json_bytes is set more than once")
+		}
+		dst.ValJSONBytes, dst.valBytesSet = src.ValJSONBytes, true
+	}
+	if src.serBytesSet {
+		if dst.serBytesSet {
+			return errors.New("ser_json_bytes is set more than once")
+		}
+		dst.SerJSONBytes, dst.serBytesSet = src.SerJSONBytes, true
+	}
 	return nil
 }
 
@@ -678,6 +800,12 @@ func (dst ModelConfig) override(src ModelConfig) ModelConfig {
 	if src.Examples != nil {
 		dst.Examples = src.Examples
 	}
+	if src.valBytesSet {
+		dst.ValJSONBytes, dst.valBytesSet = src.ValJSONBytes, true
+	}
+	if src.serBytesSet {
+		dst.SerJSONBytes, dst.serBytesSet = src.SerJSONBytes, true
+	}
 	return dst
 }
 
@@ -690,7 +818,7 @@ var knownTagKeys = func() []string {
 	}
 	return append(keys, "gt", "ge", "lt", "le", "multiple_of", "min_length", "max_length", "pattern", "enum",
 		"format", "default", "required", "title", "description", "examples", "deprecated", "hidden",
-		"discriminator", "union_mode")
+		"discriminator", "union_mode", "val_json_bytes", "ser_json_bytes")
 }()
 
 // foreignTagKeys are well-known keys of other libraries; they are never
@@ -727,8 +855,13 @@ func normalizeKey(k string) string {
 // libraries are left alone.
 func checkTypos(pairs []TagPair) error {
 	for _, p := range pairs {
-		if isKnownKey(p.Key) {
-			continue
+		if isKnownKey(p.Key) || strings.HasPrefix(p.Key, ItemsPrefix) {
+			continue // the items_ keys are checked by parseItemTag
+		}
+		if p.Key == "items" || strings.HasPrefix(p.Key, "item_") {
+			// the constraint of the elements: items_gt, not item_gt
+			suffix := strings.TrimPrefix(strings.TrimPrefix(p.Key, "items"), "item_")
+			return fmt.Errorf("unknown tag %q; did you mean %q? (the constraints of the elements are written items_gt, items_min_length, ...)", p.Key, ItemsPrefix+strings.TrimPrefix(suffix, "_"))
 		}
 		if _, ok := foreignTagKeys[p.Key]; ok {
 			continue

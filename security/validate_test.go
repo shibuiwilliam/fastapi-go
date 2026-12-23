@@ -1,9 +1,11 @@
 package security_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
+	fastapi "github.com/shibuiwilliam/fastapi-go"
 	"github.com/shibuiwilliam/fastapi-go/security"
 )
 
@@ -24,8 +26,8 @@ func TestValidate(t *testing.T) {
 		{"HTTPBasic", security.HTTPBasic{}, nil},
 		{"HTTPBasic realm", security.HTTPBasic{Realm: "my realm"}, nil},
 		{"HTTPBasic realm with CRLF", security.HTTPBasic{Realm: "a\r\nSet-Cookie: x"}, []string{"HTTPBasic", "Realm", "control"}},
-		{"HTTPBearer", security.HTTPBearer{}, nil},
-		{"HTTPDigest", security.HTTPDigest{}, nil},
+		{"HTTPBearer", security.DefaultHTTPBearer{}, nil},
+		{"HTTPDigest", security.DefaultHTTPDigest{}, nil},
 
 		{"OAuth2PasswordBearer", security.OAuth2PasswordBearer[tok]{TokenURL: "token"}, nil},
 		{"OAuth2PasswordBearer without TokenURL", security.OAuth2PasswordBearer[tok]{}, []string{"OAuth2PasswordBearer", "Password: TokenURL is empty"}},
@@ -101,4 +103,75 @@ func TestValidateIsOptionalInterface(t *testing.T) {
 	t.Parallel()
 	var _ security.Validator = security.APIKeyHeader[tok]{}
 	var _ security.Validator = (*security.OAuth2Flows)(nil)
+}
+
+// P6-05: fastapi.ProvideSecurity calls Validate, so a configuration error is a Build error
+// (the schemes of this package are checked without the program calling security.Validate).
+func TestProvideSecurityValidates(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		register func(app *fastapi.App)
+		want     []string // substrings of the Build error; none means it builds
+	}{
+		{"APIKeyHeader without a name", func(app *fastapi.App) {
+			fastapi.ProvideSecurity(app, security.APIKeyHeader[tok]{})
+		}, []string{"APIKeyHeader", "Name is empty"}},
+		{"APIKeyQuery without a name", func(app *fastapi.App) {
+			fastapi.ProvideSecurity(app, security.APIKeyQuery[tok]{})
+		}, []string{"APIKeyQuery", "Name is empty"}},
+		{"OAuth2PasswordBearer without a TokenURL", func(app *fastapi.App) {
+			fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[tok]{})
+		}, []string{"OAuth2PasswordBearer", "TokenURL is empty"}},
+		{"OAuth2AuthorizationCodeBearer with a TokenURL only", func(app *fastapi.App) {
+			fastapi.ProvideSecurity(app, security.OAuth2AuthorizationCodeBearer[tok]{TokenURL: "t"})
+		}, []string{"OAuth2AuthorizationCodeBearer", "AuthorizationURL is empty"}},
+		{"OAuth2 with a URL that does not belong to the flow", func(app *fastapi.App) {
+			fastapi.ProvideSecurity(app, security.OAuth2[tok]{Flows: &security.OAuth2Flows{
+				Implicit: &security.OAuth2Flow{AuthorizationURL: "a", TokenURL: "t"},
+			}})
+		}, []string{"OAuth2", "Implicit", "TokenURL does not belong"}},
+		{"OpenIDConnect without a URL", func(app *fastapi.App) {
+			fastapi.ProvideSecurity(app, security.OpenIDConnect[tok]{})
+		}, []string{"OpenIDConnect", "OpenIDConnectURL is empty"}},
+		{"HTTPBasic with a control character in the realm", func(app *fastapi.App) {
+			fastapi.ProvideSecurity(app, security.HTTPBasic{Realm: "a\r\nb"})
+		}, []string{"HTTPBasic", "Realm"}},
+		{"valid schemes", func(app *fastapi.App) {
+			fastapi.ProvideSecurity(app, security.APIKeyHeader[tok]{Name: "X-Key"})
+			fastapi.ProvideSecurity(app, security.HTTPBasic{Realm: "r"})
+			fastapi.ProvideSecurity(app, security.DefaultHTTPBearer{})
+		}, nil},
+	} {
+		app := fastapi.New()
+		tc.register(app)
+		fastapi.Get(app, "/", func(_ context.Context, _ struct{}) (string, error) { return "ok", nil }, fastapi.Name("root"))
+		err := app.Build()
+		if len(tc.want) == 0 {
+			if err != nil {
+				t.Errorf("%s: Build = %v", tc.name, err)
+			}
+			continue
+		}
+		if err == nil {
+			t.Errorf("%s: Build = nil, want an error with %q", tc.name, tc.want)
+			continue
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("%s: Build = %q does not contain %q", tc.name, err, w)
+			}
+		}
+	}
+}
+
+// Every problem of one scheme is reported by Build, not only the first.
+func TestProvideSecurityReportsEveryProblem(t *testing.T) {
+	t.Parallel()
+	app := fastapi.New()
+	fastapi.ProvideSecurity(app, security.OAuth2AuthorizationCodeBearer[tok]{})
+	err := app.Build()
+	if err == nil || !strings.Contains(err.Error(), "AuthorizationURL is empty") || !strings.Contains(err.Error(), "TokenURL is empty") {
+		t.Fatalf("Build = %v", err)
+	}
 }

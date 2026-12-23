@@ -1,0 +1,170 @@
+[
+  {
+    "name": "all",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "data: {\"name\":\"Plumbus\",\"price\":32.99}\nid: 0\n\ndata: {\"name\":\"Portal Gun\",\"price\":999.99}\nid: 1\n\ndata: {\"name\":\"Meeseeks Box\",\"price\":49.99}\nid: 2\n\n"
+    }
+  },
+  {
+    "name": "after-0",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "data: {\"name\":\"Portal Gun\",\"price\":999.99}\nid: 1\n\ndata: {\"name\":\"Meeseeks Box\",\"price\":49.99}\nid: 2\n\n"
+    }
+  },
+  {
+    "name": "after-1",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "data: {\"name\":\"Meeseeks Box\",\"price\":49.99}\nid: 2\n\n"
+    }
+  },
+  {
+    "name": "after-2",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "after-99",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "negative",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "data: {\"name\":\"Plumbus\",\"price\":32.99}\nid: 0\n\ndata: {\"name\":\"Portal Gun\",\"price\":999.99}\nid: 1\n\ndata: {\"name\":\"Meeseeks Box\",\"price\":49.99}\nid: 2\n\n"
+    }
+  },
+  {
+    "name": "not-a-number",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "158"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "header",
+              "last-event-id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "157"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "header",
+              "last-event-id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": ""
+          }
+        ]
+      }
+    }
+  }
+]

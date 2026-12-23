@@ -148,7 +148,8 @@
   - 内容: P2-15 のレビューで見つかった製品側のバグの修正。
     - `*schema.Object`（順序付き dict）の値が `any` の結果としてエンコードされるとき、`map[string]any` と同じ jsonable の規則（`time.Time` は ISO8601（`+00:00`）、`time.Duration` は秒の浮動小数、`*float64` は `0.0`）を通す。ポート側の `schema.JSONable` による事前変換を外す（`examples/extra-data-types`・`examples/body`・`examples/handling-errors`）。
     - header model の `missing` エラーの `input` のキーを、ヘッダ名（`x-client-name`）でなくメンバー名（`x_client_name`）にする（`.ref/fastapi/fastapi/dependencies/utils.py:1031-1038`）。`compat/cases/header-param-models/004` の `only-name`・`only-version` の skip を外す。
-    - OpenAPI で `*string` + `format` を持つフィールドの `format` の位置を pydantic に合わせる（`anyOf[0]` の中）。`compat/cases/extra-data-types/001` の `known_openapi_diffs` を外す。
+    - （`*string` + `format` の位置は P1-21 で直す。`TimeOfDay` の導入で extra-data-types の差は既に消えた。）
+    - `Set` フィールドの `default` タグが JSON Schema に出ない（`schema/encode_default.go` の `parseDefault` が `Set` を `json.Unmarshal` に渡して失敗する）。`Set` の場合を `setFromText` で扱い、`compat/cases/body-nested-models` 003〜007 と `path-operation-configuration` 001〜005 の `known_openapi_diffs`（`Item.properties.tags.default`）を外す。
   - DoD: 該当の skip と `known_openapi_diffs` が無くなり、golden が一致する。
 
 - [ ] **P2-28** `Request.State` の並行書き込み対策と分岐 panic のスタック — deps: P3-09 — agent: `impl`

@@ -75,6 +75,9 @@ type App struct {
 	// tasks tracks the goroutines that run BackgroundTasks after the response (see
 	// pipeline_after.go); Shutdown waits for them.
 	tasks taskRegistry
+	// sseKeepAlive is the idle time after which an SSE stream sends a ping comment; 0
+	// means sseKeepAliveInterval. Only tests set it (FastAPI: the private _PING_INTERVAL).
+	sseKeepAlive time.Duration
 	// docs holds what New prepared for the docs routes (docs.go).
 	docs *docsState
 	// openAPIFn replaces the OpenAPI generator when set (SetOpenAPIFunc); guarded by mu.
@@ -153,6 +156,7 @@ func New(opts ...AppOption) *App {
 			o.applyApp(&a.cfg)
 		}
 	}
+	a.tasks.setLimit(a.cfg.backgroundWorkers)
 	a.webhooks = a.cfg.webhooks
 	if a.webhooks == nil {
 		a.webhooks = NewRouter()

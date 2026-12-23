@@ -1,0 +1,532 @@
+[
+  {
+    "name": "bytes-no-body",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "No file sent"
+      }
+    }
+  },
+  {
+    "name": "bytes-json",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "No file sent"
+      }
+    }
+  },
+  {
+    "name": "bytes-form-urlencoded",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 3
+      }
+    }
+  },
+  {
+    "name": "bytes-file",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 13
+      }
+    }
+  },
+  {
+    "name": "bytes-file-binary",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 256
+      }
+    }
+  },
+  {
+    "name": "bytes-file-no-content-type",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 3
+      }
+    }
+  },
+  {
+    "name": "bytes-file-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "No file sent"
+      }
+    }
+  },
+  {
+    "name": "bytes-file-large",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 1600000
+      }
+    }
+  },
+  {
+    "name": "bytes-file-unicode-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 13
+      }
+    }
+  },
+  {
+    "name": "bytes-file-quotes-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 13
+      }
+    }
+  },
+  {
+    "name": "bytes-file-path-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 13
+      }
+    }
+  },
+  {
+    "name": "bytes-two-files-same-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 3
+      }
+    }
+  },
+  {
+    "name": "bytes-wrong-field-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "No file sent"
+      }
+    }
+  },
+  {
+    "name": "bytes-text-field-not-file",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 10
+      }
+    }
+  },
+  {
+    "name": "upload-no-body",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "33"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "No upload file sent"
+      }
+    }
+  },
+  {
+    "name": "upload-json",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "33"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "No upload file sent"
+      }
+    }
+  },
+  {
+    "name": "upload-form-urlencoded",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "156"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Value error, Expected UploadFile, received: <class 'str'>",
+            "input": "Foo",
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "upload-file",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "24"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "hello.txt"
+      }
+    }
+  },
+  {
+    "name": "upload-file-binary",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "23"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "data.bin"
+      }
+    }
+  },
+  {
+    "name": "upload-file-no-content-type",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "x.dat"
+      }
+    }
+  },
+  {
+    "name": "upload-file-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "24"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "empty.txt"
+      }
+    }
+  },
+  {
+    "name": "upload-file-large",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "big.bin"
+      }
+    }
+  },
+  {
+    "name": "upload-file-unicode-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "28"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "café ☃.txt"
+      }
+    }
+  },
+  {
+    "name": "upload-file-quotes-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "23"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "a\"b.txt"
+      }
+    }
+  },
+  {
+    "name": "upload-file-path-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "28"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "../etc/passwd"
+      }
+    }
+  },
+  {
+    "name": "upload-two-files-same-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "b.txt"
+      }
+    }
+  },
+  {
+    "name": "upload-wrong-field-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "33"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "No upload file sent"
+      }
+    }
+  },
+  {
+    "name": "upload-text-field-not-file",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "163"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Value error, Expected UploadFile, received: <class 'str'>",
+            "input": "not a file",
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  }
+]

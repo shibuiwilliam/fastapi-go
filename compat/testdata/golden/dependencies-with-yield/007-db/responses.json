@@ -1,0 +1,812 @@
+[
+  {
+    "name": "items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "11"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "db": "db"
+      }
+    }
+  },
+  {
+    "name": "items-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "db:open",
+        "handler",
+        "send",
+        "db:close"
+      ]
+    }
+  },
+  {
+    "name": "context-manager",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "11"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "db": "cm"
+      }
+    }
+  },
+  {
+    "name": "context-manager-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "cm:open",
+        "handler",
+        "send",
+        "cm:close"
+      ]
+    }
+  },
+  {
+    "name": "item",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "db": "db"
+      }
+    }
+  },
+  {
+    "name": "item-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "db:open",
+        "handler",
+        "send",
+        "db:close"
+      ]
+    }
+  },
+  {
+    "name": "item-missing-http-exception",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Item not found"
+      }
+    }
+  },
+  {
+    "name": "item-missing-http-exception-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "db:open",
+        "handler",
+        "db:close",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "boom-runtime-error",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "boom-runtime-error-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "db:open",
+        "handler",
+        "db:close",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "validated-ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "7"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "n": 3
+      }
+    }
+  },
+  {
+    "name": "validated-ok-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "db:open",
+        "handler",
+        "send",
+        "db:close"
+      ]
+    }
+  },
+  {
+    "name": "validated-missing-query",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "87"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "n"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "validated-missing-query-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "29"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "db:open",
+        "db:close",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "validated-bad-query",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "147"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "n"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "validated-bad-query-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "29"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "db:open",
+        "db:close",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "twice-cached",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "13"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "same": true
+      }
+    }
+  },
+  {
+    "name": "twice-cached-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "db:open",
+        "handler",
+        "send",
+        "db:close"
+      ]
+    }
+  },
+  {
+    "name": "twice-nocache",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "14"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "same": false
+      }
+    }
+  },
+  {
+    "name": "twice-nocache-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "60"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "db:open",
+        "db:open",
+        "handler",
+        "send",
+        "db:close",
+        "db:close"
+      ]
+    }
+  },
+  {
+    "name": "both",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "db": "db",
+        "cm": "cm"
+      }
+    }
+  },
+  {
+    "name": "both-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "60"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "db:open",
+        "cm:open",
+        "handler",
+        "send",
+        "cm:close",
+        "db:close"
+      ]
+    }
+  },
+  {
+    "name": "redirect-no-db",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/items/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "redirect-no-db-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "8"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "not-found-no-db",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "not-found-no-db-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "8"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "method-not-allowed-no-db",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed-no-db-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "8"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "2641"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/items/": {
+            "get": {
+              "summary": "Read Items",
+              "operationId": "read_items_items__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/context-manager/": {
+            "get": {
+              "summary": "Read Context Manager",
+              "operationId": "read_context_manager_context_manager__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/items/{item_id}": {
+            "get": {
+              "summary": "Read Item",
+              "operationId": "read_item_items__item_id__get",
+              "parameters": [
+                {
+                  "name": "item_id",
+                  "in": "path",
+                  "required": true,
+                  "schema": {
+                    "type": "string",
+                    "title": "Item Id"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/boom/": {
+            "get": {
+              "summary": "Boom",
+              "operationId": "boom_boom__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/validated/": {
+            "get": {
+              "summary": "Validated",
+              "operationId": "validated_validated__get",
+              "parameters": [
+                {
+                  "name": "n",
+                  "in": "query",
+                  "required": true,
+                  "schema": {
+                    "type": "integer",
+                    "title": "N"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/twice/": {
+            "get": {
+              "summary": "Twice",
+              "operationId": "twice_twice__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/twice-nocache/": {
+            "get": {
+              "summary": "Twice Nocache",
+              "operationId": "twice_nocache_twice_nocache__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/both/": {
+            "get": {
+              "summary": "Both",
+              "operationId": "both_both__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  }
+]

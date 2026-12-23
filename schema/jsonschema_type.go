@@ -331,15 +331,38 @@ func (g *SchemaGenerator) builtin(t *Type, mode Mode) (*Object, error) {
 		return o, nil
 	case KindBytes:
 		o := objOf("type", "string")
-		if g.cfg.fastapiBytes {
+		switch {
+		case g.cfg.fastapiBytes:
+			// fastapi/_compat/v2.py: the mode of the direction decides contentEncoding
 			o.Set("contentMediaType", "application/octet-stream")
-		} else {
+			bm := t.ValBytes
+			if mode == ModeSerialization {
+				bm = t.SerBytes
+			}
+			if bm == BytesBase64 {
+				o.Set("contentEncoding", "base64")
+			}
+		case t.SerBytes == BytesBase64:
+			o.Set("format", "base64url") // pydantic: ser_json_bytes decides, in both modes
+		default:
 			o.Set("format", "binary")
 		}
 		lengths(o, cs, "minLength", "maxLength")
 		return o, nil
 	case KindTime:
 		return objOf("type", "string", "format", "date-time"), nil
+	case KindEmail:
+		return objOf("type", "string", "format", "email"), nil
+	case KindWebURL:
+		o := objOf("type", "string", "format", "uri", "minLength", 1)
+		if t.GoType == typeHTTPURL {
+			o.Set("maxLength", httpURLMaxLength)
+		}
+		return o, nil
+	case KindDate:
+		return objOf("type", "string", "format", "date"), nil
+	case KindTimeOfDay:
+		return objOf("type", "string", "format", "time"), nil
 	case KindDuration:
 		return objOf("type", "string", "format", "duration"), nil
 	case KindUUID:
@@ -354,12 +377,21 @@ func (g *SchemaGenerator) builtin(t *Type, mode Mode) (*Object, error) {
 		return o, nil
 	case KindSlice:
 		return g.listSchema(t, mode, cs)
+	case KindSet:
+		o, err := g.listSchema(t, mode, cs)
+		if err != nil {
+			return nil, err
+		}
+		o.Set("uniqueItems", true)
+		return o, nil
 	case KindArray:
 		return g.arraySchema(t, mode)
 	case KindMap:
 		return g.mapSchema(t, mode, cs)
 	case KindStruct: // an unnamed struct: described in place
 		return g.structSchema(t, mode)
+	case KindUnion:
+		return g.unionSchema(t, mode)
 	}
 	return nil, fmt.Errorf("no JSON Schema for the kind %v", t.Kind)
 }
@@ -810,4 +842,50 @@ func baseKind(t *Type) Kind {
 		t = t.Elem
 	}
 	return t.Kind
+}
+
+// unionSchema is union_schema and tagged_union_schema. A smart or left_to_right
+// union is an anyOf of the members' schemas (flattened and de-duplicated, and the
+// schema itself when one member remains). A tagged union is a oneOf of the
+// members' schemas, de-duplicated, with an OpenAPI discriminator whose mapping
+// goes from each tag to the member's "$ref" (the member's schema itself when it has
+// none). A union is never a definition: it has no name.
+func (g *SchemaGenerator) unionSchema(t *Type, mode Mode) (*Object, error) {
+	if d := t.Discriminator; d != nil {
+		mapping := newObj()
+		var oneOf []any
+		seen := map[string]bool{}
+		for _, c := range d.Choices {
+			ms, err := g.typeSchema(t.Members[c.Member], mode)
+			if err != nil {
+				return nil, err
+			}
+			// str(tag): the integer 1 is "1"
+			key := pyStr(c.Value)
+			if ref, ok := getString(ms, "$ref"); ok {
+				mapping.Set(key, ref)
+			} else {
+				mapping.Set(key, ms.Clone())
+			}
+			if k := canonKey(ms); !seen[k] {
+				seen[k] = true
+				oneOf = append(oneOf, ms)
+			}
+		}
+		o := objOf("oneOf", oneOf)
+		o.Set("discriminator", objOf("propertyName", d.Name, "mapping", mapping))
+		return o, nil
+	}
+	members := make([]*Object, 0, len(t.Members))
+	for _, m := range t.Members {
+		ms, err := g.typeSchema(m, mode)
+		if err != nil {
+			return nil, err
+		}
+		members = append(members, ms)
+	}
+	if len(members) == 1 {
+		return members[0], nil
+	}
+	return flattenedAnyOf(members), nil
 }

@@ -5,15 +5,12 @@
 //
 // A scheme is registered as the provider of a named credential type with
 // fastapi.ProvideSecurity, and consumed through `depends:""` or
-// `security:"scope ..."` fields. Check the configuration of a scheme with [Validate]
-// before registering it:
+// `security:"scope ..."` fields. ProvideSecurity checks the configuration of a scheme
+// (a missing Name or TokenURL, a URL that does not belong to an OAuth2 flow) and reports a
+// mistake as a Build error; [Validate] does the same check where you want it earlier:
 //
 //	type Token string
-//	scheme := security.OAuth2PasswordBearer[Token]{TokenURL: "token"}
-//	if err := security.Validate(scheme); err != nil {
-//		log.Fatal(err)
-//	}
-//	fastapi.ProvideSecurity(app, scheme)
+//	fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{TokenURL: "token"})
 //
 //	func getCurrentUser(ctx context.Context, in struct {
 //		Token  Token `security:"me"`
@@ -25,8 +22,18 @@
 // DisableAutoError is set; then the zero value (or nil) is provided instead
 // (FastAPI: auto_error=False returning None).
 //
-// The credentials that a scheme provides ([HTTPBasicCredentials],
-// [HTTPAuthorizationCredentials], [HTTPDigestCredentials], the OAuth2 password forms) show
-// "[REDACTED]" for their secrets in slog and fmt output; compare secrets with
-// crypto/subtle.ConstantTimeCompare after checking that the value is not empty.
+// [HTTPBearer] and [HTTPDigest] take the type of the credentials they provide as a type
+// parameter. Use [HTTPAuthorizationCredentials] when one scheme of a kind is enough, and a
+// type of your own that embeds [HTTPCredentials] for each further one, so that an App can
+// hold several bearer schemes (dependencies are keyed by type):
+//
+//	type AdminToken struct{ security.HTTPCredentials }
+//
+//	fastapi.ProvideSecurity(app, security.DefaultHTTPBearer{}) // HTTPBearer[HTTPAuthorizationCredentials]
+//	fastapi.ProvideSecurity(app, security.HTTPBearer[AdminToken]{SchemeName: "Admin"})
+//
+// The credentials that a scheme provides ([HTTPBasicCredentials], [HTTPCredentials] and
+// the types that embed it, the OAuth2 password forms) show "[REDACTED]" for their secrets
+// in slog and fmt output; compare secrets with crypto/subtle.ConstantTimeCompare after
+// checking that the value is not empty.
 package security

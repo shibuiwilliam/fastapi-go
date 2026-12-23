@@ -60,11 +60,11 @@ func sgBasic(path string, s security.HTTPBasic) sgEndpoint {
 	}}
 }
 
-func sgDigest(path string, s security.HTTPDigest) sgEndpoint {
+func sgDigest(path string, s security.DefaultHTTPDigest) sgEndpoint {
 	return sgEndpoint{path: path, scheme: s, register: func(app *fastapi.App) {
 		fastapi.ProvideSecurity(app, s)
 		fastapi.Get(app, "/", func(_ context.Context, in struct {
-			Creds *security.HTTPDigestCredentials `security:""`
+			Creds *security.HTTPAuthorizationCredentials `security:""`
 		}) (sgDigestOut, error) {
 			if in.Creds == nil {
 				return sgDigestOut{}, nil
@@ -224,9 +224,9 @@ func sgMoreEndpoints() []sgEndpoint {
 		sgBasic("/basic-described", security.HTTPBasic{Realm: "my realm", SchemeName: "MyBasic", Description: "Basic auth"}),
 		sgBasic("/basic-403", security.HTTPBasic{SchemeName: "Basic403", NotAuthenticatedError: sgForbidden}),
 
-		sgDigest("/digest", security.HTTPDigest{}),
-		sgDigest("/digest-noerror", security.HTTPDigest{DisableAutoError: true, SchemeName: "OptionalDigest"}),
-		sgDigest("/digest-described", security.HTTPDigest{SchemeName: "MyDigest", Description: "Digest auth"}),
+		sgDigest("/digest", security.DefaultHTTPDigest{}),
+		sgDigest("/digest-noerror", security.DefaultHTTPDigest{DisableAutoError: true, SchemeName: "OptionalDigest"}),
+		sgDigest("/digest-described", security.DefaultHTTPDigest{SchemeName: "MyDigest", Description: "Digest auth"}),
 	}
 	eps = append(eps, sgFormEndpoints()...)
 	return append(eps, sgScopedEndpoints()...)

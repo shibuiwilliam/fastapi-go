@@ -22,7 +22,11 @@ const (
 	opFloat
 	opString
 	opBytes
+	opBytesBase64 // ser_json_bytes="base64"
+	opBytesHex    // ser_json_bytes="hex"
 	opTime
+	opDate
+	opTimeOfDay
 	opDuration
 	opUUID
 	opIP
@@ -36,9 +40,11 @@ const (
 	opPtr
 	opOpt
 	opSlice
+	opSet
 	opArray
 	opMap
 	opStruct
+	opUnion // schema.Union2 ... Union8: the held member, by its own encoder
 )
 
 // encoder is the compiled serializer of one type node (the StageEncode artifact).
@@ -52,6 +58,8 @@ type encoder struct {
 	elem   *encoder // ptr, opt, slice, array, map value
 	key    *encoder // map key
 	fields []encField
+
+	members []*encoder // union: the encoder of each member, in type-argument order
 
 	keyClass keyClass // map: how entries are ordered
 }
@@ -104,7 +112,7 @@ func fillEncoder(s *Session[encoder], t *Type, out *encoder) error {
 	switch op {
 	case opFloat:
 		out.bits = t.GoType.Bits()
-	case opPtr, opOpt, opSlice, opArray:
+	case opPtr, opOpt, opSlice, opArray, opSet:
 		if out.elem, err = s.Build(t.Elem); err != nil {
 			return err
 		}
@@ -119,6 +127,13 @@ func fillEncoder(s *Session[encoder], t *Type, out *encoder) error {
 		out.keyClass = classOfKey(out.key)
 	case opStruct:
 		return fillStruct(s, t, out)
+	case opUnion:
+		out.members = make([]*encoder, len(t.Members))
+		for i, m := range t.Members {
+			if out.members[i], err = s.Build(m); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -137,6 +152,10 @@ func opFor(t *Type) (encOp, error) {
 	switch t.Kind {
 	case KindTime:
 		return opTime, nil
+	case KindDate:
+		return opDate, nil
+	case KindTimeOfDay:
+		return opTimeOfDay, nil
 	case KindDuration:
 		return opDuration, nil
 	case KindUUID:
@@ -156,9 +175,9 @@ func opFor(t *Type) (encOp, error) {
 	case KindEnum:
 		return opByGoKind(gt)
 	case KindUnion:
-		// Until P1-20 a union must not take the MarshalJSON hook below: that path
-		// ignores the schema's rules (field names, include / exclude). Say so.
-		return 0, fmt.Errorf("schema: cannot serialize %v: %w", gt, errUnionEncode)
+		// A union takes none of the hooks below: UnionN.MarshalJSON ignores the
+		// schema's rules (field names, include / exclude, exclude_none).
+		return opUnion, nil
 	}
 	if t.Hooks.JSONMarshal {
 		return opJSON, nil
@@ -167,12 +186,20 @@ func opFor(t *Type) (encOp, error) {
 		return opText, nil
 	}
 	switch t.Kind {
-	case KindBool, KindInt, KindUint, KindFloat, KindString, KindText:
+	case KindBool, KindInt, KindUint, KindFloat, KindString, KindText, KindEmail, KindWebURL:
 		return opByGoKind(gt)
 	case KindBytes:
+		switch t.SerBytes {
+		case BytesBase64:
+			return opBytesBase64, nil
+		case BytesHex:
+			return opBytesHex, nil
+		}
 		return opBytes, nil
 	case KindSlice:
 		return opSlice, nil
+	case KindSet:
+		return opSet, nil
 	case KindArray:
 		return opArray, nil
 	case KindMap:
@@ -210,6 +237,10 @@ func keyEncoder(t *Type) (*encoder, error) {
 	switch t.Kind {
 	case KindTime:
 		k.op = opTime
+	case KindDate:
+		k.op = opDate
+	case KindTimeOfDay:
+		k.op = opTimeOfDay
 	case KindDuration:
 		k.op = opDuration
 	case KindUUID:

@@ -1,0 +1,138 @@
+[
+  {
+    "name": "main",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "3200"
+      ],
+      "content-type": [
+        "video/mp4"
+      ],
+      "etag": [
+        "\"d2c1504719b38e476431444965ccc02d\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
+  },
+  {
+    "name": "range",
+    "status": 206,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "10"
+      ],
+      "content-range": [
+        "bytes 0-9/3200"
+      ],
+      "content-type": [
+        "video/mp4"
+      ],
+      "etag": [
+        "\"d2c1504719b38e476431444965ccc02d\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "0123456789"
+    }
+  },
+  {
+    "name": "suffix-range",
+    "status": 206,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "5"
+      ],
+      "content-range": [
+        "bytes 3195-3199/3200"
+      ],
+      "content-type": [
+        "video/mp4"
+      ],
+      "etag": [
+        "\"d2c1504719b38e476431444965ccc02d\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "bcdef"
+    }
+  },
+  {
+    "name": "bad-range",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "37"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Range header: range must be requested"
+    }
+  },
+  {
+    "name": "unsatisfiable-range",
+    "status": 416,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "content-range": [
+        "bytes */3200"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

@@ -185,9 +185,60 @@ func NewStreamingResponse(content iter.Seq2[[]byte, error], mediaType string) *S
 type EventSourceResponse = responses.EventSourceResponse
 
 // ServerSentEvent is one SSE event with explicit fields (FastAPI:
-// fastapi.sse.ServerSentEvent). Data is JSON-encoded; RawData is sent as is;
-// they are mutually exclusive.
+// fastapi.sse.ServerSentEvent). Yield it from a handler whose response class is
+// EventSourceResponse.
+//
+// Data is always JSON-encoded (a string is quoted: "hello" is sent as data: "hello"): a
+// struct as a model is, compactly, anything else the way json.dumps writes it. Data is
+// not set when it is nil, a nil pointer, a nil map or a nil slice (Python's None; an
+// empty, non-nil slice is data: []). RawData is sent as the data field as it is. Data and
+// RawData are mutually exclusive.
+//
+// Event and ID must be single lines, and ID must not contain a NUL: a line break in them
+// would let a value inject fields into the stream, so Validate rejects it (the other
+// line separators that Python's splitlines knows, VT, FF, U+0085, U+2028 and U+2029, are
+// allowed, as in FastAPI and in the specification, which only ends a line at CR, LF and
+// CRLF; a client that splits lines with a different rule may see them as breaks). Retry,
+// the reconnection time in milliseconds, must not be negative. Comment may have several
+// lines and is sent as comment lines, which clients ignore.
+//
+// A string field that is empty is not sent. FastAPI does send an empty string, and two of
+// them mean something: id "" ("id: ") resets the last event ID of the client, and
+// raw_data "" ("data: ") dispatches an empty message. ResetID and EmptyData say that
+// (Go extensions: a string's zero value cannot). ResetID with an ID, and EmptyData with
+// Data or RawData, are errors. An empty Event is not sent (a client reads "event: " as no
+// name, which is what an event without the field is).
+//
+// Validate reports a violation; the framework calls it before it writes the event, and a
+// violation ends the stream like any error of the iterator.
+//
+// See [responses.ServerSentEvent] for the methods.
 type ServerSentEvent = responses.ServerSentEvent
+
+// SSEFields are the fields of one event with the data already serialized (the
+// arguments of FastAPI's fastapi.sse.format_sse_event). A nil field is not sent; a
+// non-nil one is sent even when it is empty.
+type SSEFields = responses.SSEFields
+
+// FormatSSEEvent builds the wire format of one event (FastAPI:
+// fastapi.sse.format_sse_event): the comment lines (": "), event, data lines
+// ("data: " for each line of Data), id and retry, in that order, ending with a blank
+// line. The result always ends with "\n\n" (an event without fields is "\n", as in
+// FastAPI).
+//
+// A value is cut into lines at "\n", "\r\n" and "\r" only (not at U+2028, U+000B and
+// the other separators that Python's str.splitlines knows), and a trailing line
+// terminator makes an empty last line. Event and ID are written as they are: use
+// ServerSentEvent.Validate, which the framework calls for the events it writes, to
+// reject values that contain a line break.
+func FormatSSEEvent(f SSEFields) []byte {
+	return responses.FormatSSEEvent(f)
+}
+
+// SSEKeepAliveComment is the comment that a Server-Sent Events stream sends when it
+// has been idle for 15 seconds, so that proxies and load balancers do not close the
+// connection (FastAPI: fastapi.sse.KEEPALIVE_COMMENT).
+const SSEKeepAliveComment = responses.SSEKeepAliveComment
 
 // StreamChan adapts a channel of chunks to the content of a StreamingResponse:
 // the stream ends when ch is closed, or with the context's error when ctx is
@@ -386,6 +437,15 @@ type FastAPIError = exceptions.FastAPIError
 //
 // See [exceptions.ValidationException] for the methods.
 type ValidationException = exceptions.ValidationException
+
+// StatusPhrase returns the reason phrase of a status code as Python's
+// http.client.responses has it, which is what FastAPI shows as the default detail
+// of an HTTPException. It differs from net/http's text for 413, 414, 416, 418 and
+// 422; an unknown code has the empty phrase. Use it for the detail of an error response
+// that has to read as FastAPI's does.
+func StatusPhrase(code int) string {
+	return exceptions.StatusPhrase(code)
+}
 
 // NewRequestValidationError returns a *RequestValidationError (FastAPI:
 // RequestValidationError(errors, body=body)). Set Endpoint on the result to name

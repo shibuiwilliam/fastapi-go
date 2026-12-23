@@ -303,26 +303,19 @@ func TestCompileUnionIsCachedAndShared(t *testing.T) {
 	}
 }
 
-func TestDecoderOfAUnionIsNotImplemented(t *testing.T) {
+func TestDecoderOfAUnionBuilds(t *testing.T) {
 	t.Parallel()
 	for _, typ := range []reflect.Type{
 		reflect.TypeFor[Union2[int, string]](),
 		reflect.TypeFor[unOwner](),
 		reflect.TypeFor[[]unEvent](),
 		reflect.TypeFor[Opt[unEvent]](),
+		reflect.TypeFor[unLeaf](),
 	} {
 		ct := mustCompile(t, typ)
-		d, err := ct.Decoder()
-		if err == nil || !errors.Is(err, errUnionDecode) {
-			t.Errorf("%v: Decoder() = %v, %v; want the unimplemented-union error", typ, d, err)
+		if _, err := ct.Decoder(); err != nil {
+			t.Errorf("%v: Decoder() = %v", typ, err)
 		}
-		if err != nil && !strings.Contains(err.Error(), "P1-19") {
-			t.Errorf("%v: the error does not say where it is planned: %v", typ, err)
-		}
-	}
-	// A type without a union still builds.
-	if _, err := mustCompile(t, reflect.TypeFor[unLeaf]()).Decoder(); err != nil {
-		t.Errorf("Decoder of a plain struct: %v", err)
 	}
 }
 

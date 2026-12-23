@@ -1044,7 +1044,7 @@ func TestCompileFor(t *testing.T) {
 func TestDeriveCopiesEveryField(t *testing.T) {
 	t.Parallel()
 	// Adding a field to Type must be a conscious decision about derive.
-	if n := reflect.TypeFor[Type]().NumField(); n != 20 {
+	if n := reflect.TypeFor[Type]().NumField(); n != 22 {
 		t.Fatalf("Type has %d fields; update derive and this test", n)
 	}
 	src := &Type{
@@ -1052,6 +1052,7 @@ func TestDeriveCopiesEveryField(t *testing.T) {
 		Bits: 3, Len: 4, Elem: &Type{}, Key: &Type{}, Fields: []*Field{{Name: "x"}},
 		Config: reflectx.ModelConfig{Extra: reflectx.ExtraForbid}, Enum: &EnumInfo{Base: KindInt},
 		Constraints: &reflectx.Constraints{}, Literal: []any{1}, Hooks: Hooks{Validate: true},
+		ValBytes: BytesBase64, SerBytes: BytesHex,
 		byName: map[string]int{"x": 0}, cons: &constraintPlan{},
 	}
 	d := src.derive()
@@ -1063,7 +1064,7 @@ func TestDeriveCopiesEveryField(t *testing.T) {
 		d.Bits != src.Bits || d.Len != src.Len || d.Elem != src.Elem || d.Key != src.Key ||
 		!reflect.DeepEqual(d.Fields, src.Fields) || !reflect.DeepEqual(d.Config, src.Config) ||
 		d.Enum != src.Enum || d.Constraints != src.Constraints || !reflect.DeepEqual(d.Literal, src.Literal) ||
-		d.Hooks != src.Hooks || d.cons != src.cons || !reflect.DeepEqual(d.byName, src.byName) {
+		d.Hooks != src.Hooks || d.ValBytes != src.ValBytes || d.SerBytes != src.SerBytes || d.cons != src.cons || !reflect.DeepEqual(d.byName, src.byName) {
 		t.Errorf("derive lost a field: %+v vs %+v", d, src)
 	}
 }

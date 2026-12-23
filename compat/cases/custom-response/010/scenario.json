@@ -1,0 +1,9 @@
+{
+  "source": "custom_response/tutorial010",
+  "description": "default_response_class=HTMLResponse",
+  "requests": [
+    {"name":"items","method":"GET","path":"/items/"},
+    {"name":"not-found","method":"GET","path":"/nope"},
+    {"name":"docs-openapi","method":"GET","path":"/openapi.json"}
+  ]
+}

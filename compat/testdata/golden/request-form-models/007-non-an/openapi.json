@@ -1,0 +1,258 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FastAPI",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/contacts/": {
+      "post": {
+        "summary": "Create Contact",
+        "operationId": "create_contact_contacts__post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_contact_contacts__post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_create_contact_contacts__post": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "$ref": "#/components/schemas/Company"
+              }
+            ],
+            "title": "Contact",
+            "discriminator": {
+              "propertyName": "contact_type",
+              "mapping": {
+                "company": "#/components/schemas/Company",
+                "person": "#/components/schemas/Person"
+              }
+            }
+          },
+          {
+            "anyOf": [
+              {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "email"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "notification_type"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "phone"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "anyOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/Email"
+                      },
+                      {
+                        "$ref": "#/components/schemas/SMS"
+                      }
+                    ],
+                    "discriminator": {
+                      "propertyName": "notification_type",
+                      "mapping": {
+                        "email": "#/components/schemas/Email",
+                        "sms": "#/components/schemas/SMS"
+                      }
+                    }
+                  }
+                ],
+                "title": "Notification"
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "Body_create_contact_contacts__post"
+      },
+      "Company": {
+        "properties": {
+          "contact_type": {
+            "type": "string",
+            "const": "company",
+            "title": "Contact Type"
+          },
+          "company_name": {
+            "type": "string",
+            "title": "Company Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contact_type",
+          "company_name"
+        ],
+        "title": "Company"
+      },
+      "Email": {
+        "properties": {
+          "notification_type": {
+            "type": "string",
+            "const": "email",
+            "title": "Notification Type"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notification_type",
+          "email"
+        ],
+        "title": "Email"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Person": {
+        "properties": {
+          "contact_type": {
+            "type": "string",
+            "const": "person",
+            "title": "Contact Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contact_type",
+          "name"
+        ],
+        "title": "Person"
+      },
+      "SMS": {
+        "properties": {
+          "notification_type": {
+            "type": "string",
+            "const": "sms",
+            "title": "Notification Type"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notification_type",
+          "phone"
+        ],
+        "title": "SMS"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

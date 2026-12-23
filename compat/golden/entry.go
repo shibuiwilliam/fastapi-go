@@ -51,6 +51,12 @@ type Request struct {
 	JSON json.RawMessage `json:"json,omitempty"`
 	// Text, if set, is sent verbatim as the body.
 	Text *string `json:"text,omitempty"`
+	// BodyParts, if set, is sent as the body: the parts concatenated, each a
+	// text, a base64 string or a text repeated count times. It builds multipart
+	// bodies with binary and very large contents (a request over a size limit)
+	// in a scenario file of a few lines. A multipart request sets its own
+	// Content-Type with the boundary in Headers.
+	BodyParts []BodyPart `json:"body_parts,omitempty"`
 	// Skip, if not empty, marks a known difference between FastAPI Go and
 	// FastAPI: the request stays in the scenario (gen.py records FastAPI's
 	// answer), Check does not compare it, and RunPage logs the reason.
@@ -73,6 +79,49 @@ var testClientHeaders = map[string]string{
 	"Accept-Encoding": "gzip, deflate",
 	"Connection":      "keep-alive",
 	"User-Agent":      "testclient",
+}
+
+// BodyPart is one piece of Request.BodyParts: exactly one of Text, Base64 and
+// Repeat.
+type BodyPart struct {
+	Text   *string     `json:"text,omitempty"`
+	Base64 *string     `json:"base64,omitempty"`
+	Repeat *BodyRepeat `json:"repeat,omitempty"`
+}
+
+// BodyRepeat is Text written Count times.
+type BodyRepeat struct {
+	Text  string `json:"text"`
+	Count int    `json:"count"`
+}
+
+// BodyBytes returns the body that the parts describe.
+func BodyBytes(parts []BodyPart) ([]byte, error) {
+	var b []byte
+	for i, p := range parts {
+		switch n := btoi(p.Text != nil) + btoi(p.Base64 != nil) + btoi(p.Repeat != nil); {
+		case n != 1:
+			return nil, fmt.Errorf("body part %d: want exactly one of text, base64, repeat", i)
+		case p.Text != nil:
+			b = append(b, *p.Text...)
+		case p.Base64 != nil:
+			raw, err := base64.StdEncoding.DecodeString(*p.Base64)
+			if err != nil {
+				return nil, fmt.Errorf("body part %d: %w", i, err)
+			}
+			b = append(b, raw...)
+		default:
+			b = append(b, strings.Repeat(p.Repeat.Text, p.Repeat.Count)...)
+		}
+	}
+	return b, nil
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // HeaderValue is the value of a request header in a scenario: a JSON string,
@@ -126,7 +175,10 @@ func NormalizeHeaders(h map[string][]string, extraIgnored ...string) map[string]
 
 // Do replays req against h in-process and records the response in the golden
 // format. A Content-Length header is added when the handler did not set one
-// and the body is not empty, as net/http's server does for small responses.
+// and the body is not empty, as net/http's server does for small responses; a
+// handler that flushed (a streaming response) gets none, as net/http's server
+// sends such a response chunked, like Starlette's StreamingResponse. The body of
+// a HEAD response is dropped, as net/http's server drops it.
 func Do(h http.Handler, req Request) (entry Entry, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -137,6 +189,11 @@ func Do(h http.Handler, req Request) (entry Entry, err error) {
 	switch {
 	case req.Text != nil:
 		body = []byte(*req.Text)
+	case len(req.BodyParts) > 0:
+		var berr error
+		if body, berr = BodyBytes(req.BodyParts); berr != nil {
+			return Entry{}, fmt.Errorf("request %q: %w", req.Name, berr)
+		}
 	case len(req.JSON) > 0:
 		body = req.JSON
 	}
@@ -148,7 +205,7 @@ func Do(h http.Handler, req Request) (entry Entry, err error) {
 	for k, v := range testClientHeaders {
 		r.Header.Set(k, v)
 	}
-	if len(req.JSON) > 0 && req.Text == nil {
+	if len(req.JSON) > 0 && req.Text == nil && len(req.BodyParts) == 0 {
 		r.Header.Set("Content-Type", "application/json")
 	}
 	for k, vs := range req.Headers {
@@ -167,8 +224,13 @@ func Do(h http.Handler, req Request) (entry Entry, err error) {
 	defer res.Body.Close()
 	data := rec.Body.Bytes()
 	hdr := res.Header.Clone()
-	if len(data) > 0 && hdr.Get("Content-Length") == "" {
+	if len(data) > 0 && hdr.Get("Content-Length") == "" && !rec.Flushed {
 		hdr.Set("Content-Length", strconv.Itoa(len(data)))
+	}
+	if req.Method == http.MethodHead {
+		// net/http's server sends no body for HEAD (the handler's writes are
+		// counted for Content-Length and dropped), and nor does the client.
+		data = nil
 	}
 	return Entry{
 		Name:    req.Name,

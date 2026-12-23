@@ -1,0 +1,33 @@
+{
+  "description": "sub-dependencies with query, header, cookie, path and body parameters: the order of the errors and of the early exit",
+  "requests": [
+    {"name": "all-valid", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "good", "Cookie": "session=abc"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "all-valid-with-optionals", "method": "POST", "path": "/items/1?q=2&page=3&limit=4", "headers": {"X-Token": "good", "Cookie": "session=abc"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "nothing", "method": "POST", "path": "/items/x"},
+    {"name": "nothing-valid-path", "method": "POST", "path": "/items/1"},
+    {"name": "only-body", "method": "POST", "path": "/items/1", "json": {"name": "Foo", "price": 1.5}},
+    {"name": "only-body-bad-path", "method": "POST", "path": "/items/x", "json": {"name": "Foo", "price": 1.5}},
+    {"name": "no-body", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "good", "Cookie": "session=abc"}},
+    {"name": "empty-body-text", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "good", "Cookie": "session=abc"}, "text": ""},
+    {"name": "body-without-content-type", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "good", "Cookie": "session=abc"}, "text": "{\"name\":\"Foo\",\"price\":1.5}"},
+    {"name": "body-invalid-json", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "good", "Cookie": "session=abc", "Content-Type": "application/json"}, "text": "{"},
+    {"name": "body-invalid-json-nothing-else", "method": "POST", "path": "/items/x", "headers": {"Content-Type": "application/json"}, "text": "{"},
+    {"name": "body-empty-json-content-type", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "good", "Cookie": "session=abc", "Content-Type": "application/json"}, "text": ""},
+    {"name": "body-not-an-object", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "good", "Cookie": "session=abc"}, "json": [1]},
+    {"name": "body-field-errors", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "good", "Cookie": "session=abc"}, "json": {"price": "x"}},
+    {"name": "body-field-errors-and-all-else-missing", "method": "POST", "path": "/items/x", "json": {"price": "x"}},
+    {"name": "token-bad", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "bad", "Cookie": "session=abc"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "token-bad-cookie-missing", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "bad"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "token-bad-q-missing", "method": "POST", "path": "/items/1", "headers": {"X-Token": "bad", "Cookie": "session=abc"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "token-bad-body-invalid", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "bad"}, "json": {"name": 1}},
+    {"name": "token-missing-cookie-ok", "method": "POST", "path": "/items/1?q=2", "headers": {"Cookie": "session=abc"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "q-missing", "method": "POST", "path": "/items/1", "headers": {"X-Token": "good", "Cookie": "session=abc"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "q-invalid", "method": "POST", "path": "/items/1?q=z", "headers": {"X-Token": "good", "Cookie": "session=abc"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "cookie-missing", "method": "POST", "path": "/items/1?q=2", "headers": {"X-Token": "good"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "cookie-missing-page-invalid", "method": "POST", "path": "/items/1?q=2&page=p", "headers": {"X-Token": "good"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "limit-invalid-everything-else-valid", "method": "POST", "path": "/items/1?q=2&limit=l", "headers": {"X-Token": "good", "Cookie": "session=abc"}, "json": {"name": "Foo", "price": 1.5}},
+    {"name": "every-source-invalid", "method": "POST", "path": "/items/p?q=z&page=p&limit=l", "headers": {"X-Token": "bad"}, "json": {"name": 1}},
+    {"name": "get-not-allowed", "method": "GET", "path": "/items/1?q=2", "headers": {"X-Token": "good", "Cookie": "session=abc"}},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "source": "dependency_testing/tutorial001",
+  "description": "app.dependency_overrides[common_parameters] = override_dependency (set when the module is imported)",
+  "requests": [
+    {"name": "items", "method": "GET", "path": "/items/"},
+    {"name": "items-q", "method": "GET", "path": "/items/?q=foo"},
+    {"name": "items-q-skip-limit", "method": "GET", "path": "/items/?q=foo&skip=100&limit=200"},
+    {"name": "users", "method": "GET", "path": "/users/"},
+    {"name": "users-q", "method": "GET", "path": "/users/?q=foo"},
+    {"name": "users-q-skip-limit", "method": "GET", "path": "/users/?q=foo&skip=100&limit=200"},
+    {"name": "q-empty", "method": "GET", "path": "/items/?q="},
+    {"name": "q-twice", "method": "GET", "path": "/items/?q=a&q=b"},
+    {"name": "skip-invalid-is-not-validated", "method": "GET", "path": "/items/?skip=abc&limit=xyz"},
+    {"name": "items-no-slash", "method": "GET", "path": "/items?q=foo"},
+    {"name": "post-method-not-allowed", "method": "POST", "path": "/items/"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

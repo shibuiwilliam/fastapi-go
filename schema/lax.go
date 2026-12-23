@@ -104,12 +104,18 @@ func (t *Type) SetFromStrings(dst reflect.Value, ss []string) []ErrorDetail {
 // for pydantic, and Literal[1] does not accept "1", so such a field always fails
 // with literal_error when it is filled from a string. The parameter compiler
 // (P2-06) uses it to report the definition at Build time. Pointers and Opt are
-// looked through.
+// looked through, and so are the elements of a slice or array: a repeated query
+// parameter `[]int` with `items_enum:"1,2"` (pydantic: list[Literal[1, 2]]) gets
+// strings as its items and always fails.
 func (t *Type) LiteralNeverMatchesString() bool {
-	for t.Kind == KindPtr || t.Kind == KindOpt {
-		t = t.Elem
+	for {
+		switch t.Kind {
+		case KindPtr, KindOpt, KindSlice, KindArray, KindSet:
+			t = t.Elem
+			continue
+		}
+		return t.Literal != nil && t.Kind != KindString
 	}
-	return t.Literal != nil && t.Kind != KindString
 }
 
 func (t *Type) setStrings(dst reflect.Value, ss []string) []ErrorDetail {
@@ -155,6 +161,8 @@ func (t *Type) setStrings(dst reflect.Value, ss []string) []ErrorDetail {
 		}
 		dst.Set(out)
 		return nil
+	case KindSet:
+		return t.setStringSet(dst, ss)
 	case KindArray:
 		if len(ss) > t.Len {
 			// pydantic checks the length of a fixed tuple before its items
@@ -182,6 +190,19 @@ func (t *Type) setStrings(dst reflect.Value, ss []string) []ErrorDetail {
 	}
 	if len(ss) == 0 {
 		return []ErrorDetail{*errDetail("missing", nil)}
+	}
+	if t.Kind == KindUnion {
+		// A union is validated as a whole: a list of the strings when a member takes a
+		// sequence (FastAPI hands a list parameter of that shape all the values), the
+		// last string otherwise. Every error of every member is returned.
+		if t.unionTakesList() {
+			in := make([]any, len(ss))
+			for i, s := range ss {
+				in[i] = s
+			}
+			return t.decodeUnionInput(dst, in)
+		}
+		return t.decodeUnionInput(dst, ss[len(ss)-1])
 	}
 	if e := t.setString(dst, ss[len(ss)-1]); e != nil {
 		return []ErrorDetail{*e}
@@ -299,7 +320,11 @@ func (t *Type) convertString(dst reflect.Value, s string) *ErrorDetail {
 	case KindString:
 		dst.SetString(s)
 	case KindBytes:
-		dst.SetBytes([]byte(s))
+		b, e := t.bytesString(s)
+		if e != nil {
+			return e
+		}
+		dst.SetBytes(b)
 	case KindTime:
 		tm, e := laxDateTime(s)
 		if e != nil {
@@ -312,6 +337,30 @@ func (t *Type) convertString(dst reflect.Value, s string) *ErrorDetail {
 			return e
 		}
 		dst.SetInt(int64(d))
+	case KindDate:
+		d, e := laxDate(s)
+		if e != nil {
+			return e
+		}
+		dst.Set(reflect.ValueOf(Date{d.year, time.Month(d.month), d.day}))
+	case KindWebURL:
+		out, e := validateWebURL(s, t.GoType == typeHTTPURL)
+		if e != nil {
+			return e
+		}
+		dst.SetString(out)
+	case KindEmail:
+		out, reason := validateEmail(s)
+		if reason != "" {
+			return emailError(s, reason)
+		}
+		dst.SetString(out)
+	case KindTimeOfDay:
+		v, e := laxTime(s)
+		if e != nil {
+			return e
+		}
+		dst.Set(reflect.ValueOf(timeOfDayOf(v)))
 	case KindUUID:
 		u, err := ParseUUID(s)
 		if err != nil {
@@ -374,9 +423,10 @@ func (t *Type) convertString(dst reflect.Value, s string) *ErrorDetail {
 			dst.SetBytes(jsonx.AppendString(nil, s))
 		}
 	case KindUnion:
-		// The union decoder is P1-19; union parameters are P2-17. Say so rather than
-		// reporting a misleading model_attributes_type.
-		return errDetail("value_error", s, "error", errUnionParam)
+		if errs := t.decodeUnionInput(dst, s); errs != nil {
+			e := errs[0]
+			return &e
+		}
 	case KindStruct:
 		return errDetail("model_attributes_type", s)
 	case KindMap:

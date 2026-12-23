@@ -185,11 +185,11 @@ func TestHTTPDigestAuthenticate(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		auth string
-		want *security.HTTPDigestCredentials
+		want *security.HTTPAuthorizationCredentials
 	}{
-		{"valid", `Digest username="u", realm="r"`, &security.HTTPDigestCredentials{Scheme: "Digest", Credentials: `username="u", realm="r"`}},
-		{"scheme case is kept", "DIGEST x", &security.HTTPDigestCredentials{Scheme: "DIGEST", Credentials: "x"}},
-		{"stripped", "digest   x y  ", &security.HTTPDigestCredentials{Scheme: "digest", Credentials: "x y"}},
+		{"valid", `Digest username="u", realm="r"`, ptrTo(security.NewHTTPAuthorizationCredentials("Digest", `username="u", realm="r"`))},
+		{"scheme case is kept", "DIGEST x", ptrTo(security.NewHTTPAuthorizationCredentials("DIGEST", "x"))},
+		{"stripped", "digest   x y  ", ptrTo(security.NewHTTPAuthorizationCredentials("digest", "x y"))},
 		{"missing", "", nil},
 		{"no credentials", "Digest", nil},
 		{"trailing space only", "Digest   ", nil},
@@ -199,7 +199,7 @@ func TestHTTPDigestAuthenticate(t *testing.T) {
 		{"no space", "Digest\tsecret", nil},
 		{"leading space", " Digest x", nil},
 	} {
-		got, err := security.HTTPDigest{}.Authenticate(ctx, authReq(tc.auth))
+		got, err := security.DefaultHTTPDigest{}.Authenticate(ctx, authReq(tc.auth))
 		if tc.want != nil {
 			if err != nil || got == nil || *got != *tc.want {
 				t.Errorf("%s: = %+v, %v; want %+v", tc.name, got, err, *tc.want)
@@ -207,7 +207,7 @@ func TestHTTPDigestAuthenticate(t *testing.T) {
 		} else if !isUnauthorized(err, "Digest") || got != nil {
 			t.Errorf("%s: = %+v, %v; want 401 Digest", tc.name, got, err)
 		}
-		got, err = security.HTTPDigest{DisableAutoError: true}.Authenticate(ctx, authReq(tc.auth))
+		got, err = security.DefaultHTTPDigest{DisableAutoError: true}.Authenticate(ctx, authReq(tc.auth))
 		if tc.want != nil {
 			if err != nil || got == nil || *got != *tc.want {
 				t.Errorf("%s (optional): = %+v, %v", tc.name, got, err)
@@ -218,49 +218,46 @@ func TestHTTPDigestAuthenticate(t *testing.T) {
 	}
 }
 
-// Q-12: HTTPDigest provides its own credentials type so that it can be used next to HTTPBearer
-// in one app; the two have the fields of HTTPAuthorizationCredentials.
-func TestHTTPDigestCredentialsTypeIsDistinct(t *testing.T) {
+// Q-12 (case A): the credentials type is a type parameter, so a bearer and a digest scheme
+// need different types to be in one app; with the same one the definition error is found at
+// Build (the cases that work are in http_generic_test.go).
+func TestHTTPBearerAndDigestOfOneTypeCollide(t *testing.T) {
 	t.Parallel()
-	d := security.HTTPDigestCredentials(security.HTTPAuthorizationCredentials{Scheme: "Digest", Credentials: "c"})
-	if d.Scheme != "Digest" || d.Credentials != "c" {
-		t.Errorf("conversion lost a field: %+v", d)
-	}
 	app := fastapi.New()
-	fastapi.ProvideSecurity(app, security.HTTPBearer{})
-	fastapi.ProvideSecurity(app, security.HTTPDigest{})
+	fastapi.ProvideSecurity(app, security.DefaultHTTPBearer{})
+	fastapi.ProvideSecurity(app, security.DefaultHTTPDigest{})
 	fastapi.Get(app, "/", func(_ context.Context, in struct {
 		B *security.HTTPAuthorizationCredentials `security:""`
-		D *security.HTTPDigestCredentials        `security:""`
 	}) (string, error) {
-		return in.B.Credentials + "|" + in.D.Credentials, nil
+		return in.B.Credentials, nil
 	}, fastapi.Name("both"))
-	if err := app.Build(); err != nil {
-		t.Fatalf("HTTPBearer and HTTPDigest together: %v", err)
+	err := app.Build()
+	if err == nil || !strings.Contains(err.Error(), "provided more than once") || !strings.Contains(err.Error(), "embeds security.HTTPCredentials") {
+		t.Fatalf("Build = %v, want the more-than-once error with the hint", err)
 	}
 }
 
 func TestHTTPDigestMetadata(t *testing.T) {
 	t.Parallel()
-	var _ security.Base = security.HTTPDigest{}
-	if got := (security.HTTPDigest{}).SecuritySchemeName(); got != "HTTPDigest" {
+	var _ security.Base = security.DefaultHTTPDigest{}
+	if got := (security.DefaultHTTPDigest{}).SecuritySchemeName(); got != "HTTPDigest" {
 		t.Errorf("default name = %q", got)
 	}
-	m, ok := security.HTTPDigest{Description: "d"}.OpenAPISecurityScheme().(*openapi.HTTPBase)
+	m, ok := security.DefaultHTTPDigest{Description: "d"}.OpenAPISecurityScheme().(*openapi.HTTPBase)
 	if !ok || m.Scheme != "digest" || m.Description != "d" {
 		t.Errorf("model = %#v", m)
 	}
 	forbidden := func() *fastapi.HTTPException { return fastapi.NewHTTPException(http.StatusForbidden, "x") }
-	_, err := security.HTTPDigest{NotAuthenticatedError: forbidden}.Authenticate(context.Background(), req())
+	_, err := security.DefaultHTTPDigest{NotAuthenticatedError: forbidden}.Authenticate(context.Background(), req())
 	var he *fastapi.HTTPException
 	if !errors.As(err, &he) || he.StatusCode != http.StatusForbidden {
 		t.Errorf("err = %v", err)
 	}
-	if e := (security.HTTPDigest{}).MakeNotAuthenticatedError(); e == nil || e.Headers["WWW-Authenticate"] != "Digest" {
+	if e := (security.DefaultHTTPDigest{}).MakeNotAuthenticatedError(); e == nil || e.Headers["WWW-Authenticate"] != "Digest" {
 		t.Errorf("MakeNotAuthenticatedError = %+v", e)
 	}
 	for _, conn := range []fastapi.HTTPConnection{nil, (*fastapi.Request)(nil)} {
-		if _, err := (security.HTTPDigest{}).Authenticate(context.Background(), conn); !isUnauthorized(err, "Digest") {
+		if _, err := (security.DefaultHTTPDigest{}).Authenticate(context.Background(), conn); !isUnauthorized(err, "Digest") {
 			t.Errorf("err = %v", err)
 		}
 	}
@@ -276,8 +273,8 @@ func TestHTTPSchemesDoNotAcceptEachOther(t *testing.T) {
 		{"Digest tok", "digest"},
 	} {
 		_, e1 := security.HTTPBasic{}.Authenticate(ctx, authReq(tc.auth))
-		_, e2 := security.HTTPBearer{}.Authenticate(ctx, authReq(tc.auth))
-		_, e3 := security.HTTPDigest{}.Authenticate(ctx, authReq(tc.auth))
+		_, e2 := security.DefaultHTTPBearer{}.Authenticate(ctx, authReq(tc.auth))
+		_, e3 := security.DefaultHTTPDigest{}.Authenticate(ctx, authReq(tc.auth))
 		for scheme, err := range map[string]error{"basic": e1, "bearer": e2, "digest": e3} {
 			if (err == nil) != (scheme == tc.accepted) {
 				t.Errorf("%q with the %s scheme: err = %v", tc.auth, scheme, err)

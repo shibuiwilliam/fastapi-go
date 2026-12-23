@@ -38,6 +38,7 @@ method (*App) Webhooks() *APIRouter
 type AppOption interface sealed
 func ApplyPatch[T any](dst *T, src T)
 func ApplyPatchFrom(dst, src any) error
+func BackgroundWorkers(n int) AppOption
 func BodyExamples(examples *openapi.Map[*openapi.Example]) RouteOption
 type CallNext func(ctx context.Context, r *Request) (*responses.StreamingResponse, error)
 func Callbacks(routers ...*APIRouter) Option
@@ -183,6 +184,7 @@ field RouteContext.Deprecated bool
 field RouteContext.IncludeInSchema bool
 type RouteOption interface sealed
 type RouterOption interface sealed
+func SafeLimits() AppOption
 type SecurityScheme[T any] interface
 imethod SecurityScheme.Authenticate(ctx context.Context, conn HTTPConnection) (T, error)
 imethod SecurityScheme.SecuritySchemeName() string
@@ -485,7 +487,7 @@ field ResponseValidationError.Body any
 field ResponseValidationError.Endpoint EndpointContext
 method (*ResponseValidationError) Error() string
 method (*ResponseValidationError) Errors() []schema.ErrorDetail
-func StatusPhrase(code int) string [internal]
+func StatusPhrase(code int) string
 type ValidationException interface
 iembed ValidationException error
 imethod ValidationException.Errors() []schema.ErrorDetail
@@ -531,6 +533,7 @@ method (*FileResponse) DeleteCookie(name, path, domain string, opts ...CookieOpt
 method (FileResponse) ResponseClass() ResponseClassInfo
 method (*FileResponse) SetCookie(c *http.Cookie)
 method (*FileResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
+func FormatSSEEvent(f SSEFields) []byte
 type HTMLResponse struct
 field HTMLResponse.StatusCode int
 field HTMLResponse.Content string
@@ -612,6 +615,13 @@ field ResponseClassInfo.StatusCode int
 type ResponseClassType interface
 imethod ResponseClassType.ResponseClass() ResponseClassInfo
 func RunBackground(w http.ResponseWriter, req *http.Request, b *BackgroundTasks) error [internal]
+type SSEFields struct
+field SSEFields.Data *string
+field SSEFields.Event *string
+field SSEFields.ID *string
+field SSEFields.Retry *int
+field SSEFields.Comment *string
+const SSEKeepAliveComment = ": ping\n\n"
 type ServerSentEvent struct
 field ServerSentEvent.Data any
 field ServerSentEvent.RawData string
@@ -619,6 +629,10 @@ field ServerSentEvent.Event string
 field ServerSentEvent.ID string
 field ServerSentEvent.Retry *int
 field ServerSentEvent.Comment string
+field ServerSentEvent.ResetID bool
+field ServerSentEvent.EmptyData bool
+method (*ServerSentEvent) HasData() bool
+method (*ServerSentEvent) Validate() error
 func StreamChan[T ~string | ~[]byte](ctx context.Context, ch <-chan T) iter.Seq2[[]byte, error]
 func StreamChunks[T ~string | ~[]byte](seq iter.Seq[T]) iter.Seq2[[]byte, error]
 func StreamChunksErr[T ~string | ~[]byte](seq iter.Seq2[T, error]) iter.Seq2[[]byte, error]

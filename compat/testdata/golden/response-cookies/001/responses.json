@@ -1,0 +1,44 @@
+[
+  {
+    "name": "cookie",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "52"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "set-cookie": [
+        "fakesession=fake-cookie-session-value; Path=/; SameSite=lax"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Come to the dark side, we have cookies"
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

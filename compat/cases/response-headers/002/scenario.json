@@ -1,0 +1,8 @@
+{
+  "source": "response_headers/tutorial002",
+  "description": "headers set on the injected Response",
+  "requests": [
+    {"name":"headers","method":"GET","path":"/headers-and-object/"},
+    {"name":"method-not-allowed","method":"POST","path":"/headers-and-object/"}
+  ]
+}

@@ -1,0 +1,47 @@
+[
+  {
+    "name": "headers",
+    "status": 200,
+    "headers": {
+      "content-language": [
+        "en-US"
+      ],
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "x-cat-dog": [
+        "alone in the world"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

@@ -3,6 +3,7 @@ package golden_test
 import (
 	"encoding/json"
 	"flag"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -523,5 +524,35 @@ func TestCompareOrderedExcept(t *testing.T) {
 				t.Errorf("diffs = %q, want %d", diffs, tt.diffs)
 			}
 		})
+	}
+}
+
+func TestBodyParts(t *testing.T) {
+	t.Parallel()
+	var req golden.Request
+	doc := `{"name":"n","method":"POST","path":"/","body_parts":[{"text":"a\r\n"},{"base64":"/wA="},{"repeat":{"text":"xy","count":3}}]}`
+	if err := json.Unmarshal([]byte(doc), &req); err != nil {
+		t.Fatal(err)
+	}
+	b, err := golden.BodyBytes(req.BodyParts)
+	if err != nil || string(b) != "a\r\n\xff\x00xyxyxy" {
+		t.Errorf("BodyBytes = %q, %v", b, err)
+	}
+	for _, bad := range []string{`[{}]`, `[{"text":"a","base64":"AA=="}]`, `[{"base64":"!!"}]`} {
+		var parts []golden.BodyPart
+		if err := json.Unmarshal([]byte(bad), &parts); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := golden.BodyBytes(parts); err == nil {
+			t.Errorf("BodyBytes(%s) = nil error", bad)
+		}
+	}
+	var got []byte
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got, _ = io.ReadAll(r.Body) })
+	if _, err := golden.Do(h, req); err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "a\r\n\xff\x00xyxyxy" {
+		t.Errorf("the request body = %q", got)
 	}
 }

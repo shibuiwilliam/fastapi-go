@@ -1,0 +1,32 @@
+[
+  {
+    "name": "main",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "some fake video bytessome fake video bytessome fake video bytessome fake video bytessome fake video bytessome fake video bytessome fake video bytessome fake video bytessome fake video bytessome fake video bytes"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "source": "dependencies/tutorial008b",
+  "description": "except OwnerError in a dependency with yield raises an HTTPException",
+  "requests": [
+    {"name": "portal-gun", "method": "GET", "path": "/items/portal-gun"},
+    {"name": "plumbus-owner-error", "method": "GET", "path": "/items/plumbus"},
+    {"name": "unknown-item", "method": "GET", "path": "/items/foo"},
+    {"name": "unknown-item-unicode", "method": "GET", "path": "/items/%E3%81%82"},
+    {"name": "trailing-slash-redirect", "method": "GET", "path": "/items/portal-gun/"},
+    {"name": "trailing-slash-plumbus", "method": "GET", "path": "/items/plumbus/"},
+    {"name": "empty-id", "method": "GET", "path": "/items/"},
+    {"name": "no-id", "method": "GET", "path": "/items"},
+    {"name": "post-method-not-allowed", "method": "POST", "path": "/items/portal-gun"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

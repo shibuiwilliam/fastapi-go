@@ -1,0 +1,117 @@
+[
+  {
+    "name": "stream",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "data: {\"name\":\"Plumbus\",\"description\":\"A multi-purpose household device.\"}\n\ndata: {\"name\":\"Portal Gun\",\"description\":\"A portal opening device.\"}\n\ndata: {\"name\":\"Meeseeks Box\",\"description\":\"A box that summons a Meeseeks.\"}\n\n"
+    }
+  },
+  {
+    "name": "stream-no-async",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "data: {\"name\":\"Plumbus\",\"description\":\"A multi-purpose household device.\"}\n\ndata: {\"name\":\"Portal Gun\",\"description\":\"A portal opening device.\"}\n\ndata: {\"name\":\"Meeseeks Box\",\"description\":\"A box that summons a Meeseeks.\"}\n\n"
+    }
+  },
+  {
+    "name": "stream-no-annotation",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "data: {\"name\": \"Plumbus\", \"description\": \"A multi-purpose household device.\"}\n\ndata: {\"name\": \"Portal Gun\", \"description\": \"A portal opening device.\"}\n\ndata: {\"name\": \"Meeseeks Box\", \"description\": \"A box that summons a Meeseeks.\"}\n\n"
+    }
+  },
+  {
+    "name": "stream-no-async-no-annotation",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "data: {\"name\": \"Plumbus\", \"description\": \"A multi-purpose household device.\"}\n\ndata: {\"name\": \"Portal Gun\", \"description\": \"A portal opening device.\"}\n\ndata: {\"name\": \"Meeseeks Box\", \"description\": \"A box that summons a Meeseeks.\"}\n\n"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  }
+]

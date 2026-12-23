@@ -44,7 +44,11 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
-var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002}
+// tutorials maps the tutorial number to its app; a "-non-an" twin is the same
+// tutorial written without Annotated, which is the same app in Go.
+var tutorials = map[string]func() *fastapi.App{
+	"001": tutorial001, "001-non-an": tutorial001, "002": tutorial002, "002-non-an": tutorial002,
+}
 
 func main() {
 	uvicorn.Main(tutorials["001"]())

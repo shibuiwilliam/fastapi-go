@@ -1,0 +1,42 @@
+[
+  {
+    "name": "stream",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": ": stream of item updates\n\nevent: item_update\ndata: {\"name\":\"Plumbus\",\"price\":32.99}\nid: 1\nretry: 5000\n\nevent: item_update\ndata: {\"name\":\"Portal Gun\",\"price\":999.99}\nid: 2\nretry: 5000\n\nevent: item_update\ndata: {\"name\":\"Meeseeks Box\",\"price\":49.99}\nid: 3\nretry: 5000\n\n"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

@@ -10,10 +10,7 @@
 // annotation of the Python function), and fastapi.ResponseModel[M]() is
 // response_model=M when the handler returns a different type or any.
 //
-// EmailStr has no Go counterpart: the email fields are strings with
-// format:"email" (the OpenAPI schema is the same) and are not validated, so the
-// requests with an invalid email are marked as known differences in the
-// scenarios.
+// EmailStr is fastapi.Email.
 //
 // docs_src/response_model/tutorial003_04.py is Python-only: its return type
 // annotation "Response | dict" is not a valid response model and FastAPI fails
@@ -71,18 +68,18 @@ func tutorial001() *fastapi.App {
 //	    email: EmailStr
 //	    full_name: str | None = None
 type UserIn struct {
-	Username string  `json:"username"`
-	Password string  `json:"password"`
-	Email    string  `json:"email" format:"email"`
-	FullName *string `json:"full_name"`
+	Username string        `json:"username"`
+	Password string        `json:"password"`
+	Email    fastapi.Email `json:"email"`
+	FullName *string       `json:"full_name"`
 }
 
 // UserOut is UserIn without the password (tutorial003; BaseUser of tutorial003_01
 // has the same members).
 type UserOut struct {
-	Username string  `json:"username"`
-	Email    string  `json:"email" format:"email"`
-	FullName *string `json:"full_name"`
+	Username string        `json:"username"`
+	Email    fastapi.Email `json:"email"`
+	FullName *string       `json:"full_name"`
 }
 
 // tutorial002: the password is sent back (the tutorial's warning).
@@ -111,9 +108,9 @@ func tutorial003() *fastapi.App {
 // a subclass of BaseUser (an embedded struct in Go: the base members come first).
 func tutorial003_01() *fastapi.App {
 	type BaseUser struct {
-		Username string  `json:"username"`
-		Email    string  `json:"email" format:"email"`
-		FullName *string `json:"full_name"`
+		Username string        `json:"username"`
+		Email    fastapi.Email `json:"email"`
+		FullName *string       `json:"full_name"`
 	}
 	type UserIn struct {
 		BaseUser

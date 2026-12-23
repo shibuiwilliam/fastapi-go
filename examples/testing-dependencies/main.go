@@ -38,7 +38,9 @@ func commonParameters(ctx context.Context, in commonParametersIn) (CommonParamet
 	return CommonParameters(in), nil
 }
 
-// Page is the answer of both endpoints.
+// Page is the answer of both endpoints. The handlers return it as any, because the
+// Python functions have no return annotation: the response schema in OpenAPI is empty,
+// not a Page model.
 type Page struct {
 	Message string           `json:"message"`
 	Params  CommonParameters `json:"params"`
@@ -48,19 +50,19 @@ type commonIn struct {
 	Commons CommonParameters `depends:""`
 }
 
-func readItems(ctx context.Context, in commonIn) (Page, error) {
+func readItems(ctx context.Context, in commonIn) (any, error) {
 	return Page{Message: "Hello Items!", Params: in.Commons}, nil
 }
 
-func readUsers(ctx context.Context, in commonIn) (Page, error) {
+func readUsers(ctx context.Context, in commonIn) (any, error) {
 	return Page{Message: "Hello Users!", Params: in.Commons}, nil
 }
 
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Provide(app, commonParameters)
-	fastapi.Get(app, "/items/", readItems)
-	fastapi.Get(app, "/users/", readUsers)
+	fastapi.Get(app, "/items/", readItems, fastapi.Name("read_items"))
+	fastapi.Get(app, "/users/", readUsers, fastapi.Name("read_users"))
 	return app
 }
 

@@ -1,0 +1,135 @@
+[
+  {
+    "name": "chat",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "event: token\ndata: \"hello\"\n\nevent: token\ndata: \"world\"\n\nevent: done\ndata: [DONE]\n\n"
+    }
+  },
+  {
+    "name": "one-word",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "event: token\ndata: \"hi\"\n\nevent: done\ndata: [DONE]\n\n"
+    }
+  },
+  {
+    "name": "empty-text",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "event: done\ndata: [DONE]\n\n"
+    }
+  },
+  {
+    "name": "missing-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "87"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "text"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

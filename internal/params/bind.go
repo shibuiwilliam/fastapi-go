@@ -249,7 +249,7 @@ func compositeDefault(t *schema.Type) bool {
 		return t.Kind != schema.KindString
 	}
 	switch t.Kind {
-	case schema.KindSlice, schema.KindArray, schema.KindMap, schema.KindStruct, schema.KindAny:
+	case schema.KindSlice, schema.KindArray, schema.KindSet, schema.KindMap, schema.KindStruct, schema.KindAny:
 		return true
 	}
 	return false
@@ -303,7 +303,16 @@ func withLoc(loc schema.Loc, errs []schema.ErrorDetail) []schema.ErrorDetail {
 
 // setOne converts one text value into dst.
 func (b *binder) setOne(p *Param, dst reflect.Value, s string) {
-	if e := p.typ.SetFromString(dst, s); e != nil {
+	if stripNullable(p.typ).Kind == schema.KindUnion {
+		// a union reports the errors of every member, SetFromString only one
+		if errs := p.typ.SetFromStrings(dst, []string{s}); len(errs) > 0 {
+			for i := range errs {
+				errs[i].Loc = append(slices.Clone(p.bind.loc), errs[i].Loc...)
+			}
+			b.errs = append(b.errs, errs...)
+			return
+		}
+	} else if e := p.typ.SetFromString(dst, s); e != nil {
 		e.Loc = slices.Clone(p.bind.loc)
 		b.errs = append(b.errs, *e)
 		return

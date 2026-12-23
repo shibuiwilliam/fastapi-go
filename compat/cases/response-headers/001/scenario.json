@@ -1,0 +1,8 @@
+{
+  "source": "response_headers/tutorial001",
+  "description": "headers on a JSONResponse",
+  "requests": [
+    {"name":"headers","method":"GET","path":"/headers/"},
+    {"name":"method-not-allowed","method":"POST","path":"/headers/"}
+  ]
+}

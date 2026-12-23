@@ -3,6 +3,7 @@ package schema
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -247,31 +248,41 @@ func TestUnionMarshalJSONError(t *testing.T) {
 	}
 }
 
-// TestUnionUnmarshalJSON pins the encoding/json path while the union decoder
-// (P1-19) does not exist: the call fails loudly and stores nothing, instead of
-// guessing a member.
-//
-// P1-19: replace this test with the round trip (`"x"` is the string member, `1`
-// the int member, `[]` an error), which is what the decoder will make true.
+// TestUnionUnmarshalJSON checks the encoding/json path: the input is validated by
+// the union decoder (smart mode: a str is the string member, an int the int member,
+// a list neither), and a failed Unmarshal stores nothing.
 func TestUnionUnmarshalJSON(t *testing.T) {
 	t.Parallel()
 	var u Union2[int, string]
-	err := json.Unmarshal([]byte(`"x"`), &u)
-	if !errors.Is(err, errUnionDecode) {
-		t.Fatalf("Unmarshal error = %v, want errUnionDecode", err)
+	if err := json.Unmarshal([]byte(`"x"`), &u); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(err.Error(), "P1-19") {
-		t.Errorf("the error does not say where it is planned: %v", err)
+	if s, ok := u.Get2(); !ok || s != "x" {
+		t.Errorf(`"x" gave %#v`, u.Value())
 	}
-	if !u.IsZero() {
-		t.Error("a failed Unmarshal stored a value")
+	if err := json.Unmarshal([]byte(`1`), &u); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := u.Get1(); !ok || n != 1 {
+		t.Errorf("1 gave %#v", u.Value())
+	}
+	err := json.Unmarshal([]byte(`[]`), &u)
+	var ve *ValidationError
+	if !errors.As(err, &ve) || len(ve.Errors()) != 2 {
+		t.Fatalf("Unmarshal of [] = %v, want a validation error with one error per member", err)
+	}
+	if n, ok := u.Get1(); !ok || n != 1 {
+		t.Errorf("a failed Unmarshal changed the union to %#v", u.Value())
 	}
 	// A field of a struct goes through the same path.
 	var h struct {
 		U Union2[int, string] `json:"u"`
 	}
-	if err := json.Unmarshal([]byte(`{"u": 1}`), &h); !errors.Is(err, errUnionDecode) {
-		t.Errorf("Unmarshal of a struct with a union = %v, want errUnionDecode", err)
+	if err := json.Unmarshal([]byte(`{"u": 1}`), &h); err != nil {
+		t.Fatalf("Unmarshal of a struct with a union: %v", err)
+	}
+	if n, ok := h.U.Get1(); !ok || n != 1 {
+		t.Errorf("the field is %#v", h.U.Value())
 	}
 }
 
@@ -292,55 +303,84 @@ func TestUnionIsNotComparable(t *testing.T) {
 	}
 }
 
-// The serializer of unions is P1-20: until then it fails with a clear error
-// rather than going through MarshalJSON (which ignores the schema's rules).
-// UnionN.MarshalJSON itself keeps working (TestUnionMarshalJSON).
-func TestSerializingAUnionIsNotImplemented(t *testing.T) {
+// TestSerializingAUnion: the schema serializer writes the held member by the
+// member's own rules, wherever the union is (a root, a struct member, a list, a
+// map, a pointer, an Opt); the empty union is an error with its location.
+func TestSerializingAUnion(t *testing.T) {
 	t.Parallel()
 	type out struct {
 		U Union2[int, string] `json:"u"`
 	}
 	var o out
 	o.U.Set1(1)
-	for name, v := range map[string]any{
-		"the union":     o.U,
-		"a struct":      o,
-		"a slice":       []Union2[int, string]{o.U},
-		"a pointer":     &o,
-		"a map":         map[string]Union2[int, string]{"k": o.U},
-		"an empty one":  Union2[int, string]{},
-		"an Opt member": struct{ O Opt[Union2[int, string]] }{Some(o.U)},
+	for name, c := range map[string]struct {
+		v    any
+		want string
+	}{
+		"the union":     {o.U, `1`},
+		"a struct":      {o, `{"u":1}`},
+		"a slice":       {[]Union2[int, string]{o.U}, `[1]`},
+		"a pointer":     {&o, `{"u":1}`},
+		"a map":         {map[string]Union2[int, string]{"k": o.U}, `{"k":1}`},
+		"an Opt member": {struct{ O Opt[Union2[int, string]] }{Some(o.U)}, `{"o":1}`},
 	} {
-		b, err := AppendJSON(nil, v)
-		if !errors.Is(err, errUnionEncode) {
-			t.Errorf("%s: AppendJSON = %s, %v; want errUnionEncode", name, b, err)
-		} else if !strings.Contains(err.Error(), "P1-20") {
-			t.Errorf("%s: the error does not say where it is planned: %v", name, err)
+		b, err := AppendJSON(nil, c.v)
+		if err != nil || string(b) != c.want {
+			t.Errorf("%s: AppendJSON = %s, %v; want %s", name, b, err, c.want)
 		}
+	}
+	// an empty union is an error, located like any other
+	_, err := AppendJSON(nil, struct {
+		L []Union2[int, string] `json:"l"`
+	}{L: make([]Union2[int, string], 2)})
+	var se *SerializationError
+	if !errors.As(err, &se) || !errors.Is(err, errEmptyUnion) || len(se.Loc) != 2 || se.Loc[0] != "l" || se.Loc[1] != 0 {
+		t.Errorf("an empty union in a list: %v", err)
+	}
+	if _, err := AppendJSON(nil, Union2[int, string]{}); !errors.Is(err, errEmptyUnion) {
+		t.Errorf("an empty union: %v", err)
 	}
 	if b, err := json.Marshal(o); err != nil || string(b) != `{"u":1}` {
 		t.Errorf("encoding/json on a struct with a union = %s, %v", b, err)
 	}
 }
 
-// A union filled from a single string (a query or header value) is reported
-// clearly; the parameter compiler rejects such a field at Build time (P2-17).
-func TestUnionFromStringIsNotImplemented(t *testing.T) {
+// A union filled from a single string (a query or header value) takes the str
+// as the input of a Python-mode validation: a str is an exact match for a string
+// member, and a lax one for an int.
+func TestUnionFromString(t *testing.T) {
 	t.Parallel()
 	ct := mustCompile(t, reflect.TypeFor[Union2[int, string]]())
 	dst := reflect.New(ct.GoType).Elem()
-	d := ct.SetFromString(dst, "1")
-	if d == nil || d.Type != "value_error" || !strings.Contains(d.Msg, "P2-17") {
-		t.Fatalf("SetFromString = %+v, want a value_error that names P2-17", d)
+	if d := ct.SetFromString(dst, "1"); d != nil {
+		t.Fatalf("SetFromString = %+v", d)
 	}
-	if !dst.Interface().(Union2[int, string]).IsZero() {
-		t.Error("a failed conversion stored a value")
+	if s, ok := dst.Interface().(Union2[int, string]).Get2(); !ok || s != "1" {
+		t.Errorf(`"1" gave %#v: a str is an exact match for the string member`, dst.Interface())
+	}
+	// Both members are lax conversions of a str: the first one wins.
+	cf := mustCompile(t, reflect.TypeFor[Union2[int, float64]]())
+	dst = reflect.New(cf.GoType).Elem()
+	if d := cf.SetFromString(dst, "1"); d != nil {
+		t.Fatal(d)
+	}
+	if n, ok := dst.Interface().(Union2[int, float64]).Get1(); !ok || n != 1 {
+		t.Errorf(`"1" gave %#v`, dst.Interface())
 	}
 	for _, typ := range []reflect.Type{reflect.TypeFor[*Union2[int, string]](), reflect.TypeFor[Opt[Union2[int, string]]]()} {
 		n := mustCompile(t, typ)
-		if d := n.SetFromString(reflect.New(typ).Elem(), "1"); d == nil || !strings.Contains(d.Msg, "P2-17") {
+		if d := n.SetFromString(reflect.New(typ).Elem(), "1"); d != nil {
 			t.Errorf("%v: SetFromString = %+v", typ, d)
 		}
+	}
+	// Every error of every member comes back from SetFromStrings, labelled.
+	cl := mustCompile(t, reflect.TypeFor[Union2[[]int, int]]())
+	errs := cl.SetFromStrings(reflect.New(cl.GoType).Elem(), []string{"x"})
+	if len(errs) != 2 || fmt.Sprint(errs[0].Loc) != "[list[int] 0]" || fmt.Sprint(errs[1].Loc) != "[int]" {
+		t.Errorf("SetFromStrings errors = %v", errs)
+	}
+	if errs[1].Input == nil {
+		t.Error("the int member's error lost its input")
 	}
 }
 
@@ -362,9 +402,6 @@ func TestUnionUnmarshalInvalidJSON(t *testing.T) {
 	err := u.UnmarshalJSON([]byte(`{`))
 	if err == nil {
 		t.Error("invalid JSON accepted")
-	}
-	if err != nil && errors.Is(err, errUnionDecode) {
-		t.Errorf("a syntax error is reported as an unimplemented decoder: %v", err)
 	}
 }
 

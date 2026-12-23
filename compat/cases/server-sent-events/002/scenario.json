@@ -1,0 +1,8 @@
+{
+  "source": "server_sent_events/tutorial002",
+  "description": "ServerSentEvent with comment, event, id and retry",
+  "requests": [
+    {"name":"stream","method":"GET","path":"/items/stream"},
+    {"name":"method-not-allowed","method":"DELETE","path":"/items/stream"}
+  ]
+}

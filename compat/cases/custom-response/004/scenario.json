@@ -1,0 +1,9 @@
+{
+  "source": "custom_response/tutorial004",
+  "description": "response_class=HTMLResponse and a returned HTMLResponse",
+  "requests": [
+    {"name":"items","method":"GET","path":"/items/"},
+    {"name":"method-not-allowed","method":"POST","path":"/items/"},
+    {"name":"redirect-slashes","method":"GET","path":"/items"}
+  ]
+}

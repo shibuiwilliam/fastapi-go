@@ -8,10 +8,7 @@
 // handler returns the timedelta values as float seconds, which is what FastAPI's
 // jsonable_encoder makes of them (timedelta.total_seconds()).
 //
-// time (a time of day) has no Go counterpart. repeat_at stays text (a string with
-// format "time"): the OpenAPI schema is the same, but the value is neither
-// validated nor normalized, so the scenario marks the requests that depend on it
-// as known differences.
+// time (a time of day) is fastapi.TimeOfDay.
 //
 //	go run ./examples/extra-data-types
 package main
@@ -41,11 +38,11 @@ import (
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Put(app, "/items/{item_id}", func(ctx context.Context, in struct {
-		ItemID        schema.UUID   `path:"item_id"`
-		StartDatetime time.Time     `body:""`
-		EndDatetime   time.Time     `body:""`
-		ProcessAfter  time.Duration `body:""`
-		RepeatAt      *string       `body:"" format:"time"`
+		ItemID        schema.UUID        `path:"item_id"`
+		StartDatetime time.Time          `body:""`
+		EndDatetime   time.Time          `body:""`
+		ProcessAfter  time.Duration      `body:""`
+		RepeatAt      *fastapi.TimeOfDay `body:""`
 	}) (any, error) {
 		// Python cannot subtract a naive datetime from an aware one (TypeError, a 500).
 		if schema.IsNaive(in.StartDatetime) != schema.IsNaive(in.EndDatetime) {
@@ -56,16 +53,16 @@ func tutorial001() *fastapi.App {
 		// datetimes ("+00:00", not "Z") and total_seconds() for the timedeltas. An
 		// ordered object keeps the key order but does not convert its values, so
 		// they go through schema.JSONable first.
-		var repeatAt any
-		if in.RepeatAt != nil {
-			repeatAt = *in.RepeatAt
-		}
 		jsonable := func(v any) any {
 			j, err := schema.JSONable(v)
 			if err != nil {
-				panic(err) // a time.Time or a UUID always encodes
+				panic(err) // a time.Time, a UUID or a TimeOfDay always encodes
 			}
 			return j
+		}
+		var repeatAt any
+		if in.RepeatAt != nil {
+			repeatAt = jsonable(*in.RepeatAt)
 		}
 		return schema.NewObject(
 			schema.Member{Key: "item_id", Value: jsonable(in.ItemID)},

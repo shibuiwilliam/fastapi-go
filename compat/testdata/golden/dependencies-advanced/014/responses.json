@@ -1,0 +1,465 @@
+[
+  {
+    "name": "generate",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "ab"
+    }
+  },
+  {
+    "name": "generate-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "86"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "session:open",
+        "session:get(1)",
+        "session:close",
+        "handler",
+        "send",
+        "chunk:a",
+        "chunk:b"
+      ]
+    }
+  },
+  {
+    "name": "generate-morty",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "x"
+    }
+  },
+  {
+    "name": "generate-morty-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "76"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "session:open",
+        "session:get(2)",
+        "session:close",
+        "handler",
+        "send",
+        "chunk:x"
+      ]
+    }
+  },
+  {
+    "name": "generate-empty-query",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "generate-empty-query-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "66"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "session:open",
+        "session:get(1)",
+        "session:close",
+        "handler",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "not-authorized",
+    "status": 403,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not authorized"
+      }
+    }
+  },
+  {
+    "name": "not-authorized-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "56"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "session:open",
+        "session:get(3)",
+        "session:close",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "missing-user-id",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "93"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "user_id"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing-user-id-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "session:open",
+        "session:close",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "missing-query",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "91"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "query"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing-query-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "56"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "session:open",
+        "session:get(1)",
+        "session:close",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "missing-both",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "172"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "user_id"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "query"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing-both-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "session:open",
+        "session:close",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "bad-user-id",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "151"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "user_id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bad-user-id-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "session:open",
+        "session:close",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1166"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/generate": {
+            "get": {
+              "summary": "Generate",
+              "operationId": "generate_generate_get",
+              "parameters": [
+                {
+                  "name": "query",
+                  "in": "query",
+                  "required": true,
+                  "schema": {
+                    "type": "string",
+                    "title": "Query"
+                  }
+                },
+                {
+                  "name": "user_id",
+                  "in": "query",
+                  "required": true,
+                  "schema": {
+                    "type": "integer",
+                    "title": "User Id"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  }
+]

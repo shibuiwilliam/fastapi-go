@@ -1,0 +1,151 @@
+[
+  {
+    "name": "update",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "68"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "title": "Foo",
+        "timestamp": "2024-01-02T03:04:05",
+        "description": null
+      }
+    }
+  },
+  {
+    "name": "update-tz",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "73"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "title": "Foo",
+        "timestamp": "2024-01-02T03:04:05+09:00",
+        "description": "d"
+      }
+    }
+  },
+  {
+    "name": "update-z",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "76"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "title": "Foo",
+        "timestamp": "2024-01-02T03:04:05.500000Z",
+        "description": null
+      }
+    }
+  },
+  {
+    "name": "bad-timestamp",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "203"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "datetime_from_date_parsing",
+            "loc": [
+              "body",
+              "timestamp"
+            ],
+            "msg": "Input should be a valid datetime or date, input is too short",
+            "input": "yesterday",
+            "ctx": {
+              "error": "input is too short"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "168"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "title"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "timestamp"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "PUT"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

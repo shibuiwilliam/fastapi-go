@@ -1,0 +1,23 @@
+{
+  "source": "json_base64_bytes/tutorial001",
+  "description": "val_json_bytes and ser_json_bytes as base64",
+  "requests": [
+    {"name": "post", "method": "POST", "path": "/data", "json": {"description":"A file","data":"SGVsbG8sIFdvcmxkIQ=="}},
+    {"name": "get", "method": "GET", "path": "/data"},
+    {"name": "in-out", "method": "POST", "path": "/data-in-out", "json": {"description":"A plumbus","data":"SGVsbG8sIFdvcmxkIQ=="}},
+    {"name": "post-no-padding", "method": "POST", "path": "/data", "json": {"description":"d","data":"SGVsbG8sIFdvcmxkIQ"}},
+    {"name": "post-urlsafe", "method": "POST", "path": "/data", "skip": "body.data.decode('utf-8') of invalid UTF-8 is a UnicodeDecodeError, a 500 in Python; a Go string holds the bytes as they are", "json": {"description":"d","data":"_-8_-A=="}},
+    {"name": "post-not-base64", "method": "POST", "path": "/data", "json": {"description":"d","data":"not base64!"}},
+    {"name": "post-plain-text", "method": "POST", "path": "/data", "json": {"description":"d","data":"Hello"}},
+    {"name": "post-int", "method": "POST", "path": "/data", "json": {"description":"d","data":5}},
+    {"name": "post-null", "method": "POST", "path": "/data", "json": {"description":"d","data":null}},
+    {"name": "post-missing", "method": "POST", "path": "/data", "json": {"description":"d"}},
+    {"name": "post-empty", "method": "POST", "path": "/data", "json": {"description":"d","data":""}},
+    {"name": "post-non-utf8", "method": "POST", "path": "/data", "skip": "body.data.decode('utf-8') of invalid UTF-8 is a UnicodeDecodeError, a 500 in Python; a Go string holds the bytes as they are", "json": {"description":"d","data":"/w=="}},
+    {"name": "in-out-urlsafe", "method": "POST", "path": "/data-in-out", "json": {"description":"d","data":"_-8_-A=="}},
+    {"name": "in-out-no-padding", "method": "POST", "path": "/data-in-out", "json": {"description":"d","data":"AQID"}},
+    {"name": "in-out-empty", "method": "POST", "path": "/data-in-out", "json": {"description":"d","data":""}},
+    {"name": "in-out-bad", "method": "POST", "path": "/data-in-out", "json": {"description":"d","data":"%%%"}},
+    {"name": "method-not-allowed", "method": "GET", "path": "/data-in-out"}
+  ]
+}

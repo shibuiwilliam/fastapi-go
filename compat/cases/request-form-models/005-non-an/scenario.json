@@ -1,0 +1,16 @@
+{
+  "source": "request_form_models/tutorial005_non_an",
+  "description": "an optional form model (without Annotated)",
+  "requests": [
+    {"name": "token-only", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=secret"},
+    {"name": "profile", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=secret&name=Rick&age=70"},
+    {"name": "incomplete-name", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=secret&name=Rick"},
+    {"name": "incomplete-empty-name", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=secret&name="},
+    {"name": "incomplete-age", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=secret&age=7"},
+    {"name": "bad-age", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=secret&name=R&age=old"},
+    {"name": "no-token", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "name=R&age=1"},
+    {"name": "no-body", "method": "POST", "path": "/profiles/"},
+    {"name": "extra-only", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=t&zzz=1"},
+    {"name": "multipart-profile", "method": "POST", "path": "/profiles/", "headers": {"Content-Type": "multipart/form-data; boundary=----fastapi-go-boundary"}, "body_parts": [{"text": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"token\"\r\n\r\nt\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nR\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"age\"\r\n\r\n3\r\n------fastapi-go-boundary--\r\n"}]}
+  ]
+}

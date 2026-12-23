@@ -1,0 +1,7 @@
+{
+  "source": "custom_response/tutorial006c",
+  "description": "response_class=RedirectResponse with status_code=302",
+  "requests": [
+    {"name":"redirect","method":"GET","path":"/pydantic"}
+  ]
+}

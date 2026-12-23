@@ -203,5 +203,182 @@
         ]
       }
     }
+  },
+  {
+    "name": "date-midnight-datetime",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "limit": 10,
+        "date_range": {
+          "start": "2020-01-01",
+          "end": "2020-01-02"
+        }
+      }
+    }
+  },
+  {
+    "name": "date-not-midnight",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "184"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "date_from_datetime_inexact",
+            "loc": [
+              "query",
+              "start"
+            ],
+            "msg": "Datetimes provided to dates should have zero time - e.g. be exact dates",
+            "input": "2020-01-01T10:00:00"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "date-feb-30",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "235"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "date_from_datetime_parsing",
+            "loc": [
+              "query",
+              "start"
+            ],
+            "msg": "Input should be a valid date or datetime, day value is outside expected range",
+            "input": "2020-02-30",
+            "ctx": {
+              "error": "day value is outside expected range"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "date-timestamp",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "limit": 10,
+        "date_range": {
+          "start": "2020-01-01",
+          "end": "2020-01-02"
+        }
+      }
+    }
+  },
+  {
+    "name": "date-empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "368"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "date_from_datetime_parsing",
+            "loc": [
+              "query",
+              "start"
+            ],
+            "msg": "Input should be a valid date or datetime, input is too short",
+            "input": "",
+            "ctx": {
+              "error": "input is too short"
+            }
+          },
+          {
+            "type": "date_from_datetime_parsing",
+            "loc": [
+              "query",
+              "end"
+            ],
+            "msg": "Input should be a valid date or datetime, input is too short",
+            "input": "",
+            "ctx": {
+              "error": "input is too short"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "date-leap",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "233"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "date_from_datetime_parsing",
+            "loc": [
+              "query",
+              "end"
+            ],
+            "msg": "Input should be a valid date or datetime, day value is outside expected range",
+            "input": "2023-02-29",
+            "ctx": {
+              "error": "day value is outside expected range"
+            }
+          }
+        ]
+      }
+    }
   }
 ]

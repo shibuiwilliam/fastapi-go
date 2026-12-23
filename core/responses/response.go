@@ -2,10 +2,13 @@ package responses
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io/fs"
 	"iter"
 	"net/http"
+	"reflect"
+	"strings"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/respx"
@@ -359,8 +362,32 @@ func (EventSourceResponse) ResponseClass() ResponseClassInfo {
 }
 
 // ServerSentEvent is one SSE event with explicit fields (FastAPI:
-// fastapi.sse.ServerSentEvent). Data is JSON-encoded; RawData is sent as is;
-// they are mutually exclusive.
+// fastapi.sse.ServerSentEvent). Yield it from a handler whose response class is
+// EventSourceResponse.
+//
+// Data is always JSON-encoded (a string is quoted: "hello" is sent as data: "hello"): a
+// struct as a model is, compactly, anything else the way json.dumps writes it. Data is
+// not set when it is nil, a nil pointer, a nil map or a nil slice (Python's None; an
+// empty, non-nil slice is data: []). RawData is sent as the data field as it is. Data and
+// RawData are mutually exclusive.
+//
+// Event and ID must be single lines, and ID must not contain a NUL: a line break in them
+// would let a value inject fields into the stream, so Validate rejects it (the other
+// line separators that Python's splitlines knows, VT, FF, U+0085, U+2028 and U+2029, are
+// allowed, as in FastAPI and in the specification, which only ends a line at CR, LF and
+// CRLF; a client that splits lines with a different rule may see them as breaks). Retry,
+// the reconnection time in milliseconds, must not be negative. Comment may have several
+// lines and is sent as comment lines, which clients ignore.
+//
+// A string field that is empty is not sent. FastAPI does send an empty string, and two of
+// them mean something: id "" ("id: ") resets the last event ID of the client, and
+// raw_data "" ("data: ") dispatches an empty message. ResetID and EmptyData say that
+// (Go extensions: a string's zero value cannot). ResetID with an ID, and EmptyData with
+// Data or RawData, are errors. An empty Event is not sent (a client reads "event: " as no
+// name, which is what an event without the field is).
+//
+// Validate reports a violation; the framework calls it before it writes the event, and a
+// violation ends the stream like any error of the iterator.
 type ServerSentEvent struct {
 	Data    any
 	RawData string
@@ -369,4 +396,54 @@ type ServerSentEvent struct {
 	// Retry is the reconnection time in milliseconds; nil omits the field.
 	Retry   *int
 	Comment string
+	// ResetID sends "id: " with an empty ID, which resets the last event ID of the client
+	// (FastAPI: id="").
+	ResetID bool
+	// EmptyData sends "data: " with an empty data, which dispatches an empty message
+	// (FastAPI: raw_data="").
+	EmptyData bool
+}
+
+// HasData reports whether Data is set: it is not nil, a nil pointer, a nil map or a nil
+// slice (a nil interface inside another counts as nil too).
+func (e *ServerSentEvent) HasData() bool {
+	if e.Data == nil {
+		return false
+	}
+	rv := reflect.ValueOf(e.Data)
+	switch rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return !rv.IsNil()
+	}
+	return true
+}
+
+// Validate checks the event as FastAPI's ServerSentEvent model does when it is
+// created: Event and ID single-line, ID without NUL, Retry not negative, and not both
+// Data and RawData; and the Go fields: not ResetID with an ID, not EmptyData with Data or
+// RawData.
+func (e *ServerSentEvent) Validate() error {
+	if strings.ContainsAny(e.Event, "\r\n") {
+		return errors.New("SSE 'event' must be a single line")
+	}
+	if strings.Contains(e.ID, "\x00") {
+		return errors.New("SSE 'id' must not contain null characters")
+	}
+	if strings.ContainsAny(e.ID, "\r\n") {
+		return errors.New("SSE 'id' must be a single line")
+	}
+	if e.Retry != nil && *e.Retry < 0 {
+		return errors.New("SSE 'retry' must be greater than or equal to 0")
+	}
+	if e.HasData() && e.RawData != "" {
+		return errors.New("cannot set both 'data' and 'raw_data' on the same ServerSentEvent: " +
+			"use 'data' for JSON-serialized payloads or 'raw_data' for pre-formatted strings")
+	}
+	if e.ResetID && e.ID != "" {
+		return errors.New("cannot set both 'ID' and 'ResetID' on the same ServerSentEvent")
+	}
+	if e.EmptyData && (e.HasData() || e.RawData != "") {
+		return errors.New("cannot set 'EmptyData' together with 'data' or 'raw_data' on the same ServerSentEvent")
+	}
+	return nil
 }

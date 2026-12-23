@@ -105,6 +105,7 @@ type appConfig struct {
 	swaggerUIInitOAuth         map[string]any
 	swaggerUIParameters        map[string]any
 	debug                      bool
+	backgroundWorkers          int
 	redirectSlashes            bool
 	rootPathInServers          bool
 	separateInputOutputSchemas bool
@@ -312,6 +313,74 @@ func MaxFormPartSize(n int64) Option {
 	return commonOption(func(c *commonConfig) { c.maxFormPartSize = ptr(n) })
 }
 
+// The values SafeLimits sets, for what the App does not set itself.
+const (
+	safeMaxBodySize     = 100 << 20 // 100 MiB
+	safeMaxFormFiles    = 100
+	safeMaxFormFields   = 1000
+	safeMaxFormPartSize = 1 << 20 // 1 MiB
+)
+
+// SafeLimits sets request limits that suit a public Go server, for the ones that the App
+// does not set itself (FastAPI Go extension; FastAPI has no such option). Without it the
+// defaults stay FastAPI's: no limit on the body, and Starlette's 1000 files, 1000 fields and
+// 1 MiB per text part for a form.
+//
+// What it sets, and what each value protects:
+//
+//   - MaxBodySize 100 MiB: the whole body of every route, files and fields together
+//     (the only limit on the size of an uploaded file, which has no limit of its own).
+//     An over-limit Content-Length is answered with 413 "Content Too Large" and a body that
+//     grows over it while it is read with 413 {"detail":"Content Too Large"}. A route or a
+//     router that expects larger bodies sets its own MaxBodySize.
+//   - MaxFormFiles 100 (Starlette: 1000): every uploaded file is spooled to a temporary file
+//     and an open file descriptor until the request ends, and the form is parsed before the
+//     dependencies run, so even an unauthenticated client makes the server hold up to this
+//     many descriptors per request; 1000 is the whole default descriptor limit of a typical
+//     Linux process. More files is 400 "Too many files. Maximum number of files is 100.".
+//   - MaxFormFields 1000 (the same as Starlette, made explicit): the number of non-file
+//     fields of a form, which bounds the CPU and memory of parsing a form of tiny fields.
+//     More is 400 "Too many fields. Maximum number of fields is 1000.".
+//   - MaxFormPartSize 1 MiB (the same as Starlette, made explicit): the size of one text
+//     part of a form, which is held in memory. More is 400 "Part exceeded maximum size of
+//     1024KB.". It does not apply to files.
+//
+// 100 MiB is a limit for uploads. A JSON or urlencoded body is read into memory whole, so
+// the same value is also what one request may make the server buffer: 100 concurrent
+// requests are up to 10 GiB. A route or router that does not take uploads should set a
+// small MaxBodySize of its own (a JSON API: a few hundred KiB at most), and a server that
+// holds many connections should do so as the rule, not the exception.
+//
+// To go back to no practical limit after SafeLimits, write MaxBodySize(math.MaxInt64) at
+// the App level (0 allows only an empty body and a negative value is a Build error; there
+// is no "unset"). The same goes for the form limits: give a large value.
+//
+// A limit that the App sets itself (MaxBodySize, MaxFormFiles, MaxFormFields,
+// MaxFormPartSize given to New, in any order relative to SafeLimits) is kept, a router, an
+// include or a route that sets one overrides it as usual, and a mounted App inherits the
+// body limit. Only the App level is affected: a form limit of a router or a route is
+// resolved from its own settings, then the App's.
+func SafeLimits() AppOption {
+	return appOption(func(c *appConfig) {
+		// The options are applied in order and a limit option assigns unconditionally, so
+		// filling in only what is unset keeps an earlier setting, and a later one replaces
+		// the value set here.
+		cm := &c.common
+		if cm.maxBodySize == nil {
+			cm.maxBodySize = ptr(int64(safeMaxBodySize))
+		}
+		if cm.maxFormFiles == nil {
+			cm.maxFormFiles = ptr(safeMaxFormFiles)
+		}
+		if cm.maxFormFields == nil {
+			cm.maxFormFields = ptr(safeMaxFormFields)
+		}
+		if cm.maxFormPartSize == nil {
+			cm.maxFormPartSize = ptr(int64(safeMaxFormPartSize))
+		}
+	})
+}
+
 // ResponseClass selects the response class R (FastAPI: response_class= on a
 // route, default_response_class= elsewhere). The class decides how a handler
 // result that is not a Responder is rendered and which media type OpenAPI
@@ -330,8 +399,27 @@ func GenerateUniqueID(fn func(rc RouteContext) string) Option {
 }
 
 // ParallelDependencies resolves independent sibling dependencies concurrently
-// (FastAPI Go extension, CLAUDE.md §7). Error and cleanup order stay in
-// declaration order.
+// (FastAPI Go extension, CLAUDE.md §7; FastAPI resolves them one after the other,
+// which stays the default). The response, the 422 details, the error that is
+// reported (the first failure in declaration order) and the order of the cleanups
+// are those of the sequential order; what changes is that the providers of
+// siblings overlap in time, so their side effects have no fixed order, and a
+// sibling after a failed one may already have run (its context is cancelled and it
+// is cleaned up). Dependencies that use the shared *Response or *BackgroundTasks,
+// a nocache use, and limited (MaxConcurrency) dependencies with a Cleanup keep
+// their place in the sequence. Code that touches state shared by the request
+// (Request.State, your own variables) must synchronize it. It pays off when the
+// dependencies wait for I/O; for dependencies that only compute, the goroutines
+// cost more than they save. See docs/design/api.md §5.2.6.
+//
+// Risk of opting in for the whole App: the providers of siblings run in separate
+// goroutines, so two of them writing the map of Request.State (req.State()["user"] = u)
+// is a "fatal error: concurrent map writes" that cannot be recovered, and a provider
+// that takes a *Request must not call BodyBytes, FormData or JSON. Prefer marking the
+// I/O-bound providers that do not share request state with Concurrent(true). The
+// context a provider gets lives as long as the request; only an earlier sibling's
+// failure cancels it. ParallelDependencies(false) does not turn off the providers that
+// are Concurrent: they overlap when the route option is false too.
 func ParallelDependencies(enabled bool) Option {
 	return commonOption(func(c *commonConfig) { c.parallelDependencies = ptr(enabled) })
 }
@@ -427,6 +515,20 @@ func SwaggerUIParameters(m map[string]any) AppOption {
 // traceback page instead of a plain 500.
 func Debug(debug bool) AppOption {
 	return appOption(func(c *appConfig) { c.debug = debug })
+}
+
+// BackgroundWorkers limits how many BackgroundTasks lists run at the same time (FastAPI
+// Go extension; FastAPI runs every task as soon as its response is sent, without a
+// limit). The tasks of one response still run one after the other, in the order they
+// were added; the limit is on the number of responses whose tasks are running. A
+// response that finds all n workers busy waits for a free one, so its tasks, and the
+// request-scoped cleanups of its dependencies, run later. Shutdown waits for the queued
+// ones as well, and when the wait is given up the tasks still queued start with an
+// already cancelled context. Only task lists are limited: the cleanups of a request
+// that has no background tasks (dependencies with yield) are never queued behind them.
+// n <= 0 means no limit, which is the default.
+func BackgroundWorkers(n int) AppOption {
+	return appOption(func(c *appConfig) { c.backgroundWorkers = n })
 }
 
 // RedirectSlashes controls the 307 redirect between "/path" and "/path/"

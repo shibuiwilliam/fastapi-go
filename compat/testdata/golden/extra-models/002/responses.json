@@ -163,6 +163,207 @@
     }
   },
   {
+    "name": "email-name-form",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "72"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "John@example.com",
+        "full_name": "John Doe"
+      }
+    }
+  },
+  {
+    "name": "email-role-local",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "78"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "postmaster@example.com",
+        "full_name": "John Doe"
+      }
+    }
+  },
+  {
+    "name": "email-no-tld",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "265"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "email"
+            ],
+            "msg": "value is not a valid email address: The part after the @-sign is not valid. It should have a period.",
+            "input": "a@b",
+            "ctx": {
+              "reason": "The part after the @-sign is not valid. It should have a period."
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "email-spaces",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "62"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "a@b.co",
+        "full_name": "John Doe"
+      }
+    }
+  },
+  {
+    "name": "email-quoted",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "264"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "email"
+            ],
+            "msg": "value is not a valid email address: Quoting the part before the @-sign is not allowed here.",
+            "input": "\"john\"@example.com",
+            "ctx": {
+              "reason": "Quoting the part before the @-sign is not allowed here."
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "email-not-string",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "107"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "email"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 5
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "email-double-at",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "259"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "email"
+            ],
+            "msg": "value is not a valid email address: The part after the @-sign contains invalid characters: '@'.",
+            "input": "a@@b.co",
+            "ctx": {
+              "reason": "The part after the @-sign contains invalid characters: '@'."
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "email-long-local",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "126"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@b.co",
+        "full_name": "John Doe"
+      }
+    }
+  },
+  {
     "name": "no-body",
     "status": 422,
     "headers": {

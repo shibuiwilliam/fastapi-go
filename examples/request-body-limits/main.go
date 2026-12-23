@@ -10,7 +10,8 @@
 // the declared Content-Length is over the limit (the response of the handler, whatever it
 // is, is replaced when it starts). Without any MaxBodySize the size is not limited by the
 // framework (limit it with http.Server settings or a reverse proxy); the form limits
-// (MaxFormFields, MaxFormFiles, MaxFormPartSize) are independent of it.
+// (MaxFormFields, MaxFormFiles, MaxFormPartSize) are independent of it. SafeLimits() sets
+// all of them at once to values that suit a public server (see safeLimits below).
 //
 //	go run ./examples/request-body-limits --port 8000
 package main
@@ -52,6 +53,52 @@ func tutorial001() *fastapi.App {
 	app.IncludeRouter(uploads)
 	return app
 }
+
+// tutorial002 is
+//
+//	app = FastAPI(form_limits={"max_fields": 5})
+//
+//	@app.post("/notes")
+//	@app.post("/documents", form_limits={"max_part_size": 2 * 1024 * 1024})
+func tutorial002() *fastapi.App {
+	app := fastapi.New(fastapi.MaxFormFields(5))
+	type size struct {
+		Size int `json:"size"`
+	}
+	handler := func(ctx context.Context, in struct {
+		Text string `form:"text"`
+	}) (any, error) {
+		return size{len(in.Text)}, nil
+	}
+	fastapi.Post(app, "/notes", handler, fastapi.Name("create_note"))
+	fastapi.Post(app, "/documents", handler, fastapi.Name("create_document"), fastapi.MaxFormPartSize(2*1024*1024))
+	return app
+}
+
+// safeLimits is the same kind of upload app with the opt-in SafeLimits (a FastAPI Go
+// extension; FastAPI has no such option and its defaults stay unlimited otherwise):
+// 100 MiB for the whole body, at most 100 files and 1000 fields in a form, and 1 MiB for a
+// text part of a form. Each limit that the app sets itself keeps its value, and a router or
+// a route that takes more sets its own MaxBodySize, as POST /archive does. The bodies and the
+// files that go over a limit are answered like the single limits would: 413 for the body, 400
+// for the form limits ("Too many files. Maximum number of files is 100.").
+//
+//	app = FastAPI()   # nothing is limited
+//	app = fastapi.New(fastapi.SafeLimits())
+func safeLimits() *fastapi.App {
+	app := fastapi.New(fastapi.SafeLimits())
+	type upload struct {
+		Files []*fastapi.UploadFile `file:"files"`
+	}
+	handler := func(ctx context.Context, in upload) (any, error) {
+		return map[string]any{"files": len(in.Files)}, nil
+	}
+	fastapi.Post(app, "/upload", handler, fastapi.Name("upload"))
+	fastapi.Post(app, "/archive", handler, fastapi.Name("archive"), fastapi.MaxBodySize(1<<30))
+	return app
+}
+
+var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002}
 
 func main() {
 	uvicorn.Main(tutorial001())

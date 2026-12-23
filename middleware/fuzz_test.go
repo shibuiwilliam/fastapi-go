@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/proxyheaders"
 	"github.com/shibuiwilliam/fastapi-go/middleware"
 )
 
@@ -230,6 +232,46 @@ func FuzzGZip(f *testing.F) {
 			if !bytes.Equal(got, want) {
 				t.Fatalf("config %d: body differs (%d bytes, want %d)", i, len(got), len(want))
 			}
+		}
+	})
+}
+
+// FuzzProxyHeaders: whatever the forwarded headers and the trusted list say, nothing
+// panics, a peer that is not trusted changes nothing, and the scheme is one of the four.
+func FuzzProxyHeaders(f *testing.F) {
+	f.Add("127.0.0.1:1", "127.0.0.1", "https", "1.2.3.4, 10.0.0.1", false)
+	f.Add("[::1]:1", "::1,10.0.0.0/8", "WSS", "[2001:db8::1]:80", true)
+	f.Add("", "*", " http ", ",,,", false)
+	f.Add("203.0.113.1:9", "127.0.0.1", "https", "1.2.3.4", false)
+	f.Fuzz(func(t *testing.T, remote, trusted, proto, xff string, ws bool) {
+		var scheme string
+		var client string
+		h := middleware.ProxyHeaders(middleware.ProxyHeadersForwardedAllowIPs(trusted))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ci := conninfo.Of(r)
+			scheme = conninfo.RequestScheme(r, ci, ws)
+			c := conninfo.RequestClient(r, ci)
+			client = c.Host
+		}))
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = remote
+		r.Header["X-Forwarded-Proto"] = []string{proto}
+		r.Header["X-Forwarded-For"] = []string{xff}
+		if ws {
+			r.Header.Set("Upgrade", "websocket")
+			r.Header.Set("Connection", "Upgrade")
+		}
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		switch scheme {
+		case "http", "https", "ws", "wss":
+		default:
+			t.Fatalf("scheme %q", scheme)
+		}
+		if ws && (scheme == "http" || scheme == "https") {
+			t.Fatalf("websocket scheme %q", scheme)
+		}
+		peer := conninfo.RequestClient(r, nil)
+		if !proxyheaders.Parse(trusted).Contains(peer.Host) && (client != peer.Host || scheme != map[bool]string{false: "http", true: "ws"}[ws]) {
+			t.Fatalf("an untrusted peer %q changed the request: %q %q", peer.Host, client, scheme)
 		}
 	})
 }

@@ -15,29 +15,34 @@ type Kind uint8
 
 // The kinds of compiled types.
 const (
-	KindInvalid  Kind = iota
-	KindAny           // any (the empty interface) and json.RawMessage; JSON Schema {}
-	KindBool          // bool
-	KindInt           // int, int8 ... int64
-	KindUint          // uint, uint8 ... uint64
-	KindFloat         // float32, float64
-	KindString        // string
-	KindBytes         // []byte (a slice of bytes; arrays of bytes are KindArray)
-	KindTime          // time.Time (pydantic: datetime)
-	KindDuration      // time.Duration (pydantic: timedelta)
-	KindUUID          // schema.UUID (pydantic: UUID)
-	KindIP            // netip.Addr (pydantic: IPvAnyAddress)
-	KindPrefix        // netip.Prefix (pydantic: IPvAnyNetwork)
-	KindURL           // url.URL (pydantic: AnyUrl)
-	KindText          // a custom scalar: *T implements encoding.TextUnmarshaler
-	KindEnum          // a named type implementing Enum (pydantic: Enum)
-	KindPtr           // *T (pydantic: Optional[T])
-	KindOpt           // Opt[T] (unset / null / value)
-	KindSlice         // []T (pydantic: list[T])
-	KindArray         // [N]T (pydantic: tuple[T, ...N])
-	KindMap           // map[K]V (pydantic: dict[K, V])
-	KindStruct        // a struct (pydantic: BaseModel)
-	KindUnion         // schema.Union2 ... Union8 (pydantic: Union / tagged union)
+	KindInvalid   Kind = iota
+	KindAny            // any (the empty interface) and json.RawMessage; JSON Schema {}
+	KindBool           // bool
+	KindInt            // int, int8 ... int64
+	KindUint           // uint, uint8 ... uint64
+	KindFloat          // float32, float64
+	KindString         // string
+	KindBytes          // []byte (a slice of bytes; arrays of bytes are KindArray)
+	KindTime           // time.Time (pydantic: datetime)
+	KindDuration       // time.Duration (pydantic: timedelta)
+	KindUUID           // schema.UUID (pydantic: UUID)
+	KindIP             // netip.Addr (pydantic: IPvAnyAddress)
+	KindPrefix         // netip.Prefix (pydantic: IPvAnyNetwork)
+	KindURL            // url.URL (pydantic: AnyUrl)
+	KindText           // a custom scalar: *T implements encoding.TextUnmarshaler
+	KindEnum           // a named type implementing Enum (pydantic: Enum)
+	KindPtr            // *T (pydantic: Optional[T])
+	KindOpt            // Opt[T] (unset / null / value)
+	KindSlice          // []T (pydantic: list[T])
+	KindArray          // [N]T (pydantic: tuple[T, ...N])
+	KindMap            // map[K]V (pydantic: dict[K, V])
+	KindStruct         // a struct (pydantic: BaseModel)
+	KindUnion          // schema.Union2 ... Union8 (pydantic: Union / tagged union)
+	KindSet            // schema.Set[T] (pydantic: set[T])
+	KindDate           // schema.Date (pydantic: datetime.date)
+	KindTimeOfDay      // schema.TimeOfDay (pydantic: datetime.time)
+	KindEmail          // schema.Email (pydantic: EmailStr)
+	KindWebURL         // schema.HTTPURL, schema.AnyURL (pydantic: HttpUrl, AnyUrl)
 )
 
 var kindNames = [...]string{
@@ -45,7 +50,7 @@ var kindNames = [...]string{
 	KindFloat: "float", KindString: "string", KindBytes: "bytes", KindTime: "time",
 	KindDuration: "duration", KindUUID: "uuid", KindIP: "ip", KindPrefix: "prefix", KindURL: "url",
 	KindText: "text", KindEnum: "enum", KindPtr: "ptr", KindOpt: "opt", KindSlice: "slice",
-	KindArray: "array", KindMap: "map", KindStruct: "struct", KindUnion: "union",
+	KindArray: "array", KindMap: "map", KindStruct: "struct", KindUnion: "union", KindSet: "set", KindDate: "date", KindTimeOfDay: "time_of_day", KindEmail: "email", KindWebURL: "weburl",
 }
 
 // String returns the lower-case name of the kind.
@@ -196,7 +201,7 @@ type Type struct {
 	// Len is the length of a KindArray.
 	Len int
 	// Elem is the pointee (KindPtr), the Opt's value type (KindOpt), the
-	// element (KindSlice, KindArray) or the value type (KindMap).
+	// element (KindSlice, KindArray, KindSet) or the value type (KindMap).
 	Elem *Type
 	// Key is the key type of a KindMap.
 	Key *Type
@@ -208,13 +213,19 @@ type Type struct {
 	// Enum describes a KindEnum.
 	Enum *EnumInfo
 	// Constraints holds the constraint tags of the field this node was derived
-	// for (gt, ge, min_length, pattern, ...). Always nil on canonical nodes.
+	// for (gt, ge, min_length, pattern, ...). Always nil on canonical nodes. The
+	// items_ tags are not here: they are the Constraints of the element node (Elem) of
+	// the derived slice, array or map.
 	Constraints *reflectx.Constraints
 	// Literal lists the members of an `enum:"a,b"` tag converted to the type
 	// (string, int64, uint64, float64 or bool): pydantic's Literal.
 	Literal []any
 	// Hooks records the customisation interfaces the type implements.
 	Hooks Hooks
+	// ValBytes and SerBytes are how a KindBytes node is read from and written to a
+	// JSON string (BytesUTF8 unless the model or the member says otherwise). A node
+	// with another mode is derived from the canonical one.
+	ValBytes, SerBytes BytesMode
 	// Base is the canonical node a field-specific node was derived from; nil
 	// on canonical nodes.
 	Base *Type
@@ -261,7 +272,7 @@ func (t *Type) derive() *Type {
 		Kind: t.Kind, GoType: t.GoType, Name: t.Name, Bits: t.Bits, Len: t.Len,
 		Elem: t.Elem, Key: t.Key, Fields: t.Fields, Config: t.Config, Enum: t.Enum,
 		Constraints: t.Constraints, Literal: t.Literal, Hooks: t.Hooks,
-		cons: t.cons, Base: t, byName: t.byName,
+		ValBytes: t.ValBytes, SerBytes: t.SerBytes, cons: t.cons, Base: t, byName: t.byName,
 		Members: t.Members, Discriminator: t.Discriminator, UnionMode: t.UnionMode,
 	}
 }

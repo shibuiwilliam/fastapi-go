@@ -6,6 +6,12 @@
 // fastapi.Cleanup (registered with fastapi.ProvideWithCleanup), or a struct
 // dependency with a Cleanup method. The cleanup receives the request's error,
 // which replaces try/except/finally around the yield.
+//
+// main.go ports the tutorial files that define an app (tutorial008b ... tutorial010b;
+// tutorial007, 008 and 010 are fragments without one). events.go has the apps of the
+// event-log cases of compat/cases/dependencies-with-yield (007-db, 008-chain, 008e-scopes,
+// 010c-lifespan), which record when the code after each yield runs relative to the
+// handler, the response, streamed chunks and background tasks.
 package main
 
 import (
@@ -30,7 +36,8 @@ type Tracer struct {
 	steps []string
 }
 
-func (t *Tracer) add(step string) {
+// Add records a step. A nil Tracer records nothing.
+func (t *Tracer) Add(step string) {
 	if t == nil {
 		return
 	}
@@ -44,6 +51,19 @@ func (t *Tracer) Steps() []string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return slices.Clone(t.steps)
+}
+
+// Take returns what was recorded and forgets it (the answer of GET /log in the apps of
+// events.go).
+func (t *Tracer) Take() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	steps := t.steps
+	t.steps = nil
+	if steps == nil {
+		steps = []string{}
+	}
+	return steps
 }
 
 // DBSession stands in for a database session.
@@ -67,9 +87,9 @@ func getDB(ctx context.Context, in struct {
 	Trace *Tracer `depends:""`
 }) (*DBSession, fastapi.Cleanup, error) {
 	db := &DBSession{}
-	in.Trace.add("start db")
+	in.Trace.Add("start db")
 	return db, func(ctx context.Context, err error) error {
-		in.Trace.add("close db")
+		in.Trace.Add("close db")
 		db.Close()
 		return nil
 	}, nil
@@ -88,8 +108,8 @@ func dependencyA(ctx context.Context, in struct {
 	Trace *Tracer `depends:""`
 }) (*DepA, fastapi.Cleanup, error) {
 	a := &DepA{}
-	in.Trace.add("start A")
-	return a, func(ctx context.Context, err error) error { in.Trace.add("exit A"); return nil }, nil
+	in.Trace.Add("start A")
+	return a, func(ctx context.Context, err error) error { in.Trace.Add("exit A"); return nil }, nil
 }
 
 func dependencyB(ctx context.Context, in struct {
@@ -97,10 +117,10 @@ func dependencyB(ctx context.Context, in struct {
 	Trace *Tracer `depends:""`
 }) (*DepB, fastapi.Cleanup, error) {
 	b := &DepB{}
-	in.Trace.add("start B")
+	in.Trace.Add("start B")
 	return b, func(ctx context.Context, err error) error {
 		_ = in.A // the cleanup can still use A
-		in.Trace.add("exit B")
+		in.Trace.Add("exit B")
 		return nil
 	}, nil
 }
@@ -110,10 +130,10 @@ func dependencyC(ctx context.Context, in struct {
 	Trace *Tracer `depends:""`
 }) (*DepC, fastapi.Cleanup, error) {
 	c := &DepC{}
-	in.Trace.add("start C")
+	in.Trace.Add("start C")
 	return c, func(ctx context.Context, err error) error {
 		_ = in.B // the cleanup can still use B
-		in.Trace.add("exit C")
+		in.Trace.Add("exit C")
 		return nil
 	}, nil
 }
@@ -153,7 +173,7 @@ func tutorial008b() *fastapi.App {
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
 		ItemID   string   `path:"item_id"`
 		Username Username `depends:""`
-	}) (map[string]string, error) {
+	}) (any, error) {
 		item, ok := items[in.ItemID]
 		if !ok {
 			return nil, fastapi.NewHTTPException(http.StatusNotFound, "Item not found")
@@ -177,12 +197,24 @@ func (e *InternalError) Error() string { return e.msg }
 // client gets a 500 and the server logs the InternalError. FastAPI also answers
 // 500 for 008c, but logs a "Response not awaited" error instead.
 func tutorial008d() *fastapi.App {
+	return internalErrorApp("We don't swallow the internal error here, we raise again")
+}
+
+// tutorial008c: the Python dependency catches InternalError and does not raise it
+// again. The client gets a 500 in FastAPI (a FastAPIError) and here.
+func tutorial008c() *fastapi.App {
+	return internalErrorApp("Oops, we didn't raise again, Britney")
+}
+
+// internalErrorApp is the app of tutorial008c and 008d; the cleanup logs message when
+// the request failed with an InternalError.
+func internalErrorApp(message string) *fastapi.App {
 	app := fastapi.New()
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, _ struct{}) (Username, fastapi.Cleanup, error) {
 		return "Rick", func(ctx context.Context, err error) error {
 			var ie *InternalError
 			if errors.As(err, &ie) {
-				log.Print("We don't swallow the internal error here, we raise again")
+				log.Print(message)
 			}
 			return nil
 		}, nil
@@ -190,12 +222,12 @@ func tutorial008d() *fastapi.App {
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
 		ItemID   string   `path:"item_id"`
 		Username Username `depends:""`
-	}) (string, error) {
+	}) (any, error) {
 		if in.ItemID == "portal-gun" {
-			return "", &InternalError{msg: fmt.Sprintf("The portal gun is too dangerous to be owned by %s", in.Username)}
+			return nil, &InternalError{msg: fmt.Sprintf("The portal gun is too dangerous to be owned by %s", in.Username)}
 		}
 		if in.ItemID != "plumbus" {
-			return "", fastapi.NewHTTPException(http.StatusNotFound, "Item not found, there's only a plumbus here")
+			return nil, fastapi.NewHTTPException(http.StatusNotFound, "Item not found, there's only a plumbus here")
 		}
 		return in.ItemID, nil
 	}, fastapi.Name("get_item"))
@@ -216,8 +248,8 @@ func tutorial008e() *fastapi.App {
 	})
 	fastapi.Get(app, "/users/me", func(ctx context.Context, in struct {
 		Username Username `depends:"scope=function"`
-	}) (Username, error) {
-		return in.Username, nil
+	}) (any, error) {
+		return string(in.Username), nil
 	}, fastapi.Name("get_user_me"))
 	return app
 }
@@ -229,10 +261,15 @@ type GitHubClient struct{ *http.Client }
 // requests and closed at shutdown.
 //
 //	GitHubClient = Annotated[AsyncClient, Depends(github_client, scope="lifespan")]
-func tutorial010b() *fastapi.App {
+func tutorial010b() *fastapi.App { return tutorial010bWith(nil) }
+
+// tutorial010bWith is tutorial010b with the transport of the client (nil: the default,
+// which uses the network). A test gives it one that answers by itself, as the page's own
+// test does with httpx's MockTransport.
+func tutorial010bWith(transport http.RoundTripper) *fastapi.App {
 	app := fastapi.New()
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, _ struct{}) (*GitHubClient, fastapi.Cleanup, error) {
-		c := &GitHubClient{Client: &http.Client{}}
+		c := &GitHubClient{Client: &http.Client{Transport: transport}}
 		return c, func(ctx context.Context, err error) error {
 			c.CloseIdleConnections()
 			return nil
@@ -274,7 +311,7 @@ type Session struct {
 
 // Cleanup implements fastapi.CleanupHook.
 func (s *Session) Cleanup(ctx context.Context, err error) error {
-	s.Trace.add("exit session")
+	s.Trace.Add("exit session")
 	return nil
 }
 
@@ -293,7 +330,7 @@ func chainedWith(t *Tracer) *fastapi.App {
 		Session Session `depends:""`
 		Trace   *Tracer `depends:""`
 	}) (any, error) {
-		in.Trace.add("handler")
+		in.Trace.Add("handler")
 		return map[string]string{"status": "ok"}, nil
 	}, fastapi.Name("chain"))
 	return app

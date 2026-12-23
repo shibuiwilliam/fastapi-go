@@ -2,7 +2,7 @@
 
 `int | str`、`Union[A, B]`、`Item | list[Item]`、`response_model=PlaneItem | CarItem`、判別 union（`Field(discriminator=...)`）を `schema` の型モデルでどう表し、デコーダ（P1-04）・シリアライザ（P1-08）・JSON Schema（P1-07）・`fastapi` のパラメータ処理にどう接続するかを決める。
 
-- 状態: **設計（要確認）**。公開 API に関わる判断（§12.1 の U-1〜U-3）はユーザー確認が必要。
+- 状態: **確定**（Q-11 は D-073 で §2・§3・§12 の推奨案に確定）。デコーダ（P1-19）とエンコーダ（P1-20）は実装済み（付録 C）。JSON Schema（P1-21）も実装済み（付録 D）。
 - 原典: pydantic-core 2.50.5 `src/validators/union.rs`（`UnionValidator::validate_smart`、`TaggedUnionValidator`）、`src/validators/literal.rs`（`LiteralLookup`）、`src/validators/validation_state.rs`（`floor_exactness`、`add_fields_set`）、`src/input/input_python.rs`（各型の exactness）、pydantic 2.14.4 `pydantic/json_schema.py`（`union_schema`、`tagged_union_schema`、`get_flattened_anyof`）、`pydantic/_internal/_discriminated_union.py`、FastAPI 0.168.4 `fastapi/dependencies/utils.py`（form の union モデル）、`fastapi/_compat/shared.py`（パラメータの形の判定）。
 - 本書の挙動の記述は、pydantic 2.14.4 / FastAPI 0.168.4 を実際に動かして確かめた（付録 A）。調査ノート `docs/reference/pydantic.md` §3.16 の「strict で全候補 → lax で全候補」という 2 段の説明は**古い版の挙動で、現行版は 1 パス**である（§5.2）。調査ノートの訂正は本書の followup とする。
 
@@ -784,3 +784,26 @@ OpenAPI:
 - **未実装の経路の明示エラー**: union を含む型は、デコーダ（`Decoder()`）が `errUnionDecode`（P1-19）、シリアライザ（`opFor`）が `errUnionEncode`（P1-20。`MarshalJSON` フック経由で別の規則の出力になるのを防ぐ。`UnionN.MarshalJSON` 自体は使える）、文字列の変換（`SetFromString`。`convertString`）が `value_error`（P1-19/P2-17）を返す。パラメータ解析（`internal/params` の `shapeOf`）は union を complex 形にして query / path / header / cookie / form を Build エラーにする（P2-17 でシェイプを実装する。body は影響しない）。
 - **`UnionN` は比較できない**: 先頭に空白フィールド `_ [0]func()` を置き、`==` と map のキーをコンパイルエラーにする。スライスやマップを保持した union の `==` が実行時 panic になるのを避ける（ゼロサイズの先頭フィールドなのでサイズは増えない）。`isUnionShape` はこの 3 フィールドで定義型を検出する。暫定の決定（Q-11 の API 確認の一部）。
 - **生成の順序**: ルートのファサード（`app.go`）は `schema.UnionN` の godoc を複製するので、`schema/union_gen.go`（`go generate ./schema`）を先に、ルート（`go generate .`、facadegen）を後に実行する。`go generate ./...` はルートを先に処理するので、`gen_union.go` を変えたときは 2 回実行する（2 回目は差分なし）。Makefile の `generate` は現状 `go generate ./...` のみ（順序の修正はオーケストレータ）。
+
+---
+
+## 付録 C. P1-19（デコーダ）・P1-20（エンコーダ）の実装で確定した点
+
+- **ファイル**: デコーダ `schema/decode_union.go`（`unionDecoder`、smart / left_to_right / 判別）、ラベル `schema/union_label.go`、文字列入力 `schema/union_param.go`、エンコーダは `schema/encode.go` の `opUnion`。
+- **exactness**: `decState.exact`（値が小さいほど正確: exact=0、strict=1、lax=2。ゼロ値が exact）と `fieldsSet` / `hasFields`（ゼロ値が「カウントなし」）。各変換器は `floor` を常に呼ぶ（`strIsExact` が §5.1 の str の行、`decodeKind` が tuple / set / any の行）。デフォルト値のデコードは状態を保存・復元する（デフォルトは一致の精度に関与しない）。
+- **照合結果**: golden 132 スペック・1571 ケースが pydantic 2.14.4 と一致（値の選択、エラーの並びと loc のラベル、tag の loc、`union_tag_*`）。
+- **JSON モード（validate_json）は実装しない**: FastAPI は `json.loads` の結果を Python モードで検証する（D-025）。JSON モードは 826 ケース中 96 で結果が異なる（`"…"` が UUID / datetime / timedelta として優先される、`tuple` / `list` の型エラーのメッセージが "valid array" になる等）ので、`P1-19:json-mode` のケースは pending のままにする。`UnionN.UnmarshalJSON`（encoding/json の経路）も Python モードで検証する。
+- **文字列入力**: `(*Type).SetFromString` は union では先頭のエラーだけを返す（シグネチャが 1 件）。全メンバーのエラーが要る `SetFromStrings` は union を丸ごと検証する: メンバーにシーケンスがあれば `[]any` の str、なければ最後の str（FastAPI の `Union[list[int], int]` の実測 A.4 と一致）。`internal/params` は `shapeOf` を §8.1 の表で実装し、union の単一値パラメータは `SetFromStrings` で全エラーを報告する（P2-17 の form の union モデルは別）。
+- **エンコーダ**: 保持値の位置でメンバーの encoder に振り分ける。空の union は `SerializationError`（`errEmptyUnion`、loc 付き）。`exclude_defaults` の default は、フィールドの union のデコーダ（判別子を含む）で変換して比較する（`encode_default.go` の `setFromText`）。
+- **性能**: smart の割り当ては候補ごとに `reflect.New` 1 回に加えエラー生成（失敗した候補）。`Union2[int,string]` に str で 12 allocs / 約 390 ns、判別 union は 6 allocs / 約 290 ns、エンコードは 1〜2 allocs / 50〜160 ns。§5.8 の「明らかに失敗する候補の先読み」は未実装（必要になったら計測してから）。
+
+---
+
+## 付録 D. P1-21（JSON Schema・OpenAPI）の実装で確定した点
+
+- **実装**: `schema/jsonschema_type.go` の `unionSchema`。smart / left_to_right は各メンバーのスキーマを `flattenedAnyOf`（`get_flattened_anyof`）に渡し、判別 union は `oneOf`（重複除去）と `discriminator{propertyName, mapping}` を作る。mapping のキーは tag の `str()`、値はメンバーの `$ref` 文字列（`$ref` が無ければスキーマそのもの）。
+- **`Definitions` の ref 書き換え**: pydantic の `remap_json_schema` は `$ref` キーだけでなく**参照と一致する文字列すべて**を書き換える（mapping の値のため）。`remapRefs` も同じにした。定義名が衝突して修飾名に変わった場合も mapping が追随する（`TestUnionJSONSchemaMappingFollowsRenamedDefinitions`）。
+- **ジェネリクスの名前**: `display_as_type` の最小実装として、`UnionN[...]` は `Union[...]`、`*UnionN[...]` は平坦化して `Union[..., NoneType]` と書く（`Page[Union[int, str]]` → 定義名 `Page_Union_int__str__`、`Page[Union[int, str, NoneType]]`）。それ以外の型引数の規則は P1-14 のまま。
+- **golden**: `union_golden_jsonschema.json.gz` の 33 ケース（両モード）と `$defs` の 3 ケースが一致。OpenAPI は FastAPI の `get_openapi` の 10 ルートの文書を、同じアプリを Go で書いた `openapi/union_openapi_test.go` が**バイト単位で**比較する。
+- **`format` タグと `Optional`**: pydantic 2.14.4 は `Optional[str] = Field(json_schema_extra={"format": ...})` の `format` を `anyOf` の**兄弟**に置く（実測）。`Optional[time]` が `anyOf[0]` の中に `format` を持つのは型が `time` だからで、`*string` + `format:"time"` は別のスキーマになる。したがって Go の出力は pydantic と同じで、`compat/cases/extra-data-types/001` の `known_openapi_diffs` に書かれていた「Go の生成器のバグ」は誤診だった（`*TimeOfDay` が `time | None` の対応物。`TestUnionJSONSchemaOptionalFormat`）。
+

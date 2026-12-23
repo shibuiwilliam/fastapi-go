@@ -222,7 +222,7 @@ func (a *App) finishRequest(r *http.Request, iv *injectValues, err error, change
 		return
 	}
 	end := iv.detach()
-	a.tasks.spawn(r.Context(), func(ctx context.Context) {
+	a.tasks.spawn(r.Context(), false, func(ctx context.Context) {
 		c, e := end.finishRequest(ctx, err)
 		if changed || c {
 			a.reportCleanup(r, e)

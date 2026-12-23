@@ -1,0 +1,266 @@
+[
+  {
+    "name": "log-after-startup",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "client:start"
+      ]
+    }
+  },
+  {
+    "name": "client",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "12"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "client": 1
+      }
+    }
+  },
+  {
+    "name": "client-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "18"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "handler",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "client-again",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "12"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "client": 1
+      }
+    }
+  },
+  {
+    "name": "client-again-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "18"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "handler",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "per-request",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "44"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "request": "request-of-client-1",
+        "client": 1
+      }
+    }
+  },
+  {
+    "name": "per-request-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "49"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "request:start",
+        "handler",
+        "send",
+        "request:exit"
+      ]
+    }
+  },
+  {
+    "name": "per-request-again",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "44"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "request": "request-of-client-1",
+        "client": 1
+      }
+    }
+  },
+  {
+    "name": "per-request-again-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "49"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "request:start",
+        "handler",
+        "send",
+        "request:exit"
+      ]
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "not-found-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "8"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "466"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/client": {
+            "get": {
+              "summary": "Read Client",
+              "operationId": "read_client_client_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/per-request": {
+            "get": {
+              "summary": "Read Per Request",
+              "operationId": "read_per_request_per_request_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+]

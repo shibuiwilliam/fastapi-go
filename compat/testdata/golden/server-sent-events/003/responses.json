@@ -1,0 +1,42 @@
+[
+  {
+    "name": "logs",
+    "status": 200,
+    "headers": {
+      "cache-control": [
+        "no-cache"
+      ],
+      "content-type": [
+        "text/event-stream; charset=utf-8"
+      ],
+      "x-accel-buffering": [
+        "no"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "data: 2025-01-01 INFO  Application started\n\ndata: 2025-01-01 DEBUG Connected to database\n\ndata: 2025-01-01 WARN  High memory usage detected\n\n"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

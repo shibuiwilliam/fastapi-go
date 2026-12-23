@@ -1,0 +1,271 @@
+[
+  {
+    "name": "token-only",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "33"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "token": "secret",
+        "profile": null
+      }
+    }
+  },
+  {
+    "name": "profile",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "53"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "token": "secret",
+        "profile": {
+          "name": "Rick",
+          "age": 70
+        }
+      }
+    }
+  },
+  {
+    "name": "incomplete-name",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "116"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "age"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": "Rick",
+              "token": "secret"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "incomplete-empty-name",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "193"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "token": "secret"
+            }
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "age"
+            ],
+            "msg": "Field required",
+            "input": {
+              "token": "secret"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "incomplete-age",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "113"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "age": "7",
+              "token": "secret"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bad-age",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "148"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "body",
+              "age"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "old"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-token",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "90"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "90"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "extra-only",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "28"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "token": "t",
+        "profile": null
+      }
+    }
+  },
+  {
+    "name": "multipart-profile",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "44"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "token": "t",
+        "profile": {
+          "name": "R",
+          "age": 3
+        }
+      }
+    }
+  }
+]

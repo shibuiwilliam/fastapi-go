@@ -1,0 +1,18 @@
+{
+  "source": "request_form_models/tutorial002",
+  "description": "a form model with extra=forbid",
+  "requests": [
+    {"name": "ok", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=Foo&password=secret"},
+    {"name": "no-password", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=Foo"},
+    {"name": "no-username", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "password=secret"},
+    {"name": "no-body", "method": "POST", "path": "/login/"},
+    {"name": "json", "method": "POST", "path": "/login/", "json": {"username":"Foo","password":"secret"}},
+    {"name": "extra", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=Foo&password=s&extra=extra"},
+    {"name": "empty-values", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=&password="},
+    {"name": "repeated", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=a&username=b&password=p"},
+    {"name": "multipart", "method": "POST", "path": "/login/", "headers": {"Content-Type": "multipart/form-data; boundary=----fastapi-go-boundary"}, "body_parts": [{"text": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nFoo\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nsecret\r\n------fastapi-go-boundary--\r\n"}]},
+    {"name": "multipart-extra", "method": "POST", "path": "/login/", "headers": {"Content-Type": "multipart/form-data; boundary=----fastapi-go-boundary"}, "body_parts": [{"text": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nFoo\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nsecret\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"extra\"\r\n\r\nx\r\n------fastapi-go-boundary--\r\n"}]},
+    {"name": "multipart-file-extra", "method": "POST", "path": "/login/", "headers": {"Content-Type": "multipart/form-data; boundary=----fastapi-go-boundary"}, "body_parts": [{"text": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nFoo\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nsecret\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"extra\"; filename=\"e.txt\"\r\nContent-Type: text/plain\r\n\r\ne\r\n------fastapi-go-boundary--\r\n"}], "skip": "the error input echoes a Python UploadFile object (its private attributes: _file, _max_size, ...), which has no Go counterpart"},
+    {"name": "method-not-allowed", "method": "GET", "path": "/login/"}
+  ]
+}

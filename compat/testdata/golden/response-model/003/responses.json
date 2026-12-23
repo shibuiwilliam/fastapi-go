@@ -143,6 +143,54 @@
     }
   },
   {
+    "name": "email-name-form",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "72"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "John@example.com",
+        "full_name": "John Doe"
+      }
+    }
+  },
+  {
+    "name": "email-not-string",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "107"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "email"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 5
+          }
+        ]
+      }
+    }
+  },
+  {
     "name": "no-body",
     "status": 422,
     "headers": {

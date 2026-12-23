@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
+
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
@@ -139,4 +141,11 @@ func TestSaveUploadSanitizesTheFileName(t *testing.T) {
 			t.Errorf("%q = %d", name, code)
 		}
 	}
+}
+
+// TestGolden replays compat/cases/request-files/* against the real FastAPI's answers
+// (status, headers, body and /openapi.json).
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "request-files", tutorials, nil)
 }

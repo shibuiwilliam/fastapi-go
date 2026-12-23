@@ -82,6 +82,18 @@ func setFromText(dst reflect.Value, t *Type, text string) bool {
 		}
 		a.optSetState(optValue)
 		return true
+	case KindUnion:
+		// the default is JSON, decoded by the field's own union decoder (smart mode,
+		// or the field's discriminator), as the decoder converts it
+		tree, err := ParseJSON([]byte(text))
+		if err != nil {
+			return false
+		}
+		dec, err := t.Decoder()
+		if err != nil {
+			return false
+		}
+		return dec.Decode(dst, tree, nil) == nil
 	case KindURL:
 		u, err := url.Parse(text)
 		if err != nil {

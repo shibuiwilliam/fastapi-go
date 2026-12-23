@@ -1,0 +1,13 @@
+{
+  "source": "stream_json_lines/tutorial001",
+  "description": "JSON Lines streams: annotated and unannotated, async and sync generators",
+  "requests": [
+    {"name":"stream","method":"GET","path":"/items/stream"},
+    {"name":"stream-no-async","method":"GET","path":"/items/stream-no-async"},
+    {"name":"stream-no-annotation","method":"GET","path":"/items/stream-no-annotation"},
+    {"name":"stream-no-async-no-annotation","method":"GET","path":"/items/stream-no-async-no-annotation"},
+    {"name":"query-ignored","method":"GET","path":"/items/stream?x=1"},
+    {"name":"method-not-allowed","method":"POST","path":"/items/stream"},
+    {"name":"not-found","method":"GET","path":"/items/nope"}
+  ]
+}

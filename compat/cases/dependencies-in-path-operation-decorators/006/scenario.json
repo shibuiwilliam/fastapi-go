@@ -1,0 +1,30 @@
+{
+  "source": "dependencies/tutorial006",
+  "description": "dependencies=[Depends(verify_token), Depends(verify_key)] on a path operation",
+  "requests": [
+    {"name": "no-headers", "method": "GET", "path": "/items/"},
+    {"name": "token-invalid", "method": "GET", "path": "/items/", "headers": {"X-Token": "invalid"}},
+    {"name": "key-invalid", "method": "GET", "path": "/items/", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "invalid"}},
+    {"name": "both-valid", "method": "GET", "path": "/items/", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "fake-super-secret-key"}},
+    {"name": "token-valid-key-missing", "method": "GET", "path": "/items/", "headers": {"X-Token": "fake-super-secret-token"}},
+    {"name": "token-missing-key-valid", "method": "GET", "path": "/items/", "headers": {"X-Key": "fake-super-secret-key"}},
+    {"name": "token-invalid-key-missing", "method": "GET", "path": "/items/", "headers": {"X-Token": "invalid"}},
+    {"name": "token-missing-key-invalid", "method": "GET", "path": "/items/", "headers": {"X-Key": "invalid"}},
+    {"name": "both-invalid", "method": "GET", "path": "/items/", "headers": {"X-Token": "invalid", "X-Key": "invalid"}},
+    {"name": "token-invalid-key-valid", "method": "GET", "path": "/items/", "headers": {"X-Token": "invalid", "X-Key": "fake-super-secret-key"}},
+    {"name": "lower-case-names", "method": "GET", "path": "/items/", "headers": {"x-token": "fake-super-secret-token", "x-key": "fake-super-secret-key"}},
+    {"name": "upper-case-names", "method": "GET", "path": "/items/", "headers": {"X-TOKEN": "fake-super-secret-token", "X-KEY": "fake-super-secret-key"}},
+    {"name": "underscore-names-are-not-headers", "method": "GET", "path": "/items/", "headers": {"x_token": "fake-super-secret-token", "x_key": "fake-super-secret-key"}},
+    {"name": "token-empty", "method": "GET", "path": "/items/", "headers": {"X-Token": "", "X-Key": "fake-super-secret-key"}},
+    {"name": "token-repeated", "method": "GET", "path": "/items/", "headers": {"X-Token": ["fake-super-secret-token", "other"], "X-Key": "fake-super-secret-key"}},
+    {"name": "value-case-sensitive", "method": "GET", "path": "/items/", "headers": {"X-Token": "FAKE-SUPER-SECRET-TOKEN", "X-Key": "fake-super-secret-key"}},
+    {"name": "no-slash", "method": "GET", "path": "/items", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "fake-super-secret-key"}},
+    {"name": "no-slash-no-headers", "method": "GET", "path": "/items"},
+    {"name": "post-method-not-allowed", "method": "POST", "path": "/items/", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "fake-super-secret-key"}},
+    {"name": "head-method-not-allowed", "method": "HEAD", "path": "/items/", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "fake-super-secret-key"}},
+    {"name": "options-method-not-allowed", "method": "OPTIONS", "path": "/items/"},
+    {"name": "not-found", "method": "GET", "path": "/users/", "headers": {"X-Token": "fake-super-secret-token", "X-Key": "fake-super-secret-key"}},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"},
+    {"name": "docs-needs-no-headers", "method": "GET", "path": "/docs"}
+  ]
+}

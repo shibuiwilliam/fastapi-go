@@ -1,0 +1,12 @@
+{
+  "source": "custom_response/tutorial009",
+  "description": "returning a FileResponse",
+  "requests": [
+    {"name":"main","method":"GET","path":"/"},
+    {"name":"range","method":"GET","path":"/","headers":{"Range":"bytes=0-9"}},
+    {"name":"suffix-range","method":"GET","path":"/","headers":{"Range":"bytes=-5"}},
+    {"name":"bad-range","method":"GET","path":"/","headers":{"Range":"bytes=x-y"}},
+    {"name":"unsatisfiable-range","method":"GET","path":"/","headers":{"Range":"bytes=99999-"}},
+    {"name":"method-not-allowed","method":"POST","path":"/"}
+  ]
+}

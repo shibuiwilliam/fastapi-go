@@ -25,8 +25,8 @@ core DocsURL RedocURL OpenAPIURL OpenAPITags OpenAPIExternalDocs OpenAPIExtra Pa
 core SwaggerUIParameters SwaggerUIInitOAuth SwaggerUIOAuth2RedirectURL
 # The documentation pages, for an application that serves them itself (custom docs UI).
 core SwaggerUIHTML SwaggerUIConfig SwaggerUIDefaultParameters ReDocHTML ReDocConfig SwaggerUIOAuth2RedirectHTML
-core SeparateInputOutputSchemas RedirectSlashes Lifespan Webhooks
-core MaxBodySize MaxFormFields MaxFormFiles MaxFormPartSize
+core SeparateInputOutputSchemas RedirectSlashes Lifespan Webhooks BackgroundWorkers
+core MaxBodySize MaxFormFields MaxFormFiles MaxFormPartSize SafeLimits
 core Prefix Tags Dependencies Responses ResponseSpec Deprecated Callbacks IncludeInSchema
 core GenerateUniqueID Name Summary OperationID ParallelDependencies StrictContentType Status
 core ResponseClass ResponseDescription ResponseModel ResponseModelInclude ResponseModelExclude
@@ -35,6 +35,8 @@ core ResponseModelExcludeUnset ResponseModelExcludeDefaults ResponseModelExclude
 core LifespanFunc ShutdownFunc LifespanOption Middleware HTTPMiddleware CallNext JSONableEncoder Opt Some Null FieldsSet ApplyPatch ApplyPatchFrom
 # Union types (pydantic: Union[A, B], docs/design/union.md).
 schema Union2 Union3 Union4 Union5 Union6 Union7 Union8
+# Value types of pydantic: set, date and time (P1-22).
+schema Set NewSet Date DateOf ParseDate TimeOfDay ParseTimeOfDay Email ParseEmail HTTPURL AnyURL ParseHTTPURL ParseAnyURL
 
 [di.go]
 # Declarations of the dependency injection.
@@ -66,7 +68,7 @@ core/responses Responder ResponderFunc Response NewResponse
 core/responses JSONResponse NewJSONResponse HTMLResponse NewHTMLResponse PlainTextResponse NewPlainTextResponse
 core/responses RedirectResponse NewRedirectResponse ResponseClassInfo ResponseClassType
 core/responses FileResponse NewFileResponse NewFileResponseFS FileETag FileLastModified IsNotModified NewNotModifiedResponse
-core/responses StreamingResponse NewStreamingResponse EventSourceResponse ServerSentEvent
+core/responses StreamingResponse NewStreamingResponse EventSourceResponse ServerSentEvent SSEFields FormatSSEEvent SSEKeepAliveComment
 core/responses StreamChan StreamChunks StreamChunksErr StreamReader StreamReaderKeepOpen StreamReaderOption
 core/responses CookieOption CookieHTTPOnly CookiePartitioned CookieSameSite CookieSecure ValidCookieName
 core/responses BackgroundTasks NewBackgroundTasks BackgroundError
@@ -74,5 +76,5 @@ core/responses BackgroundTasks NewBackgroundTasks BackgroundError
 core/exceptions HTTPException NewHTTPException WebSocketException NewWebSocketException EndpointContext
 core/exceptions RequestValidationError WebSocketRequestValidationError ResponseValidationError
 core/exceptions DependencyScopeError BuildError FastAPIError ValidationException
-core/exceptions NewRequestValidationError NewWebSocketRequestValidationError NewResponseValidationError
+core/exceptions StatusPhrase NewRequestValidationError NewWebSocketRequestValidationError NewResponseValidationError
 core ExceptionHandler StatusExceptionHandler HTTPExceptionHandler RequestValidationExceptionHandler

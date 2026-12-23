@@ -1,0 +1,22 @@
+{
+  "source": "request_forms/tutorial001",
+  "description": "Form(): username and password",
+  "requests": [
+    {"name": "ok", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=Foo&password=secret"},
+    {"name": "no-password", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=Foo"},
+    {"name": "no-username", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "password=secret"},
+    {"name": "no-body", "method": "POST", "path": "/login/"},
+    {"name": "json", "method": "POST", "path": "/login/", "json": {"username":"Foo","password":"secret"}},
+    {"name": "empty-values", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=&password="},
+    {"name": "unicode", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=caf%C3%A9+%E2%98%83&password=p"},
+    {"name": "plus-and-percent", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=a+b%26c&password=%3D"},
+    {"name": "repeated-last-wins", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=a&username=b&password=p"},
+    {"name": "extra-field", "method": "POST", "path": "/login/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "username=Foo&password=s&other=x"},
+    {"name": "multipart", "method": "POST", "path": "/login/", "headers": {"Content-Type": "multipart/form-data; boundary=----fastapi-go-boundary"}, "body_parts": [{"text": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nFoo\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nsecret\r\n------fastapi-go-boundary--\r\n"}]},
+    {"name": "multipart-missing", "method": "POST", "path": "/login/", "headers": {"Content-Type": "multipart/form-data; boundary=----fastapi-go-boundary"}, "body_parts": [{"text": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nFoo\r\n------fastapi-go-boundary--\r\n"}]},
+    {"name": "multipart-file-as-text", "method": "POST", "path": "/login/", "headers": {"Content-Type": "multipart/form-data; boundary=----fastapi-go-boundary"}, "body_parts": [{"text": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"username\"; filename=\"u.txt\"\r\nContent-Type: text/plain\r\n\r\nFoo\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\ns\r\n------fastapi-go-boundary--\r\n"}], "skip": "the error input echoes a Python UploadFile object (its private attributes: _file, _max_size, ...), which has no Go counterpart"},
+    {"name": "form-no-content-type", "method": "POST", "path": "/login/", "text": "username=Foo&password=secret"},
+    {"name": "form-text-plain", "method": "POST", "path": "/login/", "text": "username=Foo&password=secret", "headers": {"Content-Type": "text/plain"}},
+    {"name": "method-not-allowed", "method": "GET", "path": "/login/"}
+  ]
+}

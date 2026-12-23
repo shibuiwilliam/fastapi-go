@@ -2,23 +2,15 @@
 // Models" (docs/en/docs/tutorial/body-nested-models.md,
 // docs_src/body_nested_models/tutorial00x.py).
 //
-// Tutorials 001, 002 and 009 are ported and compared with the real FastAPI
-// (compat/cases/body-nested-models/NNN, see main_test.go). The others need Go
-// types that FastAPI Go does not have yet and are listed in blocked:
-//
-//   - set[str] (003 - 007): there is no set type; a []string would not
-//     deduplicate and would not carry "uniqueItems" in the OpenAPI schema.
-//   - HttpUrl (005 - 008): url.URL maps to pydantic's AnyUrl, which has no
-//     http(s)-only scheme check and no 2083 character limit.
-//
-// tutorial004 (Image.url is a plain str) only needs sets.
+// Every tutorial is ported and compared with the real FastAPI
+// (compat/cases/body-nested-models/NNN, see main_test.go). set[str] is
+// fastapi.Set[string] and HttpUrl is fastapi.HTTPURL.
 //
 //	go run ./examples/body-nested-models
 package main
 
 import (
 	"context"
-	"net/url"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
@@ -70,19 +62,14 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
-// The models of tutorials 003 - 008 have tags: set[str] (a []string here, which
-// neither deduplicates nor reports set_type) and, from 005, url: HttpUrl (a
-// url.URL with max_length 2083 here, which accepts every scheme and normalizes
-// differently). The scenarios mark the known differences; see blocked.
-
-// tutorial003: tags: set[str] = set().
+// tutorial003: tags: set[str] = set() is a fastapi.Set[string].
 func tutorial003() *fastapi.App {
 	type Item struct {
-		Name        string   `json:"name"`
-		Description *string  `json:"description"`
-		Price       float64  `json:"price"`
-		Tax         *float64 `json:"tax"`
-		Tags        []string `json:"tags" default:"[]"`
+		Name        string              `json:"name"`
+		Description *string             `json:"description"`
+		Price       float64             `json:"price"`
+		Tax         *float64            `json:"tax"`
+		Tags        fastapi.Set[string] `json:"tags" default:"[]"`
 	}
 	type result struct {
 		ItemID int  `json:"item_id"`
@@ -105,12 +92,12 @@ func tutorial004() *fastapi.App {
 		Name string `json:"name"`
 	}
 	type Item struct {
-		Name        string   `json:"name"`
-		Description *string  `json:"description"`
-		Price       float64  `json:"price"`
-		Tax         *float64 `json:"tax"`
-		Tags        []string `json:"tags" default:"[]"`
-		Image       *Image   `json:"image"`
+		Name        string              `json:"name"`
+		Description *string             `json:"description"`
+		Price       float64             `json:"price"`
+		Tax         *float64            `json:"tax"`
+		Tags        fastapi.Set[string] `json:"tags" default:"[]"`
+		Image       *Image              `json:"image"`
 	}
 	type result struct {
 		ItemID int  `json:"item_id"`
@@ -126,19 +113,19 @@ func tutorial004() *fastapi.App {
 	return app
 }
 
-// tutorial005: Image.url: HttpUrl.
+// tutorial005: Image.url: HttpUrl is a fastapi.HTTPURL.
 func tutorial005() *fastapi.App {
 	type Image struct {
-		URL  url.URL `json:"url" max_length:"2083"`
-		Name string  `json:"name"`
+		URL  fastapi.HTTPURL `json:"url"`
+		Name string          `json:"name"`
 	}
 	type Item struct {
-		Name        string   `json:"name"`
-		Description *string  `json:"description"`
-		Price       float64  `json:"price"`
-		Tax         *float64 `json:"tax"`
-		Tags        []string `json:"tags" default:"[]"`
-		Image       *Image   `json:"image"`
+		Name        string              `json:"name"`
+		Description *string             `json:"description"`
+		Price       float64             `json:"price"`
+		Tax         *float64            `json:"tax"`
+		Tags        fastapi.Set[string] `json:"tags" default:"[]"`
+		Image       *Image              `json:"image"`
 	}
 	type result struct {
 		ItemID int  `json:"item_id"`
@@ -157,16 +144,16 @@ func tutorial005() *fastapi.App {
 // tutorial006: images: list[Image] | None.
 func tutorial006() *fastapi.App {
 	type Image struct {
-		URL  url.URL `json:"url" max_length:"2083"`
-		Name string  `json:"name"`
+		URL  fastapi.HTTPURL `json:"url"`
+		Name string          `json:"name"`
 	}
 	type Item struct {
-		Name        string   `json:"name"`
-		Description *string  `json:"description"`
-		Price       float64  `json:"price"`
-		Tax         *float64 `json:"tax"`
-		Tags        []string `json:"tags" default:"[]"`
-		Images      *[]Image `json:"images"`
+		Name        string              `json:"name"`
+		Description *string             `json:"description"`
+		Price       float64             `json:"price"`
+		Tax         *float64            `json:"tax"`
+		Tags        fastapi.Set[string] `json:"tags" default:"[]"`
+		Images      *[]Image            `json:"images"`
 	}
 	type result struct {
 		ItemID int  `json:"item_id"`
@@ -185,16 +172,16 @@ func tutorial006() *fastapi.App {
 // tutorial007: deeply nested models, Offer -> Item -> Image.
 func tutorial007() *fastapi.App {
 	type Image struct {
-		URL  url.URL `json:"url" max_length:"2083"`
-		Name string  `json:"name"`
+		URL  fastapi.HTTPURL `json:"url"`
+		Name string          `json:"name"`
 	}
 	type Item struct {
-		Name        string   `json:"name"`
-		Description *string  `json:"description"`
-		Price       float64  `json:"price"`
-		Tax         *float64 `json:"tax"`
-		Tags        []string `json:"tags" default:"[]"`
-		Images      *[]Image `json:"images"`
+		Name        string              `json:"name"`
+		Description *string             `json:"description"`
+		Price       float64             `json:"price"`
+		Tax         *float64            `json:"tax"`
+		Tags        fastapi.Set[string] `json:"tags" default:"[]"`
+		Images      *[]Image            `json:"images"`
 	}
 	type Offer struct {
 		Name        string  `json:"name"`
@@ -214,8 +201,8 @@ func tutorial007() *fastapi.App {
 // tutorial008: the body is a list of models.
 func tutorial008() *fastapi.App {
 	type Image struct {
-		URL  url.URL `json:"url" max_length:"2083"`
-		Name string  `json:"name"`
+		URL  fastapi.HTTPURL `json:"url"`
+		Name string          `json:"name"`
 	}
 	app := fastapi.New()
 	fastapi.Post(app, "/images/multiple/", func(ctx context.Context, in struct {

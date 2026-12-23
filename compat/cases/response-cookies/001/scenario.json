@@ -1,0 +1,8 @@
+{
+  "source": "response_cookies/tutorial001",
+  "description": "set_cookie on a JSONResponse",
+  "requests": [
+    {"name":"cookie","method":"POST","path":"/cookie/"},
+    {"name":"method-not-allowed","method":"GET","path":"/cookie/"}
+  ]
+}

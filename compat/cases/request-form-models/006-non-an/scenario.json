@@ -1,0 +1,16 @@
+{
+  "source": "request_form_models/tutorial006_non_an",
+  "description": "a discriminated union form model, optional (without Annotated)",
+  "requests": [
+    {"name": "empty", "method": "POST", "path": "/contacts/"},
+    {"name": "person", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "kind=person&name=Rick"},
+    {"name": "company", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "kind=company&company_name=Acme"},
+    {"name": "incomplete-person", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "kind=person"},
+    {"name": "incomplete-company", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "kind=company"},
+    {"name": "no-kind", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "name=Rick"},
+    {"name": "unknown-kind", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "kind=unknown"},
+    {"name": "person-extra-field", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "kind=person&name=Rick&company_name=x"},
+    {"name": "empty-kind", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "kind="},
+    {"name": "multipart-person", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "multipart/form-data; boundary=----fastapi-go-boundary"}, "body_parts": [{"text": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nperson\r\n------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nRick\r\n------fastapi-go-boundary--\r\n"}]}
+  ]
+}

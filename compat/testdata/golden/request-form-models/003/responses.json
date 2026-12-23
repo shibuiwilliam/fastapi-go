@@ -1,0 +1,262 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "88"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile": {
+          "name": "Rick"
+        },
+        "preferences": {
+          "tags": [
+            "python",
+            "fastapi"
+          ]
+        },
+        "token": "secret"
+      }
+    }
+  },
+  {
+    "name": "no-tags",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "70"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile": {
+          "name": "Rick"
+        },
+        "preferences": {
+          "tags": []
+        },
+        "token": "secret"
+      }
+    }
+  },
+  {
+    "name": "empty-tags",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "72"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile": {
+          "name": "Rick"
+        },
+        "preferences": {
+          "tags": [
+            ""
+          ]
+        },
+        "token": "secret"
+      }
+    }
+  },
+  {
+    "name": "no-token",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "90"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-name",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "98"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "token": "t"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "165"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "json",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "165"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "extra",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "62"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile": {
+          "name": "R"
+        },
+        "preferences": {
+          "tags": []
+        },
+        "token": "t"
+      }
+    }
+  },
+  {
+    "name": "multipart",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "72"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile": {
+          "name": "Rick"
+        },
+        "preferences": {
+          "tags": [
+            "a",
+            "b"
+          ]
+        },
+        "token": "t"
+      }
+    }
+  }
+]

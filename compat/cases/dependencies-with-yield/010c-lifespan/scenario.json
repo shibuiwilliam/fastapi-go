@@ -1,0 +1,17 @@
+{
+  "description": "lifespan-scoped dependency with an event log: created at startup, shared by every request, used by a request-scoped dependency",
+  "requests": [
+    {"name": "log-after-startup", "method": "GET", "path": "/log"},
+    {"name": "client", "method": "GET", "path": "/client"},
+    {"name": "client-log", "method": "GET", "path": "/log"},
+    {"name": "client-again", "method": "GET", "path": "/client"},
+    {"name": "client-again-log", "method": "GET", "path": "/log"},
+    {"name": "per-request", "method": "GET", "path": "/per-request"},
+    {"name": "per-request-log", "method": "GET", "path": "/log"},
+    {"name": "per-request-again", "method": "GET", "path": "/per-request"},
+    {"name": "per-request-again-log", "method": "GET", "path": "/log"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "not-found-log", "method": "GET", "path": "/log"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

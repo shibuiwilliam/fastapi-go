@@ -196,6 +196,7 @@ var (
 var special = map[reflect.Type]Kind{
 	typeTime: KindTime, typeDuration: KindDuration, typeUUID: KindUUID,
 	typeAddr: KindIP, typePrefix: KindPrefix, typeURL: KindURL, typeRawJSON: KindAny,
+	typeDate: KindDate, typeTimeOfDay: KindTimeOfDay, typeEmail: KindEmail, typeHTTPURL: KindWebURL, typeAnyURL: KindWebURL,
 }
 
 // compileRoot compiles the requested type. For a source other than body, t must
@@ -245,6 +246,18 @@ func (c *compiler) compile(t reflect.Type, s site) *Type {
 	}
 	if isUnionType(t) {
 		return c.compileUnion(n, t, s)
+	}
+	if isSetType(t) {
+		n.Kind = KindSet
+		n.Elem = c.compile(t.Key(), s)
+		if n.Elem == nil {
+			return c.fail(t)
+		}
+		if !scalarKey(n.Elem.Kind) {
+			c.errorf(s, "the items of a %v must compare by value: a string, number, bool, enum, UUID, Date, TimeOfDay, Email or URL type, not %v (%v)", t, t.Key(), n.Elem.Kind)
+			return c.fail(t)
+		}
+		return n
 	}
 	if isUnionShape(t) {
 		c.errorf(s, "%v has the underlying type of a schema.UnionN but none of its methods: declare it with a type alias (type %s = schema.Union2[...]), not a defined type", t, t.Name())
@@ -348,7 +361,7 @@ func (c *compiler) fail(t reflect.Type) *Type {
 // passing through a struct (the kinds checkUnionUses looks through).
 func mayHoldUnion(k Kind) bool {
 	switch k {
-	case KindInvalid, KindPtr, KindOpt, KindSlice, KindArray, KindMap, KindUnion:
+	case KindInvalid, KindPtr, KindOpt, KindSlice, KindArray, KindMap, KindUnion, KindSet:
 		return true
 	}
 	return false
@@ -357,7 +370,7 @@ func mayHoldUnion(k Kind) bool {
 func scalarKey(k Kind) bool {
 	switch k {
 	case KindBool, KindInt, KindUint, KindFloat, KindString, KindEnum, KindUUID, KindText,
-		KindIP, KindPrefix, KindTime, KindDuration:
+		KindIP, KindPrefix, KindTime, KindDuration, KindDate, KindTimeOfDay, KindEmail, KindWebURL:
 		return true
 	}
 	return false
@@ -543,6 +556,17 @@ func (c *compiler) compileStruct(n *Type, t reflect.Type, src Source) {
 		}
 		n.byName[f.Name] = len(n.Fields)
 		n.Fields = append(n.Fields, f)
+		if val, ser, ok := bytesModesOf(&plan.Config, &pf.Tags.Meta); ok {
+			_, byFormat := bytesFormat(f.Meta.Format)
+			c.deferred = append(c.deferred, func() {
+				if bytesLeaf(f.Type, map[*Type]bool{}) {
+					f.Type = withBytesMode(f.Type, val, ser, map[*Type]bool{})
+					if byFormat {
+						f.Meta.Format = nil // the tag stood for the bytes mode: it is not a JSON Schema format
+					}
+				}
+			})
+		}
 		if hasConstraints(&pf.Tags.Constraints) {
 			cs := pf.Tags.Constraints
 			c.deferred = append(c.deferred, func() {

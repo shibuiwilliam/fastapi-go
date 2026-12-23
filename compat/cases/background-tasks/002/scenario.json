@@ -1,0 +1,10 @@
+{
+  "source": "background_tasks/tutorial002",
+  "description": "tasks added by a dependency and by the path operation",
+  "requests": [
+    {"name":"with-q","method":"POST","path":"/send-notification/foo@example.com?q=some-query"},
+    {"name":"without-q","method":"POST","path":"/send-notification/foo@example.com"},
+    {"name":"empty-q","method":"POST","path":"/send-notification/foo@example.com?q="},
+    {"name":"method-not-allowed","method":"GET","path":"/send-notification/foo"}
+  ]
+}

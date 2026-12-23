@@ -185,7 +185,8 @@ uvicorn.Server   接続追跡 / limit_concurrency / proxy headers / default head
    - 有効にする方法は 2 つ。
      - app / router / route に `fastapi.ParallelDependencies()` を指定する。
      - プロバイダに `fastapi.Concurrent()` を付ける（I/O を伴う依存）。
-   - 既定値はベンチマーク結果を見て決める（PLAN の Q-03）。
+   - **既定は逐次**（Q-03: ベンチマークで、依存が CPU だけのときは並列が不利になり、I/O を待つときだけ有利になることを確認した。オプトインにする）。詳細は api.md §5.2.6。
+   - 並列にしてよいのは連続する兄弟の使用で、`*Response` / `*BackgroundTasks` を触る部分木、`nocache` を含む部分木、`max_concurrency` と cleanup を持つ使用は元の位置で逐次に解く。応答、422 の並び、報告されるエラー（辺の順で最初の失敗）、cleanup の順序（解決順の逆）は逐次と同じにする。
 3. **lifespan 依存は起動時に並列で解決する**（DB プール、キャッシュクライアントなどの初期化を短縮する）。
 4. **`max_concurrency`** は依存ごとのセマフォ（`chan struct{}`）で実装する。獲得は ctx 対応にする。
 5. **BackgroundTasks**

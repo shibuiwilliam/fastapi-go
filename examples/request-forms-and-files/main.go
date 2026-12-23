@@ -24,6 +24,14 @@ import (
 //	    token: Annotated[str, Form()],
 //	):
 //	    return {"file_size": len(file), "token": token, "fileb_content_type": fileb.content_type}
+//
+// The dict is a struct, so that its keys keep their order.
+type result struct {
+	FileSize         int     `json:"file_size"`
+	Token            string  `json:"token"`
+	FilebContentType *string `json:"fileb_content_type"`
+}
+
 func newApp(opts ...fastapi.AppOption) *fastapi.App {
 	app := fastapi.New(opts...)
 	fastapi.Post(app, "/files/", func(ctx context.Context, in struct {
@@ -31,13 +39,19 @@ func newApp(opts ...fastapi.AppOption) *fastapi.App {
 		Fileb *fastapi.UploadFile `file:"fileb"`
 		Token string              `form:"token"`
 	}) (any, error) {
-		return map[string]any{
-			"file_size":          len(in.File),
-			"token":              in.Token,
-			"fileb_content_type": in.Fileb.ContentType(),
-		}, nil
+		r := result{FileSize: len(in.File), Token: in.Token}
+		if ct := in.Fileb.ContentType(); ct != "" { // UploadFile.content_type is None without a header
+			r.FilebContentType = &ct
+		}
+		return r, nil
 	}, fastapi.Name("create_file"))
 	return app
+}
+
+// tutorials maps the tutorial number to its app; "001-non-an" is the same
+// tutorial written without Annotated, which is the same app in Go.
+var tutorials = map[string]func() *fastapi.App{
+	"001": func() *fastapi.App { return newApp() }, "001-non-an": func() *fastapi.App { return newApp() },
 }
 
 func main() {

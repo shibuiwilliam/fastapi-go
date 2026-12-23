@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
+	"github.com/shibuiwilliam/fastapi-go/internal/streamstop"
 )
 
 // ErrClientDisconnect is returned (wrapped) when the client goes away while the
@@ -173,6 +174,11 @@ func (r *StreamingResponse) stream(ctx context.Context, w http.ResponseWriter, r
 		close(done) // the producer's yield now returns false
 		<-finished
 	}()
+	if stop := streamstop.From(ctx); stop != nil {
+		// Runs before the deferred wait above: a producer that is blocked outside of
+		// yield learns here that nobody reads its output any more.
+		defer stop()
+	}
 
 	var written int64
 	for {

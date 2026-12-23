@@ -43,11 +43,8 @@ func (e *HTTPException) Error() string {
 // StatusPhrase returns the reason phrase of a status code as Python's
 // http.client.responses has it, which is what FastAPI shows as the default detail
 // of an HTTPException. It differs from net/http's text for 413, 414, 416, 418 and
-// 422; an unknown code has the empty phrase.
-//
-// It is for the framework's own packages and is not part of the public API.
-//
-//fastapi:internal
+// 422; an unknown code has the empty phrase. Use it for the detail of an error response
+// that has to read as FastAPI's does.
 func StatusPhrase(code int) string {
 	switch code {
 	case http.StatusRequestEntityTooLarge:

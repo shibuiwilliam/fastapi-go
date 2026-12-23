@@ -648,6 +648,9 @@ func (g *oaGen) planCallbacks(rr *resolvedRoute, p *oaPlan, depth int) error {
 type oaOut struct {
 	defs    *schema.Object
 	schemes *openapi.Map[openapi.SecurityScheme]
+	// schemeRoute is the route that first used a name of schemes, for the error of a name
+	// that two different schemes share.
+	schemeRoute map[string]string
 	// need422 is set when an operation (not of a callback) refers to
 	// HTTPValidationError.
 	need422 bool
@@ -655,7 +658,7 @@ type oaOut struct {
 
 func (g *oaGen) build(defs *schema.Object, paths, hooks []*oaPlan) (*openapi.Document, error) {
 	cfg := &g.app.cfg
-	out := &oaOut{defs: defs, schemes: openapi.NewMap[openapi.SecurityScheme](0)}
+	out := &oaOut{defs: defs, schemes: openapi.NewMap[openapi.SecurityScheme](0), schemeRoute: map[string]string{}}
 	for _, v := range defs.All() {
 		// GenerateJsonSchema keeps what follows a form feed out of the description.
 		if d, ok := v.(*schema.Object); ok {
@@ -844,9 +847,18 @@ func (g *oaGen) pathItem(p *oaPlan, out *oaOut, callback bool) (item *rawMap, ne
 	}
 	rr := p.rr
 	item = newRaw()
-	schemes, security := g.app.routeSecurity(rr)
+	schemes, security, err := g.app.routeSecurityChecked(rr, callback)
+	if err != nil {
+		return nil, false, err
+	}
 	if !callback && schemes != nil {
 		for k, v := range schemes.All() {
+			if prev, ok := out.schemes.Get(k); ok && !reflect.DeepEqual(prev, v) {
+				return nil, false, nameCollision(k, out.schemeRoute[k], rr.entry.label())
+			}
+			if _, ok := out.schemeRoute[k]; !ok {
+				out.schemeRoute[k] = rr.entry.label()
+			}
 			out.schemes.Set(k, v)
 		}
 	}

@@ -45,7 +45,10 @@ import (
 // use runs every time and fills the slot only if it is still empty ("if use_cache and
 // key not in cache" / "if key not in cache" of utils.py), in the order of the uses.
 //
-// The solver is sequential (D-030, Q-03). Seams for the tasks that build on it:
+// The solver is sequential unless the route opted in (D-030, Q-03: ParallelDependencies,
+// Concurrent). Then the edges that the graph marks as a run (Node.Runs) are resolved by
+// one branch each, concurrently (pipeline_parallel.go); everything else, and every
+// route that did not opt in, takes the sequential code below. Seams:
 //
 //   - pipeline_cleanup.go runs the cleanups that hold() collects (see pendingCleanup).
 //   - lifespan-scoped nodes are not solved: they have the value that Startup resolved
@@ -53,10 +56,9 @@ import (
 //   - max_concurrency (P3-08) takes the semaphores around the call in run (acquire) and
 //     keeps them until the cleanup of a dependency that has one; P6 replaces the call of
 //     Sec.Authenticate there.
-//   - P3-09 (parallel siblings) cannot share a solver between branches: errs, stack,
-//     cleanups and the injected-values scopes are per-branch state, merged in edge
-//     order afterwards, and the cache cell is one guarded cell whose first user is
-//     decided by the order of the edges, not by who finishes first.
+//   - A branch has a solver of its own (errs, stack, cleanups, holds and the context are
+//     per-branch state, merged in edge order afterwards) and shares the cache, whose
+//     cells are guarded and whose first user is decided by the order of the edges.
 
 // pendingCleanup is the teardown of a dependency that ran, waiting for the cleanup
 // phase of the request.
@@ -68,6 +70,10 @@ import (
 type pendingCleanup struct {
 	fn   di.Cleanup
 	node *depgraph.Node
+	// ref is set, with fn nil, only while the branches of a parallel run are being solved:
+	// the place at which the cleanups of a shared dependency go if this is the first use
+	// of it in edge order (pipeline_parallel.go). It never reaches the cleanup phase.
+	ref *parCell
 }
 
 // solver is the state of one request's solve.
@@ -99,6 +105,10 @@ type solver struct {
 	gen uint64
 	// holds are the semaphores this request keeps until its cleanups ran (see acquire).
 	holds []*depgraph.Semaphore
+	// pc is the cache of a route that has runs of parallel branches, in place of cache;
+	// branch says that this solver is the one of a branch of such a run.
+	pc     *parCache
+	branch bool
 }
 
 // cacheCell is the cache entry of one key.
@@ -134,7 +144,10 @@ func (p *routePlan) solve(ctx context.Context, pg *planGraph, req *Request, iv *
 	if pg.edges > 0 {
 		s.stack = make([]reflect.Value, 0, pg.edges)
 	}
-	if g.CacheSlots > 0 {
+	switch {
+	case g.HasRuns:
+		s.pc = newParCache(g.CacheSlots)
+	case g.CacheSlots > 0:
 		s.cache = make([]cacheCell, g.CacheSlots)
 	}
 	// The dependencies that ran have their teardown, whether the request goes on or
@@ -142,7 +155,16 @@ func (p *routePlan) solve(ctx context.Context, pg *planGraph, req *Request, iv *
 	// are all requests that need the cleanups of the earlier ones (FastAPI unwinds the
 	// exit stack of the dependencies that had run). The deferred assignment also holds
 	// them when a provider panics.
-	defer func() { iv.cleanups = s.cleanups }()
+	defer func() {
+		iv.cleanups = s.cleanups
+		if s.pc != nil {
+			// The contexts of the parallel branches end after everything else was cleaned up
+			// (the cleanups run last to first, so this one goes first).
+			if c := s.pc.cancelAll(); c != nil {
+				iv.cleanups = append([]pendingCleanup{{fn: c}}, s.cleanups...)
+			}
+		}
+	}()
 	in, _, err := s.solveInput(g.Root)
 	if err != nil {
 		return params.BindResult{}, err
@@ -158,12 +180,25 @@ func (s *solver) solveInput(n *depgraph.Node) (in reflect.Value, ok bool, err er
 	mark := len(s.errs)
 	base := len(s.stack)
 	defer func() { s.stack = s.stack[:base] }()
-	for _, e := range n.Edges {
-		v, err := s.use(e)
+	ri := 0
+	for i := 0; i < len(n.Edges); {
+		if ri < len(n.Runs) && n.Runs[ri].Lo == i {
+			// Edges i..Hi resolved by concurrent branches; their values go on the stack in
+			// edge order, their errors onto errs in edge order.
+			r := n.Runs[ri]
+			ri++
+			if err := s.useRun(n, r); err != nil {
+				return reflect.Value{}, false, err
+			}
+			i = r.Hi
+			continue
+		}
+		v, err := s.use(n.Edges[i])
 		if err != nil {
 			return reflect.Value{}, false, err
 		}
 		s.stack = append(s.stack, v)
+		i++
 	}
 	if n.Dep == nil {
 		return reflect.Value{}, len(s.errs) == mark, nil
@@ -203,6 +238,9 @@ func (s *solver) use(e *depgraph.Edge) (reflect.Value, error) {
 	}
 	var cell *cacheCell
 	if n.CacheSlot >= 0 {
+		if s.pc != nil {
+			return s.usePar(e, n)
+		}
 		cell = &s.cache[n.CacheSlot]
 		// A filled cell means the same key already ran without a single validation
 		// error in its subtree, and the request has not changed since, so binding it

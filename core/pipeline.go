@@ -49,7 +49,7 @@ const (
 	planAny
 	// planResponder: Out is a Responder (outResponder).
 	planResponder
-	// planSeq: Out is an iter.Seq (outSeq); streaming is P5-06.
+	// planSeq: Out is an iter.Seq or a channel (outSeq): a stream (pipeline_stream.go).
 	planSeq
 )
 
@@ -77,6 +77,9 @@ type routePlan struct {
 	model *respModel
 	// class is the response class that renders a result that is not a Responder.
 	class *classPlan
+	// stream is the compiled stream of a route that returns an iter.Seq or a
+	// channel (planSeq); nil otherwise.
+	stream *streamPlan
 	// endpoint identifies the route in ResponseValidationError.
 	endpoint exceptions.EndpointContext
 	// graph caches the compiled dependency graph of the route for one generation of

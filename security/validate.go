@@ -21,16 +21,15 @@ type Validator interface {
 // scheme's Validate method when it has one (every scheme of this package does, except those
 // with nothing to configure, which are always valid) and returns nil for any other value.
 //
-// Call it before fastapi.ProvideSecurity and stop the program on an error, so that a
-// scheme that would reject or accept every request by mistake never serves one:
+// fastapi.ProvideSecurity calls the scheme's Validate itself, and a configuration error is a
+// Build error, so a program needs this function only to check a scheme earlier (before
+// registering it, for a configuration it reads at start-up) or one that it does not register:
 //
 //	s := security.APIKeyHeader[Key]{Name: "X-API-Key"}
 //	if err := security.Validate(s); err != nil {
 //		log.Fatal(err)
 //	}
 //	fastapi.ProvideSecurity(app, s)
-//
-// ProvideSecurity does not call it yet (P6-05 wires it in).
 func Validate(scheme any) error {
 	if v, ok := scheme.(Validator); ok {
 		return v.Validate()

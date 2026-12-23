@@ -1,0 +1,17 @@
+{
+  "source": "request_form_models/tutorial007",
+  "description": "two discriminated union form models",
+  "requests": [
+    {"name": "person", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "contact_type=person&name=Rick&token=secret"},
+    {"name": "company", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "contact_type=company&company_name=Acme&token=secret"},
+    {"name": "person-email", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "contact_type=person&name=Rick&notification_type=email&email=rick%40example.com&token=secret"},
+    {"name": "company-sms", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "contact_type=company&company_name=Acme&notification_type=sms&phone=%2B123456789&token=secret"},
+    {"name": "only-token", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=secret"},
+    {"name": "incomplete-person", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=secret&contact_type=person"},
+    {"name": "incomplete-sms", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=secret&contact_type=person&name=Rick&notification_type=sms"},
+    {"name": "unknown-contact", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=secret&contact_type=alien"},
+    {"name": "unknown-notification", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "token=t&contact_type=person&name=R&notification_type=fax"},
+    {"name": "no-token", "method": "POST", "path": "/contacts/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "contact_type=person&name=R"},
+    {"name": "no-body", "method": "POST", "path": "/contacts/"}
+  ]
+}

@@ -6,8 +6,16 @@
     {"name": "create-minimal", "method": "POST", "path": "/user/", "json": {"username":"u","password":"p","email":"a@b.co"}},
     {"name": "create-null-name", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":"johndoe@example.com","full_name":null}},
     {"name": "missing-fields", "method": "POST", "path": "/user/", "json": {"username":"u"}},
-    {"name": "email-invalid", "method": "POST", "path": "/user/", "skip": "EmailStr: Go has no email type; format:email documents the field but nothing validates it", "json": {"username":"johndoe","password":"secret","email":"not-an-email","full_name":"John Doe"}},
-    {"name": "email-empty", "method": "POST", "path": "/user/", "skip": "EmailStr: Go has no email type; format:email documents the field but nothing validates it", "json": {"username":"johndoe","password":"secret","email":"","full_name":"John Doe"}},
+    {"name": "email-invalid", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":"not-an-email","full_name":"John Doe"}},
+    {"name": "email-empty", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":"","full_name":"John Doe"}},
+    {"name": "email-name-form", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":"John Doe <John@Example.COM>","full_name":"John Doe"}},
+    {"name": "email-role-local", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":"Postmaster@Example.com","full_name":"John Doe"}},
+    {"name": "email-no-tld", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":"a@b","full_name":"John Doe"}},
+    {"name": "email-spaces", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":" a@b.co ","full_name":"John Doe"}},
+    {"name": "email-quoted", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":"\"john\"@example.com","full_name":"John Doe"}},
+    {"name": "email-not-string", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":5,"full_name":"John Doe"}},
+    {"name": "email-double-at", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":"a@@b.co","full_name":"John Doe"}},
+    {"name": "email-long-local", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@b.co","full_name":"John Doe"}},
     {"name": "no-body", "method": "POST", "path": "/user/"},
     {"name": "method-not-allowed", "method": "GET", "path": "/user/"}
   ]

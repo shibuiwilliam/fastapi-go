@@ -707,6 +707,19 @@ type (
 	ppEnumIntQuery struct {
 		N int `query:"n" enum:"1,2"`
 	}
+	ppEnumIntList struct {
+		N []int `query:"n" items_enum:"1,2"`
+	}
+	ppFileItems struct {
+		F []*datastructures.UploadFile `file:"f" items_min_length:"1"`
+	}
+	ppItemsOnScalar struct {
+		N int `query:"n" items_gt:"1"`
+	}
+	ppItemsOKQuery struct {
+		N []int    `query:"n" items_ge:"1" max_length:"3"`
+		S []string `header:"s" items_enum:"a,b"`
+	}
 	ppEnumPtrInt struct {
 		N *int `header:"n" enum:"1,2"`
 	}
@@ -783,8 +796,19 @@ type (
 	}
 )
 
-// Union parameters are a Build error until P2-17 (docs/design/union.md §8.1).
+// Union parameters (docs/design/union.md §8.1): a union of scalars is a scalar, with
+// a sequence among them a sequence, and a union with a complex member is a Build
+// error in a text source.
 type (
+	ppComplexUnionQuery struct {
+		U schema.Union2[ppItem, int] `query:"u"`
+	}
+	ppSeqUnionQuery struct {
+		U schema.Union2[[]int, int] `query:"u"`
+	}
+	ppSeqUnionCookie struct {
+		U schema.Union2[[]int, int] `cookie:"u"`
+	}
 	ppQueryUnion struct {
 		U schema.Union2[int, string] `query:"u"`
 	}
@@ -834,6 +858,9 @@ func TestAnalyzeErrors(t *testing.T) {
 		{"enum of ints behind a pointer in a header", reflect.TypeFor[ppEnumPtrInt](), []string{"ppEnumPtrInt.N", `header "n"`, "enum"}},
 		{"enum of floats in a cookie", reflect.TypeFor[ppEnumFloat](), []string{"ppEnumFloat.N", `cookie "n"`, "enum"}},
 		{"enum of bools in a form", reflect.TypeFor[ppEnumBool](), []string{"ppEnumBool.N", `form "n"`, "enum"}},
+		{"enum of ints in a repeated query", reflect.TypeFor[ppEnumIntList](), []string{"ppEnumIntList.N", `query "n"`, "enum", "literal_error"}},
+		{"file list with an element constraint", reflect.TypeFor[ppFileItems](), []string{"ppFileItems.F", `file "f"`, "items_"}},
+		{"items_ on a scalar", reflect.TypeFor[ppItemsOnScalar](), []string{"ppItemsOnScalar.N", "items_"}},
 		{"bad scalar default", reflect.TypeFor[ppBadDefault](), []string{"ppBadDefault.N", `query "n"`, "default", `"abc"`}},
 		{"bad json default", reflect.TypeFor[ppBadJSONDef](), []string{"ppBadJSONDef.T", `query "t"`, "default", "JSON"}},
 		{"bad element of a list default", reflect.TypeFor[ppBadListElem](), []string{"ppBadListElem.T", `query "t"`, "default", "valid"}},
@@ -850,12 +877,8 @@ func TestAnalyzeErrors(t *testing.T) {
 		{"two models share names", reflect.TypeFor[ppDupModels](), []string{"ppDupModels", `"limit"`, "ppDupModels.A", "ppDupModels.B"}},
 		{"duplicate query names", reflect.TypeFor[ppDupDirect](), []string{"ppDupDirect", `"q"`}},
 		{"not a struct", reflect.TypeFor[int](), []string{"int", "struct"}},
-		{"union in a path", reflect.TypeFor[ppPathUnion](), []string{"ppPathUnion.U", `path "u"`, "scalar"}},
-		{"union in a query", reflect.TypeFor[ppQueryUnion](), []string{"ppQueryUnion.U", `query "u"`, "scalar"}},
-		{"union behind a pointer in a header", reflect.TypeFor[ppHeaderUnion](), []string{"ppHeaderUnion.U", `header "u"`}},
-		{"union in a cookie", reflect.TypeFor[ppCookieUnion](), []string{"ppCookieUnion.U", `cookie "u"`}},
-		{"union in a form", reflect.TypeFor[ppFormUnion](), []string{"ppFormUnion.U", `form "u"`}},
-		{"list of unions in a query", reflect.TypeFor[ppQueryUnions](), []string{"ppQueryUnions.U", `query "u"`}},
+		{"union with a model in a query", reflect.TypeFor[ppComplexUnionQuery](), []string{"ppComplexUnionQuery.U", `query "u"`, "scalar"}},
+		{"union with a list in a cookie", reflect.TypeFor[ppSeqUnionCookie](), []string{"ppSeqUnionCookie.U", `cookie "u"`}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -878,8 +901,16 @@ func TestAnalyzeAcceptsValidDefinitions(t *testing.T) {
 	for _, typ := range []reflect.Type{
 		reflect.TypeFor[ppEnumOKQuery](),
 		reflect.TypeFor[ppEnumOKBody](), // an integer enum is fine for a JSON body
+		reflect.TypeFor[ppItemsOKQuery](),
 		reflect.TypeFor[ppGoodJSONDef](),
 		reflect.TypeFor[ppBodyUnion](), // a union is fine as a JSON body
+		reflect.TypeFor[ppPathUnion](),
+		reflect.TypeFor[ppQueryUnion](),
+		reflect.TypeFor[ppHeaderUnion](),
+		reflect.TypeFor[ppCookieUnion](),
+		reflect.TypeFor[ppFormUnion](),
+		reflect.TypeFor[ppQueryUnions](),
+		reflect.TypeFor[ppSeqUnionQuery](),
 		reflect.TypeFor[struct{}](),
 	} {
 		if _, err := DependantOf(typ); err != nil {
@@ -945,10 +976,15 @@ func TestShapeOf(t *testing.T) {
 		{reflect.TypeFor[map[string]string](), shapeComplex},
 		{reflect.TypeFor[ppItem](), shapeComplex},
 		{reflect.TypeFor[*ppItem](), shapeComplex},
-		// P2-17 gives unions their parameter shapes (docs/design/union.md §8.1).
-		{reflect.TypeFor[schema.Union2[int, string]](), shapeComplex},
-		{reflect.TypeFor[*schema.Union2[int, string]](), shapeComplex},
-		{reflect.TypeFor[[]schema.Union2[int, string]](), shapeComplex},
+		// the parameter shapes of unions (docs/design/union.md §8.1)
+		{reflect.TypeFor[schema.Union2[int, string]](), shapeScalar},
+		{reflect.TypeFor[*schema.Union2[int, string]](), shapeScalar},
+		{reflect.TypeFor[[]schema.Union2[int, string]](), shapeSeq},
+		{reflect.TypeFor[schema.Union2[[]int, int]](), shapeSeq},
+		{reflect.TypeFor[schema.Union2[[]int, []string]](), shapeSeq},
+		{reflect.TypeFor[schema.Union2[ppItem, int]](), shapeComplex},
+		{reflect.TypeFor[schema.Union2[[]ppItem, int]](), shapeComplex},
+		{reflect.TypeFor[[]schema.Union2[ppItem, int]](), shapeComplex},
 	}
 	for _, tc := range tests {
 		typ, err := schema.Compile(tc.typ)

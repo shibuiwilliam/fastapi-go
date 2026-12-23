@@ -1,0 +1,447 @@
+[
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "245"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "fileb"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "form-no-file",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "167"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "fileb"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "json",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "245"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "fileb"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "file-no-token",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "168"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "fileb"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "both-files-no-token",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "90"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "64"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 13,
+        "token": "foo",
+        "fileb_content_type": "text/plain"
+      }
+    }
+  },
+  {
+    "name": "token-first",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "63"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 13,
+        "token": "foo",
+        "fileb_content_type": "text/html"
+      }
+    }
+  },
+  {
+    "name": "fileb-no-content-type",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "54"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 13,
+        "token": "t",
+        "fileb_content_type": null
+      }
+    }
+  },
+  {
+    "name": "fileb-binary",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "77"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 256,
+        "token": "t",
+        "fileb_content_type": "application/octet-stream"
+      }
+    }
+  },
+  {
+    "name": "token-as-file",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "460"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Input should be a valid string",
+            "input": {
+              "filename": "t.txt",
+              "file": {
+                "_file": {},
+                "_max_size": 1048576,
+                "_rolled": false,
+                "_TemporaryFileArgs": {
+                  "mode": "w+b",
+                  "buffering": -1,
+                  "suffix": null,
+                  "prefix": null,
+                  "encoding": null,
+                  "newline": null,
+                  "dir": null,
+                  "errors": null
+                }
+              },
+              "size": 3,
+              "headers": {
+                "content-disposition": "form-data; name=\"token\"; filename=\"t.txt\"",
+                "content-type": "text/plain"
+              },
+              "_max_mem_size": 1048576
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "file-as-text",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "61"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 7,
+        "token": "t",
+        "fileb_content_type": "text/plain"
+      }
+    }
+  },
+  {
+    "name": "empty-token",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "90"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unicode-token",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "70"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_size": 13,
+        "token": "café ☃",
+        "fileb_content_type": "text/plain"
+      }
+    }
+  },
+  {
+    "name": "urlencoded-all",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "155"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "fileb"
+            ],
+            "msg": "Value error, Expected UploadFile, received: <class 'str'>",
+            "input": "y",
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

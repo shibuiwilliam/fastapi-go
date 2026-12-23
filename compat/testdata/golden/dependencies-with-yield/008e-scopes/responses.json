@@ -1,0 +1,1173 @@
+[
+  {
+    "name": "function-scope",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "6"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "Rick"
+    }
+  },
+  {
+    "name": "function-scope-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "51"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "handler",
+        "username:exit",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "request-scope",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "6"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "Rick"
+    }
+  },
+  {
+    "name": "request-scope-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "51"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "handler",
+        "send",
+        "username:exit"
+      ]
+    }
+  },
+  {
+    "name": "request-scope-explicit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "6"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "Rick"
+    }
+  },
+  {
+    "name": "request-scope-explicit-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "51"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "handler",
+        "send",
+        "username:exit"
+      ]
+    }
+  },
+  {
+    "name": "mixed",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "35"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "Rick",
+        "other": "Morty"
+      }
+    }
+  },
+  {
+    "name": "mixed-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "78"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "other:start",
+        "handler",
+        "username:exit",
+        "send",
+        "other:exit"
+      ]
+    }
+  },
+  {
+    "name": "both-scopes",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "Rick",
+        "Rick"
+      ]
+    }
+  },
+  {
+    "name": "both-scopes-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "84"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "username:start",
+        "handler",
+        "username:exit",
+        "send",
+        "username:exit"
+      ]
+    }
+  },
+  {
+    "name": "function-scope-error",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "33"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "function scope error"
+      }
+    }
+  },
+  {
+    "name": "function-scope-error-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "51"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "handler",
+        "username:exit",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "request-scope-error",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "32"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "request scope error"
+      }
+    }
+  },
+  {
+    "name": "request-scope-error-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "51"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "handler",
+        "username:exit",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "function-scope-stream",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "ab"
+    }
+  },
+  {
+    "name": "function-scope-stream-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "71"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "handler",
+        "username:exit",
+        "send",
+        "chunk:a",
+        "chunk:b"
+      ]
+    }
+  },
+  {
+    "name": "request-scope-stream",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "ab"
+    }
+  },
+  {
+    "name": "request-scope-stream-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "71"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "handler",
+        "send",
+        "chunk:a",
+        "chunk:b",
+        "username:exit"
+      ]
+    }
+  },
+  {
+    "name": "request-scope-background",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "6"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "Rick"
+    }
+  },
+  {
+    "name": "request-scope-background-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "58"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "handler",
+        "send",
+        "task",
+        "username:exit"
+      ]
+    }
+  },
+  {
+    "name": "function-scope-background",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "6"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "Rick"
+    }
+  },
+  {
+    "name": "function-scope-background-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "58"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "handler",
+        "username:exit",
+        "send",
+        "task"
+      ]
+    }
+  },
+  {
+    "name": "function-scope-invalid-query",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "87"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "n"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "function-scope-invalid-query-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "41"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "username:exit",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "function-scope-valid-query",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": 4
+    }
+  },
+  {
+    "name": "function-scope-valid-query-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "51"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "username:start",
+        "handler",
+        "username:exit",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "exit-raises-http-function",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "24"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "exit failed"
+      }
+    }
+  },
+  {
+    "name": "exit-raises-http-function-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "49"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "failing:start",
+        "handler",
+        "failing:exit",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "exit-raises-http-request",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "3"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "x"
+    }
+  },
+  {
+    "name": "exit-raises-http-request-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "49"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "failing:start",
+        "handler",
+        "send",
+        "failing:exit"
+      ]
+    }
+  },
+  {
+    "name": "exit-raises-http-function-after-handler-error",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "24"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "exit failed"
+      }
+    }
+  },
+  {
+    "name": "exit-raises-http-function-after-handler-error-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "49"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "failing:start",
+        "handler",
+        "failing:exit",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "exit-raises-http-request-after-handler-error",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "24"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "exit failed"
+      }
+    }
+  },
+  {
+    "name": "exit-raises-http-request-after-handler-error-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "49"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "failing:start",
+        "handler",
+        "failing:exit",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "exit-raises-runtime-error-function",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "exit-raises-runtime-error-function-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "boom:start",
+        "handler",
+        "boom:exit",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "exit-raises-runtime-error-request",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "3"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": "x"
+    }
+  },
+  {
+    "name": "exit-raises-runtime-error-request-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "43"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "boom:start",
+        "handler",
+        "send",
+        "boom:exit"
+      ]
+    }
+  },
+  {
+    "name": "exit-raises-both-function",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "exit-raises-both-function-log",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "74"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "boom:start",
+        "failing:start",
+        "handler",
+        "failing:exit",
+        "boom:exit",
+        "send"
+      ]
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "5429"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/users/me": {
+            "get": {
+              "summary": "Get User Me",
+              "operationId": "get_user_me_users_me_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/request": {
+            "get": {
+              "summary": "Get User Me Request",
+              "operationId": "get_user_me_request_users_me_request_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/request-explicit": {
+            "get": {
+              "summary": "Get User Me Request Explicit",
+              "operationId": "get_user_me_request_explicit_users_me_request_explicit_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/mixed": {
+            "get": {
+              "summary": "Get User Me Mixed",
+              "operationId": "get_user_me_mixed_users_me_mixed_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/both-scopes": {
+            "get": {
+              "summary": "Get User Me Both Scopes",
+              "operationId": "get_user_me_both_scopes_users_me_both_scopes_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/error": {
+            "get": {
+              "summary": "Get User Me Error",
+              "operationId": "get_user_me_error_users_me_error_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/request-error": {
+            "get": {
+              "summary": "Get User Me Request Error",
+              "operationId": "get_user_me_request_error_users_me_request_error_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/stream": {
+            "get": {
+              "summary": "Get User Me Stream",
+              "operationId": "get_user_me_stream_users_me_stream_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/stream-request": {
+            "get": {
+              "summary": "Get User Me Stream Request",
+              "operationId": "get_user_me_stream_request_users_me_stream_request_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/background": {
+            "get": {
+              "summary": "Get User Me Background",
+              "operationId": "get_user_me_background_users_me_background_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/background-function": {
+            "get": {
+              "summary": "Get User Me Background Function",
+              "operationId": "get_user_me_background_function_users_me_background_function_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/users/me/invalid": {
+            "get": {
+              "summary": "Get User Me Invalid",
+              "operationId": "get_user_me_invalid_users_me_invalid_get",
+              "parameters": [
+                {
+                  "name": "n",
+                  "in": "query",
+                  "required": true,
+                  "schema": {
+                    "type": "integer",
+                    "title": "N"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/exit-raises/function": {
+            "get": {
+              "summary": "Exit Raises Function",
+              "operationId": "exit_raises_function_exit_raises_function_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/exit-raises/request": {
+            "get": {
+              "summary": "Exit Raises Request",
+              "operationId": "exit_raises_request_exit_raises_request_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/exit-raises/function-after-handler-error": {
+            "get": {
+              "summary": "Exit Raises Function After Error",
+              "operationId": "exit_raises_function_after_error_exit_raises_function_after_handler_error_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/exit-raises/request-after-handler-error": {
+            "get": {
+              "summary": "Exit Raises Request After Error",
+              "operationId": "exit_raises_request_after_error_exit_raises_request_after_handler_error_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/exit-raises/runtime-error-function": {
+            "get": {
+              "summary": "Exit Boom Function",
+              "operationId": "exit_boom_function_exit_raises_runtime_error_function_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/exit-raises/runtime-error-request": {
+            "get": {
+              "summary": "Exit Boom Request",
+              "operationId": "exit_boom_request_exit_raises_runtime_error_request_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/exit-raises/both": {
+            "get": {
+              "summary": "Exit Raises Both",
+              "operationId": "exit_raises_both_exit_raises_both_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  }
+]

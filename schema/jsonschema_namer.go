@@ -133,6 +133,10 @@ func displayTypeName(tn TypeName, pkg func(string) string) string {
 	if tn.PkgPath == "" {
 		switch {
 		case tn.Name == "*" && len(tn.Args) == 1:
+			if isUnionName(tn.Args[0]) {
+				// Optional[Union[int, str]] is Union[int, str, NoneType]: typing flattens it
+				return "Union[" + displayArgs(tn.Args[0].Args, pkg) + ", NoneType]"
+			}
 			return "Union[" + displayTypeName(tn.Args[0], pkg) + ", NoneType]"
 		case tn.Name == "[]" && len(tn.Args) == 1:
 			if e := tn.Args[0]; e.PkgPath == "" && e.Name == "uint8" {
@@ -154,6 +158,9 @@ func displayTypeName(tn TypeName, pkg func(string) string) string {
 			return "tuple[" + strings.Join(parts, ", ") + "]"
 		}
 	}
+	if isUnionName(tn) {
+		return "Union[" + displayArgs(tn.Args, pkg) + "]"
+	}
 	if s, ok := builtinDisplay[[2]string{tn.PkgPath, tn.Name}]; ok {
 		return s
 	}
@@ -169,6 +176,22 @@ func displayTypeName(tn TypeName, pkg func(string) string) string {
 		args[i] = displayTypeName(a, pkg)
 	}
 	return name + "[" + strings.Join(args, ", ") + "]"
+}
+
+// isUnionName reports whether tn names schema.Union2 ... Union8 (pydantic: Union[...]).
+func isUnionName(tn TypeName) bool {
+	n := tn.Name
+	return tn.PkgPath == schemaPkgPath && len(tn.Args) >= 2 && len(n) == len("Union2") &&
+		strings.HasPrefix(n, "Union") && n[5] >= '2' && n[5] <= '8'
+}
+
+// displayArgs is the type arguments written by display_as_type, joined by ", ".
+func displayArgs(args []TypeName, pkg func(string) string) string {
+	parts := make([]string, len(args))
+	for i, a := range args {
+		parts[i] = displayTypeName(a, pkg)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // normalizeDefName is pydantic's normalize_name: characters outside

@@ -4,3 +4,10 @@
 
 形式: `- [ ] <出どころのタスク> <ファイル>: <内容>`
 
+- [ ] P1-22 schema/email.go: `esyn` の panic/recover を `error` 戻り値方式に変える（§3.7）。
+- [ ] P1-22 schema/set.go: `Set` のエンコードは `reflect.MapKeys` で 10 要素あたり 11 allocs。ホットパスに出たら最適化する。
+- [ ] P5-06 docs: `Validate` が VT・FF・U+0085・U+2028・U+2029 を `Event`/`ID` に許す点の godoc 注記（FastAPI・仕様と同じ。`splitlines` で行分割するクライアントに注意）。
+- [ ] P3-09 followups: `Request.State` の並行書き込み対策と分岐 panic のスタック（P2-28）。
+- [ ] P7-05/06: `*Session`・`User` を `Provide` 型の DI 依存として公開する案（ハンドラが入力 struct に宣言できる）。ルート単位のミドルウェアオプション（`Requires` をルートに付ける）。
+- [ ] P5-05: 反復ごとの `reflect.MakeFunc` を、ルート登録時の型付きアダプタで避ける（アイテムあたり 4〜5 allocs）。`schema` に jsonable のまま非有限 float を null にするオプション（現在は `core` 側の再試行）。
+- [ ] P5-03 core/responses/response_stream.go: `TestStreamingResponseKnownSize` が稀に失敗（クライアントが宣言サイズ到達で切断すると、producer の終了より先に ctx のキャンセルを見る）。`stream()` で producer の終了を `ctx.Err()` より先に確認する。バッチ回帰で再現を確認してから直す。

@@ -1,0 +1,357 @@
+[
+  {
+    "name": "item",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "18"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Plumbus"
+      }
+    }
+  },
+  {
+    "name": "item-exactly-limit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "7"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "a": 1
+      }
+    }
+  },
+  {
+    "name": "item-over-limit-json",
+    "status": 413,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Content Too Large"
+    }
+  },
+  {
+    "name": "item-over-limit-raw",
+    "status": 413,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Content Too Large"
+    }
+  },
+  {
+    "name": "item-way-over-limit",
+    "status": 413,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Content Too Large"
+    }
+  },
+  {
+    "name": "item-array",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "dict_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary",
+            "input": [
+              1
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "item-no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "upload",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "41"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "example.txt",
+        "size": 1048577
+      }
+    }
+  },
+  {
+    "name": "upload-small",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "41"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "example.txt",
+        "size": 1048577
+      }
+    }
+  },
+  {
+    "name": "upload-small-just-under",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "40"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "under.bin",
+        "size": 10484760
+      }
+    }
+  },
+  {
+    "name": "upload-small-over",
+    "status": 413,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Content Too Large"
+    }
+  },
+  {
+    "name": "upload-over-small-but-ok-in-router",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "over.bin",
+        "size": 10485761
+      }
+    }
+  },
+  {
+    "name": "upload-tiny",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "32"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "filename": "tiny.txt",
+        "size": 3
+      }
+    }
+  },
+  {
+    "name": "upload-no-file",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "89"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "upload-json",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "89"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "file"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "upload-method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "items-multipart",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "217"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "dict_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary",
+            "input": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n------fastapi-go-boundary--\r\n"
+          }
+        ]
+      }
+    }
+  }
+]

@@ -58,4 +58,14 @@
 //     key order of every object must match (CompareOpenAPI), because FastAPI
 //     emits keys in a defined order that this project reproduces.
 //   - Text and binary bodies are compared byte for byte.
+//
+// # Event logs
+//
+// A case whose app is a Python file (app.py) can record events (the code after a
+// yield, a handler, a background task, a streamed chunk) in a list that GET /log
+// answers and clears, and wrap the ASGI send to record "send" when the response
+// starts. The scenario then reads the order of the events after each request. The Go
+// port records the same events and is wrapped by WithSendLog, which records "send" and
+// waits for the work that runs after the response (request-scope cleanups and
+// background tasks), as Starlette's TestClient does.
 package golden

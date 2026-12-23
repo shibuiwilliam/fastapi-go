@@ -1,0 +1,131 @@
+[
+  {
+    "name": "stream",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "Rick: (stumbles in drunkenly, and turns on the lights) Morty! You gotta come on. You got--... you gotta come with me.Morty: (rubs his eyes) What, Rick? What's going on?Rick: I got a surprise for you, Morty.Morty: It's the middle of the night. What are you talking about?Rick: (spills alcohol on Morty's bed) Come on, I got a surprise for you. (drags Morty by the ankle) Come on, hurry up. (pulls Morty out of his bed and into the hall)Morty: Ow! Ow! You're tugging me too hard!Rick: We gotta go, gotta get outta here, come on. Got a surprise for you Morty."
+    }
+  },
+  {
+    "name": "stream-no-async",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "Rick: (stumbles in drunkenly, and turns on the lights) Morty! You gotta come on. You got--... you gotta come with me.Morty: (rubs his eyes) What, Rick? What's going on?Rick: I got a surprise for you, Morty.Morty: It's the middle of the night. What are you talking about?Rick: (spills alcohol on Morty's bed) Come on, I got a surprise for you. (drags Morty by the ankle) Come on, hurry up. (pulls Morty out of his bed and into the hall)Morty: Ow! Ow! You're tugging me too hard!Rick: We gotta go, gotta get outta here, come on. Got a surprise for you Morty."
+    }
+  },
+  {
+    "name": "stream-no-annotation",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "Rick: (stumbles in drunkenly, and turns on the lights) Morty! You gotta come on. You got--... you gotta come with me.Morty: (rubs his eyes) What, Rick? What's going on?Rick: I got a surprise for you, Morty.Morty: It's the middle of the night. What are you talking about?Rick: (spills alcohol on Morty's bed) Come on, I got a surprise for you. (drags Morty by the ankle) Come on, hurry up. (pulls Morty out of his bed and into the hall)Morty: Ow! Ow! You're tugging me too hard!Rick: We gotta go, gotta get outta here, come on. Got a surprise for you Morty."
+    }
+  },
+  {
+    "name": "stream-no-async-no-annotation",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "Rick: (stumbles in drunkenly, and turns on the lights) Morty! You gotta come on. You got--... you gotta come with me.Morty: (rubs his eyes) What, Rick? What's going on?Rick: I got a surprise for you, Morty.Morty: It's the middle of the night. What are you talking about?Rick: (spills alcohol on Morty's bed) Come on, I got a surprise for you. (drags Morty by the ankle) Come on, hurry up. (pulls Morty out of his bed and into the hall)Morty: Ow! Ow! You're tugging me too hard!Rick: We gotta go, gotta get outta here, come on. Got a surprise for you Morty."
+    }
+  },
+  {
+    "name": "stream-bytes",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "Rick: (stumbles in drunkenly, and turns on the lights) Morty! You gotta come on. You got--... you gotta come with me.Morty: (rubs his eyes) What, Rick? What's going on?Rick: I got a surprise for you, Morty.Morty: It's the middle of the night. What are you talking about?Rick: (spills alcohol on Morty's bed) Come on, I got a surprise for you. (drags Morty by the ankle) Come on, hurry up. (pulls Morty out of his bed and into the hall)Morty: Ow! Ow! You're tugging me too hard!Rick: We gotta go, gotta get outta here, come on. Got a surprise for you Morty."
+    }
+  },
+  {
+    "name": "stream-no-async-bytes",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "Rick: (stumbles in drunkenly, and turns on the lights) Morty! You gotta come on. You got--... you gotta come with me.Morty: (rubs his eyes) What, Rick? What's going on?Rick: I got a surprise for you, Morty.Morty: It's the middle of the night. What are you talking about?Rick: (spills alcohol on Morty's bed) Come on, I got a surprise for you. (drags Morty by the ankle) Come on, hurry up. (pulls Morty out of his bed and into the hall)Morty: Ow! Ow! You're tugging me too hard!Rick: We gotta go, gotta get outta here, come on. Got a surprise for you Morty."
+    }
+  },
+  {
+    "name": "stream-no-annotation-bytes",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "Rick: (stumbles in drunkenly, and turns on the lights) Morty! You gotta come on. You got--... you gotta come with me.Morty: (rubs his eyes) What, Rick? What's going on?Rick: I got a surprise for you, Morty.Morty: It's the middle of the night. What are you talking about?Rick: (spills alcohol on Morty's bed) Come on, I got a surprise for you. (drags Morty by the ankle) Come on, hurry up. (pulls Morty out of his bed and into the hall)Morty: Ow! Ow! You're tugging me too hard!Rick: We gotta go, gotta get outta here, come on. Got a surprise for you Morty."
+    }
+  },
+  {
+    "name": "stream-no-async-no-annotation-bytes",
+    "status": 200,
+    "headers": {},
+    "body": {
+      "type": "text",
+      "value": "Rick: (stumbles in drunkenly, and turns on the lights) Morty! You gotta come on. You got--... you gotta come with me.Morty: (rubs his eyes) What, Rick? What's going on?Rick: I got a surprise for you, Morty.Morty: It's the middle of the night. What are you talking about?Rick: (spills alcohol on Morty's bed) Come on, I got a surprise for you. (drags Morty by the ankle) Come on, hurry up. (pulls Morty out of his bed and into the hall)Morty: Ow! Ow! You're tugging me too hard!Rick: We gotta go, gotta get outta here, come on. Got a surprise for you Morty."
+    }
+  },
+  {
+    "name": "head",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  }
+]

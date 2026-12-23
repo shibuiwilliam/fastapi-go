@@ -1,0 +1,8 @@
+{
+  "source": "server_sent_events/tutorial003",
+  "description": "raw_data without JSON encoding",
+  "requests": [
+    {"name":"logs","method":"GET","path":"/logs/stream"},
+    {"name":"method-not-allowed","method":"POST","path":"/logs/stream"}
+  ]
+}

@@ -51,7 +51,7 @@ func stripNullable(t *schema.Type) *schema.Type {
 func shapeOf(t *schema.Type) shape {
 	t = stripNullable(t)
 	switch t.Kind {
-	case schema.KindSlice, schema.KindArray:
+	case schema.KindSlice, schema.KindArray, schema.KindSet:
 		if shapeOfElem(t.Elem) {
 			return shapeSeq
 		}
@@ -59,10 +59,22 @@ func shapeOf(t *schema.Type) shape {
 	case schema.KindMap, schema.KindStruct:
 		return shapeComplex
 	case schema.KindUnion:
-		// A union parameter (a query, header, cookie or form value) needs the union
-		// decoder (P1-19) and the parameter rules of docs/design/union.md §8.1
-		// (P2-17); until then it is a Build error, like any other complex shape.
-		return shapeComplex
+		// FastAPI's field_annotation_is_scalar / _is_scalar_sequence over the members
+		// (docs/design/union.md §8.1): all scalars is a scalar; a sequence of scalars
+		// among scalars is a sequence; any member that is complex makes it complex.
+		seq := false
+		for _, m := range t.Members {
+			switch shapeOf(m) {
+			case shapeComplex:
+				return shapeComplex
+			case shapeSeq:
+				seq = true
+			}
+		}
+		if seq {
+			return shapeSeq
+		}
+		return shapeScalar
 	}
 	return shapeScalar
 }
@@ -70,8 +82,10 @@ func shapeOf(t *schema.Type) shape {
 func shapeOfElem(e *schema.Type) bool {
 	e = stripNullable(e)
 	switch e.Kind {
-	case schema.KindSlice, schema.KindArray, schema.KindMap, schema.KindStruct, schema.KindUnion:
+	case schema.KindSlice, schema.KindArray, schema.KindMap, schema.KindStruct:
 		return false
+	case schema.KindUnion:
+		return shapeOf(e) == shapeScalar
 	}
 	return true
 }
@@ -203,6 +217,7 @@ func constraintNames(c reflectx.Constraints) (names []string) {
 		{"gt", c.Gt != nil}, {"ge", c.Ge != nil}, {"lt", c.Lt != nil}, {"le", c.Le != nil},
 		{"multiple_of", c.MultipleOf != nil}, {"min_length", c.MinLength != nil},
 		{"max_length", c.MaxLength != nil}, {"pattern", c.Pattern != nil}, {"enum", c.Enum != nil},
+		{"items_*", c.Items != nil},
 	} {
 		if n.set {
 			names = append(names, n.name)

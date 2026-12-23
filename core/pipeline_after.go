@@ -42,7 +42,7 @@ func (a *App) runAfter(r *http.Request, st *afterState, iv *injectValues) {
 	}
 	runs := st.runs
 	end := iv.detach()
-	a.tasks.spawn(r.Context(), func(ctx context.Context) {
+	a.tasks.spawn(r.Context(), true, func(ctx context.Context) {
 		var terr error
 		for _, run := range runs {
 			if err := run(ctx); err != nil {
@@ -93,6 +93,16 @@ type taskRegistry struct {
 	// gives up waiting.
 	base   context.Context
 	cancel context.CancelFunc
+	// slots bounds the tasks that run at once (BackgroundWorkers); nil means no limit.
+	// It is set by New and never changed.
+	slots chan struct{}
+}
+
+// setLimit bounds the number of goroutines that run at once to n (n <= 0: no limit).
+func (t *taskRegistry) setLimit(n int) {
+	if n > 0 {
+		t.slots = make(chan struct{}, n)
+	}
 }
 
 // baseCtx returns the context shared by the running tasks.
@@ -104,8 +114,12 @@ func (t *taskRegistry) baseCtx() context.Context {
 }
 
 // spawn runs fn on a tracked goroutine. Its context keeps the values of the request
-// but not its cancellation, and ends when the registry is shut down.
-func (t *taskRegistry) spawn(req context.Context, fn func(ctx context.Context)) {
+// but not its cancellation, and ends when the registry is shut down. limited says that
+// fn is a list of background tasks, which BackgroundWorkers bounds; the cleanups of a
+// request that has no tasks are never held back (a cleanup releases what other requests
+// wait for, such as a pooled connection, so queueing it behind slow tasks could
+// deadlock).
+func (t *taskRegistry) spawn(req context.Context, limited bool, fn func(ctx context.Context)) {
 	t.mu.Lock()
 	t.n++
 	base := t.baseCtx()
@@ -119,6 +133,16 @@ func (t *taskRegistry) spawn(req context.Context, fn func(ctx context.Context)) 
 			cancel()
 			t.done()
 		}()
+		if limited && t.slots != nil {
+			// BackgroundWorkers: wait for a free worker. When the registry is shut
+			// down (ctx ends) the work starts anyway, with the cancelled context, so
+			// that what it must do at the end (the cleanups) still happens.
+			select {
+			case t.slots <- struct{}{}:
+				defer func() { <-t.slots }()
+			case <-ctx.Done():
+			}
+		}
 		fn(ctx)
 	}()
 }

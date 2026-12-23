@@ -155,6 +155,12 @@ type Node struct {
 	// (Concurrent); maxConcurrency is the provider's MaxConcurrency, 0 for none.
 	Concurrent     bool
 	MaxConcurrency int
+	// Serial: the subtree of the node must be resolved in its place in the sequence of
+	// its siblings, never concurrently with them (see parallel.go). Runs are the ranges
+	// of Edges that the solver may resolve concurrently; nil unless the route opted in
+	// to ParallelDependencies or the providers are Concurrent.
+	Serial bool
+	Runs   []Run
 	// Sem is the semaphore that limits the executions of the node: the provider's
 	// (MaxConcurrency), which an override that sets no limit of its own takes from the
 	// provider it replaces (FastAPI keeps the limit of the declaration when the
@@ -239,6 +245,9 @@ type Graph struct {
 	Lenient bool
 	// Parallel is the effective ParallelDependencies option of the route.
 	Parallel bool
+	// HasRuns: some node has Runs, so the solver needs the shared cache of the
+	// parallel solver.
+	HasRuns bool
 }
 
 // BindOptions returns the route-level options of the request binder; the injected
@@ -434,6 +443,7 @@ func CompileGraph(r *Route) (*Graph, []Problem) {
 		Parallel:   r.ParallelDependencies != nil && *r.ParallelDependencies,
 	}
 	g.flatten()
+	g.planParallel()
 	return g, nil
 }
 
@@ -796,6 +806,12 @@ func (c *graphCompiler) edge(parent *Node, s edgeSpec, via string) *Edge {
 		}
 		if limit > 0 && c.limits != nil {
 			n.Sem = c.limits.For(lp, limit)
+		}
+		// An override that does not say takes the replaced provider's Concurrent too.
+		if p.Override && !n.Concurrent {
+			if orig := c.chain.Lookup(t); orig != nil {
+				n.Concurrent = orig.Cfg.Concurrent
+			}
 		}
 	}
 	if dep != nil {

@@ -34,11 +34,11 @@ import (
 //	    tax: float | None = None
 //	    tags: set[str] = set()
 type Item struct {
-	Name        string   `json:"name"`
-	Description *string  `json:"description"`
-	Price       float64  `json:"price"`
-	Tax         *float64 `json:"tax"`
-	Tags        []string `json:"tags" default:"[]"`
+	Name        string              `json:"name"`
+	Description *string             `json:"description"`
+	Price       float64             `json:"price"`
+	Tax         *float64            `json:"tax"`
+	Tags        fastapi.Set[string] `json:"tags" default:"[]"`
 }
 
 func createItem(ctx context.Context, in struct {

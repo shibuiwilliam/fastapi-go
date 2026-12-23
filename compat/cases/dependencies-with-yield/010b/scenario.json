@@ -1,0 +1,12 @@
+{
+  "description": "lifespan-scoped dependency: one client for all requests (the network is replaced by a mock)",
+  "requests": [
+    {"name": "release", "method": "GET", "path": "/release"},
+    {"name": "release-again", "method": "GET", "path": "/release"},
+    {"name": "release-github-404", "method": "GET", "path": "/release"},
+    {"name": "release-after-error", "method": "GET", "path": "/release"},
+    {"name": "release-redirect", "method": "GET", "path": "/release/"},
+    {"name": "post-method-not-allowed", "method": "POST", "path": "/release"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

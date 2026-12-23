@@ -1,0 +1,54 @@
+[
+  {
+    "name": "legacy",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "171"
+      ],
+      "content-type": [
+        "application/xml"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<?xml version=\"1.0\"?>\n    <shampoo>\n    <Header>\n        Apply shampoo here.\n    </Header>\n    <Body>\n        You'll have to use soap here.\n    </Body>\n    </shampoo>\n    "
+    }
+  },
+  {
+    "name": "redirect-slashes",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/legacy/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

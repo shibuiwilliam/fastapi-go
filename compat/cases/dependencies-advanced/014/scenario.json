@@ -1,0 +1,22 @@
+{
+  "description": "get_user closes the session before the response (dependencies/tutorial014.py with a fake Session)",
+  "requests": [
+    {"name": "generate", "method": "GET", "path": "/generate?user_id=1&query=ab"},
+    {"name": "generate-log", "method": "GET", "path": "/log"},
+    {"name": "generate-morty", "method": "GET", "path": "/generate?user_id=2&query=x"},
+    {"name": "generate-morty-log", "method": "GET", "path": "/log"},
+    {"name": "generate-empty-query", "method": "GET", "path": "/generate?user_id=1&query="},
+    {"name": "generate-empty-query-log", "method": "GET", "path": "/log"},
+    {"name": "not-authorized", "method": "GET", "path": "/generate?user_id=3&query=ab"},
+    {"name": "not-authorized-log", "method": "GET", "path": "/log"},
+    {"name": "missing-user-id", "method": "GET", "path": "/generate?query=ab"},
+    {"name": "missing-user-id-log", "method": "GET", "path": "/log"},
+    {"name": "missing-query", "method": "GET", "path": "/generate?user_id=1"},
+    {"name": "missing-query-log", "method": "GET", "path": "/log"},
+    {"name": "missing-both", "method": "GET", "path": "/generate"},
+    {"name": "missing-both-log", "method": "GET", "path": "/log"},
+    {"name": "bad-user-id", "method": "GET", "path": "/generate?user_id=x&query=ab"},
+    {"name": "bad-user-id-log", "method": "GET", "path": "/log"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

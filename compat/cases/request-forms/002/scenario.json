@@ -1,0 +1,16 @@
+{
+  "source": "request_forms/tutorial002",
+  "description": "Form() bool with a default",
+  "requests": [
+    {"name": "unchecked", "method": "POST", "path": "/preferences/"},
+    {"name": "on", "method": "POST", "path": "/preferences/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "subscribe=on"},
+    {"name": "true", "method": "POST", "path": "/preferences/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "subscribe=true"},
+    {"name": "false", "method": "POST", "path": "/preferences/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "subscribe=false"},
+    {"name": "0", "method": "POST", "path": "/preferences/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "subscribe=0"},
+    {"name": "invalid", "method": "POST", "path": "/preferences/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "subscribe=maybe"},
+    {"name": "empty", "method": "POST", "path": "/preferences/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "subscribe="},
+    {"name": "other-field", "method": "POST", "path": "/preferences/", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "text": "x=1"},
+    {"name": "json", "method": "POST", "path": "/preferences/", "json": {"subscribe":true}},
+    {"name": "multipart-on", "method": "POST", "path": "/preferences/", "headers": {"Content-Type": "multipart/form-data; boundary=----fastapi-go-boundary"}, "body_parts": [{"text": "------fastapi-go-boundary\r\nContent-Disposition: form-data; name=\"subscribe\"\r\n\r\non\r\n------fastapi-go-boundary--\r\n"}]}
+  ]
+}
