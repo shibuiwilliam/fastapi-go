@@ -14,6 +14,7 @@ import (
 // placeholder. Do not use it for real passwords: use golang.org/x/crypto/argon2
 // or bcrypt in an application with its own go.mod.
 
+//docs:start hash
 const fakeSalt = "fastapi-go-example"
 
 func fakeHash(password string) string {
@@ -26,3 +27,5 @@ var dummyHash = fakeHash("dummypassword")
 func verifyPassword(plain, hashed string) bool {
 	return subtle.ConstantTimeCompare([]byte(fakeHash(plain)), []byte(hashed)) == 1
 }
+
+//docs:end hash

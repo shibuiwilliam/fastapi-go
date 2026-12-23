@@ -21,6 +21,7 @@ import (
 // name user_agent becomes the header User-Agent (underscores to hyphens); the Go
 // field name UserAgent gets the same treatment.
 func tutorial001() *fastapi.App {
+	//docs:start user-agent
 	type result struct {
 		UserAgent *string `json:"User-Agent"`
 	}
@@ -30,12 +31,14 @@ func tutorial001() *fastapi.App {
 	}) (any, error) {
 		return result{in.UserAgent}, nil
 	}, fastapi.Name("read_items"))
+	//docs:end user-agent
 	return app
 }
 
 // tutorial002: Header(convert_underscores=False). The header name is spelled
 // out: an explicit name is used as it is.
 func tutorial002() *fastapi.App {
+	//docs:start convert-underscores
 	type result struct {
 		StrangeHeader *string `json:"strange_header"`
 	}
@@ -45,12 +48,14 @@ func tutorial002() *fastapi.App {
 	}) (any, error) {
 		return result{in.StrangeHeader}, nil
 	}, fastapi.Name("read_items"))
+	//docs:end convert-underscores
 	return app
 }
 
 // tutorial003: x_token: Annotated[list[str] | None, Header()] = None collects
 // every X-Token header.
 func tutorial003() *fastapi.App {
+	//docs:start list
 	type result struct {
 		XTokenValues *[]string `json:"X-Token values"`
 	}
@@ -60,6 +65,7 @@ func tutorial003() *fastapi.App {
 	}) (any, error) {
 		return result{in.XToken}, nil
 	}, fastapi.Name("read_items"))
+	//docs:end list
 	return app
 }
 

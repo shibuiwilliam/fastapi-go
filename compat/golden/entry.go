@@ -31,6 +31,8 @@ type Body struct {
 // Entry is one recorded response, the same shape on the Python side (written
 // by gen.py) and the Go side (produced by Do).
 type Entry struct {
+	// Raw is the body as the handler wrote it (Do only; never in a golden file).
+	Raw     []byte              `json:"-"`
 	Name    string              `json:"name"`
 	Status  int                 `json:"status"`
 	Headers map[string][]string `json:"headers"`
@@ -233,6 +235,7 @@ func Do(h http.Handler, req Request) (entry Entry, err error) {
 		data = nil
 	}
 	return Entry{
+		Raw:     data,
 		Name:    req.Name,
 		Status:  res.StatusCode,
 		Headers: NormalizeHeaders(hdr),

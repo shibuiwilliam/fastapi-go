@@ -20,24 +20,34 @@ import (
 // Token is the credential provided by the OAuth2PasswordBearer scheme (oauth2_scheme in
 // Python). A named type lets the type-keyed dependency injection tell it from other
 // strings.
+//
+//docs:start token
 type Token string
+
+//docs:end token
 
 // readItems is
 //
 //	@app.get("/items/")
 //	async def read_items(token: Annotated[str, Depends(oauth2_scheme)]):
 //	    return {"token": token}
+//
+//docs:start handler
 func readItems(ctx context.Context, in struct {
 	Token Token `depends:""`
 }) (any, error) {
 	return map[string]string{"token": string(in.Token)}, nil
 }
 
+//docs:end handler
+
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	// oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+	//docs:start register
 	fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{TokenURL: "token"})
 	fastapi.Get(app, "/items/", readItems)
+	//docs:end register
 	return app
 }
 

@@ -18,6 +18,7 @@ import (
 
 // tutorial001: tags: list = [] (a list of anything).
 func tutorial001() *fastapi.App {
+	//docs:start list-field
 	type Item struct {
 		Name        string   `json:"name"`
 		Description *string  `json:"description"`
@@ -25,22 +26,26 @@ func tutorial001() *fastapi.App {
 		Tax         *float64 `json:"tax"`
 		Tags        []any    `json:"tags" default:"[]"`
 	}
+	//docs:end list-field
 	type result struct {
 		ItemID int  `json:"item_id"`
 		Item   Item `json:"item"`
 	}
 	app := fastapi.New()
+	//docs:start route
 	fastapi.Put(app, "/items/{item_id}", func(ctx context.Context, in struct {
 		ItemID int  `path:"item_id"`
 		Item   Item `body:""`
 	}) (any, error) {
 		return result{in.ItemID, in.Item}, nil
 	}, fastapi.Name("update_item"))
+	//docs:end route
 	return app
 }
 
 // tutorial002: tags: list[str] = [].
 func tutorial002() *fastapi.App {
+	//docs:start list-of-str
 	type Item struct {
 		Name        string   `json:"name"`
 		Description *string  `json:"description"`
@@ -48,6 +53,7 @@ func tutorial002() *fastapi.App {
 		Tax         *float64 `json:"tax"`
 		Tags        []string `json:"tags" default:"[]"`
 	}
+	//docs:end list-of-str
 	type result struct {
 		ItemID int  `json:"item_id"`
 		Item   Item `json:"item"`
@@ -64,6 +70,7 @@ func tutorial002() *fastapi.App {
 
 // tutorial003: tags: set[str] = set() is a fastapi.Set[string].
 func tutorial003() *fastapi.App {
+	//docs:start set
 	type Item struct {
 		Name        string              `json:"name"`
 		Description *string             `json:"description"`
@@ -71,6 +78,7 @@ func tutorial003() *fastapi.App {
 		Tax         *float64            `json:"tax"`
 		Tags        fastapi.Set[string] `json:"tags" default:"[]"`
 	}
+	//docs:end set
 	type result struct {
 		ItemID int  `json:"item_id"`
 		Item   Item `json:"item"`
@@ -87,6 +95,7 @@ func tutorial003() *fastapi.App {
 
 // tutorial004: a nested Image model (url: str).
 func tutorial004() *fastapi.App {
+	//docs:start nested
 	type Image struct {
 		URL  string `json:"url"`
 		Name string `json:"name"`
@@ -99,6 +108,7 @@ func tutorial004() *fastapi.App {
 		Tags        fastapi.Set[string] `json:"tags" default:"[]"`
 		Image       *Image              `json:"image"`
 	}
+	//docs:end nested
 	type result struct {
 		ItemID int  `json:"item_id"`
 		Item   Item `json:"item"`
@@ -115,10 +125,12 @@ func tutorial004() *fastapi.App {
 
 // tutorial005: Image.url: HttpUrl is a fastapi.HTTPURL.
 func tutorial005() *fastapi.App {
+	//docs:start url
 	type Image struct {
 		URL  fastapi.HTTPURL `json:"url"`
 		Name string          `json:"name"`
 	}
+	//docs:end url
 	type Item struct {
 		Name        string              `json:"name"`
 		Description *string             `json:"description"`
@@ -147,6 +159,7 @@ func tutorial006() *fastapi.App {
 		URL  fastapi.HTTPURL `json:"url"`
 		Name string          `json:"name"`
 	}
+	//docs:start images-list
 	type Item struct {
 		Name        string              `json:"name"`
 		Description *string             `json:"description"`
@@ -155,6 +168,7 @@ func tutorial006() *fastapi.App {
 		Tags        fastapi.Set[string] `json:"tags" default:"[]"`
 		Images      *[]Image            `json:"images"`
 	}
+	//docs:end images-list
 	type result struct {
 		ItemID int  `json:"item_id"`
 		Item   Item `json:"item"`
@@ -171,6 +185,7 @@ func tutorial006() *fastapi.App {
 
 // tutorial007: deeply nested models, Offer -> Item -> Image.
 func tutorial007() *fastapi.App {
+	//docs:start offer
 	type Image struct {
 		URL  fastapi.HTTPURL `json:"url"`
 		Name string          `json:"name"`
@@ -189,6 +204,7 @@ func tutorial007() *fastapi.App {
 		Price       float64 `json:"price"`
 		Items       []Item  `json:"items"`
 	}
+	//docs:end offer
 	app := fastapi.New()
 	fastapi.Post(app, "/offers/", func(ctx context.Context, in struct {
 		Offer Offer `body:""`
@@ -200,6 +216,7 @@ func tutorial007() *fastapi.App {
 
 // tutorial008: the body is a list of models.
 func tutorial008() *fastapi.App {
+	//docs:start list-body
 	type Image struct {
 		URL  fastapi.HTTPURL `json:"url"`
 		Name string          `json:"name"`
@@ -210,6 +227,7 @@ func tutorial008() *fastapi.App {
 	}) (any, error) {
 		return in.Images, nil
 	}, fastapi.Name("create_multiple_images"))
+	//docs:end list-body
 	return app
 }
 
@@ -217,11 +235,13 @@ func tutorial008() *fastapi.App {
 // strings; they are validated as ints and written back as the int's text.
 func tutorial009() *fastapi.App {
 	app := fastapi.New()
+	//docs:start dict-body
 	fastapi.Post(app, "/index-weights/", func(ctx context.Context, in struct {
 		Weights map[int]float64 `body:""`
 	}) (any, error) {
 		return in.Weights, nil
 	}, fastapi.Name("create_index_weights"))
+	//docs:end dict-body
 	return app
 }
 

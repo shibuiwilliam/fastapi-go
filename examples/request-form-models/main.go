@@ -30,6 +30,8 @@ type formResult struct {
 //	class FormData(BaseModel):
 //	    username: str
 //	    password: str
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	type FormData struct {
 		Username string `json:"username"`
@@ -44,8 +46,12 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002: extra form fields are an error (type "extra_forbidden"), like
 // model_config = {"extra": "forbid"}.
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	type FormData struct {
 		_        struct{} `extra:"forbid"`
@@ -61,8 +67,12 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002
+
 // tutorial003: several form models and a plain form field in one request. All
 // of them read the same form.
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	type Profile struct {
 		Name string `json:"name"`
@@ -89,7 +99,11 @@ func tutorial003() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial003
+
 // tutorial004: a form model next to a file.
+//
+//docs:start tutorial004
 func tutorial004() *fastapi.App {
 	type Profile struct {
 		Name string `json:"name"`
@@ -108,8 +122,12 @@ func tutorial004() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial004
+
 // tutorial005: an optional form model (a pointer). It is only built when the
 // request has at least one of its fields.
+//
+//docs:start tutorial005
 func tutorial005() *fastapi.App {
 	type Profile struct {
 		Name string `json:"name"`
@@ -129,6 +147,8 @@ func tutorial005() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial005
+
 // tutorial006: a discriminated union of form models, optional
 // (contact: Annotated[Person | Company | None, Form(discriminator="kind")] = None).
 // The pointer makes it optional: it is nil when the form has none of the fields of
@@ -141,6 +161,8 @@ func tutorial005() *fastapi.App {
 //	class Company(BaseModel):
 //	    kind: Literal["company"]
 //	    company_name: str
+//
+//docs:start tutorial006
 func tutorial006() *fastapi.App {
 	type Person struct {
 		Kind string `json:"kind" enum:"person"`
@@ -158,6 +180,8 @@ func tutorial006() *fastapi.App {
 	}, fastapi.Name("create_contact"))
 	return app
 }
+
+//docs:end tutorial006
 
 // tutorial007: two discriminated unions of form models and a plain field in one
 // form. Contact is required, Notification is optional.
@@ -177,6 +201,8 @@ func tutorial006() *fastapi.App {
 //	class SMS(BaseModel):
 //	    notification_type: Literal["sms"]
 //	    phone: str
+//
+//docs:start tutorial007
 func tutorial007() *fastapi.App {
 	type Person struct {
 		ContactType string `json:"contact_type" enum:"person"`
@@ -209,6 +235,8 @@ func tutorial007() *fastapi.App {
 	}, fastapi.Name("create_contact"))
 	return app
 }
+
+//docs:end tutorial007
 
 // tutorials maps the tutorial number to its app; a "-non-an" twin is the same
 // tutorial written without Annotated, which is the same app in Go.

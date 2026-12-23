@@ -16,15 +16,20 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start fake-db
 type fakeItem struct {
 	ItemName string `json:"item_name"`
 }
 
 var fakeItemsDB = []fakeItem{{"Foo"}, {"Bar"}, {"Baz"}}
 
+//docs:end fake-db
+
 // tutorial001: skip: int = 0, limit: int = 10, and the Python slice
 // fake_items_db[skip : skip + limit] (negative indexes count from the end,
 // out-of-range bounds are clamped).
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -35,6 +40,8 @@ func tutorial001() *fastapi.App {
 	}, fastapi.Name("read_item"))
 	return app
 }
+
+//docs:end tutorial001
 
 // pySlice is s[start:stop] with Python's semantics.
 func pySlice[T any](s []T, start, stop int) []T {
@@ -53,6 +60,8 @@ func pySlice[T any](s []T, start, stop int) []T {
 
 // tutorial002: q: str | None = None. The dict only gets "q" when it is
 // non-empty ("if q:").
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	type result struct {
 		ItemID string `json:"item_id"`
@@ -71,6 +80,8 @@ func tutorial002() *fastapi.App {
 	}, fastapi.Name("read_item"))
 	return app
 }
+
+//docs:end tutorial002
 
 const longDescription = "This is an amazing item that has a long description"
 
@@ -92,6 +103,8 @@ func itemWithDescription(itemID string, ownerID *int, q *string, short bool) *sc
 }
 
 // tutorial003: q: str | None = None, short: bool = False.
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
@@ -104,7 +117,11 @@ func tutorial003() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial003
+
 // tutorial004: several path parameters and query parameters.
+//
+//docs:start tutorial004
 func tutorial004() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/users/{user_id}/items/{item_id}", func(ctx context.Context, in struct {
@@ -118,7 +135,11 @@ func tutorial004() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial004
+
 // tutorial005: needy: str is a required query parameter.
+//
+//docs:start tutorial005
 func tutorial005() *fastapi.App {
 	type result struct {
 		ItemID string `json:"item_id"`
@@ -134,7 +155,11 @@ func tutorial005() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial005
+
 // tutorial006: needy: str (required), skip: int = 0, limit: int | None = None.
+//
+//docs:start tutorial006
 func tutorial006() *fastapi.App {
 	type result struct {
 		ItemID string `json:"item_id"`
@@ -153,6 +178,8 @@ func tutorial006() *fastapi.App {
 	}, fastapi.Name("read_user_item"))
 	return app
 }
+
+//docs:end tutorial006
 
 var tutorials = map[string]func() *fastapi.App{
 	"001": tutorial001, "002": tutorial002, "003": tutorial003, "004": tutorial004,

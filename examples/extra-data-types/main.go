@@ -37,6 +37,7 @@ import (
 //	    duration = end_datetime - start_process
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
+	//docs:start input
 	fastapi.Put(app, "/items/{item_id}", func(ctx context.Context, in struct {
 		ItemID        schema.UUID        `path:"item_id"`
 		StartDatetime time.Time          `body:""`
@@ -44,11 +45,14 @@ func tutorial001() *fastapi.App {
 		ProcessAfter  time.Duration      `body:""`
 		RepeatAt      *fastapi.TimeOfDay `body:""`
 	}) (any, error) {
+		//docs:end input
 		// Python cannot subtract a naive datetime from an aware one (TypeError, a 500).
 		if schema.IsNaive(in.StartDatetime) != schema.IsNaive(in.EndDatetime) {
 			return nil, errors.New("TypeError: can't subtract offset-naive and offset-aware datetimes")
 		}
+		//docs:start arithmetic
 		startProcess := in.StartDatetime.Add(in.ProcessAfter)
+		//docs:end arithmetic
 		// The result is a dict, which jsonable_encoder writes with isoformat() for the
 		// datetimes ("+00:00", not "Z") and total_seconds() for the timedeltas; an
 		// ordered object keeps the key order and gets the same conversions.

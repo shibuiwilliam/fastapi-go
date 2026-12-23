@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,7 +25,9 @@ import (
 	"time"
 )
 
-// The tests of the supervisor start real processes: the test binary runs again as a
+// The tests of the supervisor start real processes (so none of them is parallel: they
+// share the machine's clock-sensitive timing of health checks and the parent's signals, and
+// each takes a second or two anyway): the test binary runs again as a
 // program whose main is uvicorn.Main (see TestMain), which is what a worker is. They
 // are the process-level integration tests of P8-10. Windows has no supervisor.
 
@@ -77,6 +80,7 @@ type supervised struct {
 	addr string
 	url  string
 	w    *waiter
+	exe  string // the program to run; "" is this test binary
 }
 
 // startSupervisor starts the supervisor with --workers n and the extra arguments on a
@@ -95,7 +99,11 @@ func startSupervisor(t *testing.T, n int, env []string, args ...string) *supervi
 
 func (s *supervised) start(env, args []string) {
 	s.t.Helper()
-	s.cmd = exec.Command(os.Args[0], args...)
+	exe := s.exe
+	if exe == "" {
+		exe = os.Args[0]
+	}
+	s.cmd = exec.Command(exe, args...)
 	s.cmd.Env = append(append(os.Environ(), helperEnv+"="+helperWorkers), env...)
 	s.cmd.Stderr = s.logs
 	if err := s.cmd.Start(); err != nil {
@@ -697,5 +705,95 @@ func TestHealthDropsLateAnswers(t *testing.T) {
 	started, ok := p.health(5 * time.Second)
 	if !ok || !started || p.outstanding != 0 {
 		t.Errorf("started=%v ok=%v outstanding=%d", started, ok, p.outstanding)
+	}
+}
+
+// copyExe copies the test binary to dir/name (mode 0755) and returns the path.
+func copyExe(t *testing.T, dir, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A deploy replaces the executable while the supervisor runs. Respawn and SIGHUP must go
+// on working: on Linux with the image that is running (/proc/self/exe), elsewhere with the
+// file now at the path, and the supervisor says so.
+func TestSupervisorSurvivesTheExecutableBeingReplaced(t *testing.T) {
+	dir := t.TempDir()
+	path := copyExe(t, dir, "app")
+	host, port := freeAddr(t)
+	s := &supervised{t: t, logs: &syncBuf{}, addr: net.JoinHostPort(host, port), exe: path}
+	s.url = "http://" + s.addr
+	s.start(nil, []string{"--host", host, "--port", port, "--workers", "2"})
+	s.waitCount("Application startup complete.", 2)
+	old := s.pids(2)
+
+	// The deploy: a new file renamed over the old one (a new inode), and the old path
+	// removed first on Linux, where a deleted executable is what os.Executable trips on.
+	fresh := copyExe(t, dir, "app.new")
+	if runtime.GOOS == "linux" {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(fresh, path); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := syscall.Kill(old[0], syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	s.waitCount("Application startup complete.", 3)
+	if err := s.cmd.Process.Signal(syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+	s.waitCount("Application startup complete.", 5)
+	eventually(t, 30*time.Second, "every worker to be replaced", func() bool {
+		for _, p := range s.pids(2) {
+			if slices.Contains(old, p) {
+				return false
+			}
+		}
+		return true
+	}, s.logs)
+	warned := strings.Contains(s.logs.String(), "has been replaced since the supervisor started")
+	if runtime.GOOS == "linux" && warned {
+		t.Errorf("a warning on Linux, where the supervisor's own image is run:\n%s", s.logs.String())
+	}
+	if runtime.GOOS != "linux" && !warned {
+		t.Errorf("no warning that the executable was replaced:\n%s", s.logs.String())
+	}
+	if strings.Contains(s.logs.String(), "Could not start a worker") {
+		t.Errorf("a worker could not be started:\n%s", s.logs.String())
+	}
+}
+
+// A worker that is stopped (SIGSTOP) cannot act on SIGTERM; the supervisor continues it
+// and the shutdown does not wait for the kill limit.
+func TestSupervisorStopsAStoppedWorker(t *testing.T) {
+	s := startSupervisor(t, 2, nil)
+	pids := s.pids(2)
+	if err := syscall.Kill(pids[0], syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := s.stop(syscall.SIGTERM); err != nil {
+		t.Errorf("exit: %v", err)
+	}
+	// The limit is 35 s; a worker that was continued stops within moments.
+	if d := time.Since(start); d > 12*time.Second {
+		t.Errorf("the shutdown took %v", d)
+	}
+	for _, pid := range pids {
+		if alive(pid) {
+			t.Errorf("worker %d is still there", pid)
+		}
 	}
 }

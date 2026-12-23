@@ -90,9 +90,10 @@ func (r *wsRegistry) shutdown() {
 	}
 }
 
-// wait returns when every goodbye has finished, or when force is closed (a forced exit
-// does not wait for the peers; the goroutines still end by themselves).
-func (r *wsRegistry) wait(force <-chan struct{}) {
+// wait returns when every goodbye has finished, or when stop is closed (the graceful
+// timeout, or a forced exit: neither waits for the peers; the goroutines still end by
+// themselves, within the close timeout of their connections).
+func (r *wsRegistry) wait(stop <-chan struct{}) {
 	done := make(chan struct{})
 	go func() { // ends when the goodbyes have
 		r.wg.Wait()
@@ -100,7 +101,7 @@ func (r *wsRegistry) wait(force <-chan struct{}) {
 	}()
 	select {
 	case <-done:
-	case <-force:
+	case <-stop:
 	}
 }
 

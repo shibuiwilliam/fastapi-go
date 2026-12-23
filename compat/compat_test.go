@@ -1,6 +1,8 @@
 package compat_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"os"
@@ -101,9 +103,14 @@ func TestHarnessAgainstFirstStepsGolden(t *testing.T) {
 	if c == nil {
 		t.Fatal("first-steps/001 case missing")
 	}
-	// The OpenAPI document is served verbatim, so this passes only if the
-	// golden file round-trips through the comparison (including key order).
-	golden.Run(t, c, firstStepsReference(c.OpenAPI))
+	// The OpenAPI document is served as FastAPI writes it (the golden file without
+	// its indentation), so this passes only if the golden file round-trips through
+	// the comparison (key order and bytes included).
+	var wire bytes.Buffer
+	if err := json.Compact(&wire, c.OpenAPI); err != nil {
+		t.Fatal(err)
+	}
+	golden.Run(t, c, firstStepsReference(wire.Bytes()))
 
 	// And the facts the reference sources dictate (fastapi/routing.py,
 	// starlette/routing.py), so that a broken generator cannot pass silently.
@@ -146,7 +153,7 @@ func TestNoOrphanGolden(t *testing.T) {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		if d.Name() != "responses.json" && d.Name() != "openapi.json" {
+		if d.Name() != "responses.json" && d.Name() != "openapi.json" && d.Name() != "openapi.sha256" {
 			t.Errorf("%s: unexpected file in the golden directory", path)
 			return nil
 		}
@@ -165,7 +172,7 @@ func TestNoOrphanGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name := range dirs {
-		for _, f := range []string{"responses.json", "openapi.json"} {
+		for _, f := range []string{"responses.json", "openapi.json", "openapi.sha256"} {
 			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(name), f)); err != nil {
 				t.Errorf("golden of %q lacks %s", name, f)
 			}
@@ -233,6 +240,17 @@ func TestSourcesExist(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(docsSrc, filepath.FromSlash(c.Scenario.Source)+".py")); err != nil {
 			t.Errorf("case %s: source %q: %v", c.Name, c.Scenario.Source, err)
+		}
+	}
+}
+
+// TestEveryCaseHasOpenAPIBytes checks that the golden of every case holds the
+// digest of the bytes FastAPI served for its OpenAPI document, so that golden.Check
+// compares the document byte for byte (key order, number spelling, escaping).
+func TestEveryCaseHasOpenAPIBytes(t *testing.T) {
+	for _, c := range loadAll(t) {
+		if len(c.OpenAPIWireSHA256) != 64 {
+			t.Errorf("case %s: no openapi.sha256 (regenerate the golden files with `make compat`)", c.Name)
 		}
 	}
 }

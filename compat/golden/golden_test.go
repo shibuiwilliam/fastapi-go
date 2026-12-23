@@ -1,6 +1,8 @@
 package golden_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"io"
@@ -554,5 +556,32 @@ func TestBodyParts(t *testing.T) {
 	}
 	if string(got) != "a\r\n\xff\x00xyxyxy" {
 		t.Errorf("the request body = %q", got)
+	}
+}
+
+func TestCheckComparesOpenAPIBytes(t *testing.T) {
+	t.Parallel()
+	root := writeCase(t, pseudoOpenAPI)
+	sum := sha256.Sum256([]byte(pseudoOpenAPI))
+	sha := filepath.Join(root, "testdata", "golden", "pseudo", "openapi.sha256")
+	if err := os.WriteFile(sha, []byte(hex.EncodeToString(sum[:])+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := golden.LoadCase(root, "pseudo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.OpenAPIWireSHA256 == "" {
+		t.Fatal("openapi.sha256 not loaded")
+	}
+	if diffs := golden.Check(c, pseudoApp(pseudoOpenAPI)); len(diffs) != 0 {
+		t.Errorf("identical bytes: %q", diffs)
+	}
+	// The same document as JSON, written with spaces: equal for the JSON
+	// comparison, different bytes.
+	spaced := `{"openapi": "3.1.0", "info": {"title": "FastAPI", "version": "0.1.0"}, "paths": {}}`
+	diffs := golden.Check(c, pseudoApp(spaced))
+	if len(diffs) != 1 || !strings.Contains(diffs[0], "the bytes differ") {
+		t.Errorf("spaced: %q", diffs)
 	}
 }

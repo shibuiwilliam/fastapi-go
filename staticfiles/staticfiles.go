@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/internal/fspath"
 )
 
 // Option configures a Handler.
@@ -331,22 +331,9 @@ func lookup(fsyses []fs.FS, name string) (*found, error) {
 	return nil, nil
 }
 
-// isNotFound reports whether err says the name does not lead to a file: it
-// does not exist, a component is not a directory, the name or a link chain is
-// too long, the name is not valid in the file system (EILSEQ: invalid UTF-8 on
-// macOS), or (os.Root) a symlink points out of the directory.
-func isNotFound(err error) bool {
-	switch {
-	case errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrInvalid),
-		errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.ENAMETOOLONG), errors.Is(err, syscall.ELOOP),
-		errors.Is(err, syscall.EILSEQ):
-		return true
-	}
-	// os has no exported values for these errors of os.Root (the second one is
-	// what platforms without openat report for a file in the middle of a path).
-	msg := err.Error()
-	return strings.Contains(msg, "path escapes from parent") || strings.HasSuffix(msg, "not a directory")
-}
+// isNotFound reports whether err says the name does not lead to a file (see
+// fspath.IsNotFound).
+func isNotFound(err error) bool { return fspath.IsNotFound(err) }
 
 // fileResponse is a FileResponse of f with the stat that was already made
 // (Starlette: FileResponse(full_path, stat_result=...)).

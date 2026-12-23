@@ -17,6 +17,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/openapi"
+	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
 // The golden test of the OpenAPI generator (P4-02): testdata/openapi_golden.json.gz holds
@@ -306,9 +307,361 @@ func ptrOf[T any](v T) *T { return &v }
 
 func resp(m map[string]core.ResponseSpec) core.Option { return core.Responses(m) }
 
+// MessageEventType is the str Enum of the no_schema_split case (its name is the schema name).
+type MessageEventType string
+
+func (MessageEventType) EnumValues() []any {
+	return []any{MessageEventType("alpha"), MessageEventType("beta")}
+}
+
+// ogCustomString is Annotated[str, WithJsonSchema({"type": "string", "format": "custom"})]. (The
+// tests/test_custom_schema_fields.py field is Annotated[str | None, WithJsonSchema(...)]: pydantic
+// replaces the whole nullable schema, where a Go *T with a JSONSchemaer T is anyOf [T, null], so
+// the case uses the required form.)
+type ogCustomString string
+
+func (ogCustomString) JSONSchema(schema.Mode) map[string]any {
+	return map[string]any{"type": "string", "format": "custom"}
+}
+
+// ogExampleFields is the Item of the schema_extra_examples case: its json_schema_extra is
+// {"example": {...}} (the old OpenAPI 3.0 keyword, which json_schema_extra can still write).
+type ogExampleFields struct {
+	Data string `json:"data"`
+}
+
+func (ogExampleFields) JSONSchemaExtra(schema.Mode) map[string]any {
+	return map[string]any{"example": map[string]any{"data": "Data in schema_extra"}}
+}
+
+// ogCustomFields holds the members and json_schema_extra of the Item of the
+// custom_schema_fields case; the case embeds it in a local type Item, so that
+// the schema is named Item and the method is promoted.
+type ogCustomFields struct {
+	Name        string         `json:"name"`
+	Description ogCustomString `json:"description"`
+}
+
+func (ogCustomFields) JSONSchemaExtra(schema.Mode) map[string]any {
+	return map[string]any{"x-something-internal": map[string]any{"level": 4}}
+}
+
+// The response classes and the dependencies of the include_router_levels case: a class with a media
+// type, and a dependency without parameters.
+type (
+	ogLevel0 struct{ responses.JSONResponse }
+	ogLevel1 struct{ responses.JSONResponse }
+	ogLevel2 struct{ responses.JSONResponse }
+	ogLevel3 struct{ responses.JSONResponse }
+	ogLevel4 struct{ responses.JSONResponse }
+	ogLevel5 struct{ responses.JSONResponse }
+	ogDep0   struct{}
+	ogDep1   struct{}
+	ogDep2   struct{}
+	ogDep3   struct{}
+	ogDep4   struct{}
+	ogDep5   struct{}
+)
+
+func ogLevelClass(n string) responses.ResponseClassInfo {
+	mt := "application/x-level-" + n
+	return responses.ResponseClassInfo{
+		MediaType: mt,
+		Render: func(status int, content any) (responses.Responder, error) {
+			return &responses.JSONResponse{StatusCode: status, Content: content, MediaType: mt}, nil
+		},
+	}
+}
+
+func (ogLevel0) ResponseClass() responses.ResponseClassInfo { return ogLevelClass("0") }
+func (ogLevel1) ResponseClass() responses.ResponseClassInfo { return ogLevelClass("1") }
+func (ogLevel2) ResponseClass() responses.ResponseClassInfo { return ogLevelClass("2") }
+func (ogLevel3) ResponseClass() responses.ResponseClassInfo { return ogLevelClass("3") }
+func (ogLevel4) ResponseClass() responses.ResponseClassInfo { return ogLevelClass("4") }
+func (ogLevel5) ResponseClass() responses.ResponseClassInfo { return ogLevelClass("5") }
+
+// ogUniqueApp builds the apps of tests/test_generate_unique_id_function.py (their routes return
+// list[Item] and document a 404 with list[Message]): which generate_unique_id_function wins at
+// each level.
+func ogUniqueApp(variant string) *core.App {
+	type Item struct {
+		Name  string  `json:"name"`
+		Price float64 `json:"price"`
+	}
+	type Message struct {
+		Title       string `json:"title"`
+		Description string `json:"description"`
+	}
+	type in struct {
+		Item1 Item `body:""`
+		Item2 Item `body:""`
+	}
+	uid := func(prefix string) core.Option {
+		return core.GenerateUniqueID(func(rc core.RouteContext) string { return prefix + "_" + rc.Name })
+	}
+	notFound := resp(map[string]core.ResponseSpec{"404": {Model: reflect.TypeFor[[]Message]()}})
+	post := func(r core.Registrar, path, name string, opts ...core.RouteOption) {
+		add[in, []Item](r, "POST", path, name, append([]core.RouteOption{notFound}, opts...)...)
+	}
+	a := core.New(uid("foo"))
+	switch variant {
+	case "router", "include":
+		router := core.NewRouter(uid("bar"))
+		post(a, "/", "post_root")
+		post(router, "/router", "post_router")
+		if variant == "include" {
+			a.IncludeRouter(router, uid("baz"))
+		} else {
+			a.IncludeRouter(router)
+		}
+	case "subrouter":
+		router, sub := core.NewRouter(), core.NewRouter(uid("bar"))
+		post(a, "/", "post_root")
+		post(router, "/router", "post_router")
+		post(sub, "/subrouter", "post_subrouter")
+		router.IncludeRouter(sub)
+		a.IncludeRouter(router, uid("baz"))
+	case "route":
+		router := core.NewRouter(uid("bar"))
+		post(a, "/", "post_root", uid("baz"))
+		post(router, "/router", "post_router", uid("baz"))
+		post(router, "/router2", "post_router2")
+		a.IncludeRouter(router)
+	case "callback":
+		cb := core.NewRouter(uid("bar"))
+		post(cb, "/post-callback", "post_callback", uid("baz"))
+		post(a, "/", "post_root", uid("baz"), core.Callbacks(cb))
+		post(a, "/tocallback", "post_with_callback", core.Callbacks(cb))
+	}
+	return a
+}
+
 // ---- the apps ----------------------------------------------------------------------
 
 var ogApps = map[string]func() *core.App{
+	"tuples": func() *core.App {
+		type ItemGroup struct {
+			Items [][2]string `json:"items"`
+		}
+		type Coordinate struct {
+			X float64 `json:"x"`
+			Y float64 `json:"y"`
+		}
+		a := core.New()
+		add[struct {
+			ItemGroup ItemGroup `body:""`
+		}, any](a, "POST", "/model-with-tuple/", "post_model_with_tuple")
+		add[struct {
+			Square [2]Coordinate `body:""`
+		}, any](a, "POST", "/tuple-of-models/", "post_tuple_of_models")
+		add[struct {
+			Values [2]int `form:"values"`
+		}, any](a, "POST", "/tuple-form/", "hello")
+		return a
+	},
+	"duplicate_models": func() *core.App {
+		type Model struct{}
+		type Model2 struct {
+			A Model `json:"a"`
+		}
+		type Model3 struct {
+			C Model  `json:"c"`
+			D Model2 `json:"d"`
+		}
+		a := core.New()
+		add[none, Model3](a, "GET", "/", "f")
+		return a
+	},
+	"servers": func() *core.App {
+		a := core.New(core.Servers(
+			openapi.Server{URL: "/", Description: "Default, relative server"},
+			openapi.Server{URL: "http://staging.localhost.tiangolo.com:8000", Description: "Staging but actually localhost still"},
+			openapi.Server{URL: "https://prod.example.com"},
+		))
+		add[none, any](a, "GET", "/foo", "foo")
+		return a
+	},
+	"no_schema_split": func() *core.App {
+		type MessageEvent struct {
+			EventType MessageEventType `json:"event_type" default:"alpha"`
+			Output    string           `json:"output"`
+		}
+		type MessageOutput struct {
+			Body   string         `json:"body" default:""`
+			Events []MessageEvent `json:"events" default:"[]"`
+		}
+		type Message struct {
+			Input  string        `json:"input"`
+			Output MessageOutput `json:"output"`
+		}
+		a := core.New(core.Title("Minimal FastAPI App"), core.Version("1.0.0"))
+		add[struct {
+			InputMessage string `query:"input_message"`
+		}, Message](a, "POST", "/messages", "create_message")
+		return a
+	},
+	"custom_schema_fields": func() *core.App {
+		type Item struct{ ogCustomFields }
+		a := core.New()
+		add[none, Item](a, "GET", "/foo", "foo")
+		return a
+	},
+	"union_bodies": func() *core.App {
+		type Item struct {
+			Name *string `json:"name"`
+		}
+		type OtherItem struct {
+			Price int `json:"price"`
+		}
+		type FirstItem struct {
+			Value string `json:"value" enum:"first"`
+			Price int    `json:"price"`
+		}
+		type SecondItem struct {
+			Value string  `json:"value" enum:"other"`
+			Price float64 `json:"price"`
+		}
+		a := core.New()
+		add[struct {
+			Item schema.Union2[OtherItem, Item] `body:""`
+		}, any](a, "POST", "/items/", "save_union_body")
+		add[struct {
+			Item schema.Union2[FirstItem, SecondItem] `body:"" discriminator:"value"`
+			Q    string                               `query:"q" description:"Query string"`
+		}, map[string]any](a, "POST", "/discriminated/", "save_union_body_discriminator")
+		return a
+	},
+	"schema_extra_examples": func() *core.App {
+		type Item struct{ ogExampleFields }
+		a := core.New()
+		add[struct {
+			Item Item `body:""`
+		}, any](a, "POST", "/schema_extra/", "schema_extra")
+		add[struct {
+			Item Item `body:"" examples:"[{\"data\": \"Data in Body examples, example1\"}, {\"data\": \"Data in Body examples, example2\"}]"`
+		}, any](a, "POST", "/examples/", "examples")
+		add[struct {
+			ItemID string `path:"item_id" examples:"[\"item_1\",\"item_2\"]"`
+		}, any](a, "GET", "/path_examples/{item_id}", "path_examples")
+		add[struct {
+			Data *string `query:"data" examples:"[\"query1\",\"query2\"]"`
+		}, any](a, "GET", "/query_examples/", "query_examples")
+		add[struct {
+			Data *string `header:"data" examples:"[\"header1\",\"header2\"]"`
+		}, any](a, "GET", "/header_examples/", "header_examples")
+		add[struct {
+			Data *string `cookie:"data" examples:"[\"cookie1\",\"cookie2\"]"`
+		}, any](a, "GET", "/cookie_examples/", "cookie_examples")
+		return a
+	},
+	"include_router_levels": func() *core.App {
+		// tests/test_include_router_defaults_overrides.py: the same router, with and without the
+		// options of its include, at six levels.
+		cb := make([]*core.APIRouter, 6)
+		cb[0], cb[1], cb[2], cb[3], cb[4], cb[5] = core.NewRouter(), core.NewRouter(), core.NewRouter(), core.NewRouter(), core.NewRouter(), core.NewRouter()
+		add[struct {
+			Level0 string `query:"level0"`
+		}, any](cb[0], "GET", "/", "callback0")
+		add[struct {
+			Level1 string `query:"level1"`
+		}, any](cb[1], "GET", "/", "callback1")
+		add[struct {
+			Level2 string `query:"level2"`
+		}, any](cb[2], "GET", "/", "callback2")
+		add[struct {
+			Level3 string `query:"level3"`
+		}, any](cb[3], "GET", "/", "callback3")
+		add[struct {
+			Level4 string `query:"level4"`
+		}, any](cb[4], "GET", "/", "callback4")
+		add[struct {
+			Level5 string `query:"level5"`
+		}, any](cb[5], "GET", "/", "callback5")
+		a := core.New(
+			core.Dependencies(di.Dep[ogDep0]()),
+			resp(map[string]core.ResponseSpec{"400": {Description: "Client error level 0"}, "500": {Description: "Server error level 0"}}),
+			core.ResponseClass[ogLevel0](),
+			core.Callbacks(cb[0]),
+		)
+		core.Provide(a, func(context.Context, struct{}) (ogDep0, error) { return ogDep0{}, nil })
+		core.Provide(a, func(context.Context, struct{}) (ogDep1, error) { return ogDep1{}, nil })
+		core.Provide(a, func(context.Context, struct{}) (ogDep2, error) { return ogDep2{}, nil })
+		core.Provide(a, func(context.Context, struct{}) (ogDep3, error) { return ogDep3{}, nil })
+		core.Provide(a, func(context.Context, struct{}) (ogDep4, error) { return ogDep4{}, nil })
+		core.Provide(a, func(context.Context, struct{}) (ogDep5, error) { return ogDep5{}, nil })
+
+		router2Override := core.NewRouter(
+			core.Prefix("/level2"), core.Tags("level2a", "level2b"), core.Dependencies(di.Dep[ogDep2]()),
+			resp(map[string]core.ResponseSpec{"402": {Description: "Client error level 2"}, "502": {Description: "Server error level 2"}}),
+			core.ResponseClass[ogLevel2](), core.Callbacks(cb[2]), core.Deprecated(true),
+		)
+		router2Default := core.NewRouter()
+		router4Override := core.NewRouter(
+			core.Prefix("/level4"), core.Tags("level4a", "level4b"), core.Dependencies(di.Dep[ogDep4]()),
+			resp(map[string]core.ResponseSpec{"404": {Description: "Client error level 4"}, "504": {Description: "Server error level 4"}}),
+			core.ResponseClass[ogLevel4](), core.Callbacks(cb[4]), core.Deprecated(true),
+		)
+		router4Default := core.NewRouter()
+
+		type level1In struct {
+			Level1 string `query:"level1"`
+		}
+		type level3In struct {
+			Level3 string `query:"level3"`
+		}
+		type level5In struct {
+			Level5 string `query:"level5"`
+		}
+		route1 := []core.RouteOption{
+			core.Tags("path1a", "path1b"),
+			resp(map[string]core.ResponseSpec{"401": {Description: "Client error level 1"}, "501": {Description: "Server error level 1"}}),
+			core.Deprecated(true), core.Callbacks(cb[1]), core.Dependencies(di.Dep[ogDep1]()), core.ResponseClass[ogLevel1](),
+		}
+		route3 := []core.RouteOption{
+			core.Tags("path3a", "path3b"),
+			resp(map[string]core.ResponseSpec{"403": {Description: "Client error level 3"}, "503": {Description: "Server error level 3"}}),
+			core.Deprecated(true), core.Callbacks(cb[3]), core.Dependencies(di.Dep[ogDep3]()), core.ResponseClass[ogLevel3](),
+		}
+		route5 := []core.RouteOption{
+			core.Tags("path5a", "path5b"),
+			resp(map[string]core.ResponseSpec{"405": {Description: "Client error level 5"}, "505": {Description: "Server error level 5"}}),
+			core.Deprecated(true), core.Callbacks(cb[5]), core.Dependencies(di.Dep[ogDep5]()), core.ResponseClass[ogLevel5](),
+		}
+		add[level1In, any](a, "GET", "/override1", "path1_override", route1...)
+		add[level1In, any](a, "GET", "/default1", "path1_default")
+		add[level3In, any](router2Override, "GET", "/override3", "path3_override_router2_override", route3...)
+		add[level3In, any](router2Override, "GET", "/default3", "path3_default_router2_override")
+		add[level3In, any](router2Default, "GET", "/override3", "path3_override_router2_default", route3...)
+		add[level3In, any](router2Default, "GET", "/default3", "path3_default_router2_default")
+		add[level5In, any](router4Override, "GET", "/override5", "path5_override_router4_override", route5...)
+		add[level5In, any](router4Override, "GET", "/default5", "path5_default_router4_override")
+		add[level5In, any](router4Default, "GET", "/override5", "path5_override_router4_default", route5...)
+		add[level5In, any](router4Default, "GET", "/default5", "path5_default_router4_default")
+
+		include3 := []core.IncludeOption{
+			core.Prefix("/level3"), core.Tags("level3a", "level3b"), core.Dependencies(di.Dep[ogDep3]()),
+			resp(map[string]core.ResponseSpec{"403": {Description: "Client error level 3"}, "503": {Description: "Server error level 3"}}),
+			core.ResponseClass[ogLevel3](), core.Callbacks(cb[3]),
+		}
+		include1 := []core.IncludeOption{
+			core.Prefix("/level1"), core.Tags("level1a", "level1b"), core.Dependencies(di.Dep[ogDep1]()),
+			resp(map[string]core.ResponseSpec{"401": {Description: "Client error level 1"}, "501": {Description: "Server error level 1"}}),
+			core.ResponseClass[ogLevel1](), core.Callbacks(cb[1]),
+		}
+		router2Override.IncludeRouter(router4Override, include3...)
+		router2Override.IncludeRouter(router4Default, include3...)
+		router2Override.IncludeRouter(router4Override)
+		router2Override.IncludeRouter(router4Default)
+		router2Default.IncludeRouter(router4Override, include3...)
+		router2Default.IncludeRouter(router4Default, include3...)
+		router2Default.IncludeRouter(router4Override)
+		router2Default.IncludeRouter(router4Default)
+		a.IncludeRouter(router2Override, include1...)
+		a.IncludeRouter(router2Default, include1...)
+		a.IncludeRouter(router2Override)
+		a.IncludeRouter(router2Default)
+		return a
+	},
 	"basic": func() *core.App {
 		a := core.New()
 		add[none, any](a, "GET", "/", "root")
@@ -1015,6 +1368,11 @@ var ogApps = map[string]func() *core.App{
 		add[in, any](a, "PATCH", "/patch-body/", "patch_body")
 		return a
 	},
+	"unique_id_router":    func() *core.App { return ogUniqueApp("router") },
+	"unique_id_include":   func() *core.App { return ogUniqueApp("include") },
+	"unique_id_subrouter": func() *core.App { return ogUniqueApp("subrouter") },
+	"unique_id_route":     func() *core.App { return ogUniqueApp("route") },
+	"unique_id_callback":  func() *core.App { return ogUniqueApp("callback") },
 	"unique_id": func() *core.App {
 		a := core.New(core.GenerateUniqueID(func(rc core.RouteContext) string { return rc.Tags[0] + "-" + rc.Name }))
 		add[struct {

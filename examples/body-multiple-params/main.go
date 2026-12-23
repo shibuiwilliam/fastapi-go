@@ -20,6 +20,8 @@ import (
 //	    description: str | None = None
 //	    price: float
 //	    tax: float | None = None
+//
+//docs:start item
 type Item struct {
 	Name        string   `json:"name"`
 	Description *string  `json:"description"`
@@ -27,15 +29,21 @@ type Item struct {
 	Tax         *float64 `json:"tax"`
 }
 
+//docs:end item
+
 // User is the pydantic model
 //
 //	class User(BaseModel):
 //	    username: str
 //	    full_name: str | None = None
+//
+//docs:start user
 type User struct {
 	Username string  `json:"username"`
 	FullName *string `json:"full_name"`
 }
+
+//docs:end user
 
 // tutorial001: a path parameter with validation, an optional query parameter
 // and an optional body.
@@ -46,6 +54,8 @@ type User struct {
 //
 // The result is a dict (item_id, then q, then item), written as a struct so
 // that the key order is the Python one.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	type result struct {
 		ItemID int    `json:"item_id"`
@@ -67,9 +77,13 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002: two body parameters. With more than one body field the body is
 // embedded: {"item": {...}, "user": {...}}. The keys are the snake_case field
 // names, or the names given in the body tags.
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	type result struct {
 		ItemID int  `json:"item_id"`
@@ -87,8 +101,12 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002
+
 // tutorial003: a singular value in the body (importance: Annotated[int, Body()])
 // next to two models.
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	type result struct {
 		ItemID     int  `json:"item_id"`
@@ -108,7 +126,11 @@ func tutorial003() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial003
+
 // tutorial004: importance: Annotated[int, Body(gt=0)] and a query parameter.
+//
+//docs:start tutorial004
 func tutorial004() *fastapi.App {
 	type result struct {
 		ItemID     int    `json:"item_id"`
@@ -134,8 +156,12 @@ func tutorial004() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial004
+
 // tutorial005: a single body parameter embedded under its name
 // (item: Annotated[Item, Body(embed=True)]), so the body is {"item": {...}}.
+//
+//docs:start tutorial005
 func tutorial005() *fastapi.App {
 	type result struct {
 		ItemID int  `json:"item_id"`
@@ -150,6 +176,10 @@ func tutorial005() *fastapi.App {
 	}, fastapi.Name("update_item"))
 	return app
 }
+
+//docs:end tutorial005
+
+//docs:start typed
 
 // UpdateItemIn is tutorial004's input as a named type, which is how larger
 // applications usually declare it: the handler can then be a named function
@@ -183,6 +213,8 @@ func typed() *fastapi.App {
 	fastapi.Put(app, "/items/{item_id}", updateItem) // name "update_item"
 	return app
 }
+
+//docs:end typed
 
 // tutorials maps the tutorial number to its app. A "-non-an" entry is the same
 // tutorial written without Annotated (docs_src/.../tutorialNNN_non_an.py; there

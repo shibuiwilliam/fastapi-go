@@ -89,7 +89,13 @@ func run(h http.Handler, cfg Config) (os.Signal, error) {
 		srv.worker = true
 		// The supervisor's pings are answered from the start (uvicorn: always_pong),
 		// and its disappearance is the first signal: a graceful shutdown.
-		go w.serveHealth(srv.Started(), cancel)
+		// An orphan (the supervisor is gone) shuts down gracefully, and is forced out when
+		// that takes longer than a supervisor would have allowed.
+		limit := shutdownLimit(cfg)
+		go w.serveHealth(srv.Started(), func() {
+			cancel()
+			time.AfterFunc(limit, srv.ForceExit) // a timer, not a goroutine: it ends with the process
+		})
 	}
 	done := make(chan struct{})
 	var (
@@ -127,6 +133,20 @@ func run(h http.Handler, cfg Config) (os.Signal, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	return last, err
+}
+
+// shutdownLimit is how long a process may take to stop after it was asked to, before it
+// is killed: the graceful timeout (30 s when there is none, 0 when it is "0 seconds")
+// and 5 s more, so that the server's own timeout always fires first.
+func shutdownLimit(c Config) time.Duration {
+	grace := c.TimeoutGracefulShutdown
+	switch {
+	case grace == 0:
+		grace = 30 * time.Second
+	case grace < 0:
+		grace = 0
+	}
+	return grace + 5*time.Second
 }
 
 // newRunLogger builds the logger of a run from the prepared Config: the
@@ -400,8 +420,8 @@ func (s *Server) serve(ctx context.Context) error {
 		cancelBase() // cancels the request contexts (uvicorn: task.cancel)
 		srv.Close()
 	}
+	guard.wsReg.wait(shutCtx.Done()) // ends with the graceful timeout and a forced exit
 	stopShut()
-	guard.wsReg.wait(force)
 	if !serveDone {
 		<-serveErr
 	}

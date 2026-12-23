@@ -246,6 +246,10 @@ func (e *routeEntry) resolveAs(mode resolveMode, prefix string, parents ...commo
 		name:    e.name,
 		common:  e.common,
 	}
+	if e.kind == routeFrontend {
+		// _join_frontend_paths: the frontend path "/" is the prefix itself.
+		rr.path = joinFrontendPaths(prefix, e.path)
+	}
 	if e.kind != routeRaw {
 		// A raw route is a Starlette Route: it takes only the prefix from the
 		// levels above it (FastAPI's include copies it with the prefixed path, its

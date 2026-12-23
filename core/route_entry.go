@@ -33,6 +33,10 @@ const (
 	// routeHost is an http.Handler served for a host pattern (Starlette: Host);
 	// the pattern is in path. See mount.go.
 	routeHost
+	// routeFrontend is a static frontend build (FastAPI: _FrontendRouteGroup's
+	// _FrontendRoute), served as a low-priority route. path is the frontend path,
+	// where "/" is the whole site. See frontend.go.
+	routeFrontend
 )
 
 func (k routeKind) String() string {
@@ -49,6 +53,8 @@ func (k routeKind) String() string {
 		return "mount"
 	case routeHost:
 		return "host"
+	case routeFrontend:
+		return "frontend"
 	}
 	return "unknown"
 }
@@ -137,6 +143,9 @@ type routeEntry struct {
 
 	// handler is the http.Handler of a routeMount or routeHost entry (see mount.go).
 	handler http.Handler
+
+	// frontend is the build of a routeFrontend entry (see frontend.go).
+	frontend *frontendRoute
 }
 
 // label identifies the route in error messages: "GET /items/{item_id}".
@@ -150,6 +159,8 @@ func (e *routeEntry) label() string {
 		return "Mount " + e.path
 	case routeHost:
 		return "Host " + e.path
+	case routeFrontend:
+		return "Frontend " + e.path
 	}
 	return strings.Join(e.methods, ",") + " " + e.path
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start app
 type created struct {
 	Name string `json:"name"`
 }
@@ -29,11 +30,21 @@ func newApp(status int) *fastapi.App {
 	return app
 }
 
+//docs:end app
+
 // tutorial001: status_code=201.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App { return newApp(201) }
 
+//docs:end tutorial001
+
 // tutorial002: status_code=status.HTTP_201_CREATED.
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App { return newApp(http.StatusCreated) }
+
+//docs:end tutorial002
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002}
 

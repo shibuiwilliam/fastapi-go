@@ -19,6 +19,8 @@ import (
 //	@app.post("/login/")
 //	async def login(username: Annotated[str, Form()], password: Annotated[str, Form()]):
 //	    return {"username": username}
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/login/", func(ctx context.Context, in struct {
@@ -30,10 +32,14 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002 is a boolean form field with a default (HTML checkboxes send
 // nothing when unchecked):
 //
 //	async def update_preferences(subscribe: Annotated[bool, Form()] = False)
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/preferences/", func(ctx context.Context, in struct {
@@ -43,6 +49,8 @@ func tutorial002() *fastapi.App {
 	}, fastapi.Name("update_preferences"))
 	return app
 }
+
+//docs:end tutorial002
 
 // tutorials maps the tutorial number to its app; a "-non-an" twin is the same
 // tutorial written without Annotated, which is the same app in Go.

@@ -45,7 +45,7 @@ func ProxyHeadersForwardedAllowIPs(s string) ProxyHeadersOption {
 // of the request from the X-Forwarded-For and X-Forwarded-Proto headers of a trusted proxy
 // (uvicorn: uvicorn.middleware.proxy_headers.ProxyHeadersMiddleware, the
 // implementation of --proxy-headers and --forwarded-allow-ips). The logic lives in
-// internal/proxyheaders, which the uvicorn package is to use as well (P8-09), so that the two
+// internal/proxyheaders, which the uvicorn package uses as well, so that the two
 // behave the same.
 //
 // When the peer of the connection (Request.Client, the RemoteAddr of the server) is

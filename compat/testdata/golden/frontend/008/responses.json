@@ -1,0 +1,457 @@
+[
+  {
+    "name": "no-token",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "91"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bad-token",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "bad token"
+      }
+    }
+  },
+  {
+    "name": "ok-index",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"3818145de6cf0ce30ef4b63f7751d3ba\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ],
+      "x-mark": [
+        "include"
+      ],
+      "x-stamp": [
+        "app"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html>\n<head><title>Frontend</title></head>\n<body><div id=\"app\"></div><script src=\"/assets/app.js\"></script></body>\n</html>\n"
+    }
+  },
+  {
+    "name": "ok-file",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ],
+      "x-mark": [
+        "include"
+      ],
+      "x-stamp": [
+        "app"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "console.log('app');\n"
+    }
+  },
+  {
+    "name": "ok-head-file",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ],
+      "x-mark": [
+        "include"
+      ],
+      "x-stamp": [
+        "app"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "ok-range",
+    "status": 206,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "7"
+      ],
+      "content-range": [
+        "bytes 0-6/20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ],
+      "x-mark": [
+        "include"
+      ],
+      "x-stamp": [
+        "app"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "console"
+    }
+  },
+  {
+    "name": "ok-conditional",
+    "status": 304,
+    "headers": {
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "x-mark": [
+        "include"
+      ],
+      "x-stamp": [
+        "app"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "ok-redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/private/guide/?token=ok"
+      ],
+      "x-mark": [
+        "include"
+      ],
+      "x-stamp": [
+        "app"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "ok-prefix-redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/private/?token=ok"
+      ],
+      "x-mark": [
+        "include"
+      ],
+      "x-stamp": [
+        "app"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "ok-missing",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "ok-missing-nav",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"3818145de6cf0ce30ef4b63f7751d3ba\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ],
+      "x-mark": [
+        "include"
+      ],
+      "x-stamp": [
+        "app"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html>\n<head><title>Frontend</title></head>\n<body><div id=\"app\"></div><script src=\"/assets/app.js\"></script></body>\n</html>\n"
+    }
+  },
+  {
+    "name": "no-token-missing-nav",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "91"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "token"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bad-token-missing",
+    "status": 401,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "bad token"
+      }
+    }
+  },
+  {
+    "name": "post-no-dependencies",
+    "status": 405,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "post-missing-no-dependencies",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "public-file",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ],
+      "x-stamp": [
+        "app"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "console.log('app');\n"
+    }
+  },
+  {
+    "name": "public-missing-nav",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"3818145de6cf0ce30ef4b63f7751d3ba\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ],
+      "x-stamp": [
+        "app"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html>\n<head><title>Frontend</title></head>\n<body><div id=\"app\"></div><script src=\"/assets/app.js\"></script></body>\n</html>\n"
+    }
+  },
+  {
+    "name": "public-post",
+    "status": 405,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "outside",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  }
+]

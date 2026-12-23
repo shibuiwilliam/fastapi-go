@@ -31,16 +31,20 @@ import (
 //	async def create_upload_file(file: UploadFile)
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
+	//docs:start bytes-file
 	fastapi.Post(app, "/files/", func(ctx context.Context, in struct {
 		File []byte `file:"file"`
 	}) (any, error) {
 		return map[string]any{"file_size": len(in.File)}, nil
 	}, fastapi.Name("create_file"))
+	//docs:end bytes-file
+	//docs:start upload-file
 	fastapi.Post(app, "/uploadfile/", func(ctx context.Context, in struct {
 		File *fastapi.UploadFile `file:"file"`
 	}) (any, error) {
 		return map[string]any{"filename": in.File.Filename}, nil
 	}, fastapi.Name("create_upload_file"))
+	//docs:end upload-file
 	return app
 }
 
@@ -48,6 +52,8 @@ func tutorial001() *fastapi.App {
 //
 //	async def create_file(file: Annotated[bytes | None, File()] = None)
 //	async def create_upload_file(file: UploadFile | None = None)
+//
+//docs:start tutorial001-02
 func tutorial00102() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/files/", func(ctx context.Context, in struct {
@@ -69,9 +75,13 @@ func tutorial00102() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001-02
+
 // tutorial001_03: additional metadata (the description tag).
 //
 //	file: Annotated[bytes, File(description="A file read as bytes")]
+//
+//docs:start tutorial001-03
 func tutorial00103() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/files/", func(ctx context.Context, in struct {
@@ -87,10 +97,14 @@ func tutorial00103() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001-03
+
 // tutorial002: multiple file uploads (the file field repeated in the form).
 //
 //	files: Annotated[list[bytes], File()]
 //	files: list[UploadFile]
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/files/", func(ctx context.Context, in struct {
@@ -115,7 +129,11 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002
+
 // uploadForms is the HTML page of tutorials 002 and 003.
+//
+//docs:start upload-forms
 func uploadForms(ctx context.Context, _ struct{}) (fastapi.Responder, error) {
 	content := `
 <body>
@@ -132,7 +150,11 @@ func uploadForms(ctx context.Context, _ struct{}) (fastapi.Responder, error) {
 	return fastapi.NewHTMLResponse(200, content), nil
 }
 
+//docs:end upload-forms
+
 // tutorial003: the same with descriptions (the description tag).
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/files/", func(ctx context.Context, in struct {
@@ -156,6 +178,10 @@ func tutorial003() *fastapi.App {
 	fastapi.Get(app, "/", uploadForms, fastapi.Name("main"))
 	return app
 }
+
+//docs:end tutorial003
+
+//docs:start save-upload
 
 // SaveUpload copies f into dir and returns the path it wrote.
 //
@@ -181,6 +207,10 @@ func SaveUpload(dir string, f *fastapi.UploadFile) (string, error) {
 	return path, out.Close()
 }
 
+//docs:end save-upload
+
+//docs:start save-app
+
 // saveApp saves uploads to dir. For a route that takes uploads, also bound what
 // an unauthenticated client can make the server hold: the form is parsed before
 // the dependencies run, and each file takes memory (up to 1 MiB) or a temporary
@@ -198,6 +228,8 @@ func saveApp(dir string) *fastapi.App {
 	}, fastapi.Name("save_upload"), fastapi.MaxFormFiles(1), fastapi.MaxFormFields(10))
 	return app
 }
+
+//docs:end save-app
 
 // tutorials maps the tutorial number to its app; a "-non-an" twin is the same
 // tutorial written without Annotated, which is the same app in Go.

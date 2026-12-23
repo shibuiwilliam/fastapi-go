@@ -1,0 +1,115 @@
+{
+ "description": "Dependencies of the app, the router and the include run for the frontend; they set headers",
+ "requests": [
+  {
+   "name": "no-token",
+   "method": "GET",
+   "path": "/private/"
+  },
+  {
+   "name": "bad-token",
+   "method": "GET",
+   "path": "/private/?token=bad"
+  },
+  {
+   "name": "ok-index",
+   "method": "GET",
+   "path": "/private/?token=ok"
+  },
+  {
+   "name": "ok-file",
+   "method": "GET",
+   "path": "/private/assets/app.js?token=ok"
+  },
+  {
+   "name": "ok-head-file",
+   "method": "HEAD",
+   "path": "/private/assets/app.js?token=ok"
+  },
+  {
+   "name": "ok-range",
+   "method": "GET",
+   "path": "/private/assets/app.js?token=ok",
+   "headers": {
+    "Range": "bytes=0-6"
+   }
+  },
+  {
+   "name": "ok-conditional",
+   "method": "GET",
+   "path": "/private/assets/app.js?token=ok",
+   "headers": {
+    "If-None-Match": "\"774e28ab81fe9645100baa188188d827\""
+   }
+  },
+  {
+   "name": "ok-redirect",
+   "method": "GET",
+   "path": "/private/guide?token=ok"
+  },
+  {
+   "name": "ok-prefix-redirect",
+   "method": "GET",
+   "path": "/private?token=ok"
+  },
+  {
+   "name": "ok-missing",
+   "method": "GET",
+   "path": "/private/nothing?token=ok"
+  },
+  {
+   "name": "ok-missing-nav",
+   "method": "GET",
+   "path": "/private/nothing?token=ok",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "no-token-missing-nav",
+   "method": "GET",
+   "path": "/private/nothing",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "bad-token-missing",
+   "method": "GET",
+   "path": "/private/nothing?token=bad"
+  },
+  {
+   "name": "post-no-dependencies",
+   "method": "POST",
+   "path": "/private/assets/app.js"
+  },
+  {
+   "name": "post-missing-no-dependencies",
+   "method": "POST",
+   "path": "/private/nothing"
+  },
+  {
+   "name": "public-file",
+   "method": "GET",
+   "path": "/public/assets/app.js"
+  },
+  {
+   "name": "public-missing-nav",
+   "method": "GET",
+   "path": "/public/nothing",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "public-post",
+   "method": "POST",
+   "path": "/public/assets/app.js"
+  },
+  {
+   "name": "outside",
+   "method": "GET",
+   "path": "/assets/app.js"
+  }
+ ]
+}

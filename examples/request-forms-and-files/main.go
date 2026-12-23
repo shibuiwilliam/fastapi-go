@@ -26,11 +26,17 @@ import (
 //	    return {"file_size": len(file), "token": token, "fileb_content_type": fileb.content_type}
 //
 // The dict is a struct, so that its keys keep their order.
+//
+//docs:start result
 type result struct {
 	FileSize         int     `json:"file_size"`
 	Token            string  `json:"token"`
 	FilebContentType *string `json:"fileb_content_type"`
 }
+
+//docs:end result
+
+//docs:start new-app
 
 func newApp(opts ...fastapi.AppOption) *fastapi.App {
 	app := fastapi.New(opts...)
@@ -48,13 +54,18 @@ func newApp(opts ...fastapi.AppOption) *fastapi.App {
 	return app
 }
 
+//docs:end new-app
+
 // tutorials maps the tutorial number to its app; "001-non-an" is the same
 // tutorial written without Annotated, which is the same app in Go.
 var tutorials = map[string]func() *fastapi.App{
 	"001": func() *fastapi.App { return newApp() }, "001-non-an": func() *fastapi.App { return newApp() },
 }
 
+//docs:start main
 func main() {
 	// At most 5 files and 10 text fields in a request, each text field at most 4 KiB.
 	uvicorn.Main(newApp(fastapi.MaxFormFiles(5), fastapi.MaxFormFields(10), fastapi.MaxFormPartSize(4096)))
 }
+
+//docs:end main

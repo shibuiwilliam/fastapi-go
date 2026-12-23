@@ -22,6 +22,8 @@ type Token string
 
 // User is the pydantic model of the tutorial. The optional members are pointers, which
 // are null in the JSON when they are not set (FastAPI: `email: str | None = None`).
+//
+//docs:start user
 type User struct {
 	Username string  `json:"username"`
 	Email    *string `json:"email"`
@@ -29,8 +31,12 @@ type User struct {
 	Disabled *bool   `json:"disabled"`
 }
 
+//docs:end user
+
 // CurrentUser is the user provided by getCurrentUser. It is a named type of its own
 // because dependencies are keyed by type.
+//
+//docs:start current-user
 type CurrentUser User
 
 func fakeDecodeToken(token Token) User {
@@ -38,28 +44,39 @@ func fakeDecodeToken(token Token) User {
 	return User{Username: string(token) + "fakedecoded", Email: &email, FullName: &fullName}
 }
 
+//docs:end current-user
+
 // getCurrentUser is
 //
 //	async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
 //	    user = fake_decode_token(token)
 //	    return user
+//
+//docs:start get-current-user
 func getCurrentUser(ctx context.Context, in struct {
 	Token Token `depends:""`
 }) (CurrentUser, error) {
 	return CurrentUser(fakeDecodeToken(in.Token)), nil
 }
 
+//docs:end get-current-user
+
 // readUsersMe is
 //
 //	@app.get("/users/me")
 //	async def read_users_me(current_user: Annotated[User, Depends(get_current_user)]):
 //	    return current_user
+//
+//docs:start read-users-me
 func readUsersMe(ctx context.Context, in struct {
 	CurrentUser CurrentUser `depends:""`
 }) (any, error) {
 	return in.CurrentUser, nil
 }
 
+//docs:end read-users-me
+
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{TokenURL: "token"})
@@ -67,6 +84,8 @@ func newApp() *fastapi.App {
 	fastapi.Get(app, "/users/me", readUsersMe)
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/security-get-current-user to its app.
 var tutorials = withNonAnnotated(map[string]func() *fastapi.App{"002": newApp})

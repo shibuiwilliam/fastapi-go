@@ -25,15 +25,21 @@ import (
 //
 // A struct keeps the key order of the dict in the JSON, and a named type is what
 // identifies the dependency (the Python function identifies it).
+//
+//docs:start commons-type
 type CommonParameters struct {
 	Q     *string `json:"q"`
 	Skip  int     `json:"skip"`
 	Limit int     `json:"limit"`
 }
 
+//docs:end commons-type
+
 // commonParameters is
 //
 //	async def common_parameters(q: str | None = None, skip: int = 0, limit: int = 100)
+//
+//docs:start provider
 func commonParameters(ctx context.Context, in struct {
 	Q     *string `query:"q"`
 	Skip  int     `query:"skip" default:"0"`
@@ -42,20 +48,28 @@ func commonParameters(ctx context.Context, in struct {
 	return CommonParameters(in), nil
 }
 
+//docs:end provider
+
 // CommonsDep is tutorial001_02's
 //
 //	CommonsDep = Annotated[dict, Depends(common_parameters)]
 //
 // a name for the dependency's type that the path operations share.
+//
+//docs:start alias
 type CommonsDep = CommonParameters
 
 type commonsIn struct {
 	Commons CommonsDep `depends:""`
 }
 
+//docs:end alias
+
 // newApp is tutorial001: the same dependency in two path operations. The handlers
 // return any: the Python functions have no return annotation, so the response
 // schema is empty.
+//
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Provide(app, commonParameters)
@@ -67,6 +81,8 @@ func newApp() *fastapi.App {
 	}, fastapi.Name("read_users"))
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/dependencies-index to its app.
 //

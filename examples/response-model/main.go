@@ -37,6 +37,8 @@ import (
 //	    price: float
 //	    tax: float | None = None
 //	    tags: list[str] = []
+//
+//docs:start item
 type Item struct {
 	Name        string   `json:"name"`
 	Description *string  `json:"description"`
@@ -45,10 +47,13 @@ type Item struct {
 	Tags        []string `json:"tags" default:"[]"`
 }
 
+//docs:end item
+
 // tutorial001: response_model=Item and response_model=list[Item] with a return
 // annotation of Any: the result is validated and filtered by the response model.
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
+	//docs:start tutorial001
 	fastapi.Post(app, "/items/", func(ctx context.Context, in struct {
 		Item Item `body:""`
 	}) (Item, error) {
@@ -57,6 +62,7 @@ func tutorial001() *fastapi.App {
 	fastapi.Get(app, "/items/", func(ctx context.Context, _ struct{}) ([]Item, error) {
 		return []Item{{Name: "Portal Gun", Price: 42.0}, {Name: "Plumbus", Price: 32.0}}, nil
 	}, fastapi.Name("read_items"))
+	//docs:end tutorial001
 	return app
 }
 
@@ -67,6 +73,8 @@ func tutorial001() *fastapi.App {
 //	    password: str
 //	    email: EmailStr
 //	    full_name: str | None = None
+//
+//docs:start user-in
 type UserIn struct {
 	Username string        `json:"username"`
 	Password string        `json:"password"`
@@ -74,39 +82,50 @@ type UserIn struct {
 	FullName *string       `json:"full_name"`
 }
 
+//docs:end user-in
+
 // UserOut is UserIn without the password (tutorial003; BaseUser of tutorial003_01
 // has the same members).
+//
+//docs:start user-out
 type UserOut struct {
 	Username string        `json:"username"`
 	Email    fastapi.Email `json:"email"`
 	FullName *string       `json:"full_name"`
 }
 
+//docs:end user-out
+
 // tutorial002: the password is sent back (the tutorial's warning).
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
+	//docs:start user-in-route
 	fastapi.Post(app, "/user/", func(ctx context.Context, in struct {
 		User UserIn `body:""`
 	}) (UserIn, error) {
 		return in.User, nil
 	}, fastapi.Name("create_user"))
+	//docs:end user-in-route
 	return app
 }
 
 // tutorial003: response_model=UserOut with the handler returning a UserIn.
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
+	//docs:start user-out-route
 	fastapi.Post(app, "/user/", func(ctx context.Context, in struct {
 		User UserIn `body:""`
 	}) (any, error) {
 		return in.User, nil
 	}, fastapi.Name("create_user"), fastapi.ResponseModel[UserOut]())
+	//docs:end user-out-route
 	return app
 }
 
 // tutorial003_01: the return annotation -> BaseUser while the value is a UserIn,
 // a subclass of BaseUser (an embedded struct in Go: the base members come first).
 func tutorial003_01() *fastapi.App {
+	//docs:start inherit
 	type BaseUser struct {
 		Username string        `json:"username"`
 		Email    fastapi.Email `json:"email"`
@@ -122,6 +141,7 @@ func tutorial003_01() *fastapi.App {
 	}) (any, error) {
 		return in.User, nil
 	}, fastapi.Name("create_user"), fastapi.ResponseModel[BaseUser]())
+	//docs:end inherit
 	return app
 }
 
@@ -129,6 +149,7 @@ func tutorial003_01() *fastapi.App {
 // is no response model.
 func tutorial003_02() *fastapi.App {
 	app := fastapi.New()
+	//docs:start responder
 	fastapi.Get(app, "/portal", func(ctx context.Context, in struct {
 		Teleport bool `query:"teleport" default:"false"`
 	}) (fastapi.Responder, error) {
@@ -137,15 +158,18 @@ func tutorial003_02() *fastapi.App {
 		}
 		return fastapi.NewJSONResponse(200, map[string]string{"message": "Here's your interdimensional portal."}), nil
 	}, fastapi.Name("get_portal"))
+	//docs:end responder
 	return app
 }
 
 // tutorial003_03: -> RedirectResponse.
 func tutorial003_03() *fastapi.App {
 	app := fastapi.New()
+	//docs:start redirect
 	fastapi.Get(app, "/teleport", func(ctx context.Context, _ struct{}) (*fastapi.RedirectResponse, error) {
 		return fastapi.NewRedirectResponse("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), nil
 	}, fastapi.Name("get_teleport"))
+	//docs:end redirect
 	return app
 }
 
@@ -156,6 +180,7 @@ func tutorial003_05() *fastapi.App {
 		Message string `json:"message"`
 	}
 	app := fastapi.New()
+	//docs:start any-result
 	fastapi.Get(app, "/portal", func(ctx context.Context, in struct {
 		Teleport bool `query:"teleport" default:"false"`
 	}) (any, error) {
@@ -164,6 +189,7 @@ func tutorial003_05() *fastapi.App {
 		}
 		return message{"Here's your interdimensional portal."}, nil
 	}, fastapi.Name("get_portal"))
+	//docs:end any-result
 	return app
 }
 
@@ -212,6 +238,7 @@ func tutorial004() *fastapi.App {
 	//	    tags: list[str] = []
 	//
 	// The Opt members remember whether the JSON had the key.
+	//docs:start unset-model
 	type Item struct {
 		Name        string                `json:"name"`
 		Description fastapi.Opt[string]   `json:"description"`
@@ -219,6 +246,7 @@ func tutorial004() *fastapi.App {
 		Tax         fastapi.Opt[float64]  `json:"tax" default:"10.5"`
 		Tags        fastapi.Opt[[]string] `json:"tags" default:"[]"`
 	}
+	//docs:end unset-model
 	var mu sync.Mutex
 	items := itemsOf[Item](map[string]string{
 		"foo": `{"name": "Foo", "price": 50.2}`,
@@ -226,9 +254,11 @@ func tutorial004() *fastapi.App {
 		"baz": `{"name": "Baz", "description": null, "price": 50.2, "tax": 10.5, "tags": []}`,
 	})
 	app := fastapi.New()
+	//docs:start unset-route
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in itemID) (Item, error) {
 		return lookup(&mu, items, in.ItemID)
 	}, fastapi.Name("read_item"), fastapi.ResponseModelExcludeUnset(true))
+	//docs:end unset-route
 	return app
 }
 
@@ -271,10 +301,12 @@ func tutorial005() *fastapi.App {
 		return item, nil
 	}
 	app := fastapi.New()
+	//docs:start include-exclude
 	fastapi.Get(app, "/items/{item_id}/name", get,
 		fastapi.Name("read_item_name"), fastapi.ResponseModelInclude("name", "description"))
 	fastapi.Get(app, "/items/{item_id}/public", get,
 		fastapi.Name("read_item_public_data"), fastapi.ResponseModelExclude("tax"))
+	//docs:end include-exclude
 	return app
 }
 

@@ -27,7 +27,10 @@ import (
 //     with a trailing slash added (or the trailing slashes removed) is tried and,
 //     if any route matches it (fully or partially), the answer is a 307 to that
 //     absolute URL, query included;
-//  4. else 404.
+//  4. else, for an HTTP request, the frontends (App.Frontend: low-priority routes,
+//     which are not in the list above): the one with the longest path that the path
+//     is below serves the request, whatever the method (frontend.go);
+//  5. else 404.
 //
 // A WebSocket handshake (Connection: Upgrade, Upgrade: websocket) is matched in
 // the WebSocket scope, in which only WebSocket routes and mounts take part and
@@ -57,6 +60,9 @@ const (
 	// itemHost serves every request of a host pattern (Starlette: Host). P2-12
 	// builds these.
 	itemHost
+	// itemFrontend is a static frontend build (frontend.go). It is not in the
+	// routing table: the dispatcher tries these last, see dispatcher.low.
+	itemFrontend
 )
 
 // dispatchItem is one entry of the router, in registration order.
@@ -85,6 +91,12 @@ type dispatchItem struct {
 	// "routes" of the mounted app); nil when the handler has none.
 	child urlReverser
 
+	// frontendPath is the path of an itemFrontend (the include prefixes and the
+	// router prefix applied; "/" for the whole site) and specificity its
+	// frontendSpecificity.
+	frontendPath string
+	specificity  int
+
 	// Computed by newDispatcher.
 	names []string // parameter names of the pattern
 	allow string   // the Allow header of the 405 of an itemRoute ("" when none)
@@ -97,6 +109,10 @@ type dispatcher struct {
 	seq             *routing.Sequence
 	items           []dispatchItem
 	redirectSlashes bool
+	// low are the frontends, the most specific path first (registration order among
+	// equals). They are tried when nothing in seq matched and redirect_slashes did not
+	// answer.
+	low []dispatchItem
 	// fastErrors lets notFound and methodNotAllowed write the response of the default
 	// HTTPException handler themselves instead of raising the exception (see
 	// App.fastErrors); set by App.assemble, false for a dispatcher used alone.
@@ -109,10 +125,20 @@ type dispatcher struct {
 // of the argument.
 func newDispatcher(items []dispatchItem, redirectSlashes bool) (*dispatcher, error) {
 	d := &dispatcher{
-		items:           slices.Clone(items),
 		redirectSlashes: redirectSlashes,
 		notFoundResp:    responses.NewResponse(http.StatusNotFound, []byte(`{"detail":"Not Found"}`), "application/json"),
 	}
+	for i := range items {
+		if items[i].kind == itemFrontend {
+			if items[i].handler == nil {
+				return nil, fmt.Errorf("fastapi: router item %d has no handler", i)
+			}
+			d.low = append(d.low, items[i])
+		} else {
+			d.items = append(d.items, items[i])
+		}
+	}
+	slices.SortStableFunc(d.low, func(a, b dispatchItem) int { return b.specificity - a.specificity })
 	var b routing.SequenceBuilder
 	for i := range d.items {
 		it := &d.items[i]
@@ -302,7 +328,24 @@ func (d *dispatcher) unmatched(w http.ResponseWriter, r *http.Request, ci *conni
 			return
 		}
 	}
+	if d.serveFrontend(w, r, path) {
+		return
+	}
 	d.notFound(w, r)
+}
+
+// serveFrontend serves r with the frontend that has the longest path of those that path
+// is below (Router._match_low_priority). It reports whether there was one.
+func (d *dispatcher) serveFrontend(w http.ResponseWriter, r *http.Request, path string) bool {
+	for i := range d.low {
+		it := &d.low[i]
+		if rest, ok := frontendRest(it.frontendPath, path); ok {
+			r.SetPathValue(frontendPathKey, rest)
+			it.handler.ServeHTTP(w, r)
+			return true
+		}
+	}
+	return false
 }
 
 // redirect answers 307 to the absolute URL of the request with path replaced

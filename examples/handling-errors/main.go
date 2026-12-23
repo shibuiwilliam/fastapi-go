@@ -26,6 +26,8 @@ var items = map[string]string{"foo": "The Foo Wrestlers"}
 //
 //	if item_id not in items:
 //	    raise HTTPException(status_code=404, detail="Item not found")
+//
+//docs:start read-item
 func readItem(ctx context.Context, in struct {
 	ItemID string `path:"item_id"`
 }) (any, error) {
@@ -35,6 +37,8 @@ func readItem(ctx context.Context, in struct {
 	}
 	return map[string]string{"item": item}, nil
 }
+
+//docs:end read-item
 
 // tutorial001: raise an HTTPException; the client gets {"detail": "Item not found"}.
 func tutorial001() *fastapi.App {
@@ -47,6 +51,8 @@ func tutorial001() *fastapi.App {
 //
 //	raise HTTPException(status_code=404, detail="Item not found",
 //	                    headers={"X-Error": "There goes my error"})
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items-header/{item_id}", func(ctx context.Context, in struct {
@@ -65,17 +71,25 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002
+
 // UnicornException is
 //
 //	class UnicornException(Exception):
 //	    def __init__(self, name: str):
 //	        self.name = name
+//
+//docs:start unicorn
 type UnicornException struct{ Name string }
 
 // Error implements error.
 func (e *UnicornException) Error() string { return "unicorn " + e.Name }
 
+//docs:end unicorn
+
 // tutorial003: a custom exception and its handler.
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ExceptionHandler(app, func(ctx context.Context, r *fastapi.Request, err *UnicornException) (fastapi.Responder, error) {
@@ -94,7 +108,11 @@ func tutorial003() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial003
+
 // readIntItem is the endpoint of tutorial004 and tutorial006.
+//
+//docs:start read-int-item
 func readIntItem(ctx context.Context, in struct {
 	ItemID int `path:"item_id"`
 }) (any, error) {
@@ -104,7 +122,11 @@ func readIntItem(ctx context.Context, in struct {
 	return map[string]int{"item_id": in.ItemID}, nil
 }
 
+//docs:end read-int-item
+
 // pyTuple is Python's repr of a location, for the message of tutorial004.
+//
+//docs:start py-tuple
 func pyTuple(loc schema.Loc) string {
 	parts := make([]string, len(loc))
 	for i, it := range loc {
@@ -120,8 +142,12 @@ func pyTuple(loc schema.Loc) string {
 	return "(" + strings.Join(parts, ", ") + ")"
 }
 
+//docs:end py-tuple
+
 // tutorial004: override the default handlers. The HTTPException handler also answers
 // the 404 and 405 of the router, as with Starlette's HTTPException handler.
+//
+//docs:start tutorial004
 func tutorial004() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ExceptionHandler(app, func(ctx context.Context, r *fastapi.Request, err *fastapi.HTTPException) (fastapi.Responder, error) {
@@ -138,19 +164,27 @@ func tutorial004() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial004
+
 // Item is the pydantic model
 //
 //	class Item(BaseModel):
 //	    title: str
 //	    size: int
+//
+//docs:start item-model
 type Item struct {
 	Title string `json:"title"`
 	Size  int    `json:"size"`
 }
 
+//docs:end item-model
+
 // tutorial005: use the RequestValidationError body in the response.
 //
 //	content=jsonable_encoder({"detail": exc.errors(), "body": exc.body})
+//
+//docs:start tutorial005
 func tutorial005() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ExceptionHandler(app, func(ctx context.Context, r *fastapi.Request, err *fastapi.RequestValidationError) (fastapi.Responder, error) {
@@ -173,7 +207,11 @@ func tutorial005() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial005
+
 // tutorial006: reuse the default handlers.
+//
+//docs:start tutorial006
 func tutorial006() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ExceptionHandler(app, func(ctx context.Context, r *fastapi.Request, err *fastapi.HTTPException) (fastapi.Responder, error) {
@@ -187,6 +225,8 @@ func tutorial006() *fastapi.App {
 	fastapi.Get(app, "/items/{item_id}", readIntItem, fastapi.Name("read_item"))
 	return app
 }
+
+//docs:end tutorial006
 
 var tutorials = map[string]func() *fastapi.App{
 	"001": tutorial001, "002": tutorial002, "003": tutorial003,

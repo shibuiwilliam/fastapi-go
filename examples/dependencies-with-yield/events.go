@@ -17,6 +17,8 @@ import (
 )
 
 // newEventApp returns an app that has a Tracer and the /log endpoint (left out of OpenAPI).
+//
+//docs:start event-app
 func newEventApp() (*fastapi.App, *Tracer) {
 	app := fastapi.New()
 	tr := &Tracer{}
@@ -28,6 +30,8 @@ func newEventApp() (*fastapi.App, *Tracer) {
 	}, fastapi.Name("read_log"), fastapi.IncludeInSchema(false))
 	return app, tr
 }
+
+//docs:end event-app
 
 // traceIn is the input of a provider that records its events.
 type traceIn struct {
@@ -128,6 +132,7 @@ func tutorial007Events() (*fastapi.App, *Tracer) {
 		}{in.N}, nil
 	}, fastapi.Name("validated"))
 	// a and b are one session: the dependency is cached for the request.
+	//docs:start twice
 	fastapi.Get(app, "/twice/", func(ctx context.Context, in struct {
 		Trace *Tracer `depends:""`
 		A     PlainDB `depends:""`
@@ -138,7 +143,9 @@ func tutorial007Events() (*fastapi.App, *Tracer) {
 			Same bool `json:"same"`
 		}{in.A.eventDB == in.B.eventDB}, nil
 	}, fastapi.Name("twice"))
+	//docs:end twice
 	// Depends(get_db, use_cache=False): another session.
+	//docs:start twice-nocache
 	fastapi.Get(app, "/twice-nocache/", func(ctx context.Context, in struct {
 		Trace *Tracer `depends:""`
 		A     PlainDB `depends:""`
@@ -149,6 +156,7 @@ func tutorial007Events() (*fastapi.App, *Tracer) {
 			Same bool `json:"same"`
 		}{in.A.eventDB == in.B.eventDB}, nil
 	}, fastapi.Name("twice_nocache"))
+	//docs:end twice-nocache
 	fastapi.Get(app, "/both/", func(ctx context.Context, in struct {
 		Trace *Tracer   `depends:""`
 		DB    PlainDB   `depends:""`
@@ -180,6 +188,8 @@ type (
 // started records "<name>:start" and returns the code after the yield, which records how
 // the dependency ended: "ok", or "error" when the request failed (the Python code catches
 // BaseException around the yield).
+//
+//docs:start started
 func started(t *Tracer, name string) fastapi.Cleanup {
 	t.Add(name + ":start")
 	return func(ctx context.Context, err error) error {
@@ -192,9 +202,12 @@ func started(t *Tracer, name string) fastapi.Cleanup {
 	}
 }
 
+//docs:end started
+
 // tutorial008Events is the chain of tutorial008 with endpoints that share, repeat and fail it.
 func tutorial008Events() (*fastapi.App, *Tracer) {
 	app, tr := newEventApp()
+	//docs:start chain
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, in traceIn) (ChainA, fastapi.Cleanup, error) {
 		return "A", started(in.Trace, "A"), nil
 	})
@@ -210,6 +223,7 @@ func tutorial008Events() (*fastapi.App, *Tracer) {
 	}) (ChainC, fastapi.Cleanup, error) {
 		return ChainC(string(in.B) + "C"), started(in.Trace, "C"), nil
 	})
+	//docs:end chain
 	// A dependency that raises before its yield: dependency_a has started, and exits with the error.
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, in struct {
 		Trace *Tracer `depends:""`
@@ -316,6 +330,8 @@ type Other string
 
 // withEvents registers a dependency with yield that records "<name>:start" and
 // "<name>:exit" (try/finally: the exit does not look at the error).
+//
+//docs:start with-events
 func withEvents[T ~string](app *fastapi.App, name string, v T) {
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, in traceIn) (T, fastapi.Cleanup, error) {
 		in.Trace.Add(name + ":start")
@@ -326,6 +342,8 @@ func withEvents[T ~string](app *fastapi.App, name string, v T) {
 	})
 }
 
+//docs:end with-events
+
 // tutorial008eEvents is tutorial008e with the function scope and the request scope side
 // by side, and with errors, streaming and background tasks.
 func tutorial008eEvents() (*fastapi.App, *Tracer) {
@@ -334,6 +352,7 @@ func tutorial008eEvents() (*fastapi.App, *Tracer) {
 	withEvents(app, "other", Other("Morty"))
 
 	// route registers GET path with a handler that records "handler" and returns what do returns.
+	//docs:start scope-routes
 	type in1 = struct {
 		Trace    *Tracer  `depends:""`
 		Username Username `depends:"scope=function"`
@@ -349,6 +368,7 @@ func tutorial008eEvents() (*fastapi.App, *Tracer) {
 		in.Trace.Add("handler")
 		return string(in.Username), nil
 	}, fastapi.Name("get_user_me_request"))
+	//docs:end scope-routes
 	fastapi.Get(app, "/users/me/request-explicit", func(ctx context.Context, in struct {
 		Trace    *Tracer  `depends:""`
 		Username Username `depends:"scope=request"`
@@ -408,6 +428,7 @@ func tutorial008eEvents() (*fastapi.App, *Tracer) {
 		in.Trace.Add("handler")
 		return stream(in.Trace), nil
 	}, fastapi.Name("get_user_me_stream_request"))
+	//docs:start background-route
 	fastapi.Get(app, "/users/me/background", func(ctx context.Context, in struct {
 		Trace      *Tracer `depends:""`
 		Background *fastapi.BackgroundTasks
@@ -417,6 +438,7 @@ func tutorial008eEvents() (*fastapi.App, *Tracer) {
 		in.Background.AddTask(func(context.Context) error { in.Trace.Add("task"); return nil })
 		return string(in.Username), nil
 	}, fastapi.Name("get_user_me_background"))
+	//docs:end background-route
 	fastapi.Get(app, "/users/me/background-function", func(ctx context.Context, in struct {
 		Trace      *Tracer `depends:""`
 		Background *fastapi.BackgroundTasks
@@ -521,6 +543,7 @@ type PerRequest string
 func tutorial010cEvents() (*fastapi.App, *Tracer) {
 	app, tr := newEventApp()
 	var created int
+	//docs:start lifespan
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, in traceIn) (*Client, fastapi.Cleanup, error) {
 		created++
 		in.Trace.Add("client:start")
@@ -537,6 +560,7 @@ func tutorial010cEvents() (*fastapi.App, *Tracer) {
 			return nil
 		}, nil
 	})
+	//docs:end lifespan
 	fastapi.Get(app, "/client", func(ctx context.Context, in struct {
 		Trace  *Tracer `depends:""`
 		Client *Client `depends:""`

@@ -33,6 +33,8 @@ import (
 //	    price: float
 //	    tax: float | None = None
 //	    tags: set[str] = set()
+//
+//docs:start item-model
 type Item struct {
 	Name        string              `json:"name"`
 	Description *string             `json:"description"`
@@ -41,20 +43,31 @@ type Item struct {
 	Tags        fastapi.Set[string] `json:"tags" default:"[]"`
 }
 
+//docs:end item-model
+
+//docs:start create-item
 func createItem(ctx context.Context, in struct {
 	Item Item `body:""`
 }) (Item, error) {
 	return in.Item, nil
 }
 
+//docs:end create-item
+
 // tutorial001: status_code=status.HTTP_201_CREATED.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/items/", createItem, fastapi.Name("create_item"), fastapi.Status(http.StatusCreated))
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002: tags.
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/items/", createItem, fastapi.Name("create_item"), fastapi.Tags("items"))
@@ -67,14 +80,22 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002
+
 // Tags is the Python Enum used as tags (tutorial002b). The members are plain
 // strings in Go: Tags("items").
+//
+//docs:start tag-constants
 const (
 	tagItems = "items"
 	tagUsers = "users"
 )
 
+//docs:end tag-constants
+
 // tutorial002b: tags=[Tags.items].
+//
+//docs:start tutorial002b
 func tutorial002b() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, _ struct{}) (any, error) {
@@ -86,7 +107,11 @@ func tutorial002b() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002b
+
 // tutorial003: summary and description.
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/items/", createItem, fastapi.Name("create_item"),
@@ -95,8 +120,12 @@ func tutorial003() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial003
+
 // docstring is the docstring of create_item in tutorials 004 and 005, as
 // FastAPI's inspect.cleandoc leaves it.
+//
+//docs:start docstring
 const docstring = `Create an item with all the information:
 
 - **name**: each item must have a name
@@ -105,7 +134,11 @@ const docstring = `Create an item with all the information:
 - **tax**: if the item doesn't have tax, you can omit this
 - **tags**: a set of unique tag strings for this item`
 
+//docs:end docstring
+
 // tutorial004: the description comes from the docstring.
+//
+//docs:start tutorial004
 func tutorial004() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/items/", createItem, fastapi.Name("create_item"),
@@ -113,7 +146,11 @@ func tutorial004() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial004
+
 // tutorial005: response_description.
+//
+//docs:start tutorial005
 func tutorial005() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/items/", createItem, fastapi.Name("create_item"),
@@ -122,7 +159,11 @@ func tutorial005() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial005
+
 // tutorial006: deprecated=True.
+//
+//docs:start tutorial006
 func tutorial006() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, _ struct{}) (any, error) {
@@ -136,6 +177,8 @@ func tutorial006() *fastapi.App {
 	}, fastapi.Name("read_elements"), fastapi.Tags("items"), fastapi.Deprecated(true))
 	return app
 }
+
+//docs:end tutorial006
 
 var tutorials = map[string]func() *fastapi.App{
 	"001": tutorial001, "002": tutorial002, "002b": tutorial002b, "003": tutorial003,

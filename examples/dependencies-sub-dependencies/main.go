@@ -20,16 +20,26 @@ import (
 
 // Query is what query_extractor returns, q. A named type identifies the dependency; ""
 // stands for None, which query_or_cookie_extractor treats the same (`if not q`).
+//
+//docs:start query-type
 type Query string
+
+//docs:end query-type
 
 // QueryOrCookie is what query_or_cookie_extractor returns: the query, or the cookie
 // (which may be None).
+//
+//docs:start cookie-type
 type QueryOrCookie struct{ Value *string }
+
+//docs:end cookie-type
 
 // queryExtractor is
 //
 //	def query_extractor(q: str | None = None):
 //	    return q
+//
+//docs:start query-extractor
 func queryExtractor(ctx context.Context, in struct {
 	Q *string `query:"q"`
 }) (Query, error) {
@@ -38,6 +48,8 @@ func queryExtractor(ctx context.Context, in struct {
 	}
 	return Query(*in.Q), nil
 }
+
+//docs:end query-extractor
 
 // queryOrCookieExtractor is
 //
@@ -48,6 +60,8 @@ func queryExtractor(ctx context.Context, in struct {
 //	    if not q:
 //	        return last_query
 //	    return q
+//
+//docs:start cookie-extractor
 func queryOrCookieExtractor(ctx context.Context, in struct {
 	Q         Query   `depends:""`
 	LastQuery *string `cookie:"last_query"`
@@ -59,7 +73,11 @@ func queryOrCookieExtractor(ctx context.Context, in struct {
 	return QueryOrCookie{&q}, nil
 }
 
+//docs:end cookie-extractor
+
 // newApp is tutorial005 (and tutorial005_non_an).
+//
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Provide(app, queryExtractor)
@@ -73,6 +91,8 @@ func newApp() *fastapi.App {
 	}, fastapi.Name("read_query"))
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/dependencies-sub-dependencies to its app.
 // 100-error-order is not a tutorial file (error_order.go).

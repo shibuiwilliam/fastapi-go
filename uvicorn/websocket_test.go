@@ -2,6 +2,7 @@ package uvicorn
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -531,4 +532,29 @@ func TestWSConfigFromConfig(t *testing.T) {
 	if cfg.MaxMessageSize != 5 || cfg.MaxQueue != 2 || cfg.PingInterval != 0 || cfg.PingTimeout != 0 || cfg.Deflate {
 		t.Errorf("explicit: %+v", cfg)
 	}
+}
+
+// wait also ends when the graceful timeout does (its channel closes): a peer that does not
+// answer cannot keep the server past it.
+func TestWebSocketShutdownWaitEndsWithTheGracefulTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		o := newOutcome()
+		g := wsGuard(t, Config{WSPingInterval: -1}, o)
+		client, br, _ := serveWS(t, g)
+		synctest.Wait()
+		g.wsReg.shutdown()
+		if f, err := readFrame(br); err != nil || closeCode(f) != 1012 {
+			t.Fatalf("frame %+v err %v", f, err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		start := time.Now()
+		g.wsReg.wait(ctx.Done())
+		if d := time.Since(start); d != 3*time.Second {
+			t.Errorf("waited %v, want 3s", d)
+		}
+		client.Close() // the goodbye goroutine ends with the connection
+		synctest.Wait()
+		<-o.done
+	})
 }

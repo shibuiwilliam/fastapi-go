@@ -37,8 +37,10 @@ type Lifespan interface {
 // *ConfigError before the server listens); HTTP/2 is on with Config.HTTP2 or
 // when the handler implements HTTP2Requirer. With Workers > 1 the process is a
 // supervisor that runs the program again as its workers (see Config.Workers);
-// Reload is not implemented yet and makes Run return an error; the WS* options are
-// ignored until they land.
+// Reload is not implemented yet and makes Run return an error. The WS* options are
+// in force: they configure every WebSocket connection (ping interval and timeout,
+// maximum size, queue, permessage-deflate), WS "none" declines the upgrade, and
+// a graceful shutdown closes the connections of *fastapi.WebSocket with 1012.
 //
 // The proxy headers are on (NoProxyHeaders turns them off): X-Forwarded-For and
 // X-Forwarded-Proto of a peer in ForwardedAllowIPs (default 127.0.0.1 and ::1)

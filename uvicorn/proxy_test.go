@@ -274,3 +274,17 @@ func TestPeerHost(t *testing.T) {
 		}
 	}
 }
+
+// With --ws none the upgrade is declined, so the request is HTTP and its scheme is the one
+// X-Forwarded-Proto says, not the ws form.
+func TestProxyHeadersWithWSNoneKeepTheHTTPScheme(t *testing.T) {
+	rec := &scopeRecorder{}
+	r, _ := runWithAccessLog(t, rec, Config{WS: "none"})
+	getWith(t, r.url+"/ws", map[string][]string{
+		"Upgrade": {"websocket"}, "Connection": {"Upgrade"}, "X-Forwarded-Proto": {"https"},
+	})
+	if got := rec.last(t); got.ws || got.scheme != "https" {
+		t.Errorf("handler saw %+v, want an HTTP request with scheme https", got)
+	}
+	stopRun(t, r)
+}

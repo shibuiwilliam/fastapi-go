@@ -4,6 +4,7 @@ package fastapi
 
 import (
 	"context"
+	"io/fs"
 	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/core"
@@ -530,6 +531,68 @@ func MaxFormPartSize(n int64) Option {
 // resolved from its own settings, then the App's.
 func SafeLimits() AppOption {
 	return core.SafeLimits()
+}
+
+// FrontendSource is where the files of a frontend build are. Make one with
+// FrontendDir or FrontendFS; the zero value is invalid.
+type FrontendSource = core.FrontendSource
+
+// FrontendDir serves the build in the operating-system directory dir (FastAPI:
+// directory=). The directory is read at every request, so a new build that replaces
+// it is served at once. Symbolic links are followed only while they stay inside dir
+// (FastAPI: follow_symlink=False); everything in dir is served, dotfiles included.
+func FrontendDir(dir string) FrontendSource {
+	return core.FrontendDir(dir)
+}
+
+// FrontendFS serves the build in fsys, for example an embed.FS narrowed with fs.Sub
+// to the directory of the build. Files without a modification time (an embed.FS)
+// get the time the frontend was registered.
+func FrontendFS(fsys fs.FS) FrontendSource {
+	return core.FrontendFS(fsys)
+}
+
+// FrontendFallback says what a frontend answers for a path that is not a file of the
+// build (FastAPI: the fallback argument).
+//
+// See [core.FrontendFallback] for the methods.
+type FrontendFallback = core.FrontendFallback
+
+const (
+	// FallbackAuto (the default; FastAPI: "auto") answers with 404.html and status 404
+	// when the build has one, else with index.html when the request is a navigation
+	// request and the build has an index.html, else with the plain 404.
+	FallbackAuto = core.FallbackAuto
+	// FallbackIndexHTML (FastAPI: "index.html") answers a navigation request with
+	// index.html and status 200, as a single page application needs, and any other
+	// request with 404. A navigation request is one whose Accept header includes
+	// text/html or application/xhtml+xml with a quality other than 0.
+	FallbackIndexHTML = core.FallbackIndexHTML
+	// Fallback404HTML (FastAPI: "404.html") answers with 404.html and status 404.
+	Fallback404HTML = core.Fallback404HTML
+	// FallbackNone (FastAPI: fallback=None) answers a path that is not a file with
+	// the plain 404.
+	FallbackNone = core.FallbackNone
+)
+
+// FrontendOption configures Frontend.
+type FrontendOption = core.FrontendOption
+
+// WithFallback sets what the frontend answers for a path that is not a file of the
+// build (FastAPI: fallback=; the default is FallbackAuto).
+func WithFallback(f FrontendFallback) FrontendOption {
+	return core.WithFallback(f)
+}
+
+// CheckFrontendDir sets whether Build checks that the build exists (FastAPI:
+// check_dir=): the directory must exist and an explicit fallback (FallbackIndexHTML,
+// Fallback404HTML) must be a file of it. Without this option FastAPI's "auto" applies:
+// the check is skipped, with a warning when the directory is missing, if the
+// environment variable FASTAPI_ENV is "development" (the frontend is built by another
+// process while the server runs), and made otherwise. A directory that is not there when a
+// request needs it is a server error either way.
+func CheckFrontendDir(on bool) FrontendOption {
+	return core.CheckFrontendDir(on)
 }
 
 // Prefix sets a path prefix (FastAPI: APIRouter(prefix=), include_router(prefix=)).

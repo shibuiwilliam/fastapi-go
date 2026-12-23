@@ -55,6 +55,8 @@ func (v *VerifyKey) Resolve(ctx context.Context) error {
 }
 
 // newApp is tutorial012 (and tutorial012_non_an).
+//
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New(fastapi.Dependencies(fastapi.Dep[VerifyToken](), fastapi.Dep[VerifyKey]()))
 	fastapi.Get(app, "/items/", func(ctx context.Context, _ struct{}) (any, error) {
@@ -65,6 +67,8 @@ func newApp() *fastapi.App {
 	}, fastapi.Name("read_users"))
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/dependencies-global-dependencies to its app.
 var tutorials = withNonAnnotated(map[string]func() *fastapi.App{"012": newApp})

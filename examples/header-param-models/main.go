@@ -35,6 +35,8 @@ import (
 //
 // The header names are host, save-data, if-modified-since, traceparent and
 // x-tag; the JSON keys of the response are the snake_case names.
+//
+//docs:start model
 type CommonHeaders struct {
 	Host            string
 	SaveData        bool
@@ -43,18 +45,24 @@ type CommonHeaders struct {
 	XTag            []string `default:"[]"`
 }
 
+//docs:end model
+
 // tutorial001: headers: Annotated[CommonHeaders, Header()].
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
+	//docs:start route
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
 		Headers CommonHeaders `header:""`
 	}) (any, error) {
 		return in.Headers, nil
 	}, fastapi.Name("read_items"))
+	//docs:end route
 	return app
 }
 
 // ForbidCommonHeaders is CommonHeaders with model_config = {"extra": "forbid"}.
+//
+//docs:start forbid
 type ForbidCommonHeaders struct {
 	_               struct{} `extra:"forbid"`
 	Host            string
@@ -63,6 +71,8 @@ type ForbidCommonHeaders struct {
 	Traceparent     *string
 	XTag            []string `default:"[]"`
 }
+
+//docs:end forbid
 
 // tutorial002: extra="forbid": any other header is an extra_forbidden error.
 func tutorial002() *fastapi.App {
@@ -78,6 +88,8 @@ func tutorial002() *fastapi.App {
 // UnderscoreHeaders is CommonHeaders for Header(convert_underscores=False): the
 // header names keep their underscores (save_data, x_tag, ...). An explicit
 // json name is used as it is, so the same tags name the header and the key.
+//
+//docs:start underscore
 type UnderscoreHeaders struct {
 	Host            string   `json:"host"`
 	SaveData        bool     `json:"save_data"`
@@ -85,6 +97,8 @@ type UnderscoreHeaders struct {
 	Traceparent     *string  `json:"traceparent"`
 	XTag            []string `json:"x_tag" default:"[]"`
 }
+
+//docs:end underscore
 
 // tutorial003: Header(convert_underscores=False). Without a derived name (the
 // json tags are explicit) nothing is converted, which is the same declaration;
@@ -105,20 +119,26 @@ func tutorial003() *fastapi.App {
 //	class ClientHeaders(BaseModel):
 //	    x_client_name: str
 //	    x_client_version: str
+//
+//docs:start client
 type ClientHeaders struct {
 	XClientName    string
 	XClientVersion string
 }
 
+//docs:end client
+
 // tutorial004: client: Annotated[ClientHeaders | None, Header()] = None. The
 // model is only built when the request has at least one of its headers.
 func tutorial004() *fastapi.App {
 	app := fastapi.New()
+	//docs:start client-route
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
 		Client *ClientHeaders `header:""`
 	}) (any, error) {
 		return in.Client, nil
 	}, fastapi.Name("read_items"))
+	//docs:end client-route
 	return app
 }
 

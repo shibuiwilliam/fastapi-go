@@ -78,8 +78,12 @@ type pendingCleanup struct {
 
 // solver is the state of one request's solve.
 type solver struct {
-	ctx  context.Context
-	req  *Request
+	ctx context.Context
+	// req is what the parameters are bound from, and conn what a security scheme is
+	// given: the *Request of an HTTP route (both), or the *WebSocket of a WebSocket
+	// route (req is then its wsParams adapter). Both are nil at startup.
+	req  params.Request
+	conn HTTPConnection
 	body *params.RequestBody
 	// opts are the route-level binder options (EmbedBody, LenientContentType).
 	opts params.BindOptions
@@ -129,10 +133,18 @@ func (p *routePlan) solve(ctx context.Context, pg *planGraph, req *Request, iv *
 	if err != nil {
 		return params.BindResult{}, err
 	}
-	s := solver{ctx: ctx, req: req, body: body, opts: g.BindOptions(), life: p.app.lifespan.deps.Load(), gen: pg.gen}
+	s := solver{ctx: ctx, req: req, conn: req, body: body, opts: g.BindOptions(), life: p.app.lifespan.deps.Load(), gen: pg.gen}
 	// params takes the injected values as any: a nil pointer must stay a nil
 	// interface so that the field keeps its zero value.
 	s.inj.Request = req
+	return p.solveWith(&s, pg, iv)
+}
+
+// solveWith is the rest of solve, for the solver s that has its connection, body and
+// injected connection values set (an HTTP route: solve; a WebSocket route:
+// solveWebSocket).
+func (p *routePlan) solveWith(s *solver, pg *planGraph, iv *injectValues) (params.BindResult, error) {
+	g := pg.g
 	if iv.response != nil {
 		s.inj.Response = iv.response
 	}
@@ -169,7 +181,7 @@ func (p *routePlan) solve(ctx context.Context, pg *planGraph, req *Request, iv *
 	if err != nil {
 		return params.BindResult{}, err
 	}
-	return params.BindResult{In: in, Errs: s.errs, Body: body}, nil
+	return params.BindResult{In: in, Errs: s.errs, Body: s.body}, nil
 }
 
 // solveInput is solve_dependencies for the node n: its sub-dependencies, then its
@@ -300,7 +312,7 @@ func (s *solver) runNode(n *depgraph.Node, in reflect.Value) (reflect.Value, err
 	case depgraph.NodeSecurity:
 		// P6 connects the schemes; the call is made here. The scheme gets the
 		// request as its HTTPConnection (docs/design/api.md §5.4).
-		v, err := n.Prov.Sec.Authenticate(s.ctx, s.req)
+		v, err := n.Prov.Sec.Authenticate(s.ctx, s.conn)
 		if err != nil {
 			return reflect.Value{}, err
 		}

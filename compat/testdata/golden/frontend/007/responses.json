@@ -1,0 +1,698 @@
+[
+  {
+    "name": "api-get",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "10"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "id": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "api-post-405",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "api-post-405-nav",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "api-redirect-slash",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/api/slash/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "api-redirect-slash-query",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/api/slash/?a=1"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "api-slash",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "14"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "slash": true
+      }
+    }
+  },
+  {
+    "name": "api-path-param",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "thing_id": 42
+      }
+    }
+  },
+  {
+    "name": "api-path-param-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "151"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "path",
+              "thing_id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "api-missing",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "api-missing-nav",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"3818145de6cf0ce30ef4b63f7751d3ba\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html>\n<head><title>Frontend</title></head>\n<body><div id=\"app\"></div><script src=\"/assets/app.js\"></script></body>\n</html>\n"
+    }
+  },
+  {
+    "name": "route-shadows-file",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "dynamic": true
+      }
+    }
+  },
+  {
+    "name": "route-shadows-file-post",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "file-next-to-route",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "console.log('app');\n"
+    }
+  },
+  {
+    "name": "root-nav",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"3818145de6cf0ce30ef4b63f7751d3ba\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html>\n<head><title>Frontend</title></head>\n<body><div id=\"app\"></div><script src=\"/assets/app.js\"></script></body>\n</html>\n"
+    }
+  },
+  {
+    "name": "legacy-root-redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/legacy/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "legacy-index",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"3818145de6cf0ce30ef4b63f7751d3ba\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html>\n<head><title>Frontend</title></head>\n<body><div id=\"app\"></div><script src=\"/assets/app.js\"></script></body>\n</html>\n"
+    }
+  },
+  {
+    "name": "legacy-file",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "console.log('app');\n"
+    }
+  },
+  {
+    "name": "legacy-missing",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "legacy-missing-nav",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "legacy-post",
+    "status": 405,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "legacy-sibling",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "legacy-sibling-nav",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"3818145de6cf0ce30ef4b63f7751d3ba\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html>\n<head><title>Frontend</title></head>\n<body><div id=\"app\"></div><script src=\"/assets/app.js\"></script></body>\n</html>\n"
+    }
+  },
+  {
+    "name": "legacy-deep-v2",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"3818145de6cf0ce30ef4b63f7751d3ba\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html>\n<head><title>Frontend</title></head>\n<body><div id=\"app\"></div><script src=\"/assets/app.js\"></script></body>\n</html>\n"
+    }
+  },
+  {
+    "name": "v2-index",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"99c4974040b3f72bbe12330760448e51\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<h1>Guide</h1>\n"
+    }
+  },
+  {
+    "name": "docs-ui",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1006"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "\n    <!DOCTYPE html>\n    <html>\n    <head>\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <link type=\"text/css\" rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css\">\n    <link rel=\"shortcut icon\" href=\"https://fastapi.tiangolo.com/img/favicon.png\">\n    <title>FastAPI - Swagger UI</title>\n    </head>\n    <body>\n    <div id=\"swagger-ui\">\n    </div>\n    <script src=\"https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js\"></script>\n    <!-- `SwaggerUIBundle` is now available on the page -->\n    <script>\n    const ui = SwaggerUIBundle({\n        url: '/openapi.json',\n    \"dom_id\": \"#swagger-ui\",\n\"layout\": \"BaseLayout\",\n\"deepLinking\": true,\n\"showExtensions\": true,\n\"showCommonExtensions\": true,\noauth2RedirectUrl: window.location.origin + '/docs/oauth2-redirect',\n    presets: [\n        SwaggerUIBundle.presets.apis,\n        SwaggerUIBundle.SwaggerUIStandalonePreset\n        ],\n    })\n    </script>\n    </body>\n    </html>\n    "
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1694"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/api/items": {
+            "get": {
+              "summary": "Read Items",
+              "operationId": "read_items_api_items_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/api/slash/": {
+            "get": {
+              "summary": "Read Slash",
+              "operationId": "read_slash_api_slash__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/api/things/{thing_id}": {
+            "get": {
+              "summary": "Read Thing",
+              "operationId": "read_thing_api_things__thing_id__get",
+              "parameters": [
+                {
+                  "name": "thing_id",
+                  "in": "path",
+                  "required": true,
+                  "schema": {
+                    "type": "integer",
+                    "title": "Thing Id"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/assets/dynamic": {
+            "get": {
+              "summary": "Read Dynamic",
+              "operationId": "read_dynamic_assets_dynamic_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  }
+]

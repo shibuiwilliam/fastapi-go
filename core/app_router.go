@@ -92,11 +92,24 @@ func (a *App) itemOf(rr *resolvedRoute) (dispatchItem, error) {
 	case routeWebSocket:
 		it.kind = itemWebSocket
 		it.methods = nil
-		it.handler = a.webSocketHandler(rr)
+		h, err := a.webSocketHandler(rr)
+		if err != nil {
+			return it, err
+		}
+		it.handler = h
 	case routeRaw:
 		it.kind = itemRoute
 		it.handler = e.raw.handler
 		it.pathValues = true
+	case routeFrontend:
+		it.kind = itemFrontend
+		it.pattern, it.methods, it.name = nil, nil, ""
+		it.frontendPath, it.specificity = rr.path, frontendSpecificity(rr.path)
+		h, err := a.apiHandler(rr)
+		if err != nil {
+			return it, err
+		}
+		it.handler = frontendHandler{plan: h, fe: e.frontend}
 	default:
 		it.kind = itemRoute
 		h, err := a.apiHandler(rr)

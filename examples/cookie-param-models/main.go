@@ -24,30 +24,40 @@ import (
 //	    session_id: str
 //	    fatebook_tracker: str | None = None
 //	    googall_tracker: str | None = None
+//
+//docs:start model
 type Cookies struct {
 	SessionID       string  `json:"session_id"`
 	FatebookTracker *string `json:"fatebook_tracker"`
 	GoogallTracker  *string `json:"googall_tracker"`
 }
 
+//docs:end model
+
 // tutorial001: cookies: Annotated[Cookies, Cookie()].
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
+	//docs:start route
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
 		Cookies Cookies `cookie:""`
 	}) (any, error) {
 		return in.Cookies, nil
 	}, fastapi.Name("read_items"))
+	//docs:end route
 	return app
 }
 
 // ForbidCookies is Cookies with model_config = {"extra": "forbid"}.
+//
+//docs:start forbid
 type ForbidCookies struct {
 	_               struct{} `extra:"forbid"`
 	SessionID       string   `json:"session_id"`
 	FatebookTracker *string  `json:"fatebook_tracker"`
 	GoogallTracker  *string  `json:"googall_tracker"`
 }
+
+//docs:end forbid
 
 // tutorial002: extra="forbid": a cookie that is not in the model is an
 // extra_forbidden error.
@@ -66,20 +76,26 @@ func tutorial002() *fastapi.App {
 //	class Preferences(BaseModel):
 //	    theme: str
 //	    locale: str
+//
+//docs:start preferences
 type Preferences struct {
 	Theme  string `json:"theme"`
 	Locale string `json:"locale"`
 }
 
+//docs:end preferences
+
 // tutorial003: preferences: Annotated[Preferences | None, Cookie()] = None. The
 // model is built only when the request has at least one of its cookies.
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
+	//docs:start optional-route
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
 		Preferences *Preferences `cookie:""`
 	}) (any, error) {
 		return in.Preferences, nil
 	}, fastapi.Name("read_items"))
+	//docs:end optional-route
 	return app
 }
 

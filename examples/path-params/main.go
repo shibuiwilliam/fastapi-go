@@ -15,6 +15,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start types
 type itemID struct {
 	ItemID any `json:"item_id"`
 }
@@ -27,8 +28,12 @@ type userID struct {
 	UserID string `json:"user_id"`
 }
 
+//docs:end types
+
 // tutorial001: read_item(item_id) without a type annotation. FastAPI treats the
 // parameter as a string, and so does the OpenAPI schema.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
@@ -39,7 +44,11 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002: item_id: int.
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
@@ -50,7 +59,11 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002
+
 // tutorial003: the fixed path /users/me is declared before /users/{user_id}.
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/users/me", func(ctx context.Context, _ struct{}) (any, error) {
@@ -64,10 +77,14 @@ func tutorial003() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial003
+
 // tutorial003b: two operations on the same path and method. The first one wins
 // at request time; the OpenAPI document lists both (FastAPI emits the second
 // operation under the same path item, overwriting the first, with a different
 // operationId, so the document is compared too).
+//
+//docs:start tutorial003b
 func tutorial003b() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/users", func(ctx context.Context, _ struct{}) (any, error) {
@@ -79,7 +96,11 @@ func tutorial003b() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial003b
+
 // tutorial004: file_path: str with the path convertor.
+//
+//docs:start tutorial004
 func tutorial004() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/files/{file_path:path}", func(ctx context.Context, in struct {
@@ -92,12 +113,16 @@ func tutorial004() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial004
+
 // ModelName is the Python
 //
 //	class ModelName(StrEnum):
 //	    alexnet = "alexnet"
 //	    resnet = "resnet"
 //	    lenet = "lenet"
+//
+//docs:start model-name
 type ModelName string
 
 // The members of ModelName.
@@ -111,7 +136,11 @@ const (
 // any other value is an "enum" validation error.
 func (ModelName) EnumValues() []any { return []any{Alexnet, Resnet, Lenet} }
 
+//docs:end model-name
+
 // tutorial005: model_name: ModelName.
+//
+//docs:start tutorial005
 func tutorial005() *fastapi.App {
 	type result struct {
 		ModelName ModelName `json:"model_name"`
@@ -131,6 +160,8 @@ func tutorial005() *fastapi.App {
 	}, fastapi.Name("get_model"))
 	return app
 }
+
+//docs:end tutorial005
 
 var tutorials = map[string]func() *fastapi.App{
 	"001": tutorial001, "002": tutorial002, "003": tutorial003, "003b": tutorial003b,

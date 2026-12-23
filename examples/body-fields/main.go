@@ -22,6 +22,8 @@ import (
 //	    tax: float | None = None
 //
 // Field() is a set of struct tags next to the json name.
+//
+//docs:start item
 type Item struct {
 	Name        string   `json:"name"`
 	Description *string  `json:"description" title:"The description of the item" max_length:"300"`
@@ -29,7 +31,11 @@ type Item struct {
 	Tax         *float64 `json:"tax"`
 }
 
+//docs:end item
+
 // tutorial001: item: Annotated[Item, Body(embed=True)].
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	type result struct {
 		ItemID int  `json:"item_id"`
@@ -44,6 +50,8 @@ func tutorial001() *fastapi.App {
 	}, fastapi.Name("update_item"))
 	return app
 }
+
+//docs:end tutorial001
 
 // tutorials maps the tutorial number to its app; "001-non-an" is the same
 // tutorial written without Annotated, which is the same app in Go.

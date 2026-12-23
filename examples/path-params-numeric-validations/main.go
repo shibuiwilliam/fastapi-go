@@ -41,6 +41,8 @@ func results(itemID int, q string, size *float64) *schema.Object {
 
 // tutorial001: item_id: Annotated[int, Path(title="The ID of the item to get")],
 // q: Annotated[str | None, Query(alias="item-query")] = None.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
@@ -56,7 +58,11 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002: q: str, item_id: Annotated[int, Path(title=...)] (q first).
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
@@ -68,7 +74,11 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002
+
 // tutorial003: the same with item_id first.
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
@@ -80,7 +90,11 @@ func tutorial003() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial003
+
 // tutorial004: Path(title=..., ge=1).
+//
+//docs:start tutorial004
 func tutorial004() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
@@ -92,7 +106,11 @@ func tutorial004() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial004
+
 // tutorial005: Path(title=..., gt=0, le=1000).
+//
+//docs:start tutorial005
 func tutorial005() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
@@ -104,7 +122,11 @@ func tutorial005() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial005
+
 // tutorial006: Path(ge=0, le=1000) and size: Annotated[float, Query(gt=0, lt=10.5)].
+//
+//docs:start tutorial006
 func tutorial006() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
@@ -116,6 +138,8 @@ func tutorial006() *fastapi.App {
 	}, fastapi.Name("read_items"))
 	return app
 }
+
+//docs:end tutorial006
 
 var tutorials = withNonAnnotated(map[string]func() *fastapi.App{
 	"001": tutorial001, "002": tutorial002, "003": tutorial003,

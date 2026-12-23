@@ -26,6 +26,8 @@ import (
 //	async def verify_token(x_token: Annotated[str, Header()]):
 //	    if x_token != "fake-super-secret-token":
 //	        raise HTTPException(status_code=400, detail="X-Token header invalid")
+//
+//docs:start verify-token
 type VerifyToken struct {
 	XToken string `header:"x-token"`
 }
@@ -38,6 +40,8 @@ func (v *VerifyToken) Resolve(ctx context.Context) error {
 	return nil
 }
 
+//docs:end verify-token
+
 // VerifyKey is
 //
 //	async def verify_key(x_key: Annotated[str, Header()]):
@@ -46,6 +50,8 @@ func (v *VerifyToken) Resolve(ctx context.Context) error {
 //	    return x_key
 //
 // The returned key is not used: a dependency in dependencies=[...] discards its value.
+//
+//docs:start verify-key
 type VerifyKey struct {
 	XKey string `header:"x-key"`
 }
@@ -58,7 +64,11 @@ func (v *VerifyKey) Resolve(ctx context.Context) error {
 	return nil
 }
 
+//docs:end verify-key
+
 // newApp is tutorial006 (and tutorial006_non_an).
+//
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, _ struct{}) (any, error) {
@@ -67,6 +77,8 @@ func newApp() *fastapi.App {
 		fastapi.Dependencies(fastapi.Dep[VerifyToken](), fastapi.Dep[VerifyKey]()))
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/dependencies-in-path-operation-decorators
 // to its app.

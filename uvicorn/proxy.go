@@ -69,7 +69,8 @@ func (g *httpGuard) scope(r *http.Request) (*http.Request, scopeInfo) {
 	if g.proxy != nil {
 		proto, xff := r.Header["X-Forwarded-Proto"], r.Header["X-Forwarded-For"]
 		if len(proto) > 0 || len(xff) > 0 {
-			o := g.proxy.Resolve(peerHost(r.RemoteAddr), proto, xff, isWebSocketUpgrade(r))
+			// With --ws none the upgrade is declined: the request is HTTP, so its scheme is not a ws one.
+			o := g.proxy.Resolve(peerHost(r.RemoteAddr), proto, xff, !g.wsOff && isWebSocketUpgrade(r))
 			sc.scheme = o.Scheme
 			if o.HasClient {
 				sc.hasClient, sc.host, sc.port = true, o.Host, o.Port

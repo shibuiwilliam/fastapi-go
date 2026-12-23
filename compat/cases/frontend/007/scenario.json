@@ -1,0 +1,150 @@
+{
+ "description": "Low priority: API routes, 405, redirect_slashes and two frontends of different specificity",
+ "requests": [
+  {
+   "name": "api-get",
+   "method": "GET",
+   "path": "/api/items"
+  },
+  {
+   "name": "api-post-405",
+   "method": "POST",
+   "path": "/api/items"
+  },
+  {
+   "name": "api-post-405-nav",
+   "method": "POST",
+   "path": "/api/items",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "api-redirect-slash",
+   "method": "GET",
+   "path": "/api/slash"
+  },
+  {
+   "name": "api-redirect-slash-query",
+   "method": "GET",
+   "path": "/api/slash?a=1"
+  },
+  {
+   "name": "api-slash",
+   "method": "GET",
+   "path": "/api/slash/"
+  },
+  {
+   "name": "api-path-param",
+   "method": "GET",
+   "path": "/api/things/42"
+  },
+  {
+   "name": "api-path-param-invalid",
+   "method": "GET",
+   "path": "/api/things/x"
+  },
+  {
+   "name": "api-missing",
+   "method": "GET",
+   "path": "/api/other"
+  },
+  {
+   "name": "api-missing-nav",
+   "method": "GET",
+   "path": "/api/other",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "route-shadows-file",
+   "method": "GET",
+   "path": "/assets/dynamic"
+  },
+  {
+   "name": "route-shadows-file-post",
+   "method": "POST",
+   "path": "/assets/dynamic"
+  },
+  {
+   "name": "file-next-to-route",
+   "method": "GET",
+   "path": "/assets/app.js"
+  },
+  {
+   "name": "root-nav",
+   "method": "GET",
+   "path": "/",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "legacy-root-redirect",
+   "method": "GET",
+   "path": "/legacy"
+  },
+  {
+   "name": "legacy-index",
+   "method": "GET",
+   "path": "/legacy/"
+  },
+  {
+   "name": "legacy-file",
+   "method": "GET",
+   "path": "/legacy/assets/app.js"
+  },
+  {
+   "name": "legacy-missing",
+   "method": "GET",
+   "path": "/legacy/nothing"
+  },
+  {
+   "name": "legacy-missing-nav",
+   "method": "GET",
+   "path": "/legacy/nothing",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "legacy-post",
+   "method": "POST",
+   "path": "/legacy/assets/app.js"
+  },
+  {
+   "name": "legacy-sibling",
+   "method": "GET",
+   "path": "/legacyx/assets/app.js"
+  },
+  {
+   "name": "legacy-sibling-nav",
+   "method": "GET",
+   "path": "/legacyx",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "legacy-deep-v2",
+   "method": "GET",
+   "path": "/legacy/v2/"
+  },
+  {
+   "name": "v2-index",
+   "method": "GET",
+   "path": "/legacy/v2/guide/"
+  },
+  {
+   "name": "docs-ui",
+   "method": "GET",
+   "path": "/docs"
+  },
+  {
+   "name": "openapi",
+   "method": "GET",
+   "path": "/openapi.json"
+  }
+ ]
+}

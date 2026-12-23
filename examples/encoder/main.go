@@ -26,13 +26,19 @@ import (
 //	    title: str
 //	    timestamp: datetime
 //	    description: str | None = None
+//
+//docs:start item-model
 type Item struct {
 	Title       string    `json:"title"`
 	Timestamp   time.Time `json:"timestamp"`
 	Description *string   `json:"description"`
 }
 
+//docs:end item-model
+
 // tutorial001: fake_db[id] = jsonable_encoder(item).
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	var mu sync.Mutex
 	fakeDB := map[string]any{}
@@ -52,6 +58,8 @@ func tutorial001() *fastapi.App {
 	}, fastapi.Name("update_item"))
 	return app
 }
+
+//docs:end tutorial001
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001}
 

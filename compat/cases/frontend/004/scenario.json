@@ -1,0 +1,366 @@
+{
+ "description": "tutorial004: router.frontend('/') included with prefix '/app'",
+ "requests": [
+  {
+   "name": "root",
+   "method": "GET",
+   "path": "/app/"
+  },
+  {
+   "name": "index-file",
+   "method": "GET",
+   "path": "/app/index.html"
+  },
+  {
+   "name": "js",
+   "method": "GET",
+   "path": "/app/assets/app.js"
+  },
+  {
+   "name": "css",
+   "method": "GET",
+   "path": "/app/assets/style.css"
+  },
+  {
+   "name": "js-encoded",
+   "method": "GET",
+   "path": "/app/assets/app%2ejs"
+  },
+  {
+   "name": "head-js",
+   "method": "HEAD",
+   "path": "/app/assets/app.js"
+  },
+  {
+   "name": "range",
+   "method": "GET",
+   "path": "/app/assets/app.js",
+   "headers": {
+    "Range": "bytes=0-6"
+   }
+  },
+  {
+   "name": "range-suffix",
+   "method": "GET",
+   "path": "/app/assets/app.js",
+   "headers": {
+    "Range": "bytes=-5"
+   }
+  },
+  {
+   "name": "range-bad",
+   "method": "GET",
+   "path": "/app/assets/app.js",
+   "headers": {
+    "Range": "bytes=100-200"
+   }
+  },
+  {
+   "name": "if-none-match",
+   "method": "GET",
+   "path": "/app/assets/app.js",
+   "headers": {
+    "If-None-Match": "\"774e28ab81fe9645100baa188188d827\""
+   }
+  },
+  {
+   "name": "if-none-match-other",
+   "method": "GET",
+   "path": "/app/assets/app.js",
+   "headers": {
+    "If-None-Match": "\"nope\""
+   }
+  },
+  {
+   "name": "if-none-match-star",
+   "method": "GET",
+   "path": "/app/assets/app.js",
+   "headers": {
+    "If-None-Match": "*"
+   }
+  },
+  {
+   "name": "if-modified-since",
+   "method": "GET",
+   "path": "/app/assets/app.js",
+   "headers": {
+    "If-Modified-Since": "Tue, 14 Nov 2023 22:13:20 GMT"
+   }
+  },
+  {
+   "name": "if-modified-since-old",
+   "method": "GET",
+   "path": "/app/assets/app.js",
+   "headers": {
+    "If-Modified-Since": "Mon, 13 Nov 2023 00:00:00 GMT"
+   }
+  },
+  {
+   "name": "guide-redirect",
+   "method": "GET",
+   "path": "/app/guide"
+  },
+  {
+   "name": "guide-redirect-query",
+   "method": "GET",
+   "path": "/app/guide?x=1&y=2"
+  },
+  {
+   "name": "guide-index",
+   "method": "GET",
+   "path": "/app/guide/"
+  },
+  {
+   "name": "guide-file",
+   "method": "GET",
+   "path": "/app/guide/page.html"
+  },
+  {
+   "name": "head-guide-redirect",
+   "method": "HEAD",
+   "path": "/app/guide"
+  },
+  {
+   "name": "emptydir",
+   "method": "GET",
+   "path": "/app/emptydir"
+  },
+  {
+   "name": "emptydir-slash",
+   "method": "GET",
+   "path": "/app/emptydir/"
+  },
+  {
+   "name": "dotfile",
+   "method": "GET",
+   "path": "/app/emptydir/.gitkeep"
+  },
+  {
+   "name": "missing-plain",
+   "method": "GET",
+   "path": "/app/dashboard/settings"
+  },
+  {
+   "name": "missing-nav",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "missing-html",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "text/html"
+   }
+  },
+  {
+   "name": "missing-xhtml",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "application/xhtml+xml"
+   }
+  },
+  {
+   "name": "missing-html-q0",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "text/html;q=0"
+   }
+  },
+  {
+   "name": "missing-html-q0-then-xhtml",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "text/html;q=0, application/xhtml+xml"
+   }
+  },
+  {
+   "name": "missing-html-q-bad",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "text/html;q=abc"
+   }
+  },
+  {
+   "name": "missing-html-q-upper",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "text/html;Q=0"
+   }
+  },
+  {
+   "name": "missing-wildcard",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "*/*"
+   }
+  },
+  {
+   "name": "missing-text-wildcard",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "text/*"
+   }
+  },
+  {
+   "name": "missing-json",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "application/json"
+   }
+  },
+  {
+   "name": "missing-upper-case-type",
+   "method": "GET",
+   "path": "/app/dashboard/settings",
+   "headers": {
+    "Accept": "TEXT/HTML"
+   }
+  },
+  {
+   "name": "missing-asset-nav",
+   "method": "GET",
+   "path": "/app/assets/missing.js",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "missing-asset-plain",
+   "method": "GET",
+   "path": "/app/assets/missing.js"
+  },
+  {
+   "name": "missing-asset-js-accept",
+   "method": "GET",
+   "path": "/app/assets/missing.js",
+   "headers": {
+    "Accept": "*/*"
+   }
+  },
+  {
+   "name": "missing-head-nav",
+   "method": "HEAD",
+   "path": "/app/dashboard",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "missing-head-plain",
+   "method": "HEAD",
+   "path": "/app/dashboard"
+  },
+  {
+   "name": "dir-no-index-nav",
+   "method": "GET",
+   "path": "/app/assets",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "post-file",
+   "method": "POST",
+   "path": "/app/assets/app.js"
+  },
+  {
+   "name": "put-file",
+   "method": "PUT",
+   "path": "/app/assets/app.js"
+  },
+  {
+   "name": "delete-file",
+   "method": "DELETE",
+   "path": "/app/assets/app.js"
+  },
+  {
+   "name": "options-file",
+   "method": "OPTIONS",
+   "path": "/app/assets/app.js"
+  },
+  {
+   "name": "patch-file",
+   "method": "PATCH",
+   "path": "/app/assets/app.js"
+  },
+  {
+   "name": "post-guide",
+   "method": "POST",
+   "path": "/app/guide"
+  },
+  {
+   "name": "post-missing",
+   "method": "POST",
+   "path": "/app/nothing"
+  },
+  {
+   "name": "post-missing-nav",
+   "method": "POST",
+   "path": "/app/nothing",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "outside-root",
+   "method": "GET",
+   "path": "/"
+  },
+  {
+   "name": "outside-root-nav",
+   "method": "GET",
+   "path": "/",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "outside-file",
+   "method": "GET",
+   "path": "/assets/app.js"
+  },
+  {
+   "name": "prefix-only",
+   "method": "GET",
+   "path": "/app"
+  },
+  {
+   "name": "prefix-only-nav",
+   "method": "GET",
+   "path": "/app",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "prefix-slash",
+   "method": "GET",
+   "path": "/app/"
+  },
+  {
+   "name": "sibling-prefix",
+   "method": "GET",
+   "path": "/application",
+   "headers": {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   }
+  },
+  {
+   "name": "sibling-prefix-file",
+   "method": "GET",
+   "path": "/appassets/app.js"
+  }
+ ]
+}

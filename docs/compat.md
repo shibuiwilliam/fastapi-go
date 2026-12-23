@@ -51,7 +51,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | 2 | `tutorial/bigger-applications.md` | P2-15 | 完了 | 37 リクエスト。307 のリダイレクトと 404/405 を含む。status・headers・body・openapi が一致 |
 | 3 | `tutorial/body-fields.md` | P2-15 | 完了 | 24 リクエスト。一致 |
 | 4 | `tutorial/body-multiple-params.md` | P2-15 | 完了 | 001〜005、104 リクエスト。一致 |
-| 5 | `tutorial/body-nested-models.md` | P2-15 | 完了 | 001〜009。`Set[string]`・`HTTPURL` で一致。残る OpenAPI の差は `Item.properties.tags.default`（`Set` の default の JSON Schema。P2-27） |
+| 5 | `tutorial/body-nested-models.md` | P2-15 | 完了 | 001〜009。`Set[string]`・`HTTPURL` で一致（既知の差なし。P2-27 で `Set` の default も解消） |
 | 6 | `tutorial/body-updates.md` | P2-15, P2-16 | 完了 | 001・002 と旧 spec case（`body-updates-spec`）。存在しない id は Python の `KeyError` 同様に 500 |
 | 7 | `tutorial/body.md` | P2-15 | 完了 | 001〜004、49 リクエスト。content-type の境界を含む。一致 |
 | 8 | `tutorial/cookie-param-models.md` | P2-15 | 完了 | 001〜003、32 リクエスト。cookie の echo は `input` のキー順のみ緩和 |
@@ -66,26 +66,26 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | 17 | `tutorial/dependencies/sub-dependencies.md` | P3-10 | 完了 | 005・100-error-order（70 リクエスト）。422 のエラー順序を全ソースで比較 |
 | 18 | `tutorial/encoder.md` | P2-15 | 完了 | 11 リクエスト。一致 |
 | 19 | `tutorial/extra-data-types.md` | P2-15 | 完了 | `TimeOfDay` で一致（skip と known diff なし）。naive/aware の `TypeError`（500）は再現 |
-| 20 | `tutorial/extra-models.md` | P2-15 | 一部未対応 | 001・002・004・005 は一致（`Email` の検証を含む。`dict` の順序のみ緩和）。003 は union の response model（P1-19〜21 の後に port） |
+| 20 | `tutorial/extra-models.md` | P2-15 | 完了 | 001〜005（003 の union の response model を含む）。`Email` の検証も一致。005 の `dict` の順序のみ緩和（Go の map は順序不定） |
 | 21 | `tutorial/first-steps.md` | P2-15, P2-14, P0-06 | 完了 | 001・003、8 リクエスト。一致 |
 | 22 | `tutorial/frontend.md` | P7-08 | 未着手 | |
 | 23 | `tutorial/handling-errors.md` | P2-09, P2-15 | 完了 | 001〜006、32 リクエスト。一致 |
-| 24 | `tutorial/header-param-models.md` | P2-15 | 一部近似 | 001〜004、54 リクエスト。`extra_forbidden` の順序は net/http が到着順を保たないため異なる（既存の記録）。004 の `missing` の `input` のキーがヘッダ名（バグ。P2-27） |
+| 24 | `tutorial/header-param-models.md` | P2-15 | 完了 | 001〜004。`extra_forbidden` の順序は net/http が到着順を保たないため異なる（意図的な差）。004 の `missing` の `input` のキーはメンバー名で一致（P2-27） |
 | 25 | `tutorial/header-params.md` | P2-15 | 完了 | 001〜003、34 リクエスト。一致 |
-| 26 | `tutorial/index.md` | — | 未着手 | 目次 |
+| 26 | `tutorial/index.md` | — | 完了 | 目次（実物の FastAPI のページは無い検証対象。各ページの状態は本表） |
 | 27 | `tutorial/metadata.md` | P2-15 | 完了 | 29 リクエスト。docs と ReDoc の HTML も byte 一致 |
 | 28 | `tutorial/middleware.md` | P7-01 | 未着手 | |
-| 29 | `tutorial/path-operation-configuration.md` | P2-15 | 完了 | 001〜006。`Set[string]` で一致。残る OpenAPI の差は `Item.properties.tags.default`（P2-27）。docstring は `Description(...)` で渡す |
+| 29 | `tutorial/path-operation-configuration.md` | P2-15 | 完了 | 001〜006。`Set[string]` で一致（既知の差なし）。docstring は `Description(...)` で渡す |
 | 30 | `tutorial/path-params-numeric-validations.md` | P2-15 | 完了 | 001〜006、94 リクエスト。一致 |
 | 31 | `tutorial/path-params.md` | P2-15 | 完了 | 001〜005、31 リクエスト。Go の `int` は 64 ビットなので Python の巨大整数（`12345678901234567890`）は 422 になる（意図的な差） |
 | 32 | `tutorial/query-param-models.md` | P2-15 | 完了 | 001〜004。`Date` で一致（blocked なし） |
 | 33 | `tutorial/query-params-str-validations.md` | P2-15 | 完了 | 001〜015、150 リクエスト。015 の乱択は再現しない |
 | 34 | `tutorial/query-params.md` | P2-15 | 完了 | 001〜006、45 リクエスト。一致 |
 | 35 | `tutorial/request-files.md` | P5-01, P5-09 | 完了 | 001・001_02・001_03・002・003（274 リクエスト）。境界・欠落・巨大ファイル・バイナリを含む |
-| 36 | `tutorial/request-form-models.md` | P5-01, P5-09 | 一部未対応 | 001〜005 は一致（142 リクエスト）。006・007（判別 union の form model）は P2-17 待ち。`UploadFile` の repr がエラーの input に出る 4 リクエストは skip |
+| 36 | `tutorial/request-form-models.md` | P5-01, P5-09 | 完了 | 001〜007 と non-an（判別 union の form model を含む）。`UploadFile` の repr がエラーの `input` に出る 4 リクエストは skip（Go に対応物なし） |
 | 37 | `tutorial/request-forms-and-files.md` | P5-01, P5-09 | 完了 | 001（30 リクエスト）。`UploadFile` の repr の 1 リクエストは skip |
 | 38 | `tutorial/request-forms.md` | P5-01, P5-09 | 完了 | 001・002（52 リクエスト）。`UploadFile` の repr の 1 リクエストは skip |
-| 39 | `tutorial/response-model.md` | P2-08, P2-15 | 一部近似 | 001〜006。`EmailStr` の検証を除き一致（P1-22）。003_04 は Python が起動時に FastAPIError になるため case なし |
+| 39 | `tutorial/response-model.md` | P2-08, P2-15 | 完了 | 001〜006。`Email` で一致。003_04 は Python が起動時に FastAPIError になるため case なし |
 | 40 | `tutorial/response-status-code.md` | P2-08, P2-15 | 完了 | 001・002、10 リクエスト。一致 |
 | 41 | `tutorial/schema-extra-example.md` | 未割当 | 未着手 | `examples` は P1-07・P4-02 の範囲に含まれるが、このページへの割当はない |
 | 42 | `tutorial/security/first-steps.md` | P6-06 | 完了 | 001・non-an（22 リクエスト）。`Bearer` のみは 200 で空トークン（FastAPI と同じ） |

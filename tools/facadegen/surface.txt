@@ -7,6 +7,7 @@ package core
 func APIRoute[In, Out any](r Registrar, path string, methods []string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
 type APIRouter struct
 method (*APIRouter) AddRoute(path string, methods []string, h http.Handler, opts ...RouteOption)
+method (*APIRouter) Frontend(path string, src FrontendSource, opts ...FrontendOption)
 method (*APIRouter) Host(pattern string, h http.Handler, opts ...RouteOption)
 method (*APIRouter) IncludeRouter(child *APIRouter, opts ...IncludeOption)
 method (*APIRouter) Mount(path string, h http.Handler, opts ...RouteOption)
@@ -20,6 +21,7 @@ method (*App) AddRoute(path string, methods []string, h http.Handler, opts ...Ro
 method (*App) Build() error
 method (*App) ClearOverrides()
 method (*App) Debug() bool
+method (*App) Frontend(path string, src FrontendSource, opts ...FrontendOption)
 method (*App) GenerateOpenAPI() (*openapi.Document, error)
 method (*App) Host(pattern string, h http.Handler, opts ...RouteOption)
 method (*App) IncludeRouter(r *APIRouter, opts ...IncludeOption)
@@ -42,6 +44,7 @@ func BackgroundWorkers(n int) AppOption
 func BodyExamples(examples *openapi.Map[*openapi.Example]) RouteOption
 type CallNext func(ctx context.Context, r *Request) (*responses.StreamingResponse, error)
 func Callbacks(routers ...*APIRouter) Option
+func CheckFrontendDir(on bool) FrontendOption
 func ClearOverride[T any](app *App)
 func Contact(c openapi.Contact) AppOption
 func Debug(debug bool) AppOption
@@ -59,7 +62,17 @@ var ErrWebSocketDisconnected
 var ErrWebSocketMessageType
 var ErrWebSocketUsage
 func ExceptionHandler[E error](app *App, h func(ctx context.Context, r *Request, err E) (responses.Responder, error))
+const Fallback404HTML FrontendFallback
+const FallbackAuto FrontendFallback = iota
+const FallbackIndexHTML FrontendFallback
+const FallbackNone FrontendFallback
 func FieldsSet(v any) []string
+func FrontendDir(dir string) FrontendSource
+func FrontendFS(fsys fs.FS) FrontendSource
+type FrontendFallback uint8
+method (FrontendFallback) String() string
+type FrontendOption interface sealed
+type FrontendSource struct
 func GenerateUniqueID(fn func(rc RouteContext) string) Option
 func Get[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
 type GroupOption interface
@@ -281,6 +294,7 @@ func WebSocketRoute[In any](r Registrar, path string, h func(ctx context.Context
 type WebSocketState int
 method (WebSocketState) String() string
 func Webhooks(r *APIRouter) AppOption
+func WithFallback(f FrontendFallback) FrontendOption
 func WithWebSocketConfig(r *http.Request, cfg WebSocketConfig) *http.Request
 
 package core/datastructures

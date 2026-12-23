@@ -1,0 +1,1072 @@
+[
+  {
+    "name": "root",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"3818145de6cf0ce30ef4b63f7751d3ba\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html>\n<head><title>Frontend</title></head>\n<body><div id=\"app\"></div><script src=\"/assets/app.js\"></script></body>\n</html>\n"
+    }
+  },
+  {
+    "name": "index-file",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "140"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"3818145de6cf0ce30ef4b63f7751d3ba\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html>\n<head><title>Frontend</title></head>\n<body><div id=\"app\"></div><script src=\"/assets/app.js\"></script></body>\n</html>\n"
+    }
+  },
+  {
+    "name": "js",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "console.log('app');\n"
+    }
+  },
+  {
+    "name": "css",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "text/css; charset=utf-8"
+      ],
+      "etag": [
+        "\"99c4974040b3f72bbe12330760448e51\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "body{margin:0}\n"
+    }
+  },
+  {
+    "name": "js-encoded",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "console.log('app');\n"
+    }
+  },
+  {
+    "name": "head-js",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "range",
+    "status": 206,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "7"
+      ],
+      "content-range": [
+        "bytes 0-6/20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "console"
+    }
+  },
+  {
+    "name": "range-suffix",
+    "status": 206,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "5"
+      ],
+      "content-range": [
+        "bytes 15-19/20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "p');\n"
+    }
+  },
+  {
+    "name": "range-bad",
+    "status": 416,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "content-range": [
+        "bytes */20"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "if-none-match",
+    "status": 304,
+    "headers": {
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "if-none-match-other",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "console.log('app');\n"
+    }
+  },
+  {
+    "name": "if-none-match-star",
+    "status": 304,
+    "headers": {
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "if-modified-since",
+    "status": 304,
+    "headers": {
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "if-modified-since-old",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "20"
+      ],
+      "content-type": [
+        "text/javascript; charset=utf-8"
+      ],
+      "etag": [
+        "\"774e28ab81fe9645100baa188188d827\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "console.log('app');\n"
+    }
+  },
+  {
+    "name": "guide-redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/guide/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "guide-redirect-query",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/guide/?x=1&y=2"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "guide-index",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"99c4974040b3f72bbe12330760448e51\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<h1>Guide</h1>\n"
+    }
+  },
+  {
+    "name": "guide-file",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "14"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"0f52ab3523ad636d7688dc1b577fc7b1\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<h1>Page</h1>\n"
+    }
+  },
+  {
+    "name": "head-guide-redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/guide/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "emptydir",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "emptydir-slash",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "dotfile",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "0"
+      ],
+      "content-type": [
+        "application/octet-stream"
+      ],
+      "etag": [
+        "\"e7d53fbff452d442c477af2510b0e0b0\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "missing-plain",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-nav",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-html",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-xhtml",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-html-q0",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-html-q0-then-xhtml",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-html-q-bad",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-html-q-upper",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-wildcard",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-text-wildcard",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-json",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-upper-case-type",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-asset-nav",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-asset-plain",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-asset-js-accept",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "missing-head-nav",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "missing-head-plain",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "dir-no-index-nav",
+    "status": 404,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ],
+      "etag": [
+        "\"85d053a122b535282fbe79805713450a\""
+      ],
+      "last-modified": [
+        "Tue, 14 Nov 2023 22:13:20 GMT"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<!doctype html>\n<html><head><title>Not found</title></head><body><h1>Page not found</h1></body></html>\n"
+    }
+  },
+  {
+    "name": "post-file",
+    "status": 405,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "put-file",
+    "status": 405,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "delete-file",
+    "status": 405,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "options-file",
+    "status": 405,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "patch-file",
+    "status": 405,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "post-guide",
+    "status": 405,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "post-missing",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "post-missing-nav",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  }
+]

@@ -62,6 +62,8 @@ func encodeHS256(claims []claim, key string) (string, error) {
 // the future, sub and jti strings, and a token with a non-empty aud claim is refused because no
 // audience is expected. The algorithm must be HS256 ("none" and the other HMAC
 // algorithms are refused).
+//
+//docs:start decode
 func decodeHS256(token, key string) (map[string]any, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
@@ -90,6 +92,8 @@ func decodeHS256(token, key string) (map[string]any, error) {
 	}
 	return claims, validateClaims(claims, time.Now())
 }
+
+//docs:end decode
 
 func validateClaims(claims map[string]any, now time.Time) error {
 	number := func(name string) (int64, bool, error) {

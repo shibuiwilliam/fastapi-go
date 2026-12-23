@@ -35,6 +35,8 @@ import (
 // the default but is still unset, so a patch does not overwrite the stored value
 // with it, and an Opt with a default that is not null (tax) does not accept null,
 // as in Python.
+//
+//docs:start item-model
 type Item struct {
 	Name        fastapi.Opt[string]   `json:"name"`
 	Description fastapi.Opt[string]   `json:"description"`
@@ -42,6 +44,8 @@ type Item struct {
 	Tax         fastapi.Opt[float64]  `json:"tax" default:"10.5"`
 	Tags        fastapi.Opt[[]string] `json:"tags" default:"[]"`
 }
+
+//docs:end item-model
 
 // store is the in-memory table of the tutorial (the `items` dict). Each app has
 // its own, and handlers run concurrently, so it has a lock.
@@ -89,10 +93,13 @@ type readItemIn struct {
 	ItemID string `path:"item_id"`
 }
 
+//docs:start update-in
 type updateItemIn struct {
 	ItemID string `path:"item_id"`
 	Item   Item   `body:""`
 }
+
+//docs:end update-in
 
 func readItem(s *store) func(context.Context, readItemIn) (Item, error) {
 	return func(_ context.Context, in readItemIn) (Item, error) { return s.get(in.ItemID) }
@@ -105,6 +112,8 @@ func readItem(s *store) func(context.Context, readItemIn) (Item, error) {
 //	    update_item_encoded = jsonable_encoder(item)
 //	    items[item_id] = update_item_encoded
 //	    return update_item_encoded
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	s := newStore()
@@ -117,6 +126,8 @@ func tutorial001() *fastapi.App {
 	}, fastapi.Name("update_item"))
 	return app
 }
+
+//docs:end tutorial001
 
 // tutorial002:
 //
@@ -132,6 +143,8 @@ func tutorial001() *fastapi.App {
 // model_dump(exclude_unset=True) followed by model_copy(update=...) is
 // fastapi.ApplyPatch: it copies the members that the request set (a value or
 // null) over the stored item.
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	s := newStore()
@@ -151,6 +164,8 @@ func tutorial002() *fastapi.App {
 	}, fastapi.Name("update_item"))
 	return app
 }
+
+//docs:end tutorial002
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002}
 

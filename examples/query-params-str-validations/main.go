@@ -29,6 +29,8 @@ func itemsResult(q *string) map[string]any {
 }
 
 // tutorial001: q: str | None = None
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -39,7 +41,11 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002: q: Annotated[str | None, Query(max_length=50)] = None
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -50,7 +56,11 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002
+
 // tutorial003: Query(min_length=3, max_length=50)
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -61,8 +71,12 @@ func tutorial003() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial003
+
 // tutorial004: q: Annotated[str | None, Query(min_length=3, max_length=50,
 // pattern="^fixedquery$")] = None
+//
+//docs:start tutorial004
 func tutorial004() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -73,7 +87,11 @@ func tutorial004() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial004
+
 // tutorial005: q: Annotated[str, Query(min_length=3)] = "fixedquery"
+//
+//docs:start tutorial005
 func tutorial005() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -84,7 +102,11 @@ func tutorial005() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial005
+
 // tutorial006: q: Annotated[str, Query(min_length=3)] (required)
+//
+//docs:start tutorial006
 func tutorial006() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -95,9 +117,13 @@ func tutorial006() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial006
+
 // tutorial006c: q: Annotated[str | None, Query(min_length=3)] (required, but
 // may be None). A pointer is optional by default; `required:""` makes it
 // required while keeping the nullable schema.
+//
+//docs:start tutorial006c
 func tutorial006c() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -108,7 +134,11 @@ func tutorial006c() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial006c
+
 // tutorial007: Query(title="Query string", min_length=3)
+//
+//docs:start tutorial007
 func tutorial007() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -119,7 +149,11 @@ func tutorial007() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial007
+
 // tutorial008: title, description and min_length.
+//
+//docs:start tutorial008
 func tutorial008() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -130,7 +164,11 @@ func tutorial008() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial008
+
 // tutorial009: Query(alias="item-query")
+//
+//docs:start tutorial009
 func tutorial009() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -141,7 +179,11 @@ func tutorial009() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial009
+
 // tutorial010: alias, title, description, min/max length, pattern, deprecated.
+//
+//docs:start tutorial010
 func tutorial010() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -152,9 +194,13 @@ func tutorial010() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial010
+
 // tutorial011: q: Annotated[list[str] | None, Query()] = None. A slice field
 // reads repeated query keys (?q=foo&q=bar). *[]string keeps the
 // "list | None = None" schema; a plain []string would be a required list.
+//
+//docs:start tutorial011
 func tutorial011() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -165,8 +211,12 @@ func tutorial011() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial011
+
 // tutorial012: q: Annotated[list[str], Query()] = ["foo", "bar"]. Defaults of
 // non-scalar fields are written as JSON.
+//
+//docs:start tutorial012
 func tutorial012() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -177,8 +227,12 @@ func tutorial012() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial012
+
 // tutorial013: q: Annotated[list, Query()] = []. A bare list is a list of
 // anything, so []any.
+//
+//docs:start tutorial013
 func tutorial013() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -189,7 +243,11 @@ func tutorial013() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial013
+
 // tutorial014: hidden_query: Annotated[str | None, Query(include_in_schema=False)] = None
+//
+//docs:start tutorial014
 func tutorial014() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -203,9 +261,13 @@ func tutorial014() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial014
+
 // ItemID is a query value with a custom validator (tutorial015:
 // Annotated[str | None, AfterValidator(check_valid_id)]). A Validate error is
 // reported as {"type": "value_error", "msg": "Value error, <error>", ...}.
+//
+//docs:start item-id
 type ItemID string
 
 // Validate implements schema.Validator.
@@ -217,13 +279,20 @@ func (id ItemID) Validate() error {
 	return nil
 }
 
+//docs:end item-id
+
+//docs:start data
 var data = map[ItemID]string{
 	"isbn-9781529046137": "The Hitchhiker's Guide to the Galaxy",
 	"imdb-tt0371724":     "The Hitchhiker's Guide to the Galaxy",
 	"isbn-9781439512982": "Isaac Asimov: The Complete Stories, Vol. 2",
 }
 
+//docs:end data
+
 // tutorial015: custom validation.
+//
+//docs:start tutorial015
 func tutorial015() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -245,6 +314,8 @@ func tutorial015() *fastapi.App {
 	}, fastapi.Name("read_items"))
 	return app
 }
+
+//docs:end tutorial015
 
 // tutorials maps the tutorial number to its app. A "-non-an" entry is the
 // same tutorial written without Annotated (docs_src/.../tutorialNNN_non_an.py),

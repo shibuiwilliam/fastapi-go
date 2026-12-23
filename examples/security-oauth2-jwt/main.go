@@ -21,16 +21,24 @@ import (
 )
 
 // To get a string like this run: openssl rand -hex 32
+//
+//docs:start settings
 const (
 	secretKey                = "09d25e094faa6ca2556c818166b7a9563b93f7099f6f0f4caa6cf63b88e8d3e7"
 	accessTokenExpireMinutes = 30
 )
 
+//docs:end settings
+
 // Token is the response of POST /token (pydantic model Token).
+//
+//docs:start token-model
 type Token struct {
 	AccessToken string `json:"access_token"`
 	TokenType   string `json:"token_type"`
 }
+
+//docs:end token-model
 
 // User is the public user model.
 type User struct {
@@ -49,15 +57,23 @@ type UserInDB struct {
 
 // BearerToken is the credential provided by the OAuth2PasswordBearer scheme
 // (oauth2_scheme in Python).
+//
+//docs:start bearer-token
 type BearerToken string
+
+//docs:end bearer-token
 
 // CurrentUser is provided by getCurrentUser and ActiveUser by
 // getCurrentActiveUser. Both are a User; distinct named types let the
 // type-keyed dependency injection tell the two dependencies apart.
+//
+//docs:start user-types
 type (
 	CurrentUser User
 	ActiveUser  User
 )
+
+//docs:end user-types
 
 func strPtr(s string) *string { return &s }
 
@@ -78,6 +94,7 @@ func getUser(username string) (UserInDB, bool) {
 	return u, ok
 }
 
+//docs:start authenticate
 func authenticateUser(username, password string) (UserInDB, bool) {
 	user, ok := getUser(username)
 	if !ok {
@@ -90,11 +107,14 @@ func authenticateUser(username, password string) (UserInDB, bool) {
 	return user, true
 }
 
+//docs:end authenticate
+
 // now is the clock that stamps the tokens (datetime.now(UTC) in the tutorial). The test freezes
 // it, as compat/python/gen.py freezes the clock of the tutorial, so that the token of a login is
 // the one FastAPI made. Checking a token (decodeHS256) always reads the real clock, as PyJWT does.
 var now = time.Now
 
+//docs:start create-token
 func createAccessToken(subject string, expiresDelta time.Duration) (string, error) {
 	// to_encode = {"sub": ...}; to_encode.update({"exp": expire}): sub comes first.
 	return encodeHS256([]claim{
@@ -103,6 +123,9 @@ func createAccessToken(subject string, expiresDelta time.Duration) (string, erro
 	}, secretKey)
 }
 
+//docs:end create-token
+
+//docs:start credentials-exception
 func credentialsException() *fastapi.HTTPException {
 	return &fastapi.HTTPException{
 		StatusCode: http.StatusUnauthorized,
@@ -111,9 +134,13 @@ func credentialsException() *fastapi.HTTPException {
 	}
 }
 
+//docs:end credentials-exception
+
 // getCurrentUser is
 //
 //	async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
+//
+//docs:start get-current-user
 func getCurrentUser(ctx context.Context, in struct {
 	Token BearerToken `depends:""`
 }) (CurrentUser, error) {
@@ -132,6 +159,8 @@ func getCurrentUser(ctx context.Context, in struct {
 	return CurrentUser(user.User), nil
 }
 
+//docs:end get-current-user
+
 // getCurrentActiveUser is
 //
 //	async def get_current_active_user(current_user: Annotated[User, Depends(get_current_user)]):
@@ -146,6 +175,8 @@ func getCurrentActiveUser(ctx context.Context, in struct {
 
 // loginForAccessToken is POST /token. The form is a struct dependency
 // (form_data: Annotated[OAuth2PasswordRequestForm, Depends()]).
+//
+//docs:start login
 func loginForAccessToken(ctx context.Context, in struct {
 	Form security.OAuth2PasswordRequestForm `depends:""`
 }) (Token, error) {
@@ -164,6 +195,8 @@ func loginForAccessToken(ctx context.Context, in struct {
 	return Token{AccessToken: accessToken, TokenType: "bearer"}, nil
 }
 
+//docs:end login
+
 // readUsersMe is GET /users/me/ with response model User.
 func readUsersMe(ctx context.Context, in struct {
 	User ActiveUser `depends:""`
@@ -178,6 +211,7 @@ func readOwnItems(ctx context.Context, in struct {
 	return []map[string]string{{"item_id": "Foo", "owner": in.User.Username}}, nil
 }
 
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[BearerToken]{TokenURL: "token"})
@@ -189,6 +223,8 @@ func newApp() *fastapi.App {
 	fastapi.Get(app, "/users/me/items/", readOwnItems)
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/security-oauth2-jwt to its app.
 var tutorials = withNonAnnotated(map[string]func() *fastapi.App{"004": newApp})

@@ -15,3 +15,8 @@
 - [ ] P14-12 docs: how-to/separate-openapi-schemas は、tutorial001 の `Item` が 1 つのまま（分離はモデル設定か computed field があるとき）であることを書き、`examples/separate-openapi-schemas` の `SplitItem` を示す（参照ドキュメントの記述は古い）。
 - [ ] P8-10 uvicorn/supervisor_exe_linux.go: `/proc/self/exe` の分岐と `TestSupervisorSurvivesTheExecutableBeingReplaced` の Linux 側は macOS の開発では未実行。CI（P0-04。Linux）で実行する。
 - [ ] P8-10 serve.go: worker の pong を `main` の初期化より前に出す（`init()` で worker の役割を取る）。今は godoc に「`Run` の前の初期化は `--timeout-worker-healthcheck` より短く」と明記。`Config.RootPath` の ASCII 検証。
+- [ ] P14-06 examples/path-operation-configuration/main.go: 冒頭のコメントが「tags は `[]string` で `uniqueItems` が無い」のままだが、コードは `fastapi.Set[string]`（P1-22）。`examples/path-params-numeric-validations/main.go` の冒頭は、OpenAPI のパラメータの順序がフィールド順になると書いているが、golden（002・003）は `item_id` が先。コメントを直す（コードの変更なし）。
+- [ ] P14-06 examples/response-model・extra-models: 取り込む region のコメントに Python の用語（`dict[str, float]`・`jsonable_encoder`・`KeyError`）がある。公開ページに出るので Go の言い方に直す。
+- [ ] P14-06 examples/encoder: golden の応答が常に `null` で変換後の値を示せない。`fastapi.JSONableEncoder` の結果を返す example/テストにする。
+- [ ] P14-06 docs: 公開ページが未確認として残した事実: `header:""` がハイフン名を導く、必須の cookie の 422、`ResponseModelInclude/Exclude` の dotted 名、`pattern` がコンパイルできないときの報告のタイミング（登録時 panic か Build か）、files/forms と JSON body の併用、pydantic の `Json` 型。python-multipart の版番号を公開してよいか。
+- [ ] P14-06 docs: Swagger UI のスクリーンショット（`site/screenshots/run.py`・`make docs-screenshots`）は未作成。first-steps・body などに入れる。

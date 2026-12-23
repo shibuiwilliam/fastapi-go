@@ -26,6 +26,8 @@ import (
 type Token string
 
 // User is the pydantic model User of the tutorial.
+//
+//docs:start user
 type User struct {
 	Username string  `json:"username"`
 	Email    *string `json:"email"`
@@ -33,21 +35,32 @@ type User struct {
 	Disabled *bool   `json:"disabled"`
 }
 
+//docs:end user
+
 // UserInDB is `class UserInDB(User)`: the user with the password hash. Embedding plays
 // the role of inheritance.
+//
+//docs:start user-in-db
 type UserInDB struct {
 	User
 	HashedPassword string `json:"hashed_password"`
 }
 
+//docs:end user-in-db
+
 // CurrentUser and ActiveUser are the users provided by getCurrentUser and
 // getCurrentActiveUser (both are a UserInDB in the tutorial; distinct named types let the
 // type-keyed dependency injection tell the two dependencies apart).
+//
+//docs:start user-types
 type (
 	CurrentUser UserInDB
 	ActiveUser  UserInDB
 )
 
+//docs:end user-types
+
+//docs:start fake-db
 func ptr[T any](v T) *T { return &v }
 
 var fakeUsersDB = map[string]UserInDB{
@@ -68,6 +81,8 @@ func getUser(db map[string]UserInDB, username string) (UserInDB, bool) {
 	return u, ok
 }
 
+//docs:end fake-db
+
 // fakeDecodeToken "decodes" the token to a user. This doesn't provide any security at
 // all (the tutorial says so too): anyone who knows a user name is that user.
 func fakeDecodeToken(token Token) (UserInDB, bool) {
@@ -77,6 +92,8 @@ func fakeDecodeToken(token Token) (UserInDB, bool) {
 // getCurrentUser is
 //
 //	async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
+//
+//docs:start get-current-user
 func getCurrentUser(ctx context.Context, in struct {
 	Token Token `depends:""`
 }) (CurrentUser, error) {
@@ -91,9 +108,13 @@ func getCurrentUser(ctx context.Context, in struct {
 	return CurrentUser(user), nil
 }
 
+//docs:end get-current-user
+
 // getCurrentActiveUser is
 //
 //	async def get_current_active_user(current_user: Annotated[User, Depends(get_current_user)]):
+//
+//docs:start get-active-user
 func getCurrentActiveUser(ctx context.Context, in struct {
 	User CurrentUser `depends:""`
 }) (ActiveUser, error) {
@@ -103,6 +124,8 @@ func getCurrentActiveUser(ctx context.Context, in struct {
 	return ActiveUser(in.User), nil
 }
 
+//docs:end get-active-user
+
 // login is
 //
 //	@app.post("/token")
@@ -111,6 +134,8 @@ func getCurrentActiveUser(ctx context.Context, in struct {
 // The form is a struct dependency; its fields are the form fields of the OAuth2 password
 // flow. The hashes are compared in constant time, so that the comparison does not tell how
 // much of a guess matched.
+//
+//docs:start login
 func login(ctx context.Context, in struct {
 	Form security.OAuth2PasswordRequestForm `depends:""`
 }) (any, error) {
@@ -129,16 +154,23 @@ func login(ctx context.Context, in struct {
 	return map[string]string{"access_token": user.Username, "token_type": "bearer"}, nil
 }
 
+//docs:end login
+
 // readUsersMe is
 //
 //	@app.get("/users/me")
 //	async def read_users_me(current_user: Annotated[User, Depends(get_current_active_user)]):
+//
+//docs:start read-users-me
 func readUsersMe(ctx context.Context, in struct {
 	User ActiveUser `depends:""`
 }) (any, error) {
 	return in.User, nil
 }
 
+//docs:end read-users-me
+
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{TokenURL: "token"})
@@ -148,6 +180,8 @@ func newApp() *fastapi.App {
 	fastapi.Get(app, "/users/me", readUsersMe)
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/security-simple-oauth2 to its app.
 var tutorials = withNonAnnotated(map[string]func() *fastapi.App{"003": newApp})

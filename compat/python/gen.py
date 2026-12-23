@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import importlib.util
 import json
 import os
@@ -216,9 +217,15 @@ def generate(case: Path) -> None:
     # that 307s (redirect_slashes) are recorded as they are.
     with TestClient(app, raise_server_exceptions=False, follow_redirects=False) as client:
         entries = [run_request(client, r) for r in scenario["requests"]]
+        # The bytes of the OpenAPI document as FastAPI serves them.
+        wire = client.get(scenario.get("openapi_path", "/openapi.json"))
+        if wire.status_code != 200:
+            raise SystemExit(f"{case_name(case)}: GET openapi url answered {wire.status_code}")
+        openapi_sha256 = hashlib.sha256(wire.content).hexdigest()
     out = GOLDEN / case_name(case)
     dump(out / "responses.json", entries)
     dump(out / "openapi.json", app.openapi())
+    (out / "openapi.sha256").write_text(openapi_sha256 + "\n", encoding="utf-8")
     print(f"{case_name(case)}: {len(entries)} responses + openapi.json -> {out.relative_to(COMPAT.parent)}")
 
 

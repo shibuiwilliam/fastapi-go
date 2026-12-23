@@ -24,24 +24,36 @@ import (
 // fakeItemsDB is
 //
 //	fake_items_db = [{"item_name": "Foo"}, {"item_name": "Bar"}, {"item_name": "Baz"}]
+//
+//docs:start data
 var fakeItemsDB = []map[string]string{{"item_name": "Foo"}, {"item_name": "Bar"}, {"item_name": "Baz"}}
+
+//docs:end data
 
 // CommonQueryParams is
 //
 //	class CommonQueryParams:
 //	    def __init__(self, q: str | None = None, skip: int = 0, limit: int = 100):
+//
+//docs:start class
 type CommonQueryParams struct {
 	Q     *string `query:"q"`
 	Skip  int     `query:"skip" default:"0"`
 	Limit int     `query:"limit" default:"100"`
 }
 
+//docs:end class
+
 // response is the dict of read_items: "q" only when it is truthy, then "items".
 // A struct keeps that order in the JSON.
+//
+//docs:start response
 type response struct {
 	Q     string              `json:"q,omitempty"`
 	Items []map[string]string `json:"items"`
 }
+
+//docs:end response
 
 // pySlice is Python's s[start:stop]: a negative index counts from the end, and an index
 // past either end is clamped, so a slice is never an error.
@@ -60,6 +72,8 @@ func pySlice[T any](s []T, start, stop int) []T {
 }
 
 // newApp is tutorial002, 003 and 004.
+//
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
@@ -75,6 +89,8 @@ func newApp() *fastapi.App {
 	}, fastapi.Name("read_items"))
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/dependencies-classes-as-dependencies
 // to its app: the three tutorials and their twins without Annotated.

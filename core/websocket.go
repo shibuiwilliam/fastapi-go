@@ -1005,7 +1005,13 @@ func (ws *WebSocket) Shutdown(code int, reason string) error {
 // completing handshake"). The handler that created the WebSocket must call it
 // when it returns (defer ws.Abort()); it is idempotent and safe for concurrent
 // use.
-func (ws *WebSocket) Abort() {
+func (ws *WebSocket) Abort() { ws.abort(true) }
+
+// abort is Abort. answer500 says whether a handshake that was never answered gets the
+// 500 response written here; a route that is raising an error to the server-error layer
+// passes false, so that the layer writes the response (its own 500 page, or the handler
+// of the app) and nothing is lost when it then aborts the connection.
+func (ws *WebSocket) abort(answer500 bool) {
 	ws.mu.Lock()
 	if ws.aborted {
 		ws.mu.Unlock()
@@ -1020,7 +1026,7 @@ func (ws *WebSocket) Abort() {
 	ws.untrack = nil
 	ws.mu.Unlock()
 
-	if pending {
+	if pending && answer500 {
 		writeStatus(ws.w, http.StatusInternalServerError, "Internal Server Error")
 	}
 	if conn != nil {

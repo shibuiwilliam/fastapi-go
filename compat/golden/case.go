@@ -1,6 +1,8 @@
 package golden
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -51,6 +53,12 @@ type Case struct {
 	Entries []Entry
 	// OpenAPI is the golden openapi.json, exactly as written by gen.py.
 	OpenAPI []byte
+	// OpenAPIWireSHA256 is the hex SHA-256 of the bytes that FastAPI answered
+	// for GET <openapi url> (compact JSON, ensure_ascii off, as Starlette's
+	// JSONResponse writes it), from openapi.sha256. Empty when the file is
+	// absent. Check compares the Go bytes with it: the key order, the number
+	// spelling (1.0 and 1) and the escaping are all part of it.
+	OpenAPIWireSHA256 string
 }
 
 // OpenAPIPath is where Check fetches the OpenAPI document from the handler
@@ -99,6 +107,9 @@ func LoadCase(root, name string) (*Case, error) {
 	var err error
 	if c.OpenAPI, err = os.ReadFile(filepath.Join(gdir, "openapi.json")); err != nil {
 		return nil, fmt.Errorf("%w (generate the golden files with `make compat`)", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(gdir, "openapi.sha256")); err == nil {
+		c.OpenAPIWireSHA256 = strings.TrimSpace(string(b))
 	}
 	if len(c.Entries) != len(c.Scenario.Requests) {
 		return nil, fmt.Errorf("case %q: scenario has %d requests but golden has %d entries: regenerate with `make compat`",
@@ -175,6 +186,11 @@ func Check(c *Case, h http.Handler, extraIgnoredHeaders ...string) []string {
 				continue
 			}
 			diffs = append(diffs, "openapi.json: "+d)
+		}
+		if want := c.OpenAPIWireSHA256; want != "" {
+			if sum := sha256.Sum256(got.Raw); hex.EncodeToString(sum[:]) != want {
+				diffs = append(diffs, fmt.Sprintf("openapi.json: the bytes differ from FastAPI's (sha256 %x, want %s, %d bytes): the document is equal as JSON, so the spelling of a number, the escaping or the separators differ", sum, want, len(got.Raw)))
+			}
 		}
 		for i, k := range c.Scenario.KnownOpenAPIDiffs {
 			if !used[i] {

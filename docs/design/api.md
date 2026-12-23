@@ -100,6 +100,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 | マウント・URL 生成 | `(*App).Mount / Host / URLPathFor`、`(*APIRouter).Mount / Host`、`URLPath`、`NoMatchFoundError`、`PathParamError`、`(*Request).RootPath`、`(*WebSocket).RootPath` | `core/mount.go`（Mount / Host）、`core/url_path.go`（`URLPathFor`）、`core/datastructures/url_path.go`（`URLPath`、`NoMatchFoundError` と `PathParamError` は `internal/routing` の型の別名）、`core/request.go`、`core/websocket.go` |
 | ルータ | `APIRouter`、`NewRouter`、`Registrar`、`(*APIRouter).IncludeRouter / Mount / AddRoute` | `core/router.go`（`APIRouter`、`NewRouter`、`Registrar`、`AddRoute`）、`core/include.go`（`IncludeRouter`）、`core/mount.go`（`Mount`） |
 | ルート登録 | `Get`、`Post`、`Put`、`Patch`、`Delete`、`Head`、`Options`、`Trace`、`APIRoute`、`WebSocketRoute` | `core/routes.go` |
+| フロントエンド配信（P7-08） | `(*App).Frontend`、`(*APIRouter).Frontend`、`FrontendSource`、`FrontendDir`、`FrontendFS`、`FrontendFallback`（`FallbackAuto` / `FallbackIndexHTML` / `Fallback404HTML` / `FallbackNone`）、`FrontendOption`、`WithFallback`、`CheckFrontendDir` | `core/frontend.go`（パスの規則は `internal/fspath`） |
 | DI | `Provide`、`ProvideWithCleanup`、`ProvideValue`、`ProvideSecurity`、`Override`、`OverrideWithCleanup`、`OverrideValue`、`ClearOverride`、`Dep`、`Security`、`Dependency`、`DepOption`、`UseCache`、`DepScope`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`、`Scope`（`ScopeFunction` / `ScopeRequest` / `ScopeLifespan`）、`Cleanup`、`ResolveHook`、`CleanupHook`、`SecurityScheme[T]`、`SecuritySchemeObject`、`SecurityScopes` | `core/di.go`（`Provide` 系、`Override` 系、`SecurityScheme[T]`、`SecuritySchemeObject`）、`core/di/di.go`（それ以外の宣言型と関数） |
 | オプション | `AppOption`、`RouterOption`、`RouteOption`、`IncludeOption`、`Option`、`GroupOption`、`DocOption` と各オプション関数（§8）、`ResponseSpec`、`RouteContext` | `core/options.go` |
 | リクエスト | `Request`、`NewRequest`、`HTTPConnection`、`State`、`Address`、`Headers`、`QueryParams`、`KeyValue`、`URL`、`URLReplace`、`FormData`、`FormItem`、`UploadFile`、`UploadFileOption`（`UploadSpoolMax` / `UploadSpoolDir`）、`ErrClientDisconnect`、`ErrStreamConsumed`、`ErrMultipartNotImplemented`（非推奨。もう返さない） | `core/request.go`（`Request`、`NewRequest`、`HTTPConnection`、`ErrStreamConsumed`、`ErrMultipartNotImplemented`）、`core/datastructures/datastructures.go`（`State`、`Address`、`Headers`、`QueryParams`、`KeyValue`、`FormData`、`FormItem`）、`core/datastructures/url.go`（`URL`、`URLReplace`）、`core/datastructures/uploadfile.go`（`UploadFile`、`UploadFileOption`、`UploadSpoolMax`、`UploadSpoolDir`）、`core/responses/response_stream.go`（`ErrClientDisconnect`） |
@@ -657,7 +658,7 @@ FastAPI の `Depends(scope="lifespan")`、`APIRouter._lifespan_dependencies`（`
 - **`Startup` の失敗**: lifespan 依存の起動が失敗したらチェーンの lifespan 関数は呼ばず、`Startup` はエラーを返す。App は起動していないので、`Shutdown` は何もせず、再度の `Startup` は許される。
 - **重複除去とルートごとの解決先**: 集めた lifespan ノードは `Node.Key`（型、提供元、scopes、スコープ）だけで重複を除く。struct 依存のようにプロバイダを持たないノードで、同じ型がルートごとに（include 経路のルータの違いで）違う子に解決される場合は、最初に集めたものの子を共有する（FastAPI もキャッシュキーが呼び出し先なので同じ。実用上まれ）。
 - **Startup / Shutdown とリクエストの並行**: 値の公開と取り下げは atomic な差し替えで、Shutdown は先に公開を取り下げてから停止関数と cleanup を実行する。Shutdown 中・後の新しいリクエストは 500（「初期化されていない」）になるだけで、競合しない。すでに値を持っているリクエストはその値で終わる（cleanup はその後ろで走るので、サーバはリクエストを先に排出する: uvicorn と `fastapitest` がそうする）。再 `Startup` は新しいインスタンスを作る。
-- **FastAPI との差**（`docs/compat.md` に記録）: (a) 互いに依存しない lifespan 依存は並列に起動する（イベントの観測順はタイミング次第。cleanup の順は同じ）。(b) ルートを 1 つも持たないルータ・App の `Dependencies(...)` は起動しない（FastAPI は `_iter_dependency_roots` がルートの無いルータの `dependencies` も数える）。(c) Startup の後に Override を変えるとリクエストが 500 になる（FastAPI は起動時の値を黙って使う）。(d) 同じ App を 2 つの `TestClient` で同時に起動して別々の lifespan 依存を持つことはできない（`Startup` の二重呼び出しはエラー）。(e) WebSocket ルートの依存は WebSocket 本体（P9）が解決する。
+- **FastAPI との差**（`docs/compat.md` に記録）: (a) 互いに依存しない lifespan 依存は並列に起動する（イベントの観測順はタイミング次第。cleanup の順は同じ）。(b) ルートを 1 つも持たないルータ・App の `Dependencies(...)` は起動しない（FastAPI は `_iter_dependency_roots` がルートの無いルータの `dependencies` も数える）。(c) Startup の後に Override を変えるとリクエストが 500 になる（FastAPI は起動時の値を黙って使う）。(d) 同じ App を 2 つの `TestClient` で同時に起動して別々の lifespan 依存を持つことはできない（`Startup` の二重呼び出しはエラー）。(e) WebSocket ルートの依存は HTTP ルートと同じソルバが解決する（§9.2）。
 
 ### 5.2.5 max_concurrency（P3-08。実装は `core/pipeline_limit.go`、`internal/depgraph/semaphore.go`）
 
@@ -849,7 +850,7 @@ func RequestValidationExceptionHandler(ctx context.Context, r *Request, err *Req
 - **404 / 405 の高速パス**: ステータス 404 / 405 の status ハンドラも `*HTTPException` の型ハンドラも登録されていない（既定のまま）ときは、ルーターは例外を投げずに既定ハンドラとバイト同一のレスポンス（405 は `Allow` 付き）を直接書く（panic + recover を避ける。登録が変わると次の Build で経路も変わる）。それ以外は例外を投げる。
 - ハンドラが error を返すか panic したら、それは server error になる（ハンドラの例外は再び例外層に入らない。`*HTTPException` を返しても 500）。ハンドラが `nil, nil` を返したら server error。レスポンス開始後に処理対象のエラーが起きたら、ハンドラは呼ばず（`Caught handled exception, but response already started.`）、接続を中断する。
 - **ServerError 層**: debug のときはハンドラを呼ばずにトレースバックのページを返す（`Accept` に `text/html` を含めば Starlette と同じ構造と CSS の HTML、それ以外は Go のスタックのプレーンテキスト。先頭のフレームが panic の発生箇所）。debug でなく `ExceptionHandler[error]` があればそれを呼び、無ければ `text/plain` の `Internal Server Error`。どの場合も、応答を書いた後でエラーを `srverr.Reporter`（無ければログ）に渡す。ハンドラの失敗は記録して既定の 500 にする。
-- **WebSocket**: ハンドシェイクのリクエストは例外層を素通しする。`*WebSocketException` / `*WebSocketRequestValidationError` は WebSocket ルートが `Close` で扱う（Accept 前は 403、後は与えたコードと理由。検証エラーは 1008 と JSON の理由。理由は close フレームの上限 123 バイトに文字境界で切り詰め、送れないコードは理由なし、それも駄目なら 1011 で閉じる）。カスタムハンドラは P9-05。
+- **WebSocket**: ハンドシェイクのリクエストは例外層を素通しする。`*WebSocketException` / `*WebSocketRequestValidationError` は WebSocket ルートが `Close` で扱う（Accept 前は 403、後は与えたコードと理由。検証エラーは 1008 と、123 バイトに収めた有効な JSON の理由（§9.2）。送れないコードは理由なし、それも駄目なら 1011 で閉じる）。ユーザーの `ExceptionHandler` は WebSocket に効かない（§9.2）。
 
 ---
 
@@ -1066,6 +1067,35 @@ func WithWebSocketConfig(r *http.Request, cfg WebSocketConfig) *http.Request // 
 - **Origin**: 既定は uvicorn / Starlette と同じく全 Origin を許可する。Cookie などの暗黙の認証と併用する WebSocket は、`CheckOrigin` か自前のコードで Origin を検証しないと cross-site WebSocket hijacking の対象になる。拒否は HTTP 403。
 - **net/http**: ハイジャックは `http.NewResponseController` 経由なので、`Unwrap()` だけを持つラッパー `ResponseWriter` でも動く。WebSocket ルート（P9-05）は `defer ws.Abort()` を呼ぶ。
 
+### 9.2 WebSocket ルート（P9-05）
+
+`WebSocketRoute(r, path, func(ctx, ws *WebSocket, in In) error, opts...)`。`In` は HTTP のハンドラと同じ入力 struct で、path・query・header・cookie・`depends`・`security` が使える（本体は無い）。束縛・検証・DI は HTTP ルートのソルバ（`solver`）を共有するので、lifespan 依存（`solver.life`）、`max_concurrency`、並列解決（`Concurrent`）、`Override` もそのまま効く。`ws` は `HTTPConnection` でもあり、入力 struct と依存の `*WebSocket` / `HTTPConnection` フィールドと、`Security` スキームの `Authenticate(ctx, conn)` の `conn` に同じ `*WebSocket` が渡る。OpenAPI には出さない。
+
+- **実行の順序**（FastAPI の `websocket_session` と `get_websocket_app`）: 入力と依存を解決する → 検証エラーがあれば `*WebSocketRequestValidationError` → ハンドラ（接続の全期間）→ **function スコープ、次に request スコープの cleanup**（それぞれ後入れ先出し。FastAPI は両方の exit stack がハンドラを包む）→ エラーに応じた close。レスポンスが無いので request スコープの cleanup を別 goroutine には回さない。cleanup が受け取るエラーは、検証エラー、依存のエラー、ハンドラのエラー（panic ならその値）で、cleanup が別のエラーを返せば、close を決めるエラーはそれに置き換わる。cleanup の ctx は取り消されない（接続が切れても最後まで走る）。
+- **エラーの扱い**: `*WebSocketException`（`errors.As` で包んでも可）はその code と reason で閉じる。`*WebSocketRequestValidationError` は **1008（policy violation）** で閉じ、reason は検証エラーの JSON を **123 バイトに収めた**もの（`validationReason`。pydantic の形 `{"type","loc","msg","input","ctx"}` のまま入れば全部、入らなければ `input` と `ctx` を落とし、それでも入らなければ `type` と `loc` だけ、それでも入らなければ入るだけの先頭のエラー、1 件も入らなければ `[]`。常に有効な JSON）。FastAPI は `reason` にエラーのリストをそのまま渡し、サーバが close frame に載せられない。accept 前の close は uvicorn と同じく HTTP 403（code と reason は捨てる）で、TestClient が示す「1008 の切断」は実サーバでは 403 になる。close できない code（1005・1006 など）は reason なしで、それも駄目なら 1011 で閉じる。
+- **`*WebSocketDisconnect`** をハンドラが返した場合（受信・送信メソッドの戻り値をそのまま返す書き方）は、正常な終了として扱い、報告も 500 もない（FastAPI は未処理の例外としてサーバが記録する）。それ以外のエラーと panic は HTTP と同じ ServerError 層へ行く（accept 前なら 500、accept 後は close フレームなしで接続を捨てる。uvicorn と同じく 1006）。ユーザーの `ExceptionHandler` は WebSocket には効かない（`*Request` を受ける型なので）。
+- **WebSocket ルートでは使えない入力**: `*Request`（`HTTPConnection` か `*WebSocket` を使う）と `*BackgroundTasks`（レスポンスが無く、タスクが走らない。FastAPI は黙って捨てる）は、ルートの入力でも依存でも **Build のエラー**。`*Response` は渡されるがヘッダーとステータスは使われない（FastAPI と同じ）。オプションは `Name` と `Dependencies` だけ（他は登録時に panic）。
+- **ミドルウェア**: ハンドシェイクは `HTTPMiddleware` を通らず、CORS と GZip は素通し、`TrustedHost` と `HTTPSRedirect` は検査し、`AuthenticationMiddleware` は 403 で閉じる（§9 のミドルウェアの節）。
+- 実物との比較: `fastapitest` に WebSocket クライアントが無い（P9-06）ので `compat/` の golden は無く、`core` の単体テストと、`examples/websockets` の実サーバ（`uvicorn.Server` と `internal/wsproto` のクライアント）での往復で検証する。
+
+### 9.3 Frontend（P7-08）
+
+```go
+app.Frontend("/", fastapi.FrontendDir("dist"))                                            // FastAPI: app.frontend("/", directory="dist")
+router.Frontend("/", fastapi.FrontendFS(build), fastapi.WithFallback(fastapi.FallbackIndexHTML)) // router.frontend(..., fallback="index.html")
+func FrontendDir(dir string) FrontendSource; func FrontendFS(fsys fs.FS) FrontendSource
+func WithFallback(f FrontendFallback) FrontendOption        // FallbackAuto（既定）/ FallbackIndexHTML / Fallback404HTML / FallbackNone
+func CheckFrontendDir(on bool) FrontendOption               // check_dir。無指定は "auto"（FASTAPI_ENV=development なら検査を飛ばし、無ければ警告）
+```
+
+静的なフロントエンドのビルド（SPA）を**優先度の低いルート**として配信する。ルータは、登録順に通常のルート（とマウント）を試し、パスだけが合って別のメソッドなら 405、続いて `redirect_slashes` を試し、**それでも無いときに初めて**フロントエンドを見る（最後が 404）。API ルート・マウント・docs が常に勝ち、登録の順は関係ない。複数のフロントエンドが合えば、パスが最も長いもの（同じなら先に登録したもの）。WebSocket のハンドシェイクと OpenAPI には関係しない。
+
+- **配信**: GET と HEAD。ファイルは `StaticFiles` と同じ（`Content-Type`・`ETag`・`Last-Modified`・Range・304）。ディレクトリは `index.html`（ディレクトリ URL に `/` が無ければ 307 でスラッシュ付きへ。クエリは保つ）。他のメソッドは、ビルドにそのファイルがあれば 405（`Allow` なし）、無ければ 404（どちらも `HTTPException` なので `ExceptionHandler` が答える）。ファイル名は `staticfiles` と同じ規則で厳しく検査する（`..`・`//`・NUL・`\`・不正な UTF-8 は「無い」扱い）。シンボリックリンクはディレクトリの外へ出るものを辿らない。`FrontendDir` はリクエストごとに開き直す（新しいビルドがすぐ見える）。
+- **fallback**: ビルドに無いパスの答え。`Auto` は `404.html` があればそれを 404 で、無ければ index.html（ナビゲーションのときだけ）、それも無ければ通常の 404。`IndexHTML` はナビゲーションに index.html を **200** で（それ以外は 404）、`404HTML` は 404.html を 404 で、`None` は通常の 404（`{"detail":"Not Found"}`）。ナビゲーションは `Accept` に `text/html` か `application/xhtml+xml` が q≠0 であること（`*/*` と `text/*` は含まない）。fallback のファイルも条件付きリクエストには 304。
+- **依存**: app、router、include の `Dependencies` が GET と HEAD で走る（検証エラーは 422、依存のエラーはそのまま）。依存の `*Response` のヘッダーは応答に足され、`*BackgroundTasks` は応答の後に走る。他のメソッドでは走らない。**差**: function スコープの cleanup は応答を書く前に走る（FastAPI は応答を送った後）。
+- **登録時の検査**: パスが空・`/` で始まらない・ソースが不正・fallback が不正は panic。ディレクトリが無い、明示した fallback のファイル（`index.html` / `404.html`）が無い、パスに `{}` がある、は Build のエラー（`CheckFrontendDir(false)` と、`FASTAPI_ENV=development` の既定ではディレクトリの検査をしない。その場合に無いままリクエストが来れば 500）。
+- **公開名**: FastAPI の `fallback=` / `check_dir=` / `directory=` は、`WithFallback` / `CheckFrontendDir` / `FrontendDir`・`FrontendFS`（`core` は `staticfiles` を import できないので、配信は `core` に実装し、パスの規則だけ `internal/fspath` を `staticfiles` と共有する）。
+
 ---
 
 ## 10. テストクライアントとサーバ
@@ -1119,7 +1149,7 @@ examples の各 main は `newApp()`（または `tutorialNNN()`）でアプリ�
 | 利用者向けの検証メッセージと staticcheck ST1005 | P1-06 | `schema.ValueError(msg) error` のようなヘルパーを用意して `//nolint` を不要にするか |
 | `io.Reader` から `StreamingResponse` を作るヘルパー | P5-03 で解決 | `StreamReader` / `StreamChunks` / `StreamChunksErr` / `StreamChan`（§6） |
 | コアの計装フック（telemetry） | P12 | §2.6 |
-| `app.Frontend(path, fs.FS, ...)` | P7 | FastAPI の `app.frontend()` |
+| `app.Frontend(path, FrontendSource, ...)` | P7-08（済） | FastAPI の `app.frontend()`。§9.3 |
 | 例外ハンドラの照合順（登録順の `errors.As`） | P4 | FastAPI の MRO 順に相当する規則として妥当か、実装時に確認する |
 
 ---

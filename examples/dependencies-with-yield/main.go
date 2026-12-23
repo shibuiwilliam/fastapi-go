@@ -67,10 +67,14 @@ func (t *Tracer) Take() []string {
 }
 
 // DBSession stands in for a database session.
+//
+//docs:start db-session
 type DBSession struct{}
 
 // Close releases the session.
 func (*DBSession) Close() {}
+
+//docs:end db-session
 
 // getDB is tutorial007:
 //
@@ -83,6 +87,8 @@ func (*DBSession) Close() {}
 //
 // The cleanup always runs. Returning nil leaves the request's error unchanged,
 // which is what "finally" does.
+//
+//docs:start get-db
 func getDB(ctx context.Context, in struct {
 	Trace *Tracer `depends:""`
 }) (*DBSession, fastapi.Cleanup, error) {
@@ -94,6 +100,8 @@ func getDB(ctx context.Context, in struct {
 		return nil
 	}, nil
 }
+
+//docs:end get-db
 
 // DepA, DepB and DepC show sub-dependencies with yield (tutorial008). Cleanups
 // run in reverse order: C, then B, then A, so each cleanup can still use the
@@ -143,9 +151,13 @@ func dependencyC(ctx context.Context, in struct {
 type Username string
 
 // OwnerError is tutorial008b's custom exception.
+//
+//docs:start owner-error
 type OwnerError struct{ Username Username }
 
 func (e *OwnerError) Error() string { return string(e.Username) }
+
+//docs:end owner-error
 
 var items = map[string]map[string]string{
 	"plumbus":    {"description": "Freshly pickled plumbus", "owner": "Morty"},
@@ -159,6 +171,8 @@ var items = map[string]map[string]string{
 //	        yield "Rick"
 //	    except OwnerError as e:
 //	        raise HTTPException(status_code=400, detail=f"Owner error: {e}")
+//
+//docs:start owner-cleanup
 func tutorial008b() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, _ struct{}) (Username, fastapi.Cleanup, error) {
@@ -186,6 +200,8 @@ func tutorial008b() *fastapi.App {
 	return app
 }
 
+//docs:end owner-cleanup
+
 // InternalError is tutorial008c/008d's exception.
 type InternalError struct{ msg string }
 
@@ -208,6 +224,8 @@ func tutorial008c() *fastapi.App {
 
 // internalErrorApp is the app of tutorial008c and 008d; the cleanup logs message when
 // the request failed with an InternalError.
+//
+//docs:start internal-error
 func internalErrorApp(message string) *fastapi.App {
 	app := fastapi.New()
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, _ struct{}) (Username, fastapi.Cleanup, error) {
@@ -234,10 +252,14 @@ func internalErrorApp(message string) *fastapi.App {
 	return app
 }
 
+//docs:end internal-error
+
 // tutorial008e: scope="function" at the use site runs the cleanup after the
 // handler returns and before the response is sent.
 //
 //	def get_user_me(username: Annotated[str, Depends(get_username, scope="function")]):
+//
+//docs:start function-scope
 func tutorial008e() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, _ struct{}) (Username, fastapi.Cleanup, error) {
@@ -254,6 +276,8 @@ func tutorial008e() *fastapi.App {
 	return app
 }
 
+//docs:end function-scope
+
 // GitHubClient stands in for httpx.AsyncClient.
 type GitHubClient struct{ *http.Client }
 
@@ -268,6 +292,7 @@ func tutorial010b() *fastapi.App { return tutorial010bWith(nil) }
 // test does with httpx's MockTransport.
 func tutorial010bWith(transport http.RoundTripper) *fastapi.App {
 	app := fastapi.New()
+	//docs:start lifespan-provider
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, _ struct{}) (*GitHubClient, fastapi.Cleanup, error) {
 		c := &GitHubClient{Client: &http.Client{Transport: transport}}
 		return c, func(ctx context.Context, err error) error {
@@ -275,6 +300,7 @@ func tutorial010bWith(transport http.RoundTripper) *fastapi.App {
 			return nil
 		}, nil
 	}, fastapi.ProvideScope(fastapi.ScopeLifespan))
+	//docs:end lifespan-provider
 	fastapi.Get(app, "/release", func(ctx context.Context, in struct {
 		GitHub *GitHubClient `depends:""`
 	}) (any, error) {
@@ -304,6 +330,8 @@ func tutorial010bWith(transport http.RoundTripper) *fastapi.App {
 
 // Session is a struct dependency with teardown: the alternative to a provider
 // function when the dependency is a type you own (tutorial007 as a class).
+//
+//docs:start session
 type Session struct {
 	DB    *DBSession `depends:""`
 	Trace *Tracer    `depends:""`
@@ -314,6 +342,8 @@ func (s *Session) Cleanup(ctx context.Context, err error) error {
 	s.Trace.Add("exit session")
 	return nil
 }
+
+//docs:end session
 
 func chained() *fastapi.App { return chainedWith(nil) }
 

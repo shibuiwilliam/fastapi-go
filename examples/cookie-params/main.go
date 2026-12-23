@@ -15,6 +15,7 @@ import (
 
 // tutorial001: ads_id: Annotated[str | None, Cookie()] = None.
 func tutorial001() *fastapi.App {
+	//docs:start route
 	type result struct {
 		AdsID *string `json:"ads_id"`
 	}
@@ -24,6 +25,7 @@ func tutorial001() *fastapi.App {
 	}) (any, error) {
 		return result{in.AdsID}, nil
 	}, fastapi.Name("read_items"))
+	//docs:end route
 	return app
 }
 

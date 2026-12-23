@@ -12,6 +12,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
@@ -348,7 +349,7 @@ func cancelAfter(all []branch, i int) {
 // the validation errors and the values of all of them. It returns only when every
 // branch has ended.
 func (s *solver) useRun(n *depgraph.Node, r depgraph.Run) error {
-	s.pc.warm(s.req)
+	s.pc.warm(s.conn)
 	edges := n.Edges[r.Lo:r.Hi]
 	all := make([]branch, len(edges))
 	for i, e := range edges {
@@ -437,17 +438,19 @@ func (s *solver) mergeRun(all []branch) error {
 
 // warm computes the lazily cached parts of the request that providers read, so that the
 // branches only read them. It runs once, before the first run starts.
-func (pc *parCache) warm(req *Request) {
-	if pc.warmed || req == nil {
+func (pc *parCache) warm(c HTTPConnection) {
+	if pc.warmed || c == nil {
 		return
 	}
 	pc.warmed = true
-	_ = req.info()
-	_ = req.Headers()
-	_ = req.QueryParams()
-	_ = req.CookieMap()
-	_ = req.PathParams()
-	_ = req.State()
-	_ = req.AbsoluteURL()
-	_ = req.BaseURL()
+	if i, ok := c.(interface{ info() *conninfo.Info }); ok {
+		_ = i.info()
+	}
+	_ = c.Headers()
+	_ = c.QueryParams()
+	_ = c.CookieMap()
+	_ = c.PathParams()
+	_ = c.State()
+	_ = c.AbsoluteURL()
+	_ = c.BaseURL()
 }

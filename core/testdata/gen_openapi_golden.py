@@ -1572,6 +1572,367 @@ def stream_variants():
 ROOT_PATH_CASES = {"info": "/api/v1", "basic": "/proxy/", "path_params": ""}
 
 
+@case
+def tuples():
+    """tests/test_tuples.py: tuples of fixed length (prefixItems) in a model, a body and a form."""
+    app = FastAPI()
+
+    class ItemGroup(BaseModel):
+        items: list[tuple[str, str]]
+
+    class Coordinate(BaseModel):
+        x: float
+        y: float
+
+    @app.post("/model-with-tuple/")
+    def post_model_with_tuple(item_group: ItemGroup):
+        return item_group
+
+    @app.post("/tuple-of-models/")
+    def post_tuple_of_models(square: tuple[Coordinate, Coordinate]):
+        return square
+
+    @app.post("/tuple-form/")
+    def hello(values: tuple[int, int] = Form()):
+        return values
+
+    return app
+
+
+@case
+def duplicate_models():
+    """tests/test_duplicate_models_openapi.py: a model used at several depths is defined once."""
+    app = FastAPI()
+
+    class Model(BaseModel):
+        pass
+
+    class Model2(BaseModel):
+        a: Model
+
+    class Model3(BaseModel):
+        c: Model
+        d: Model2
+
+    @app.get("/", response_model=Model3)
+    def f():
+        return {"c": {}, "d": {"a": {}}}
+
+    return app
+
+
+@case
+def servers():
+    """tests/test_openapi_servers.py: the servers of the document."""
+    app = FastAPI(
+        servers=[
+            {"url": "/", "description": "Default, relative server"},
+            {"url": "http://staging.localhost.tiangolo.com:8000", "description": "Staging but actually localhost still"},
+            {"url": "https://prod.example.com"},
+        ]
+    )
+
+    @app.get("/foo")
+    def foo():
+        return {"message": "Hello World"}
+
+    return app
+
+
+@case
+def no_schema_split():
+    """tests/test_no_schema_split.py: an enum default and nested models with defaults."""
+    class MessageEventType(str, Enum):
+        alpha = "alpha"
+        beta = "beta"
+
+    class MessageEvent(BaseModel):
+        event_type: MessageEventType = Field(default=MessageEventType.alpha)
+        output: str
+
+    class MessageOutput(BaseModel):
+        body: str = ""
+        events: list[MessageEvent] = []
+
+    class Message(BaseModel):
+        input: str
+        output: MessageOutput
+
+    app = FastAPI(title="Minimal FastAPI App", version="1.0.0")
+
+    @app.post("/messages", response_model=Message)
+    async def create_message(input_message: str) -> Message:
+        return Message(input=input_message, output=MessageOutput(body=f"Processed: {input_message}"))
+
+    return app
+
+
+@case
+def custom_schema_fields():
+    """tests/test_custom_schema_fields.py: json_schema_extra on a model and WithJsonSchema on a field.
+
+    The field of the test is Annotated[str | None, WithJsonSchema({"type": ["string", "null"]})] = None; a Go
+    *T whose T provides its own schema is anyOf [T, null] (pydantic replaces the whole nullable schema),
+    so this case uses the required form."""
+    from pydantic import WithJsonSchema
+
+    class Item(BaseModel):
+        name: str
+        description: Annotated[str, WithJsonSchema({"type": "string", "format": "custom"})]
+        model_config = {"json_schema_extra": {"x-something-internal": {"level": 4}}}
+
+    app = FastAPI()
+
+    @app.get("/foo", response_model=Item)
+    def foo():
+        return {"name": "Foo item"}
+
+    return app
+
+
+@case
+def union_bodies():
+    """tests/test_union_body.py and test_union_body_discriminator.py: a smart union and a discriminated union as the body."""
+    from pydantic import Tag
+
+    app = FastAPI()
+
+    class Item(BaseModel):
+        name: str | None = None
+
+    class OtherItem(BaseModel):
+        price: int
+
+    @app.post("/items/")
+    def save_union_body(item: OtherItem | Item):
+        return {"item": item}
+
+    class FirstItem(BaseModel):
+        value: Literal["first"]
+        price: int
+
+    class SecondItem(BaseModel):
+        value: Literal["other"]
+        price: float
+
+    Tagged = Annotated[
+        Annotated[FirstItem, Tag("first")] | Annotated[SecondItem, Tag("other")],
+        Field(discriminator="value"),
+    ]
+
+    @app.post("/discriminated/")
+    def save_union_body_discriminator(item: Tagged, q: Annotated[str, Field(description="Query string")]) -> dict[str, Any]:
+        return {"item": item}
+
+    return app
+
+
+@case
+def schema_extra_examples():
+    """tests/test_schema_extra_examples.py: examples on a body, a path, a query, a header and a cookie parameter."""
+    app = FastAPI()
+
+    class Item(BaseModel):
+        data: str
+
+        model_config = ConfigDict(json_schema_extra={"example": {"data": "Data in schema_extra"}})
+
+    @app.post("/schema_extra/")
+    def schema_extra(item: Item):
+        return item
+
+    @app.post("/examples/")
+    def examples(
+        item: Item = Body(examples=[{"data": "Data in Body examples, example1"}, {"data": "Data in Body examples, example2"}]),
+    ):
+        return item
+
+    @app.get("/path_examples/{item_id}")
+    def path_examples(item_id: str = Path(examples=["item_1", "item_2"])):
+        return item_id
+
+    @app.get("/query_examples/")
+    def query_examples(data: str | None = Query(default=None, examples=["query1", "query2"])):
+        return data
+
+    @app.get("/header_examples/")
+    def header_examples(
+        data: str | None = Header(default=None, examples=["header1", "header2"]),
+    ):
+        return data
+
+    @app.get("/cookie_examples/")
+    def cookie_examples(data: str | None = Cookie(default=None, examples=["cookie1", "cookie2"])):
+        return data
+
+    return app
+
+
+@case
+def include_router_levels():
+    """tests/test_include_router_defaults_overrides.py: tags, dependencies, responses, response classes,
+    callbacks and deprecated merged over six levels (app, includes, routers, routes).
+
+    The app is the one of FastAPI's test module, loaded as it is (not copied): pytest and inline_snapshot are
+    only used by its test functions, so stand-ins are enough to import it."""
+    import importlib.util
+    import types
+    from pathlib import Path
+
+    ref = Path(__file__).resolve().parent.parent.parent / ".ref" / "fastapi" / "tests"
+    path = ref / "test_include_router_defaults_overrides.py"
+    pytest_stub = types.ModuleType("pytest")
+    pytest_stub.mark = types.SimpleNamespace(parametrize=lambda *a, **k: (lambda f: f))
+    snapshot_stub = types.ModuleType("inline_snapshot")
+    snapshot_stub.snapshot = lambda x=None: x
+    saved = {name: sys.modules.get(name) for name in ("pytest", "inline_snapshot")}
+    sys.modules["pytest"], sys.modules["inline_snapshot"] = pytest_stub, snapshot_stub
+    try:
+        spec = importlib.util.spec_from_file_location("include_router_levels_app", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        for name, mod in saved.items():
+            if mod is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = mod
+    return module.app
+
+
+def _uid_models():
+    """The Item and Message models of tests/test_generate_unique_id_function.py."""
+
+    class Item(BaseModel):
+        name: str
+        price: float
+
+    class Message(BaseModel):
+        title: str
+        description: str
+
+    return Item, Message
+
+
+def _uid(prefix):
+    return lambda route: f"{prefix}_{route.name}"
+
+
+def _uid_post(target, path, Item, Message, **kwargs):
+    def deco(fn):
+        return target.post(path, response_model=list[Item], responses={404: {"model": list[Message]}}, **kwargs)(fn)
+
+    return deco
+
+
+@case
+def unique_id_router():
+    """tests/test_generate_unique_id_function.py: a router overrides the app's function."""
+    Item, Message = _uid_models()
+    app = FastAPI(generate_unique_id_function=_uid("foo"))
+    router = APIRouter(generate_unique_id_function=_uid("bar"))
+
+    @_uid_post(app, "/", Item, Message)
+    def post_root(item1: Item, item2: Item):
+        pass
+
+    @_uid_post(router, "/router", Item, Message)
+    def post_router(item1: Item, item2: Item):
+        pass
+
+    app.include_router(router)
+    return app
+
+
+@case
+def unique_id_include():
+    """An include_router(generate_unique_id_function=) overrides the router's."""
+    Item, Message = _uid_models()
+    app = FastAPI(generate_unique_id_function=_uid("foo"))
+    router = APIRouter(generate_unique_id_function=_uid("bar"))
+
+    @_uid_post(app, "/", Item, Message)
+    def post_root(item1: Item, item2: Item):
+        pass
+
+    @_uid_post(router, "/router", Item, Message)
+    def post_router(item1: Item, item2: Item):
+        pass
+
+    app.include_router(router, generate_unique_id_function=_uid("baz"))
+    return app
+
+
+@case
+def unique_id_subrouter():
+    """The include of a router that includes a sub router with its own function."""
+    Item, Message = _uid_models()
+    app = FastAPI(generate_unique_id_function=_uid("foo"))
+    router = APIRouter()
+    sub_router = APIRouter(generate_unique_id_function=_uid("bar"))
+
+    @_uid_post(app, "/", Item, Message)
+    def post_root(item1: Item, item2: Item):
+        pass
+
+    @_uid_post(router, "/router", Item, Message)
+    def post_router(item1: Item, item2: Item):
+        pass
+
+    @_uid_post(sub_router, "/subrouter", Item, Message)
+    def post_subrouter(item1: Item, item2: Item):
+        pass
+
+    router.include_router(sub_router)
+    app.include_router(router, generate_unique_id_function=_uid("baz"))
+    return app
+
+
+@case
+def unique_id_route():
+    """A route's own function wins over its router's and the app's."""
+    Item, Message = _uid_models()
+    app = FastAPI(generate_unique_id_function=_uid("foo"))
+    router = APIRouter(generate_unique_id_function=_uid("bar"))
+
+    @_uid_post(app, "/", Item, Message, generate_unique_id_function=_uid("baz"))
+    def post_root(item1: Item, item2: Item):
+        pass
+
+    @_uid_post(router, "/router", Item, Message, generate_unique_id_function=_uid("baz"))
+    def post_router(item1: Item, item2: Item):
+        pass
+
+    @_uid_post(router, "/router2", Item, Message)
+    def post_router2(item1: Item, item2: Item):
+        pass
+
+    app.include_router(router)
+    return app
+
+
+@case
+def unique_id_callback():
+    """The functions of a callback router and of a route that has callbacks."""
+    Item, Message = _uid_models()
+    app = FastAPI(generate_unique_id_function=_uid("foo"))
+    callback_router = APIRouter(generate_unique_id_function=_uid("bar"))
+
+    @_uid_post(callback_router, "/post-callback", Item, Message, generate_unique_id_function=_uid("baz"))
+    def post_callback(item1: Item, item2: Item):
+        pass
+
+    @_uid_post(app, "/", Item, Message, generate_unique_id_function=_uid("baz"), callbacks=callback_router.routes)
+    def post_root(item1: Item, item2: Item):
+        pass
+
+    @_uid_post(app, "/tocallback", Item, Message, callbacks=callback_router.routes)
+    def post_with_callback(item1: Item, item2: Item):
+        pass
+
+    return app
+
+
 def dump(obj: Any) -> str:
     return json.dumps(obj, ensure_ascii=False, allow_nan=False, indent=None, separators=(",", ":"))
 
