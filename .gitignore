@@ -43,3 +43,7 @@ go.work.sum
 
 # Stray build output of `go build ./tools/harness` run from the repo root
 /harness
+
+# Python bytecode from golden generators
+__pycache__/
+*.pyc

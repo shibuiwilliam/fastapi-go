@@ -92,3 +92,14 @@
 - [ ] **P1-14** 名前付き型・generics・埋め込み struct の schema 命名規則の決定 — deps: P1-07 — agent: `design`
   - 内容: Go の型名（パッケージ名、型引数、無名 struct）から OpenAPI の component 名への写像規則を決め、衝突を解決する。
   - DoD: 規則を `docs/design/schema-naming.md` に記録し、テストで確認する。
+- [ ] **P1-15** スライス/マップの要素への制約タグ（`items_` プレフィックス） — deps: P1-05, P2-05 — agent: `impl`
+  - 内容:
+    - `list[Annotated[int, Field(ge=1)]]` や `list[Literal["a","b"]]` に相当する、要素への制約を書けるようにする。任意の制約キーに `items_` を付ける（`items_gt:"0"`、`items_min_length:"3"`、`items_enum:"a,b"`、`items_pattern:"..."`）。
+    - `reflectx` のタグ解析（`items_*` を `Tags.ItemConstraints` に）、`schema` の制約適用（スライス/配列/マップの要素ノードへ。ポインタを透過）、`LiteralNeverMatchesString` が要素型も見るようにする、JSON Schema の `items` への写像（P1-07 と接続）。
+    - エラーの `loc` には要素の添字が入る（既に `SetFromStrings` が生成する）。
+  - DoD: pydantic の `list[Annotated[...]]` の golden（P1-05 の方式）と一致する。`docs/design/api.md` §4 を更新する。
+- [ ] **P1-16** ユニオン型の表現（`int | str`、`Union[A, B]`、discriminated union） — deps: P1-04 — agent: `design`
+  - 内容:
+    - Go には直和型が無いので、`schema` の型モデルにユニオンをどう表すかを決める（例: `schema.OneOf[A, B]` ジェネリクス型、interface + 登録、`any` + タグ）。pydantic の smart mode（完全一致を優先し、最初に成功したもの）、エラーの `loc` に付く型名のラベル、`discriminator` の扱い、OpenAPI の `anyOf` / `oneOf` への写像を含める。
+    - FastAPI のチュートリアルで使われる範囲（`Union[Item, ...]`、`Item | None`、`list[A | B]`、body の `Annotated[Union[A, B], Body(discriminator=...)]`）を実現できること。
+  - DoD: `docs/design/union.md` に設計を記録し、P1-04 のデコーダへの接続点を決める。ユーザー確認が必要な公開 API の変更なら決定ログに記録する。
