@@ -48,28 +48,7 @@ go.work.sum
 __pycache__/
 *.pyc
 
-# Build outputs that land in the repository root (go build ./examples/..., go test -c, make cover)
+# Build outputs that land in the repository root (go test -c, make cover)
 /coverage.out
 /coverage.html
 /*.test
-/bigger-applications
-/body-multiple-params
-/dependencies-with-yield
-/first-steps
-/handling-errors
-/query-params-str-validations
-/request-files
-/request-form-models
-/request-forms
-/request-forms-and-files
-/security-oauth2-jwt
-/conditional-openapi
-/configure-swagger-ui
-/custom-docs-ui-assets
-/extending-openapi
-/body-updates
-/events
-/sub-applications
-/testing-events
-/request-body-limits
-/tutorial-middleware

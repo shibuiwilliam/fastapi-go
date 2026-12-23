@@ -95,6 +95,46 @@ func headerValue(conn fastapi.HTTPConnection, name string) string {
 	return v
 }
 
+// queryValue returns the last value of the query parameter name of conn (Starlette:
+// query_params.get, which keeps the last of a repeated key), "" when it is absent, name
+// is empty, or conn is nil.
+func queryValue(conn fastapi.HTTPConnection, name string) string {
+	if name == "" || isNilConn(conn) {
+		return ""
+	}
+	v, _ := conn.QueryParams().Get(name)
+	return v
+}
+
+// cookieValue returns the cookie name of conn (Starlette: request.cookies.get), "" when it
+// is absent, name is empty, or conn is nil.
+func cookieValue(conn fastapi.HTTPConnection, name string) string {
+	if name == "" || isNilConn(conn) {
+		return ""
+	}
+	return conn.CookieMap()[name]
+}
+
+// asciiLowerEqual reports whether s.lower() == lower in Python, for a lower made of
+// ASCII lower-case letters: only the ASCII letters fold. Unicode folding (strings.EqualFold)
+// would also match "Ba\u017fic" and "Dige\u017ft" (U+017F, LATIN SMALL LETTER LONG S), which
+// Python's lower() leaves alone, so a scheme FastAPI rejects would be accepted.
+func asciiLowerEqual(s, lower string) bool {
+	if len(s) != len(lower) {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != lower[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // isNilConn reports whether conn is nil or holds a nil pointer.
 func isNilConn(conn fastapi.HTTPConnection) bool {
 	if conn == nil {

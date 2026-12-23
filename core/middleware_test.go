@@ -719,3 +719,56 @@ func FuzzHTTPMiddleware(f *testing.F) {
 		settleGoroutines(t, before)
 	})
 }
+
+// ---------------------------------------------------------------------------
+// A response that the middleware does not take to the end.
+
+// A middleware that answers with another response while the rest of the stack streams
+// without end ends the request: the rest of the stack sees its context cancelled, and, if it
+// does not look at it, its writes fail once more than a normal response has been written.
+func TestHTTPMiddlewareAbandonedInfiniteStreamEnds(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func(w http.ResponseWriter, r *http.Request)
+	}{
+		{"looks at the context", func(w http.ResponseWriter, r *http.Request) {
+			for r.Context().Err() == nil {
+				_, _ = io.WriteString(w, "tick")
+				_ = http.NewResponseController(w).Flush()
+				time.Sleep(time.Millisecond)
+			}
+		}},
+		{"looks at the errors of its writes only", func(w http.ResponseWriter, r *http.Request) {
+			chunk := bytes.Repeat([]byte("x"), 32<<10)
+			for {
+				if _, err := w.Write(chunk); err != nil {
+					return
+				}
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := New()
+			a.AddMiddleware(HTTPMiddleware(func(ctx context.Context, r *Request, next CallNext) (responses.Responder, error) {
+				if _, err := next(ctx, r); err != nil {
+					return nil, err
+				}
+				return responses.NewPlainTextResponse(202, "other"), nil
+			}))
+			a.AddRoute("/s", nil, http.HandlerFunc(tc.run))
+			do(a, "GET", "/healthy") // builds the app
+			before := runtime.NumGoroutine()
+			done := make(chan *httptest.ResponseRecorder, 1)
+			go func() { done <- do(a, "GET", "/s") }()
+			select {
+			case rec := <-done:
+				if rec.Code != 202 || rec.Body.String() != "other" {
+					t.Fatalf("got %d %q", rec.Code, rec.Body)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the request did not end: the rest of the stack streams without end")
+			}
+			settleGoroutines(t, before)
+		})
+	}
+}

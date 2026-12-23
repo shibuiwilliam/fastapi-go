@@ -2,7 +2,11 @@ package uvicorn
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
+	"sync"
+	"sync/atomic"
 )
 
 // Lifespan is implemented by handlers with startup and shutdown hooks (ASGI
@@ -20,6 +24,10 @@ type Lifespan interface {
 // returned as an *ExitError with Code 3.
 //
 // A second SIGINT during the shutdown forces the exit (uvicorn: force_exit).
+// SIGINT and SIGTERM are the signals handled (on Windows the Go runtime turns
+// Ctrl+Break, uvicorn's SIGBREAK, into SIGINT). Run returns nil after a signal
+// and does not re-raise it: that is what Main does for SIGTERM, so that code
+// after Run still runs.
 //
 // The listener is the one that Config describes (Listener, FD, UDS,
 // SystemdActivation, or Host and Port). TLS is on when SSLCertfile, SSLKeyfile
@@ -41,23 +49,111 @@ func Run(h http.Handler, cfg Config) error {
 }
 
 // Server is a server that can be embedded and controlled programmatically
-// (uvicorn: Server). It does not install signal handlers.
+// (uvicorn: Server). It does not install signal handlers: cancel the context of
+// Serve for the first SIGINT / SIGTERM of Run (the graceful shutdown), and call
+// ForceExit for the second SIGINT. A Server serves once.
+//
+//	s := uvicorn.NewServer(app, uvicorn.Config{Port: 0, EphemeralPort: true})
+//	go s.Serve(ctx)
+//	<-s.Started()
+//	addr := s.Addr() // the address that was bound
 type Server struct {
 	h    http.Handler
 	cfg  Config
 	lenv *listenEnv // socket activation environment; nil is the process's (tests set it)
+
+	served    atomic.Bool
+	started   chan struct{}
+	startOnce sync.Once
+	force     chan struct{}
+	forceOnce sync.Once
+
+	mu   sync.Mutex
+	addr net.Addr
 }
 
 // NewServer returns a Server for h.
 func NewServer(h http.Handler, cfg Config) *Server {
-	return &Server{h: h, cfg: cfg}
+	return &Server{h: h, cfg: cfg, started: make(chan struct{}), force: make(chan struct{})}
 }
 
-// Serve runs the server until ctx is cancelled, then shuts down gracefully.
-// Cancelling ctx is the equivalent of the first SIGINT / SIGTERM of Run.
+// Serve runs the server until ctx is cancelled, then shuts down gracefully
+// (uvicorn: Server.serve). Cancelling ctx is the equivalent of the first SIGINT
+// / SIGTERM of Run. It returns nil after a graceful shutdown, an *ExitError
+// with Code 3 when the startup failed (the lifespan startup, Build, or the
+// listener), and a *ConfigError for a bad Config. A second call returns an
+// error.
 func (s *Server) Serve(ctx context.Context) error {
-	return s.serve(ctx, nil)
+	if !s.served.CompareAndSwap(false, true) {
+		return errors.New("uvicorn: Server.Serve can be called once")
+	}
+	return s.serve(ctx)
 }
+
+// Started returns a channel that is closed once the server listens and has
+// logged "Uvicorn running on ..." (uvicorn: Server.started becoming true). It
+// stays open when the startup fails: also wait for Serve to return.
+func (s *Server) Started() <-chan struct{} { return s.started }
+
+// Addr returns the address the server listens on, or nil before Started is
+// closed. It stays valid after Serve returned. For Port 0 (EphemeralPort) it
+// is the port the system chose.
+func (s *Server) Addr() net.Addr {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.addr
+}
+
+// ForceExit aborts a graceful shutdown that is waiting (uvicorn: force_exit,
+// which the second SIGINT sets): the wait for requests, hijacked connections
+// and the lame duck ends at once, the request contexts are cancelled and the
+// lifespan shutdown is skipped. It may be called at any time, any number of
+// times.
+func (s *Server) ForceExit() { s.forceOnce.Do(func() { close(s.force) }) }
+
+func (s *Server) markStarted(addr net.Addr) {
+	s.mu.Lock()
+	s.addr = addr
+	s.mu.Unlock()
+	s.startOnce.Do(func() { close(s.started) })
+}
+
+// ShuttingDown returns a channel that is closed when the server begins to shut
+// down gracefully, for a ctx that is (derived from) a request context of this
+// package's server; it returns nil, which blocks for ever, for any other
+// context.
+//
+// net/http does not track hijacked connections (WebSocket): Server.Shutdown
+// neither closes them nor waits for them. The server does wait for the
+// handler of a hijacked connection to return (uvicorn: it waits for the
+// tasks), so such a handler has to watch ShuttingDown, say goodbye (a
+// WebSocket close frame 1012 "Service Restart") and return. It is closed after
+// the lame duck, together with the listener, as uvicorn calls
+// connection.shutdown() at that point. A handler that does not return before
+// the graceful timeout has its request context cancelled
+// (Config.TimeoutGracefulShutdown; with 0 it blocks the shutdown until a
+// second SIGINT).
+//
+//	select {
+//	case <-uvicorn.ShuttingDown(r.Context()):
+//		// send the close frame, return
+//	case msg := <-incoming:
+//	}
+func ShuttingDown(ctx context.Context) <-chan struct{} {
+	if st, ok := ctx.Value(shutdownKey{}).(*shutdownState); ok {
+		return st.ch
+	}
+	return nil
+}
+
+type shutdownKey struct{}
+
+type shutdownState struct {
+	ch   chan struct{}
+	once sync.Once
+}
+
+func (s *shutdownState) begin() { s.once.Do(func() { close(s.ch) }) }
 
 // ExitError carries uvicorn's process exit code (3 for a startup failure).
 type ExitError struct {

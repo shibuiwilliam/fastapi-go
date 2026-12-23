@@ -13,6 +13,7 @@ import (
 // "with TestClient(app)": it runs the lifespan, and Close (t.Cleanup) ends it.
 
 func TestEvents(t *testing.T) {
+	t.Parallel()
 	models := NewModels()
 	if models.Len() != 0 {
 		t.Fatal("models should be empty")
@@ -29,6 +30,7 @@ func TestEvents(t *testing.T) {
 }
 
 func TestNoLifespanDoesNotLoad(t *testing.T) {
+	t.Parallel()
 	// Without a lifespan (a TestClient that is not a context manager) the model
 	// is not there; the handler reports it instead of panicking.
 	models := NewModels()
@@ -37,11 +39,13 @@ func TestNoLifespanDoesNotLoad(t *testing.T) {
 }
 
 func TestPredictValidatesX(t *testing.T) {
+	t.Parallel()
 	c := fastapitest.New(t, newApp(NewModels()))
 	c.Get("/predict", fastapitest.Query("x", "abc")).AssertStatus(http.StatusUnprocessableEntity)
 }
 
 func TestOpenAPISchema(t *testing.T) {
+	t.Parallel()
 	c := fastapitest.New(t, newApp(NewModels()))
 	var doc map[string]any
 	c.Get("/openapi.json").AssertStatus(http.StatusOK).JSON(&doc)
@@ -54,6 +58,7 @@ func TestOpenAPISchema(t *testing.T) {
 // The request.state variant: the lifespan returns a State that every request gets
 // (a shallow copy), and a router's lifespan adds to it; the app's keys win.
 func TestStateVariant(t *testing.T) {
+	t.Parallel()
 	c := fastapitest.New(t, newStateApp())
 	c.Get("/state").AssertStatus(http.StatusOK).
 		AssertJSON(`{"app":"app","router":"router","who":"app"}`)

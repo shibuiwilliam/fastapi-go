@@ -13,6 +13,7 @@ import (
 // always runs it (use fastapitest.NoLifespan() to opt out) and Close, which t.Cleanup
 // calls too, ends it.
 func TestReadItems(t *testing.T) {
+	t.Parallel()
 	items := NewItems()
 	// Before the lifespan starts, "items" is still empty.
 	if items.Len() != 0 {
@@ -39,6 +40,7 @@ func TestReadItems(t *testing.T) {
 // Without the lifespan the app has no items: asking for one is a 404 here (the
 // Python tutorial would raise a KeyError).
 func TestWithoutLifespan(t *testing.T) {
+	t.Parallel()
 	c := fastapitest.New(t, newApp(NewItems()), fastapitest.NoLifespan())
 	c.Get("/items/foo").AssertStatus(http.StatusNotFound)
 }
@@ -46,6 +48,7 @@ func TestWithoutLifespan(t *testing.T) {
 // Two clients of one app share its lifespan: the first starts it, the last
 // Close ends it.
 func TestClientsShareTheLifespan(t *testing.T) {
+	t.Parallel()
 	items := NewItems()
 	app := newApp(items)
 	a := fastapitest.New(t, app)

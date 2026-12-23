@@ -1,0 +1,45 @@
+// Command security-first-steps ports the FastAPI tutorial page "Security - First Steps"
+// (docs/en/docs/tutorial/security/first-steps.md, docs_src/security/tutorial001.py).
+//
+//	go run ./examples/security-first-steps --port 8000
+//
+// The route needs a bearer token: without one it answers 401 with
+// WWW-Authenticate: Bearer, and /docs gets an "Authorize" button for the password flow.
+// Nothing checks the token here (the next pages do).
+package main
+
+import (
+	"context"
+
+	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/security"
+	"github.com/shibuiwilliam/fastapi-go/uvicorn"
+)
+
+// Token is the credential provided by the OAuth2PasswordBearer scheme (oauth2_scheme in
+// Python). A named type lets the type-keyed dependency injection tell it from other
+// strings.
+type Token string
+
+// readItems is
+//
+//	@app.get("/items/")
+//	async def read_items(token: Annotated[str, Depends(oauth2_scheme)]):
+//	    return {"token": token}
+func readItems(ctx context.Context, in struct {
+	Token Token `depends:""`
+}) (any, error) {
+	return map[string]string{"token": string(in.Token)}, nil
+}
+
+func newApp() *fastapi.App {
+	app := fastapi.New()
+	// oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+	fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{TokenURL: "token"})
+	fastapi.Get(app, "/items/", readItems)
+	return app
+}
+
+func main() {
+	uvicorn.Main(newApp())
+}

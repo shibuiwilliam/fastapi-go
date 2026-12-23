@@ -1,12 +1,15 @@
 package security_test
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"slices"
 	"testing"
@@ -31,6 +34,11 @@ type sgResult struct {
 	Status  int        `json:"status"`
 	Headers [][]string `json:"headers"`
 	Body    string     `json:"body"`
+	// The requests of P6-02..04 are ASGI calls: the method (GET when empty), the query
+	// string as the server passes it, and the body (base64).
+	Method  string `json:"method"`
+	Query   string `json:"query"`
+	BodyB64 string `json:"body_b64"`
 }
 
 type sgDoc struct {
@@ -45,6 +53,8 @@ type sgDoc struct {
 	Schemes     map[string]string                `json:"schemes"`
 	SchemeOrder []string                         `json:"scheme_order"`
 	Operations  map[string][]map[string][]string `json:"operations"`
+	// Parts of openapi.json as compact JSON text, member order included.
+	OpenAPIPieces map[string]string `json:"openapi_pieces"`
 }
 
 func sgLoad(t testing.TB) *sgDoc {
@@ -103,9 +113,21 @@ func TestGoldenAuthorizationSchemeParam(t *testing.T) {
 
 // sgEndpoint is one path of the Python app: its scheme, and how to build its app here.
 type sgEndpoint struct {
-	path     string
-	scheme   security.Base
+	path string
+	// route is where register mounts the handler, "/" when empty.
+	route string
+	// scheme is nil for an endpoint that is not one scheme (a login form).
+	scheme security.Base
+	// scopes are the scopes that FastAPI's security shows for the scheme.
+	scopes   []string
 	register func(app *fastapi.App)
+}
+
+func (e sgEndpoint) mount() string {
+	if e.route == "" {
+		return "/"
+	}
+	return e.route
 }
 
 type keyHeader string
@@ -126,7 +148,7 @@ func sgForbidden() *fastapi.HTTPException {
 }
 
 func sgBearer(path string, s security.HTTPBearer) sgEndpoint {
-	return sgEndpoint{path, s, func(app *fastapi.App) {
+	return sgEndpoint{path: path, scheme: s, register: func(app *fastapi.App) {
 		fastapi.ProvideSecurity(app, s)
 		fastapi.Get(app, "/", func(_ context.Context, in struct {
 			Creds *security.HTTPAuthorizationCredentials `security:""`
@@ -140,7 +162,7 @@ func sgBearer(path string, s security.HTTPBearer) sgEndpoint {
 }
 
 func sgKey(path string, s security.APIKeyHeader[keyHeader]) sgEndpoint {
-	return sgEndpoint{path, s, func(app *fastapi.App) {
+	return sgEndpoint{path: path, scheme: s, register: func(app *fastapi.App) {
 		fastapi.ProvideSecurity(app, s)
 		fastapi.Get(app, "/", func(_ context.Context, in struct {
 			Key keyHeader `security:""`
@@ -155,6 +177,10 @@ func sgKey(path string, s security.APIKeyHeader[keyHeader]) sgEndpoint {
 }
 
 func sgEndpoints() []sgEndpoint {
+	return append(sgBaseEndpoints(), sgMoreEndpoints()...)
+}
+
+func sgBaseEndpoints() []sgEndpoint {
 	return []sgEndpoint{
 		sgBearer("/bearer", security.HTTPBearer{}),
 		sgBearer("/bearer-noerror", security.HTTPBearer{DisableAutoError: true}),
@@ -171,6 +197,7 @@ func TestGoldenBehaviour(t *testing.T) {
 	t.Parallel()
 	d := sgLoad(t)
 	apps := map[string]http.Handler{}
+	mounts := map[string]string{}
 	for _, e := range sgEndpoints() {
 		app := fastapi.New()
 		e.register(app)
@@ -178,29 +205,22 @@ func TestGoldenBehaviour(t *testing.T) {
 			t.Fatalf("%s: %v", e.path, err)
 		}
 		apps[e.path] = app
+		mounts[e.path] = e.mount()
 	}
+	seen := map[string]int{}
 	for _, r := range d.Results {
+		seen[r.Path]++
 		app, ok := apps[r.Path]
 		if !ok {
 			t.Fatalf("no endpoint for %s", r.Path)
 		}
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
-		for k, v := range r.ReqHeaders {
-			if r.Raw {
-				b := make([]byte, 0, len(v))
-				for _, c := range v {
-					b = append(b, byte(c))
-				}
-				v = string(b)
-			}
-			req.Header[http.CanonicalHeaderKey(k)] = []string{v}
-		}
+		req := sgRequest(r, mounts[r.Path])
 		rec := httptest.NewRecorder()
 		app.ServeHTTP(rec, req)
 		res := rec.Result()
 		body, _ := io.ReadAll(res.Body)
 		if res.StatusCode != r.Status || string(body) != r.Body {
-			t.Errorf("%s %v: %d %q, FastAPI %d %q", r.Path, r.ReqHeaders, res.StatusCode, body, r.Status, r.Body)
+			t.Errorf("%s %v q=%q b=%q: %d %q, FastAPI %d %q", r.Path, r.ReqHeaders, r.Query, r.BodyB64, res.StatusCode, body, r.Status, r.Body)
 		}
 		want := map[string][]string{}
 		for _, h := range r.Headers {
@@ -215,14 +235,23 @@ func TestGoldenBehaviour(t *testing.T) {
 			got[k] = slices.Clone(v)
 		}
 		if len(got) != len(want) {
-			t.Errorf("%s %v: headers %v, FastAPI %v", r.Path, r.ReqHeaders, got, want)
+			t.Errorf("%s %v q=%q: headers %v, FastAPI %v", r.Path, r.ReqHeaders, r.Query, got, want)
 			continue
 		}
 		for k, v := range want {
 			if !slices.Equal(got[k], v) {
-				t.Errorf("%s %v: header %s = %v, FastAPI %v", r.Path, r.ReqHeaders, k, got[k], v)
+				t.Errorf("%s %v q=%q: header %s = %v, FastAPI %v", r.Path, r.ReqHeaders, r.Query, k, got[k], v)
 			}
 		}
+	}
+	// Every endpoint of the table was replayed, and the golden is not a stub.
+	for _, e := range sgEndpoints() {
+		if seen[e.path] == 0 {
+			t.Errorf("the golden has no request for %s", e.path)
+		}
+	}
+	if len(d.Results) < 1500 {
+		t.Errorf("the golden has %d results", len(d.Results))
 	}
 }
 
@@ -234,13 +263,16 @@ func TestGoldenSchemes(t *testing.T) {
 	d := sgLoad(t)
 	seen := map[string]bool{}
 	for _, e := range sgEndpoints() {
+		if e.scheme == nil {
+			continue
+		}
 		want, ok := d.Operations[e.path]
 		if !ok || len(want) != 1 {
 			t.Fatalf("%s: FastAPI's security = %v", e.path, want)
 		}
 		name := e.scheme.SecuritySchemeName()
-		if scopes, ok := want[0][name]; !ok || len(scopes) != 0 {
-			t.Errorf("%s: FastAPI's security is %v, the scheme is named %q", e.path, want, name)
+		if scopes, ok := want[0][name]; !ok || !slices.Equal(scopes, e.scopes) {
+			t.Errorf("%s: FastAPI's security is %v, the scheme is named %q with scopes %v", e.path, want, name, e.scopes)
 		}
 		got, err := json.Marshal(e.scheme.OpenAPISecurityScheme())
 		if err != nil {
@@ -256,4 +288,41 @@ func TestGoldenSchemes(t *testing.T) {
 			t.Errorf("FastAPI has the scheme %q, the test table does not", name)
 		}
 	}
+}
+
+// sgRequest builds the request of a golden record: the header values are bytes (the golden
+// shows one rune per byte when Raw), set as they are, like a server passes them; the query
+// string is passed as it is (no re-encoding), like an ASGI scope's query_string.
+func sgRequest(r sgResult, route string) *http.Request {
+	method := r.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	var body io.Reader
+	if r.BodyB64 != "" {
+		b, err := base64.StdEncoding.DecodeString(r.BodyB64)
+		if err != nil {
+			panic(err)
+		}
+		body = bytes.NewReader(b)
+	}
+	req := httptest.NewRequest(method, "/", body)
+	path := route
+	// The endpoints of the older tests are mounted at "/" and are called by "/".
+	req.URL = &url.URL{Path: path, RawQuery: r.Query}
+	req.RequestURI = path
+	if r.Query != "" {
+		req.RequestURI += "?" + r.Query
+	}
+	for k, v := range r.ReqHeaders {
+		if r.Raw {
+			b := make([]byte, 0, len(v))
+			for _, c := range v {
+				b = append(b, byte(c))
+			}
+			v = string(b)
+		}
+		req.Header[http.CanonicalHeaderKey(k)] = []string{v}
+	}
+	return req
 }

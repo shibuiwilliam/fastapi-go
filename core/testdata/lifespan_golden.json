@@ -1046,6 +1046,132 @@
      "r": 1
     }
    }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": true,
+       "fail_stop": false,
+       "state": null
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "no_finally": true,
+     "state": {
+      "a": 1
+     }
+    },
+    "mounts": []
+   },
+   "known_difference": "the shutdown of a lifespan that started always runs",
+   "name": "nofinally_start_fails_in_router",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start"
+    ],
+    "shutdown": null,
+    "startup": "r1:start",
+    "state": null,
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [
+       {
+        "children": [],
+        "id": "r1a",
+        "ls": {
+         "fail_start": true,
+         "fail_stop": false,
+         "state": null
+        },
+        "mounts": []
+       }
+      ],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "no_finally": true,
+       "state": null
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "no_finally": true,
+     "state": null
+    },
+    "mounts": []
+   },
+   "known_difference": "the shutdown of a lifespan that started always runs",
+   "name": "nofinally_start_fails_in_sub_router",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "r1a:start"
+    ],
+    "shutdown": null,
+    "startup": "r1a:start",
+    "state": null,
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": true,
+       "no_finally": true,
+       "state": null
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "no_finally": true,
+     "state": null
+    },
+    "mounts": []
+   },
+   "known_difference": "the shutdown of a lifespan that started always runs",
+   "name": "nofinally_stop_fails_in_router",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "request",
+     "r1:stop"
+    ],
+    "shutdown": "r1:stop",
+    "startup": null,
+    "state": {},
+    "sub_state": null
+   }
   }
  ]
 }

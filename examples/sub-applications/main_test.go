@@ -14,11 +14,13 @@ import (
 // own openapi.json under the mount path.
 
 func TestMain_(t *testing.T) {
+	t.Parallel()
 	c := fastapitest.New(t, newApp())
 	c.Get("/app").AssertStatus(http.StatusOK).AssertJSON(`{"message":"Hello World from main app"}`)
 }
 
 func TestSub(t *testing.T) {
+	t.Parallel()
 	c := fastapitest.New(t, newApp())
 	c.Get("/subapi/sub").AssertStatus(http.StatusOK).AssertJSON(`{"message":"Hello World from sub API"}`)
 }
@@ -35,6 +37,7 @@ func op(summary, id string) map[string]any {
 }
 
 func TestOpenAPISchemaMain(t *testing.T) {
+	t.Parallel()
 	c := fastapitest.New(t, newApp())
 	c.Get("/openapi.json").AssertStatus(http.StatusOK).AssertJSON(map[string]any{
 		"openapi": "3.1.0",
@@ -44,6 +47,7 @@ func TestOpenAPISchemaMain(t *testing.T) {
 }
 
 func TestOpenAPISchemaSub(t *testing.T) {
+	t.Parallel()
 	c := fastapitest.New(t, newApp())
 	c.Get("/subapi/openapi.json").AssertStatus(http.StatusOK).AssertJSON(map[string]any{
 		"openapi": "3.1.0",
@@ -56,6 +60,7 @@ func TestOpenAPISchemaSub(t *testing.T) {
 }
 
 func TestDocsPointToOwnOpenAPI(t *testing.T) {
+	t.Parallel()
 	c := fastapitest.New(t, newApp())
 	main := c.Get("/docs").AssertStatus(http.StatusOK).Text()
 	if !strings.Contains(main, "url: '/openapi.json'") {
@@ -72,6 +77,7 @@ func TestDocsPointToOwnOpenAPI(t *testing.T) {
 }
 
 func TestSubDocsAreNotTheMainApps(t *testing.T) {
+	t.Parallel()
 	c := fastapitest.New(t, newApp())
 	// /app is not in the sub-application and /sub is not in the main one.
 	c.Get("/subapi/app").AssertStatus(http.StatusNotFound)

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,6 +52,19 @@ type lgScenario struct {
 	Name   string   `json:"name"`
 	App    lgNode   `json:"app"`
 	Result lgResult `json:"result"`
+	// Known is set when FastAPI's events are known to differ from Go's (see
+	// lgKnownDifferences).
+	Known string `json:"known_difference"`
+}
+
+// lgKnownDifferences are the scenarios where Go differs from FastAPI by decision: a
+// Python lifespan without try/finally skips the code after the yield when an inner
+// lifespan fails, while the ShutdownFunc of every lifespan that started runs. The value
+// is the events of Go; the golden's are FastAPI's. Errors are the same in both.
+var lgKnownDifferences = map[string][]string{
+	"nofinally_start_fails_in_router":     {"app:start", "r1:start", "app:stop"},
+	"nofinally_start_fails_in_sub_router": {"app:start", "r1:start", "r1a:start", "r1:stop", "app:stop"},
+	"nofinally_stop_fails_in_router":      {"app:start", "r1:start", "request", "r1:stop", "app:stop"},
 }
 
 // lgLog is the shared event log of one scenario run.
@@ -158,8 +172,13 @@ func TestLifespanGolden(t *testing.T) {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Scenarios) < 20 {
+	if len(doc.Scenarios) < 25 {
 		t.Fatalf("golden has %d scenarios", len(doc.Scenarios))
+	}
+	for name := range lgKnownDifferences {
+		if !slices.ContainsFunc(doc.Scenarios, func(s lgScenario) bool { return s.Name == name && s.Known != "" }) {
+			t.Errorf("lgKnownDifferences has %q, which is not a known difference of the golden", name)
+		}
 	}
 	for _, scn := range doc.Scenarios {
 		t.Run(scn.Name, func(t *testing.T) {
@@ -167,6 +186,16 @@ func TestLifespanGolden(t *testing.T) {
 			l := &lgLog{}
 			app, _ := lgBuild(l, scn.App, map[string]*APIRouter{}, true)
 			want := scn.Result
+			if scn.Known != "" {
+				pinned, ok := lgKnownDifferences[scn.Name]
+				if !ok {
+					t.Fatalf("scenario %q has a known difference (%s) that is not pinned", scn.Name, scn.Known)
+				}
+				if reflect.DeepEqual(pinned, want.Events) {
+					t.Fatalf("the events of %q no longer differ from FastAPI's: remove it from lgKnownDifferences", scn.Name)
+				}
+				want.Events = pinned
+			}
 			ctx := context.Background()
 			err := app.Startup(ctx)
 			if want.Startup != nil {

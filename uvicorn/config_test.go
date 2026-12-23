@@ -486,7 +486,7 @@ func TestConfigNotImplemented(t *testing.T) {
 		{"limit concurrency", Config{LimitConcurrency: 10}, "limit-concurrency"},
 		{"limit max requests", Config{LimitMaxRequests: 10}, "limit-max-requests"},
 		{"reload", Config{Reload: true}, "reload"},
-		{"lame duck", Config{TimeoutLameDuck: time.Second}, "timeout-lame-duck"},
+		{"lame duck is implemented", Config{TimeoutLameDuck: time.Second}, ""},
 		{"max age", Config{LimitConnectionMaxAge: time.Second}, "limit-connection-max-age"},
 		{"uds and fd are implemented", Config{UDS: "/tmp/x.sock", FD: intp(0), Backlog: 5, EphemeralPort: true}, ""},
 		{"systemd is implemented", Config{SystemdActivation: true}, ""},

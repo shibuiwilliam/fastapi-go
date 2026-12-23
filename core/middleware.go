@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"log/slog"
 	"net/http"
-	"reflect"
 	"strconv"
 
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
@@ -60,7 +60,9 @@ type CallNext func(ctx context.Context, r *Request) (*responses.StreamingRespons
 //     the body is produced as it is written to the client. The status, headers (Headers
 //     keeps repeated values, such as Set-Cookie) and Content can be changed. Returning
 //     another response instead answers the request with it; whatever the rest of the
-//     stack still writes is dropped, but it runs to its end.
+//     stack still writes is dropped, but it runs to its end; if it has not ended by then
+//     its context is cancelled, so a handler that streams without end stops (Starlette:
+//     it gets http.disconnect).
 //   - The body is cached when the function reads it (Request.BodyBytes, Request.JSON,
 //     Request.FormData): the rest of the stack reads the same bytes. After
 //     Request.Stream has delivered the body, the rest of the stack sees an empty one.
@@ -119,8 +121,8 @@ func (m *httpMiddleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		panic(errors.New("fastapi: the function of HTTPMiddleware returned no response"))
 	}
 	var err2 error
-	if sr, ok := d.unchanged(resp); ok {
-		err2 = d.writeThrough(w, r, sr)
+	if sr, ok := d.direct(resp); ok {
+		err2 = d.writeDirect(w, r, sr)
 	} else {
 		err2 = resp.WriteResponse(w, r)
 	}
@@ -188,13 +190,18 @@ type downstream struct {
 	called bool
 	pull   func() (event, bool)
 	stop   func()
-	cw     *captureWriter
+	cw     captureWriter
 	// panicked is the panic of the rest of the stack, recovered in the coroutine;
 	// reported says that CallNext or the body already returned it.
 	panicked *downstreamPanic
 	reported bool
 	// resp is the response that CallNext returned.
-	resp *responses.StreamingResponse
+	resp responses.StreamingResponse
+	// hasResp is set when resp is the response that CallNext returned.
+	hasResp bool
+	// cancel ends the context of the rest of the stack; ended is set when it returned.
+	cancel context.CancelFunc
+	ended  bool
 }
 
 // call is the CallNext of the function.
@@ -204,19 +211,27 @@ func (d *downstream) call(ctx context.Context, req *Request) (*responses.Streami
 	}
 	d.called = true
 	r := req.Request
-	if ctx != nil && ctx != r.Context() {
-		r = r.WithContext(ctx)
+	if ctx == nil {
+		ctx = r.Context()
 	}
-	d.cw = &captureWriter{real: d.w, hdr: http.Header{}, method: r.Method}
+	// The rest of the stack runs under a context of its own, which finish cancels when the
+	// rest of the stack has not ended: a response that the middleware does not take to the
+	// end (it answered with another one, or stopped reading) is then a client that left, for
+	// a handler that streams without end (Starlette: the response is done, so receive
+	// returns http.disconnect and the streaming response stops).
+	ctx, d.cancel = context.WithCancel(ctx)
+	r = r.WithContext(ctx)
+	d.cw = captureWriter{real: d.w, hdr: http.Header{}, method: r.Method}
 	d.pull, d.stop = iter.Pull(func(yield func(event) bool) {
 		d.cw.yield = yield
 		defer func() {
+			d.ended = true
 			if v := recover(); v != nil {
 				// Recovered here, where the stack of the panic is still available.
 				d.panicked = &downstreamPanic{pe: srverr.NewPanicError(v)}
 			}
 		}()
-		d.next.ServeHTTP(d.cw, r)
+		d.next.ServeHTTP(&d.cw, r)
 	})
 	ev, ok := d.pull()
 	if !ok {
@@ -228,33 +243,36 @@ func (d *downstream) call(ctx context.Context, req *Request) (*responses.Streami
 		// net/http answers it.
 		return &responses.StreamingResponse{StatusCode: http.StatusOK, Headers: d.cw.hdr, Content: func(func([]byte, error) bool) {}}, nil
 	}
-	d.resp = &responses.StreamingResponse{StatusCode: ev.status, Headers: ev.hdr, Content: d.content}
-	return d.resp, nil
+	d.resp = responses.StreamingResponse{StatusCode: ev.status, Headers: ev.hdr, Content: d.content}
+	d.hasResp = true
+	return &d.resp, nil
 }
 
-// unchanged reports whether resp is the response of CallNext with its body as it was
-// made: the function changed at most the status and the headers. Such a response is
-// written by writeThrough, in the goroutine of the request, instead of by
-// StreamingResponse.WriteResponse, which runs the body in a goroutine of its own and
-// hands it chunk by chunk over a channel: the rest of the stack already runs as a
-// coroutine here, and the hand-over between goroutines costs more than the whole request
-// of a small response. The check is the identity of the function that Content holds (one
-// pointer comparison); a middleware that wraps the body gets StreamingResponse.
-func (d *downstream) unchanged(resp responses.Responder) (*responses.StreamingResponse, bool) {
+// direct reports whether resp is the response that CallNext returned (its status, headers
+// and body may have been changed by the function). Such a response is written by
+// writeDirect, in the goroutine of the request, instead of by
+// StreamingResponse.WriteResponse, which runs the body in a goroutine of its own and hands
+// it chunk by chunk over a channel: the rest of the stack already runs as a coroutine
+// here, and the hand-over between goroutines costs more than the whole request of a small
+// response. A response that the function made itself, or one that has Background tasks,
+// is the business of its own WriteResponse.
+func (d *downstream) direct(resp responses.Responder) (*responses.StreamingResponse, bool) {
 	sr, ok := resp.(*responses.StreamingResponse)
-	if !ok || sr != d.resp || sr.Background != nil || sr.MediaType != "" || sr.Content == nil {
+	if !ok || !d.hasResp || sr != &d.resp || sr.Background != nil || sr.MediaType != "" || sr.Content == nil {
 		return nil, false
 	}
-	return sr, reflect.ValueOf(sr.Content).Pointer() == reflect.ValueOf(d.content).Pointer()
+	return sr, true
 }
 
-// writeThrough is StreamingResponse.WriteResponse for the body of the rest of the stack,
-// written as it is pulled (see unchanged). The rules are the same: the status line and
-// the headers are sent and flushed before the first chunk, every non-empty chunk is
-// written and flushed, a HEAD request and the statuses without a body get no body, a
-// Content-Length in the headers is enforced, and a client that is gone ends the
-// response with an error that wraps responses.ErrClientDisconnect.
-func (d *downstream) writeThrough(w http.ResponseWriter, r *http.Request, sr *responses.StreamingResponse) error {
+// writeDirect is StreamingResponse.WriteResponse for the response of CallNext, with the
+// body iterated in the goroutine of the request (see direct). The rules are the same: the
+// status line and the headers are sent and flushed before the first chunk, every non-empty
+// chunk is written and flushed, a HEAD request and the statuses without a body get no
+// body, a Content-Length in the headers is enforced, a panic of Content is an error, and a
+// client that is gone ends the response with an error that wraps responses.ErrClientDisconnect.
+// Unlike the generic one it cannot stop a Content that blocks without reading from the rest
+// of the stack; the rest of the stack sees the context of the request.
+func (d *downstream) writeDirect(w http.ResponseWriter, r *http.Request, sr *responses.StreamingResponse) error {
 	status := sr.StatusCode
 	if status == 0 {
 		status = http.StatusOK
@@ -287,50 +305,66 @@ func (d *downstream) writeThrough(w http.ResponseWriter, r *http.Request, sr *re
 		return nil
 	}
 	rc := http.NewResponseController(w)
-	flush := func() error {
-		if err := rc.Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
-			return fmt.Errorf("%w: %w", responses.ErrClientDisconnect, err)
-		}
-		return nil
-	}
-	if err := flush(); err != nil {
+	if err := flushResponse(rc); err != nil {
 		return err
 	}
-	var written int64
-	for {
-		if err := r.Context().Err(); err != nil {
-			if errors.Is(err, context.Canceled) {
-				return fmt.Errorf("%w: %w", responses.ErrClientDisconnect, err)
-			}
-			return err
-		}
-		ev, ok := d.pull()
-		if !ok {
-			break
-		}
-		if ev.head || len(ev.chunk) == 0 {
-			continue
-		}
-		n, err := w.Write(ev.chunk)
-		written += int64(n)
-		if err != nil {
-			if errors.Is(err, http.ErrContentLength) {
-				return fmt.Errorf("fastapi: streaming response: %w", err)
-			}
-			return fmt.Errorf("%w: %w", responses.ErrClientDisconnect, err)
-		}
-		if err := flush(); err != nil {
-			return err
-		}
-	}
-	if d.panicked != nil && !d.reported {
-		d.reported = true
-		return d.panicked
+	written, werr := pump(w, r, rc, sr.Content)
+	if werr != nil {
+		return werr
 	}
 	if declared >= 0 && written != declared {
 		return fmt.Errorf("fastapi: StreamingResponse ended after %d bytes but Content-Length is %d", written, declared)
 	}
 	return nil
+}
+
+// flushResponse flushes the response; a writer that cannot flush is not an error.
+func flushResponse(rc *http.ResponseController) error {
+	if err := rc.Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return fmt.Errorf("%w: %w", responses.ErrClientDisconnect, err)
+	}
+	return nil
+}
+
+// pump writes and flushes the chunks of content, and returns the number of bytes written
+// and the error that ended the body (see writeDirect).
+func pump(w http.ResponseWriter, r *http.Request, rc *http.ResponseController, content iter.Seq2[[]byte, error]) (written int64, werr error) {
+	defer func() {
+		if v := recover(); v != nil {
+			werr = srverr.NewPanicError(v)
+		}
+	}()
+	for chunk, err := range content {
+		if err != nil {
+			var dp *downstreamPanic
+			var pe *srverr.PanicError
+			if errors.As(err, &dp) || errors.As(err, &pe) {
+				return written, err
+			}
+			return written, fmt.Errorf("fastapi: streaming response: %w", err)
+		}
+		if len(chunk) == 0 {
+			continue
+		}
+		if cerr := r.Context().Err(); cerr != nil {
+			if errors.Is(cerr, context.Canceled) {
+				return written, fmt.Errorf("%w: %w", responses.ErrClientDisconnect, cerr)
+			}
+			return written, cerr
+		}
+		n, err := w.Write(chunk)
+		written += int64(n)
+		if err != nil {
+			if errors.Is(err, http.ErrContentLength) {
+				return written, fmt.Errorf("fastapi: streaming response: %w", err)
+			}
+			return written, fmt.Errorf("%w: %w", responses.ErrClientDisconnect, err)
+		}
+		if err := flushResponse(rc); err != nil {
+			return written, err
+		}
+	}
+	return written, nil
 }
 
 // content is the body of the response of CallNext.
@@ -359,13 +393,25 @@ func (d *downstream) finish() *downstreamPanic {
 	if d.stop == nil {
 		return nil
 	}
+	if !d.ended {
+		d.cancel()
+	}
 	d.stop()
+	d.cancel()
 	if d.panicked != nil && !d.reported {
 		d.reported = true
 		return d.panicked
 	}
 	return nil
 }
+
+// abandonedBudget is the number of bytes that the rest of the stack may still write after
+// the middleware has stopped taking the response, before its writes fail.
+const abandonedBudget = 1 << 20
+
+// errAbandoned is what the rest of the stack gets from a write after the middleware has
+// stopped taking the response: the client is gone, as far as it can tell.
+var errAbandoned = fmt.Errorf("fastapi: the middleware stopped taking the response: %w: %w", context.Canceled, io.ErrClosedPipe)
 
 // captureWriter is the ResponseWriter of the rest of the stack under HTTPMiddleware. It
 // does not implement http.Hijacker, io.ReaderFrom or Unwrap: what the rest of the stack
@@ -379,6 +425,7 @@ type captureWriter struct {
 	wrote     bool
 	status    int
 	abandoned bool
+	discarded int
 }
 
 // Header implements http.ResponseWriter.
@@ -440,8 +487,19 @@ func (c *captureWriter) Write(p []byte) (int, error) {
 	if c.status == http.StatusNoContent || c.status == http.StatusNotModified {
 		return 0, http.ErrBodyNotAllowed
 	}
-	if c.abandoned || len(p) == 0 {
+	if c.abandoned {
+		// Starlette's send is silent once the response is done, so a handler that ends
+		// by itself (and its Background tasks) is not disturbed; one that streams without
+		// end sees the context cancelled and, if it does not look at it, an error once
+		// what it wrote since is more than a response of a normal size.
+		c.discarded += len(p)
+		if c.discarded > abandonedBudget {
+			return 0, errAbandoned
+		}
 		return len(p), nil
+	}
+	if len(p) == 0 {
+		return 0, nil
 	}
 	// The consumer takes the chunk after the writer went on, so it is copied.
 	c.send(event{chunk: append([]byte(nil), p...)})

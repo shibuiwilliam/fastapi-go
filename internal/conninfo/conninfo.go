@@ -108,8 +108,12 @@ type Info struct {
 	// route of a mounted app is reached as "mount:name" whatever app serves it.
 	// Like App, it is the framework's *App.
 	RootApp any
-	// State is the per-request state (a shallow copy of the lifespan state).
+	// State is the per-request state (a shallow copy of the lifespan state). It is
+	// nil until RequestState is first called: the copy is made lazily.
 	State datastructures.State
+	// Lifespan is the lifespan state that State is copied from. It is shared by
+	// every request and must not be modified.
+	Lifespan datastructures.State
 	// Path is the original request path (scope["path"], including the root path).
 	// A router that strips a mount prefix from r.URL.Path must set it so that
 	// AbsoluteURL and URLFor keep the full path; if empty, r.URL.Path is used.
@@ -148,6 +152,16 @@ type Info struct {
 	// URLPathFor builds the path of a named route (scope["router"].url_path_for);
 	// when nil, the URLPathFor of the app is used if there is one.
 	URLPathFor func(name string, params map[string]string) (datastructures.URLPath, error)
+}
+
+// RequestState returns the per-request state, creating it on the first call as a
+// shallow copy of Lifespan (an empty State if there is none). A request that
+// never reads its state does not pay for the copy.
+func (ci *Info) RequestState() datastructures.State {
+	if ci.State == nil {
+		ci.State = ci.Lifespan.Clone()
+	}
+	return ci.State
 }
 
 // HasAppRoot reports whether app_root_path was set (by the first mount).

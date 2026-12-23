@@ -206,6 +206,107 @@ func blBasic(limit *int64) *App {
 	return a
 }
 
+// blMark is HeaderMark: a standard middleware that adds a header to every response start
+// (a CORS or request id middleware).
+func blMark() Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(&blMarkWriter{ResponseWriter: w}, r)
+		})
+	}
+}
+
+type blMarkWriter struct {
+	http.ResponseWriter
+	done bool
+}
+
+func (m *blMarkWriter) mark() {
+	if !m.done {
+		m.done = true
+		m.Header().Add("X-Outer", "1")
+	}
+}
+
+func (m *blMarkWriter) WriteHeader(code int) {
+	if code >= 200 || code == 101 {
+		m.mark()
+	}
+	m.ResponseWriter.WriteHeader(code)
+}
+
+func (m *blMarkWriter) Write(p []byte) (int, error) {
+	m.mark()
+	return m.ResponseWriter.Write(p)
+}
+
+func (m *blMarkWriter) Unwrap() http.ResponseWriter { return m.ResponseWriter }
+
+// blHeaderRoutes registers the routes of header_routes: responses with a header and a
+// cookie of their own.
+func blHeaderRoutes(r Registrar, log *mwLog, opts ...RouteOption) {
+	reply := func(body string) *responses.PlainTextResponse {
+		resp := responses.NewPlainTextResponse(200, body)
+		resp.Headers = http.Header{"X-Handler": {"1"}}
+		resp.SetCookie(&http.Cookie{Name: "s", Value: "1", Path: "/", SameSite: http.SameSiteLaxMode})
+		return resp
+	}
+	post(r, "/small", func(_ context.Context, in struct{ Req *Request }) (*responses.PlainTextResponse, error) {
+		log.add("handler")
+		b, err := in.Req.BodyBytes()
+		if err != nil {
+			return nil, err
+		}
+		return reply(string(b)), nil
+	}, opts...)
+	post(r, "/noread", func(context.Context, none) (*responses.PlainTextResponse, error) {
+		log.add("handler")
+		return reply("ok"), nil
+	}, opts...)
+}
+
+// blHeaderApp is build_hdr of the generator.
+func blHeaderApp(kind string) *App {
+	log := blLog
+	var a *App
+	switch kind {
+	case "app":
+		a = New(MaxBodySize(5))
+		blHeaderRoutes(a, log)
+	case "route":
+		a = New()
+		blHeaderRoutes(a, log, MaxBodySize(5))
+	case "router":
+		a = New()
+		r := NewRouter(MaxBodySize(5))
+		blHeaderRoutes(r, log)
+		a.IncludeRouter(r)
+	case "include":
+		a = New()
+		r := NewRouter()
+		blHeaderRoutes(r, log)
+		a.IncludeRouter(r, MaxBodySize(5))
+	case "mount":
+		a = New()
+		child := New(MaxBodySize(5))
+		blHeaderRoutes(child, log)
+		a.Mount("/child", child)
+	case "http":
+		a = New()
+		blHeaderRoutes(a, log, MaxBodySize(5))
+		a.AddMiddleware(HTTPMiddleware(func(ctx context.Context, r *Request, next CallNext) (responses.Responder, error) {
+			res, err := next(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			res.Headers.Set("X-Http", "1")
+			return res, nil
+		}))
+	}
+	a.AddMiddleware(blMark())
+	return a
+}
+
 func blApp(t testing.TB, name string) *App {
 	log := blLog
 	switch name {
@@ -337,6 +438,9 @@ func blApp(t testing.TB, name string) *App {
 			return next(ctx, r)
 		}))
 		return a
+	}
+	if kind, ok := strings.CutPrefix(name, "hdr_"); ok {
+		return blHeaderApp(kind)
 	}
 	if strings.HasPrefix(name, "nested_") {
 		i, _ := strconv.Atoi(strings.TrimPrefix(name, "nested_"))

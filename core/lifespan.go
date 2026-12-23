@@ -60,4 +60,9 @@ func (o lifespanOption) applyRouter(c *routerConfig) { c.lifespan = o.fn }
 // parts of the lifespans that started are always run, as with a Python lifespan
 // that wraps its yield in try/finally. The lifespan of an *App mounted with Mount
 // is not part of the chain (Starlette's Mount does not start it).
+//
+// Startup and Shutdown of an App are serialised, and a lifespan function runs
+// while that lock is held: calling Startup or Shutdown of the same App from inside
+// a LifespanFunc or a ShutdownFunc deadlocks. Starting a mounted sub-application
+// from its parent's lifespan is fine (it is another App).
 func Lifespan(fn LifespanFunc) LifespanOption { return lifespanOption{fn} }

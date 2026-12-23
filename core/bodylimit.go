@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"sync/atomic"
@@ -39,9 +40,15 @@ import (
 //     middleware that read the body and failed) answers the plain text 413 too, if the
 //     response has not started.
 //
-// The response replacement is done by a trackedWriter (trackedWriter.guardStart); it aborts
-// the handler with the bodyLimitSent panic, which the layer of that writer recovers. The
-// writer is the one of the layer that made the limiter when that is the app's layer. When
+// The response replacement is done by a trackedWriter (trackedWriter.guardStart). It writes
+// the 413 and from then on every write of the handler fails with errReplaced, which counts
+// as a lost client (isTransportError), so the handler ends by itself and nothing is logged.
+// FastAPI aborts the handler with an exception at that point; no panic is used here because
+// a middleware that recovers panics (chi's Recoverer and the like) would log the stack of it
+// and try to write a 500 for every request that has an oversized Content-Length. The
+// difference: the code of the handler after its response was written (the Background tasks
+// of the response are not started, the cleanups of the dependencies run) is as for a
+// disconnected client. The writer is the one of the layer that made the limiter when that is the app's layer. When
 // it is a layer of a route, an include or a mount, it is the writer of the exception layer
 // of the app, which is the one that is just outside the route: FastAPI's limit of a route
 // wraps request_response, inside of which the exception handlers of the route run, so the
@@ -50,11 +57,8 @@ import (
 // bodyLimitKey is the context key of the bodyLimiter.
 type bodyLimitKey struct{}
 
-// bodyLimitSent is the panic value that unwinds the handler after the writer has answered
-// the request with the plain text 413 (Starlette: _RequestBodyLimitResponseSent). It is
-// not an error, so the exception layer passes it on; only the layer of the writer that
-// sent the response (owner) ends it, the layers in between let it through.
-type bodyLimitSent struct{ owner *trackedWriter }
+// errReplaced is what a write fails with after the body limit has replaced the response.
+var errReplaced = fmt.Errorf("fastapi: the response was replaced by the 413 of the body limit: %w", io.ErrClosedPipe)
 
 // bodyLimiter is the state of the body limit of one request. It is the replacement of
 // the request body as well. It is safe for the use that HTTPMiddleware makes of it
@@ -65,31 +69,21 @@ type bodyLimiter struct {
 	total atomic.Int64
 	// cl is the declared Content-Length, -1 when there is none (chunked).
 	cl int64
-	// err is the error that was returned: sticky, and the identity that the layer
-	// recognises as its own.
-	err atomic.Pointer[limitError]
 	// req is the request the layer serves, for the response that replaces the handler's.
 	req *http.Request
 }
 
+// fail is the error of a read that goes over limit.
 func (l *bodyLimiter) fail(limit int64) error {
-	e := l.err.Load()
-	if e == nil {
-		e = &limitError{mbe: &http.MaxBytesError{Limit: limit}, he: tooLargeError()}
-		if !l.err.CompareAndSwap(nil, e) {
-			e = l.err.Load()
-		}
-	}
-	return e
+	return &limitError{l: l, mbe: &http.MaxBytesError{Limit: limit}, he: tooLargeError()}
 }
 
-// Read implements io.Reader: it is receive_with_limit.
+// Read implements io.Reader: it is receive_with_limit. It is not sticky: the limit can be
+// set again by a layer further in (a route with a larger limit), and what was read is then
+// measured against the new one.
 func (l *bodyLimiter) Read(p []byte) (int, error) {
-	if e := l.err.Load(); e != nil {
-		return 0, e
-	}
 	limit := l.limit.Load()
-	if l.cl > limit {
+	if l.cl > limit || l.total.Load() > limit {
 		return 0, l.fail(limit)
 	}
 	n, err := l.body.Read(p)
@@ -112,10 +106,10 @@ func (l *bodyLimiter) setLimit(n int64) (exceeded bool) {
 	return l.total.Load() > n
 }
 
-// owns reports whether err is the error that l returned.
+// owns reports whether err is an error that l returned.
 func (l *bodyLimiter) owns(err error) bool {
 	var le *limitError
-	return errors.As(err, &le) && le == l.err.Load()
+	return errors.As(err, &le) && le.l == l
 }
 
 // limitError is the error of a read that exceeds the limit. It is an
@@ -124,6 +118,7 @@ func (l *bodyLimiter) owns(err error) bool {
 // limit raises (_RequestBodyTooLarge is an HTTPException), so that the exception layer
 // answers it like any other, also when a plain http.Handler panics with it.
 type limitError struct {
+	l   *bodyLimiter
 	mbe *http.MaxBytesError
 	he  *exceptions.HTTPException
 }
@@ -194,7 +189,7 @@ func (h *limitHandler) nested(l *bodyLimiter, w http.ResponseWriter, r *http.Req
 		if err == nil {
 			err = resp.WriteResponse(w, r)
 		}
-		if err != nil {
+		if err != nil && !isTransportError(err) && r.Context().Err() == nil {
 			panic(err)
 		}
 		return
@@ -208,6 +203,7 @@ func (h *limitHandler) create(w http.ResponseWriter, r *http.Request) {
 		if tw := trackedOf(w); tw != nil && tw.lim == nil {
 			l := h.newLimiter(r)
 			tw.lim = l
+			tw.snapshotHeaders()
 			h.next.ServeHTTP(w, l.req)
 			return
 		}
@@ -262,18 +258,14 @@ func (h *limitHandler) createOwn(w http.ResponseWriter, r *http.Request) {
 	h.next.ServeHTTP(out, l.req)
 }
 
-// recovered handles a panic that reached the layer that made the limiter: the one of
-// guardStart of its writer ends the request (the response was written), an error of the
+// recovered handles a panic that reached the layer that made the limiter: an error of the
 // limiter that nothing answered becomes the plain text 413 (Starlette: except
 // _RequestBodyTooLarge), and anything else goes on to the server-error layer.
 func (h *limitHandler) recovered(tw *trackedWriter, l *bodyLimiter, v any) {
-	if s, ok := v.(*bodyLimitSent); ok && s.owner == tw {
-		return
-	}
 	if err, ok := v.(error); ok && !tw.started && l.owns(err) {
 		tw.lim = nil
 		tw.restoreHeaders()
-		if werr := responses.NewPlainTextResponse(http.StatusRequestEntityTooLarge, "Content Too Large").WriteResponse(tw, l.req); werr != nil {
+		if werr := responses.NewPlainTextResponse(http.StatusRequestEntityTooLarge, "Content Too Large").WriteResponse(tw, l.req); werr != nil && !isTransportError(werr) {
 			panic(werr)
 		}
 		return
@@ -281,23 +273,38 @@ func (h *limitHandler) recovered(tw *trackedWriter, l *bodyLimiter, v any) {
 	panic(v)
 }
 
-// guardStart is called by the trackedWriter of the layer that made the limiter, before
+// guardStart is called by the trackedWriter of the layer that holds the limiter, before
 // the response starts: when the declared Content-Length is above the limit that is
-// current then, the response is replaced by the plain text 413 and the handler is
-// aborted (Starlette: send_with_limit).
-func (t *trackedWriter) guardStart() {
+// current then, the response is replaced by the plain text 413 (Starlette:
+// send_with_limit) and every write of the handler fails from then on. It reports whether
+// the response has been replaced, and so whether the write that called it must be dropped.
+func (t *trackedWriter) guardStart() bool {
+	if t.replaced {
+		return true
+	}
 	l := t.lim
 	if l == nil {
-		return
+		return false
 	}
 	t.lim = nil
-	if l.cl > l.limit.Load() {
-		t.restoreHeaders()
-		if err := responses.NewPlainTextResponse(http.StatusRequestEntityTooLarge, "Content Too Large").WriteResponse(t, l.req); err != nil {
-			panic(err)
-		}
-		panic(&bodyLimitSent{owner: t})
+	if l.cl <= l.limit.Load() {
+		return false
 	}
+	// Only the headers that were there before the handler ran stay (those of the layers
+	// outside, such as the CORS headers of a middleware), not the ones of its response.
+	t.restoreHeaders()
+	// An error of the write is a client that is gone: nothing more to do for it.
+	_ = responses.NewPlainTextResponse(http.StatusRequestEntityTooLarge, "Content Too Large").WriteResponse(t, l.req)
+	t.replaced = true
+	return true
+}
+
+// snapshotHeaders makes the headers as they are now the ones that restoreHeaders goes back
+// to: the writer of a layer that holds a limiter of a route is made before the middleware
+// outside it has run, so what they set was not in its snapshot.
+func (t *trackedWriter) snapshotHeaders() {
+	t.snapped = true
+	t.snap = t.ResponseWriter.Header().Clone()
 }
 
 // limitItem wraps the handler of a router item with the limit n of its route, include or
@@ -359,7 +366,7 @@ func answerOwnedError(tw *trackedWriter, r *http.Request, err error) bool {
 		return false
 	}
 	tw.restoreHeaders()
-	if werr := resp.WriteResponse(tw, r); werr != nil {
+	if werr := resp.WriteResponse(tw, r); werr != nil && !isTransportError(werr) && r.Context().Err() == nil {
 		panic(werr)
 	}
 	return true

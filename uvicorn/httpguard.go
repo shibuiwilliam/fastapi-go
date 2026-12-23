@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/textproto"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 // defaultServerHeader is the value of the Server header that the server adds
@@ -129,6 +131,7 @@ type httpGuard struct {
 	h    http.Handler
 	defs *defaultHeaders
 	lg   *logger
+	lame *atomic.Bool // when set and true, every response closes its connection
 }
 
 // newHTTPGuard wraps h for the prepared Config c. lg may be nil.
@@ -141,6 +144,7 @@ const internalServerErrorBody = "Internal Server Error"
 // ServeHTTP implements http.Handler.
 func (g *httpGuard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	gw, st := newGuardWriter(w, r, g.defs, g.lg)
+	st.lame = g.lame
 	defer func() {
 		rec := recover()
 		if rec == nil {
@@ -173,6 +177,7 @@ type guardRW struct {
 	req  *http.Request
 	defs *defaultHeaders
 	lg   *logger
+	lame *atomic.Bool
 
 	wroteHeader bool
 	hijacked    bool
@@ -274,6 +279,15 @@ func (g *guardRW) start(code int) {
 	g.wroteHeader = true
 	h := g.w.Header()
 	g.defs.apply(h)
+	if g.lame != nil && g.lame.Load() && code != http.StatusSwitchingProtocols {
+		// Lame duck (uvicorn: connection.retire): the connection closes after
+		// this response. HTTP/2 turns it into a GOAWAY.
+		if !slices.ContainsFunc(h.Values("Connection"), func(v string) bool {
+			return strings.EqualFold(strings.TrimSpace(v), "close")
+		}) {
+			h.Add("Connection", "close")
+		}
+	}
 	g.noBody = g.req.Method == http.MethodHead || code < 200 || code == http.StatusNoContent || code == http.StatusNotModified
 	// uvicorn: Transfer-Encoding wins over Content-Length.
 	if len(h["Transfer-Encoding"]) == 0 {

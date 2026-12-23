@@ -69,7 +69,7 @@ const mountOptionsNote = "only Name is accepted"
 // the parent does not start the lifespan of the sub-application: Startup and
 // Shutdown of the parent leave it alone, so call sub.Startup(ctx) and
 // sub.Shutdown(ctx) yourself when it has a lifespan. The per-request State is the
-// copy of the parent's lifespan state; the state of the sub-application's own
+// copy of the parent's lifespan state, shared with the layers above the mount; the state of the sub-application's own
 // lifespan is used only when the parent has none.
 //
 // Like AddRoute, a path that is not valid is reported by Build. Only Name is

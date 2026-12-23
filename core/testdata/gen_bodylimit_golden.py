@@ -264,6 +264,83 @@ def build_mounted_middleware(read_in_parent: bool) -> FastAPI:
     return parent
 
 
+class HeaderMark:
+    """A pure ASGI middleware that adds a header to every response start (a CORS or request
+    id middleware): the headers of the layers outside a route must stay on its 413."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                message = {**message, "headers": [*message.get("headers", []), (b"x-outer", b"1")]}
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
+
+
+def header_routes(target, **route_kw) -> None:
+    """Routes whose responses carry headers of their own and a cookie, to see that they are
+    not on the 413 that replaces them."""
+
+    @target.post("/small", **route_kw)
+    async def small(request: Request):
+        log("handler")
+        r = PlainTextResponse(await request.body(), headers={"x-handler": "1"})
+        r.set_cookie("s", "1")
+        return r
+
+    @target.post("/noread", **route_kw)
+    async def noread():
+        log("handler")
+        r = PlainTextResponse("ok", headers={"x-handler": "1"})
+        r.set_cookie("s", "1")
+        return r
+
+
+def build_hdr(kind: str) -> FastAPI:
+    from starlette.middleware.base import BaseHTTPMiddleware
+
+    if kind == "app":
+        app = FastAPI(max_body_size=5)
+        header_routes(app)
+    elif kind == "route":
+        app = FastAPI()
+        header_routes(app, max_body_size=5)
+    elif kind == "router":
+        app = FastAPI()
+        router = APIRouter(max_body_size=5)
+        header_routes(router)
+        app.include_router(router)
+    elif kind == "include":
+        app = FastAPI()
+        router = APIRouter()
+        header_routes(router)
+        app.include_router(router, max_body_size=5)
+    elif kind == "mount":
+        app = FastAPI()
+        child = FastAPI(max_body_size=5)
+        header_routes(child)
+        app.mount("/child", child)
+    else:  # "http": a BaseHTTPMiddleware that adds a header, and a route limit
+        app = FastAPI()
+        header_routes(app, max_body_size=5)
+
+        @app.middleware("http")
+        async def add_header(request, call_next):
+            response = await call_next(request)
+            response.headers["x-http"] = "1"
+            return response
+
+    app.add_middleware(HeaderMark)
+    return app
+
+
 def build_passthrough(limit) -> FastAPI:
     app = FastAPI(max_body_size=limit)
     endpoints(app)
@@ -297,6 +374,8 @@ APPS: dict[str, Any] = {
     "passthrough_none": lambda: build_passthrough(None),
     "passthrough_5": lambda: build_passthrough(5),
 }
+for kind in ("app", "route", "router", "include", "mount", "http"):
+    APPS[f"hdr_{kind}"] = (lambda kind=kind: build_hdr(kind))
 for i, row in enumerate(NESTED):
     APPS[f"nested_{i}"] = (lambda row=row: build_nested(*row))
 
@@ -399,6 +478,17 @@ def plan_requests() -> None:
             case(app, "POST", path, five, "auto", OCTET)
 
 
+def plan_header_requests() -> None:
+    """Appended after the cases above, so that those keep their place in the output."""
+    six, five = [b"123", b"456"], [b"123", b"45"]
+    for kind in ("app", "route", "router", "include", "mount", "http"):
+        prefix = "/child" if kind == "mount" else ""
+        for path in ("/small", "/noread"):
+            for cl in ("auto", "none"):
+                case(f"hdr_{kind}", "POST", prefix + path, six, cl, OCTET)
+                case(f"hdr_{kind}", "POST", prefix + path, five, cl, OCTET)
+
+
 def run(clients: dict[str, TestClient], r: dict[str, Any]) -> dict[str, Any]:
     client = clients[r["app"]]
     headers = dict(r["headers"])
@@ -436,6 +526,7 @@ def main(out_path: str) -> None:
         for name, make in APPS.items()
     }
     plan_requests()
+    plan_header_requests()
     results = [run(clients, r) for r in requests]
     import fastapi
 

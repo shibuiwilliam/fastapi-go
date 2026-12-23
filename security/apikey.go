@@ -23,6 +23,15 @@ import (
 // A bare in.Key == Key(cfg.APIKey) authenticates a request without the header when
 // cfg.APIKey is empty. A scheme without a Name never finds a key: every request is
 // unauthenticated.
+//
+// The scheme only reads the key; whether it is the right one is up to the dependant.
+// Compare secrets with crypto/subtle.ConstantTimeCompare, not ==, so that the time of the
+// comparison does not tell how many leading bytes of a guess were right:
+//
+//	subtle.ConstantTimeCompare([]byte(in.Key), []byte(cfg.APIKey)) == 1
+//
+// ConstantTimeCompare returns at once for keys of different lengths; if the length is a
+// secret too, compare fixed-length digests (sha256.Sum256) of both instead.
 type APIKeyHeader[T ~string] struct {
 	Name        string // the header, for example "X-API-Key"
 	SchemeName  string // default "APIKeyHeader"
@@ -46,14 +55,7 @@ func (s APIKeyHeader[T]) MakeNotAuthenticatedError() *fastapi.HTTPException {
 
 // Authenticate implements fastapi.SecurityScheme.
 func (s APIKeyHeader[T]) Authenticate(ctx context.Context, conn fastapi.HTTPConnection) (T, error) {
-	key := headerValue(conn, s.Name)
-	if key == "" {
-		if s.DisableAutoError {
-			return "", nil
-		}
-		return "", s.MakeNotAuthenticatedError()
-	}
-	return T(key), nil
+	return checkAPIKey[T](headerValue(conn, s.Name), s.DisableAutoError, s.MakeNotAuthenticatedError)
 }
 
 // SecuritySchemeName implements fastapi.SecurityScheme.
@@ -66,74 +68,106 @@ func (s APIKeyHeader[T]) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
 }
 
 // APIKeyQuery reads an API key from the query parameter Name (FastAPI:
-// APIKeyQuery).
+// APIKeyQuery). T is the credential type provided to dependants: the decoded value, not
+// trimmed.
+//
+// It behaves like [APIKeyHeader]: a missing or empty parameter is not authenticated (401
+// {"detail":"Not authenticated"} with WWW-Authenticate: APIKey, or the zero value of T with
+// DisableAutoError), and the same notes on comparing the key apply. When the parameter is
+// repeated, the last value is the key (Starlette: query_params.get).
+//
+// A key in the URL is recorded by proxies, access logs and browser history, and sent in the
+// Referer header; prefer [APIKeyHeader] for anything that must stay secret.
 type APIKeyQuery[T ~string] struct {
-	Name             string
-	SchemeName       string // default "APIKeyQuery"
-	Description      string
+	Name        string // the query parameter, for example "api_key"
+	SchemeName  string // default "APIKeyQuery"
+	Description string
+	// DisableAutoError provides the zero value instead of failing (FastAPI:
+	// auto_error=False).
 	DisableAutoError bool
+	// NotAuthenticatedError builds the error returned when the key is missing; see
+	// [APIKeyHeader.NotAuthenticatedError].
+	NotAuthenticatedError func() *fastapi.HTTPException
+}
+
+// MakeNotAuthenticatedError returns the error of a request without a key
+// (FastAPI: make_not_authenticated_error); see [APIKeyHeader.MakeNotAuthenticatedError].
+func (s APIKeyQuery[T]) MakeNotAuthenticatedError() *fastapi.HTTPException {
+	return notAuthenticatedOr(s.NotAuthenticatedError, "APIKey")
 }
 
 // Authenticate implements fastapi.SecurityScheme.
 func (s APIKeyQuery[T]) Authenticate(ctx context.Context, conn fastapi.HTTPConnection) (T, error) {
-	panic(notImplemented)
+	return checkAPIKey[T](queryValue(conn, s.Name), s.DisableAutoError, s.MakeNotAuthenticatedError)
 }
 
 // SecuritySchemeName implements fastapi.SecurityScheme.
-func (s APIKeyQuery[T]) SecuritySchemeName() string { panic(notImplemented) }
+func (s APIKeyQuery[T]) SecuritySchemeName() string { return schemeName(s.SchemeName, "APIKeyQuery") }
 
-// OpenAPISecurityScheme implements fastapi.SecurityScheme.
+// OpenAPISecurityScheme implements fastapi.SecurityScheme: {"type": "apiKey",
+// "in": "query", "name": Name}.
 func (s APIKeyQuery[T]) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
-	panic(notImplemented)
+	return &openapi.APIKey{Description: s.Description, In: openapi.APIKeyInQuery, Name: s.Name}
 }
 
-// APIKeyCookie reads an API key from the cookie Name (FastAPI: APIKeyCookie).
+// APIKeyCookie reads an API key from the cookie Name (FastAPI: APIKeyCookie). T is the
+// credential type provided to dependants: the cookie value as parsed (quotes removed, not
+// percent-decoded, not trimmed).
+//
+// It behaves like [APIKeyHeader]: a missing or empty cookie is not authenticated (401
+// {"detail":"Not authenticated"} with WWW-Authenticate: APIKey, or the zero value of T with
+// DisableAutoError), and the same notes on comparing the key apply. When a cookie of that
+// name is sent twice, the last one is the key (Starlette: request.cookies).
+//
+// A cookie is sent by the browser on its own, so an API that authenticates by cookie is open
+// to cross-site request forgery for requests that change state; set SameSite on the cookie
+// and check the Origin header, or use a header scheme.
 type APIKeyCookie[T ~string] struct {
-	Name             string
-	SchemeName       string // default "APIKeyCookie"
-	Description      string
+	Name        string // the cookie, for example "session"
+	SchemeName  string // default "APIKeyCookie"
+	Description string
+	// DisableAutoError provides the zero value instead of failing (FastAPI:
+	// auto_error=False).
 	DisableAutoError bool
+	// NotAuthenticatedError builds the error returned when the key is missing; see
+	// [APIKeyHeader.NotAuthenticatedError].
+	NotAuthenticatedError func() *fastapi.HTTPException
+}
+
+// MakeNotAuthenticatedError returns the error of a request without a key
+// (FastAPI: make_not_authenticated_error); see [APIKeyHeader.MakeNotAuthenticatedError].
+func (s APIKeyCookie[T]) MakeNotAuthenticatedError() *fastapi.HTTPException {
+	return notAuthenticatedOr(s.NotAuthenticatedError, "APIKey")
 }
 
 // Authenticate implements fastapi.SecurityScheme.
 func (s APIKeyCookie[T]) Authenticate(ctx context.Context, conn fastapi.HTTPConnection) (T, error) {
-	panic(notImplemented)
+	return checkAPIKey[T](cookieValue(conn, s.Name), s.DisableAutoError, s.MakeNotAuthenticatedError)
 }
 
 // SecuritySchemeName implements fastapi.SecurityScheme.
-func (s APIKeyCookie[T]) SecuritySchemeName() string { panic(notImplemented) }
+func (s APIKeyCookie[T]) SecuritySchemeName() string { return schemeName(s.SchemeName, "APIKeyCookie") }
 
-// OpenAPISecurityScheme implements fastapi.SecurityScheme.
+// OpenAPISecurityScheme implements fastapi.SecurityScheme: {"type": "apiKey",
+// "in": "cookie", "name": Name}.
 func (s APIKeyCookie[T]) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
-	panic(notImplemented)
+	return &openapi.APIKey{Description: s.Description, In: openapi.APIKeyInCookie, Name: s.Name}
 }
 
-// OpenIDConnect documents an OpenID Connect discovery URL and reads the
-// Authorization header (FastAPI: OpenIdConnect; the default scheme name stays
-// "OpenIdConnect").
-type OpenIDConnect[T ~string] struct {
-	OpenIDConnectURL string
-	SchemeName       string
-	Description      string
-	DisableAutoError bool
-}
-
-// Authenticate implements fastapi.SecurityScheme.
-func (s OpenIDConnect[T]) Authenticate(ctx context.Context, conn fastapi.HTTPConnection) (T, error) {
-	panic(notImplemented)
-}
-
-// SecuritySchemeName implements fastapi.SecurityScheme.
-func (s OpenIDConnect[T]) SecuritySchemeName() string { panic(notImplemented) }
-
-// OpenAPISecurityScheme implements fastapi.SecurityScheme.
-func (s OpenIDConnect[T]) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
-	panic(notImplemented)
+// checkAPIKey is APIKeyBase.check_api_key: an empty key is a missing one, which fails with
+// the not-authenticated error unless disableAutoError is set.
+func checkAPIKey[T ~string](key string, disableAutoError bool, notAuthenticated func() *fastapi.HTTPException) (T, error) {
+	if key == "" {
+		if disableAutoError {
+			return "", nil
+		}
+		return "", notAuthenticated()
+	}
+	return T(key), nil
 }
 
 var (
 	_ fastapi.SecurityScheme[string] = APIKeyHeader[string]{}
 	_ fastapi.SecurityScheme[string] = APIKeyQuery[string]{}
 	_ fastapi.SecurityScheme[string] = APIKeyCookie[string]{}
-	_ fastapi.SecurityScheme[string] = OpenIDConnect[string]{}
 )

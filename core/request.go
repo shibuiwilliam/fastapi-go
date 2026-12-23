@@ -146,10 +146,7 @@ func (r *Request) App() *App {
 // the request's own; changes are visible to everything that handles the request.
 func (r *Request) State() datastructures.State {
 	if ci := r.info(); ci != nil {
-		if ci.State == nil {
-			ci.State = datastructures.State{}
-		}
-		return ci.State
+		return ci.RequestState()
 	}
 	if r.state == nil {
 		r.state = datastructures.State{}

@@ -77,30 +77,12 @@ func (a *App) exceptionLayer(t *excTable) Middleware {
 				v := recover()
 				defer tw.release()
 				if v != nil {
-					handleSentinel(tw, func() { a.handleRaised(t, tw, r, v) }, v)
+					a.handleRaised(t, tw, r, v)
 				}
 			}()
 			next.ServeHTTP(out, r)
 		})
 	}
-}
-
-// handleSentinel runs handle, which answers the panic v. A body limit that replaces the
-// response of this layer's writer (see bodylimit.go) panics out of the write of that
-// answer, or is v itself: it ends the request here.
-func handleSentinel(tw *trackedWriter, handle func(), v any) {
-	if s, ok := v.(*bodyLimitSent); ok && s.owner == tw {
-		return
-	}
-	defer func() {
-		if v := recover(); v != nil {
-			if s, ok := v.(*bodyLimitSent); ok && s.owner == tw {
-				return
-			}
-			panic(v)
-		}
-	}()
-	handle()
 }
 
 // handleRaised answers the error that v is with its handler, or raises v again
@@ -172,18 +154,23 @@ func (a *App) withConn(r *http.Request, b *builtApp) *http.Request {
 	outer := conninfo.Of(r)
 	if outer == nil {
 		ci := &conninfo.Info{App: a, RootApp: a, FormLimits: b.formLimits}
-		if len(ls) > 0 {
-			ci.State = ls.Clone()
-		}
+		ci.Lifespan = ls // copied by the first Request.State call
 		return conninfo.With(r, ci)
+	}
+	if outer.State == nil && len(outer.Lifespan) > 0 {
+		// An enclosing App has a lifespan state that it has not copied yet. The
+		// sub-application shares the copy with it (Starlette: one scope["state"]),
+		// so it is made now.
+		outer.RequestState()
 	}
 	ci := *outer
 	ci.App = a
 	if ci.RootApp == nil {
 		ci.RootApp = a
 	}
-	if ci.State == nil && len(ls) > 0 {
-		ci.State = ls.Clone()
+	if ci.State == nil && len(ci.Lifespan) == 0 {
+		// Nobody above has a state: the state of this app's own lifespan is used.
+		ci.Lifespan = ls
 	}
 	if !ci.HasAppRoot() {
 		ci.AppRootPath, ci.AppRootSet = ci.RootPath, true
@@ -221,6 +208,9 @@ type trackedWriter struct {
 	// lim is the body limiter of the request when this is the layer that made it,
 	// until the response has started (see bodylimit.go).
 	lim *bodyLimiter
+	// replaced: the body limit answered with its own response; the writes of the handler
+	// fail from then on (see guardStart).
+	replaced bool
 
 	pool *sync.Pool
 	self any
@@ -263,7 +253,7 @@ func wrapWriter(w http.ResponseWriter) (tw *trackedWriter, out http.ResponseWrit
 		tw.pool = &poolPlain
 	}
 	tw.ResponseWriter = w
-	tw.started, tw.hijacked, tw.snapped, tw.snap, tw.closers, tw.lim = false, false, false, nil, nil, nil
+	tw.started, tw.hijacked, tw.snapped, tw.snap, tw.closers, tw.lim, tw.replaced = false, false, false, nil, nil, nil, false
 	return tw, out
 }
 
@@ -324,7 +314,9 @@ func (t *trackedWriter) restoreHeaders() {
 // do not start the final response.
 func (t *trackedWriter) WriteHeader(code int) {
 	if code < 100 || code > 199 || code == http.StatusSwitchingProtocols {
-		t.guardStart()
+		if t.guardStart() {
+			return
+		}
 		t.started = true
 	}
 	t.ResponseWriter.WriteHeader(code)
@@ -332,7 +324,9 @@ func (t *trackedWriter) WriteHeader(code int) {
 
 // Write implements http.ResponseWriter.
 func (t *trackedWriter) Write(p []byte) (int, error) {
-	t.guardStart()
+	if t.guardStart() {
+		return 0, errReplaced
+	}
 	t.started = true
 	return t.ResponseWriter.Write(p)
 }
@@ -344,7 +338,9 @@ func (t *trackedWriter) Flush() { _ = t.FlushError() }
 // wrapped writer, including http.ErrNotSupported. A successful flush sends the
 // header, so the response has started even if nothing was written.
 func (t *trackedWriter) FlushError() error {
-	t.guardStart()
+	if t.guardStart() {
+		return errReplaced
+	}
 	err := http.NewResponseController(t.ResponseWriter).Flush()
 	if err == nil {
 		t.started = true
@@ -366,7 +362,9 @@ func (t *trackedWriter) Unwrap() http.ResponseWriter { return t.ResponseWriter }
 
 // ReadFrom implements io.ReaderFrom for writers that have it.
 func (t *trackedWriterRF) ReadFrom(r io.Reader) (int64, error) {
-	t.guardStart()
+	if t.guardStart() {
+		return 0, errReplaced
+	}
 	t.started = true
 	return t.ResponseWriter.(io.ReaderFrom).ReadFrom(r)
 }
@@ -378,7 +376,9 @@ func (t *trackedWriterPS) Push(target string, opts *http.PushOptions) error {
 
 // ReadFrom implements io.ReaderFrom.
 func (t *trackedWriterBO) ReadFrom(r io.Reader) (int64, error) {
-	t.guardStart()
+	if t.guardStart() {
+		return 0, errReplaced
+	}
 	t.started = true
 	return t.ResponseWriter.(io.ReaderFrom).ReadFrom(r)
 }
@@ -416,12 +416,6 @@ func (a *App) serverErrorLayer() Middleware {
 			defer func() {
 				abort := false
 				if v := recover(); v != nil {
-					if s, ok := v.(*bodyLimitSent); ok {
-						// The body limit of an outer layer answered: let it through to
-						// the layer that owns it.
-						tw.release()
-						panic(s)
-					}
 					abort = handleServerError(tw, r, v, debugMode, handler)
 				}
 				tw.release()

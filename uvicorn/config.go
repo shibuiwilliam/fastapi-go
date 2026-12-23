@@ -151,11 +151,24 @@ type Config struct {
 	TimeoutKeepAlive time.Duration
 	// TimeoutGracefulShutdown bounds the graceful shutdown (uvicorn:
 	// --timeout-graceful-shutdown; 0 waits for ever, uvicorn's None, and a
-	// negative value means 0s).
+	// negative value means 0s): the wait for the requests in flight and for
+	// the handlers of hijacked connections. When it ends, the request contexts
+	// are cancelled, "Cancel N running task(s), timeout graceful shutdown
+	// exceeded" is logged, and the connections that net/http tracks are closed.
+	//
+	// Warning: with 0 the shutdown waits for ever for a handler of a hijacked
+	// connection (WebSocket, which net/http does not track) that neither
+	// returns nor watches ShuttingDown; only a second SIGINT (or
+	// Server.ForceExit) then ends it. Set a timeout in production.
 	TimeoutGracefulShutdown time.Duration
 	// TimeoutLameDuck keeps accepting connections for this long at shutdown
 	// while each one closes after its next response (uvicorn:
-	// --timeout-lame-duck; default 0, which is off).
+	// --timeout-lame-duck; default 0, which is off). Every response in the
+	// period has Connection: close (HTTP/2: a GOAWAY), so that a load balancer
+	// that has not noticed the shutdown yet moves its connections away. Unlike
+	// uvicorn, idle keep-alive connections are not retired at a random time
+	// within half of the period: they stay until their next request or the
+	// keep-alive timeout. A second SIGINT ends the period.
 	TimeoutLameDuck time.Duration
 	// TimeoutWorkerHealthcheck is how long a worker may take to answer the
 	// supervisor's ping (uvicorn: --timeout-worker-healthcheck; default 5s).
@@ -286,8 +299,9 @@ type Config struct {
 	// owns it and closes it on every exit path.
 	Listener net.Listener
 	// Signals, when non-nil, replaces the process signal handling of Run: the
-	// first value starts the graceful shutdown, a second os.Interrupt forces
-	// the exit (uvicorn: SIGINT / SIGTERM). Intended for tests.
+	// first value starts the graceful shutdown, a later os.Interrupt forces
+	// the exit (uvicorn: SIGINT / SIGTERM; any other later value does
+	// nothing). Intended for tests.
 	Signals <-chan os.Signal
 	// LogWriter receives the server log (default os.Stderr, where uvicorn
 	// writes its "uvicorn" and "uvicorn.error" loggers).
@@ -548,7 +562,6 @@ func (c Config) notImplemented() error {
 		{c.Reload, "reload (use fastapi-go dev)"},
 		{c.LimitConcurrency != 0, "limit-concurrency"},
 		{c.LimitMaxRequests != 0, "limit-max-requests"},
-		{c.TimeoutLameDuck != 0, "timeout-lame-duck"},
 		{c.LimitConnectionMaxAge != 0, "limit-connection-max-age"},
 	} {
 		if u.set {

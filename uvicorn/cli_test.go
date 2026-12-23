@@ -488,7 +488,7 @@ func TestCLIMainFlow(t *testing.T) {
 	t.Run("an unimplemented option is an error, not a no-op", func(t *testing.T) {
 		for _, args := range [][]string{
 			{"--reload"}, {"--workers", "2"},
-			{"--limit-concurrency", "5"}, {"--limit-max-requests", "5"}, {"--timeout-lame-duck", "1"},
+			{"--limit-concurrency", "5"}, {"--limit-max-requests", "5"}, {"--limit-connection-max-age", "5"},
 		} {
 			var out, errOut bytes.Buffer
 			code := runMain(plainHandler(), append([]string{"--port", "0"}, args...), &out, &errOut)

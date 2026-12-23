@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
@@ -196,6 +197,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // error. The lifespans of the App and of the routers it includes run as one
 // chain (see Lifespan); a lifespan that fails stops the ones that started.
 // Lifespan-scoped dependencies are not resolved yet (P3-05).
+//
+// There is no readiness gate: a request that reaches ServeHTTP before Startup has
+// finished is served without the lifespan state. uvicorn and fastapitest start the
+// lifespan before they accept a request; an app served by another server must do
+// the same.
 func (a *App) Startup(ctx context.Context) error {
 	if err := a.Build(); err != nil {
 		return err
@@ -203,16 +209,35 @@ func (a *App) Startup(ctx context.Context) error {
 	return a.lifespan.start(ctx, a, a.lifespanChain())
 }
 
+// shutdownGrace is the time the lifespan shutdown functions get when the wait for
+// the background tasks used up the context given to Shutdown.
+const shutdownGrace = 5 * time.Second
+
 // Shutdown runs the shutdown part of the lifespan (ASGI lifespan.shutdown). It
 // does nothing when the app has not been started or was already shut down, so it
 // is safe to call it unconditionally. The app can be started again afterwards.
+//
+// Shutdown first waits for the running BackgroundTasks, then runs the shutdown
+// functions of the lifespan chain in reverse order of startup (see Lifespan).
+// ctx bounds the wait. If the wait ends because ctx is done, the tasks are
+// cancelled, Shutdown returns ctx's error joined with the shutdown errors, and
+// the shutdown functions still run: they get a context that keeps ctx's values
+// but not its cancellation and ends 5 seconds later (an expired ctx would make a
+// pool.Shutdown(ctx) or srv.Shutdown(ctx) in a shutdown function fail at once).
+// Otherwise they get ctx itself.
 func (a *App) Shutdown(ctx context.Context) error {
 	// The server lets the requests in flight finish, background tasks included,
 	// before the lifespan shutdown runs (uvicorn waits for the request tasks, then
 	// sends lifespan.shutdown), so that a task can still use what the lifespan
-	// closes. When ctx ends first the tasks are cancelled and the shutdown runs.
+	// closes.
 	werr := a.waitBackground(ctx)
-	return errors.Join(werr, a.lifespan.stop(ctx))
+	sctx := ctx
+	if ctx.Err() != nil {
+		var cancel context.CancelFunc
+		sctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), shutdownGrace)
+		defer cancel()
+	}
+	return errors.Join(werr, a.lifespan.stop(sctx))
 }
 
 // IncludeRouter includes r (FastAPI: app.include_router). Inclusion is live:

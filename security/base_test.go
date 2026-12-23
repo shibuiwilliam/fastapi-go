@@ -409,3 +409,22 @@ func FuzzAPIKeyHeaderAuthenticate(f *testing.F) {
 		}
 	})
 }
+
+// httptestRequestWithAuthorization sets the Authorization header value as it is, bypassing
+// the checks of Header.Set, like a server that passes the raw header.
+func httptestRequestWithAuthorization(v string) *fastapi.Request {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	if v != "" {
+		r.Header["Authorization"] = []string{v}
+	}
+	return fastapi.NewRequest(r)
+}
+
+// latin1 is the header value as Starlette decodes it: one rune per byte.
+func latin1(s string) string {
+	r := make([]rune, len(s))
+	for i := 0; i < len(s); i++ {
+		r[i] = rune(s[i])
+	}
+	return string(r)
+}

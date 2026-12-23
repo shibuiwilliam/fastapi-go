@@ -22,8 +22,10 @@ A node is an app or a router:
    "mounts": [{"path": "/sub", "app": node}]}
 
 Every lifespan is written with try/finally around the yield, the pattern that runs its
-shutdown whatever happens below it: a Python lifespan without it skips the code after the
-yield when an inner lifespan fails, which a Go ShutdownFunc cannot express (docs/compat.md).
+shutdown whatever happens below it, unless the spec has "no_finally": a Python lifespan
+without it skips the code after the yield when an inner lifespan fails, which a Go
+ShutdownFunc cannot express (docs/compat.md). The scenarios with a "known_difference" record
+that behaviour: lifespan_golden_test.go pins what FastAPI Go does instead.
 
 The events are "<id>:start", "<id>:stop" and "request". "startup" and "shutdown" are
 null or the text of the exception that TestClient raised.
@@ -40,8 +42,11 @@ from starlette.testclient import TestClient  # noqa: E402
 EVENTS: list[str] = []
 
 
-def ls(state=None, fail_start=False, fail_stop=False):
-    return {"state": state, "fail_start": fail_start, "fail_stop": fail_stop}
+def ls(state=None, fail_start=False, fail_stop=False, no_finally=False):
+    d = {"state": state, "fail_start": fail_start, "fail_stop": fail_stop}
+    if no_finally:
+        d["no_finally"] = True
+    return d
 
 
 def node(id, lifespan=None, children=(), mounts=()):
@@ -54,6 +59,14 @@ def make_lifespan(id, spec):
         EVENTS.append(f"{id}:start")
         if spec["fail_start"]:
             raise RuntimeError(f"{id}:start")
+        if spec.get("no_finally"):
+            # The plain form of the docs: the code after the yield is skipped when
+            # an exception is thrown into the yield (an inner lifespan failed).
+            yield spec["state"]
+            EVENTS.append(f"{id}:stop")
+            if spec["fail_stop"]:
+                raise RuntimeError(f"{id}:stop")
+            return
         try:
             yield spec["state"]
         finally:
@@ -115,8 +128,11 @@ def run(scn):
 def scenarios():
     s = []
 
-    def add(name, app):
-        s.append({"name": name, "app": app})
+    def add(name, app, known=None):
+        d = {"name": name, "app": app}
+        if known:
+            d["known_difference"] = known
+        s.append(d)
 
     add("no_lifespan", node("app"))
     add("app_only", node("app", ls({"k": 1})))
@@ -152,6 +168,17 @@ def scenarios():
         {"path": "/sub", "app": node("sub", ls({"sub": 1}))}]))
     add("sub_application_with_router", node("app", ls({"app": 1}), [node("r1", ls({"r": 1}))], [
         {"path": "/sub", "app": node("sub", ls(), [node("sr", ls({"sr": 1}))])}]))
+    # Known differences: without try/finally FastAPI skips the code after the yield of the
+    # outer lifespans when an inner one fails. A Go ShutdownFunc of a started lifespan runs.
+    add("nofinally_start_fails_in_router", node("app", ls({"a": 1}, no_finally=True), [
+        node("r1", ls(fail_start=True))]),
+        known="the shutdown of a lifespan that started always runs")
+    add("nofinally_start_fails_in_sub_router", node("app", ls(no_finally=True), [
+        node("r1", ls(no_finally=True), [node("r1a", ls(fail_start=True))])]),
+        known="the shutdown of a lifespan that started always runs")
+    add("nofinally_stop_fails_in_router", node("app", ls(no_finally=True), [
+        node("r1", ls(fail_stop=True, no_finally=True))]),
+        known="the shutdown of a lifespan that started always runs")
     return s
 
 

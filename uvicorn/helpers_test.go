@@ -25,9 +25,19 @@ var update = flag.Bool("update", false, "update golden files")
 // TestMain and TestMainProcess).
 const helperEnv = "UVICORN_TEST_MAIN_HELPER"
 
+// helperHandlerStarted is what the helper process writes to stderr when its
+// /hang handler is running.
+const helperHandlerStarted = "HANDLER-STARTED"
+
 func TestMain(m *testing.M) {
 	if os.Getenv(helperEnv) != "" {
 		Main(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/hang" {
+				// A handler that never returns and ignores its context, so only a
+				// forced exit can end the process.
+				fmt.Fprintln(os.Stderr, helperHandlerStarted)
+				select {}
+			}
 			fmt.Fprint(w, "hello")
 		}))
 		return // Main never returns

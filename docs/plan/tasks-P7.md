@@ -2,7 +2,7 @@
 
 索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
 
-- [x] **P7-01** ミドルウェア基盤 — deps: P2-09 — agent: `impl`（2026-12-23 完了。レビュー待ち）
+- [x] **P7-01** ミドルウェア基盤 — deps: P2-09 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容:
     - `AddMiddleware`（後から追加したものほど外側）。
     - スタックの構成順は CLAUDE.md §4.3 のとおり。
@@ -45,7 +45,7 @@
 - [x] **P7-09** templating — deps: P2-02 — agent: `impl`（2026-12-23 完了。url_for は $ か request を明示。e2e テストはルーティング完成後（P7-12）。fastapitest が DebugReceiver を実装する（P2-13））
   - 内容: `html/template` を使う。`TemplateResponse`、`url_for` 関数、context processor。TestClient から template と context を検査できるようにする。
   - DoD: advanced/templates 相当が通る。
-- [x] **P7-10** lifespan と sub-applications — deps: P2-03 — agent: `impl`（2026-12-23 完了。レビュー待ち）
+- [x] **P7-10** lifespan と sub-applications — deps: P2-03 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容:
     - `Lifespan` オプション、State をリクエストへ shallow copy で渡す処理、ルータの lifespan のマージ（親のキーが優先）、起動失敗の扱い。
     - `uvicorn.Lifespan` インタフェースを実装する。

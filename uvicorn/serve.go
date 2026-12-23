@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,62 +51,66 @@ func (f *inflight) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.h.ServeHTTP(w, r)
 }
 
-// run is Run that also reports the signal that stopped the server.
+// run is Run that also reports the last signal that it captured. uvicorn
+// re-raises the captured signals last in, first out; Python turns a SIGINT into
+// a KeyboardInterrupt that run() swallows, so the process ends by SIGTERM only
+// when SIGTERM was the last signal (Main re-raises it, see runMainSignal).
 func run(h http.Handler, cfg Config) (os.Signal, error) {
 	sigs := cfg.Signals
 	if sigs == nil {
+		// Go's runtime reports Ctrl+C and Ctrl+Break (uvicorn: SIGBREAK) on
+		// Windows as SIGINT, and a closing console as SIGTERM.
 		ch := make(chan os.Signal, 4)
 		signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
 		defer signal.Stop(ch)
 		sigs = ch
 	}
 
+	srv := NewServer(h, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	force := make(chan struct{})
 	done := make(chan struct{})
 	var (
-		mu    sync.Mutex
-		first os.Signal
-		wg    sync.WaitGroup
+		mu   sync.Mutex
+		last os.Signal
+		wg   sync.WaitGroup
 	)
-	// The forwarder ends when the server is done (done is closed below).
+	// The forwarder ends when the server is done (done is closed below). It is
+	// uvicorn's handle_exit: the first signal is should_exit, a later SIGINT is
+	// force_exit; a later SIGTERM changes nothing.
 	wg.Go(func() {
-		forced := false
+		first := true
 		for {
 			select {
 			case <-done:
 				return
 			case sig := <-sigs:
 				mu.Lock()
-				isFirst := first == nil
-				if isFirst {
-					first = sig
-				}
+				last = sig
 				mu.Unlock()
 				switch {
-				case isFirst:
-					cancel() // uvicorn: should_exit
-				case sig == os.Interrupt && !forced:
-					forced = true
-					close(force) // uvicorn: a second SIGINT sets force_exit
+				case first:
+					first = false
+					cancel() // should_exit
+				case sig == os.Interrupt:
+					srv.ForceExit()
 				}
 			}
 		}
 	})
 
-	err := NewServer(h, cfg).serve(ctx, force)
+	err := srv.Serve(ctx)
 	close(done)
 	wg.Wait()
 	mu.Lock()
 	defer mu.Unlock()
-	return first, err
+	return last, err
 }
 
 // serve is the server lifecycle (uvicorn: Server.serve / _serve / startup /
-// shutdown). ctx ending starts the graceful shutdown; force (may be nil)
-// closing aborts it.
-func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
+// shutdown). ctx ending starts the graceful shutdown; ForceExit aborts it.
+func (s *Server) serve(ctx context.Context) error {
+	force := s.force
 	cfg, level, prepared, err := s.cfg.prepare(osEnv())
 	if err == nil {
 		err = cfg.notImplemented()
@@ -223,9 +228,15 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 		what = describeAddr(ln.Addr())
 	}
 
-	baseCtx, cancelBase := context.WithCancel(context.WithoutCancel(ctx))
+	// Request contexts end only when the graceful timeout or a forced exit
+	// cancels them (uvicorn: task.cancel). ShuttingDown tells handlers earlier.
+	shutting := &shutdownState{ch: make(chan struct{})}
+	baseCtx, cancelBase := context.WithCancel(context.WithValue(context.WithoutCancel(ctx), shutdownKey{}, shutting))
 	defer cancelBase()
-	tracker := &inflight{h: newHTTPGuard(cfg, lg, s.h)}
+	var lameDuck atomic.Bool // uvicorn: server_state.lame_duck
+	guard := newHTTPGuard(cfg, lg, s.h).(*httpGuard)
+	guard.lame = &lameDuck
+	tracker := &inflight{h: guard}
 	srv := newHTTPServer(cfg, tracker)
 	srv.BaseContext = func(net.Listener) context.Context { return baseCtx }
 	srv.ErrorLog = lg.stdlog()
@@ -247,6 +258,7 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 		serveErr <- srv.Serve(ln)
 	}()
 	lg.infof("Uvicorn running on %s (Press CTRL+C to quit)", what)
+	s.markStarted(ln.Addr())
 
 	select {
 	case <-ctx.Done():
@@ -259,8 +271,22 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 		return err
 	}
 
-	// Graceful shutdown (uvicorn: Server.shutdown).
+	// Graceful shutdown (uvicorn: Server.shutdown). The order is: lame duck,
+	// stop accepting, tell the connections (idle ones close, handlers of
+	// hijacked ones are notified), wait for the requests and the tasks under
+	// the graceful timeout, cancel what is left, and then the lifespan shutdown.
 	lg.infof("Shutting down")
+	if d := cfg.TimeoutLameDuck; d > 0 {
+		lg.infof("Lame duck for %s seconds", strconv.FormatFloat(d.Seconds(), 'f', -1, 64))
+		lameDuck.Store(true) // every response now says Connection: close
+		t := time.NewTimer(d)
+		select {
+		case <-t.C:
+		case <-force:
+		}
+		t.Stop()
+	}
+	shutting.begin()
 	if tracker.n.Load() > 0 {
 		lg.infof("Waiting for connections to close. (CTRL+C to force quit)")
 	}
@@ -281,8 +307,10 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 		}
 	}()
 	err = srv.Shutdown(shutCtx) // stop accepting, close idle connections, wait for active ones
-	if err == nil {
-		err = waitNoRequests(shutCtx, &tracker.n) // handlers of hijacked connections
+	if err == nil && tracker.n.Load() > 0 {
+		// Only the handlers of hijacked connections are left (uvicorn: tasks).
+		lg.infof("Waiting for background tasks to complete. (CTRL+C to force quit)")
+		err = waitNoRequests(shutCtx, &tracker.n)
 	}
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {

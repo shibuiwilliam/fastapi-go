@@ -1,4 +1,4 @@
-// Command tutorial-middleware ports the FastAPI tutorial page "Middleware"
+// Command middleware ports the FastAPI tutorial page "Middleware"
 // (docs/en/docs/tutorial/middleware.md, docs_src/middleware/tutorial001.py) and the
 // execution order of "Multiple middleware execution order".
 //
@@ -10,7 +10,7 @@
 // and next, which runs the rest of the application and returns its response, still
 // streaming, to be changed before it is returned.
 //
-//	go run ./examples/tutorial-middleware --port 8000
+//	go run ./examples/middleware --port 8000
 package main
 
 import (

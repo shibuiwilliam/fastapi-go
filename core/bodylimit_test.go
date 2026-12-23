@@ -178,26 +178,29 @@ func TestBodyLimitReplacedResponseCarriesNoHeadersOfTheHandler(t *testing.T) {
 	}
 }
 
-// What the handler wrote before it was replaced does not reach the client, and the
-// handler does not go on: the replacement aborts it at the first write.
-func TestBodyLimitReplacementAbortsTheHandler(t *testing.T) {
+// The response that replaces the handler's is the only one that reaches the client: what the
+// handler writes is refused with an error that counts as a lost client, and the handler ends
+// by itself.
+func TestBodyLimitReplacementFailsTheWritesOfTheHandler(t *testing.T) {
 	t.Parallel()
 	a := New(MaxBodySize(0))
-	var after atomic.Bool
+	var werr error
+	var wrote string
 	a.AddRoute("/", []string{"POST"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, "secret")
-		after.Store(true)
+		_, werr = io.WriteString(w, "secret")
+		wrote = "done"
 	}))
 	rec := postChunked(a, "/", nil)
 	if rec.Code != 200 || rec.Body.String() != "secret" {
 		t.Fatalf("an empty body is within a limit of 0: %d %q", rec.Code, rec.Body)
 	}
-	req := httptest.NewRequest("POST", "/", strings.NewReader("x"))
-	after.Store(false)
 	rec = httptest.NewRecorder()
-	a.ServeHTTP(rec, req)
-	if rec.Code != 413 || rec.Body.String() != "Content Too Large" || after.Load() {
-		t.Fatalf("got %d %q, handler went on: %v", rec.Code, rec.Body, after.Load())
+	a.ServeHTTP(rec, httptest.NewRequest("POST", "/", strings.NewReader("x")))
+	if rec.Code != 413 || rec.Body.String() != "Content Too Large" {
+		t.Fatalf("got %d %q", rec.Code, rec.Body)
+	}
+	if !isTransportError(werr) || wrote != "done" {
+		t.Fatalf("write error %v (transport: %v), handler ended: %q", werr, isTransportError(werr), wrote)
 	}
 }
 
@@ -316,28 +319,60 @@ func TestBodyLimitMultipartRejectionClosesTemporaryFiles(t *testing.T) {
 // Fuzz: the outcome of a request under a limit depends only on the sizes.
 
 func FuzzBodyLimit(f *testing.F) {
-	f.Add(uint8(5), uint16(6), uint8(0), uint8(0), uint8(3))
-	f.Add(uint8(5), uint16(5), uint8(1), uint8(1), uint8(2))
-	f.Add(uint8(0), uint16(0), uint8(2), uint8(2), uint8(1))
-	f.Add(uint8(200), uint16(300), uint8(3), uint8(3), uint8(255))
-	f.Add(uint8(1), uint16(2), uint8(0), uint8(2), uint8(0))
-	f.Fuzz(func(t *testing.T, limit uint8, size uint16, cl, handler, chunk uint8) {
-		a := New(MaxBodySize(int64(limit)))
+	f.Add(uint8(5), uint16(6), uint8(0), uint8(0), uint8(3), uint8(0), uint8(0))
+	f.Add(uint8(5), uint16(5), uint8(1), uint8(1), uint8(2), uint8(1), uint8(1))
+	f.Add(uint8(0), uint16(0), uint8(2), uint8(2), uint8(1), uint8(0), uint8(2))
+	f.Add(uint8(200), uint16(300), uint8(3), uint8(3), uint8(255), uint8(1), uint8(2))
+	f.Add(uint8(1), uint16(2), uint8(0), uint8(2), uint8(0), uint8(1), uint8(1))
+	f.Fuzz(func(t *testing.T, limit uint8, size uint16, cl, handler, chunk, level, mw uint8) {
+		appLevel := level%2 == 0
+		var a *App
+		var ro []RouteOption
+		if appLevel {
+			a = New(MaxBodySize(int64(limit)))
+		} else {
+			a = New()
+			ro = append(ro, MaxBodySize(int64(limit)))
+		}
+		switch mw % 3 {
+		case 1: // a BaseHTTPMiddleware that adds a header after the rest of the stack
+			a.AddMiddleware(HTTPMiddleware(func(ctx context.Context, r *Request, next CallNext) (responses.Responder, error) {
+				res, err := next(ctx, r)
+				if err != nil {
+					return nil, err
+				}
+				res.Headers.Set("X-Mw", "1")
+				return res, nil
+			}))
+		case 2: // a standard middleware that sets a header before it
+			a.AddMiddleware(func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("X-Outer", "1")
+					next.ServeHTTP(w, r)
+				})
+			})
+		}
+		mark := func(w http.ResponseWriter) { w.Header().Set("X-Handler", "1"); w.Header().Add("Set-Cookie", "s=1") }
 		a.AddRoute("/read", []string{"POST"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if _, err := io.ReadAll(r.Body); err != nil {
 				panic(err)
 			}
+			mark(w) // after the read: a header set before a failure stays in net/http's map
 			_, _ = io.WriteString(w, "read")
-		}))
-		a.AddRoute("/noread", []string{"POST"}, dpText("noread"))
+		}), ro...)
+		a.AddRoute("/noread", []string{"POST"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mark(w)
+			_, _ = io.WriteString(w, "noread")
+		}), ro...)
 		a.AddRoute("/stream", []string{"POST"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			for _, err := range NewRequest(r).Stream() {
 				if err != nil {
 					panic(err)
 				}
 			}
+			mark(w)
 			_, _ = io.WriteString(w, "stream")
-		}))
+		}), ro...)
 		path := [...]string{"/read", "/noread", "/stream", "/read"}[handler%4]
 		body := &blChunkReader{}
 		for left := int(size); left > 0; {
@@ -374,6 +409,7 @@ func FuzzBodyLimit(f *testing.F) {
 		if rec.Code != want {
 			t.Fatalf("limit %d size %d declared %d path %s: status %d, want %d (%q)", limit, size, declared, path, rec.Code, want, rec.Body)
 		}
+		h := rec.Result().Header
 		if rec.Code == 413 {
 			if b := rec.Body.String(); b != "Content Too Large" && b != `{"detail":"Content Too Large"}` {
 				t.Fatalf("413 with body %q", b)
@@ -381,9 +417,42 @@ func FuzzBodyLimit(f *testing.F) {
 			if declaredOver && rec.Body.String() != "Content Too Large" {
 				t.Fatalf("a Content-Length above the limit gets the plain text response, got %q", rec.Body)
 			}
+			// The headers of the handler are never on a 413; those of the middleware outside the route
+			// are, but not when the limit of the app answers above the middleware.
+			if h.Get("X-Handler") != "" || h.Get("Set-Cookie") != "" {
+				t.Fatalf("headers of the handler on a 413: %v", h)
+			}
+			if declaredOver && mw%3 == 2 && h.Get("X-Outer") != "" != !appLevel {
+				t.Fatalf("X-Outer = %q on a replaced response, app level %v", h.Get("X-Outer"), appLevel)
+			}
+			if declaredOver && mw%3 == 1 && h.Get("X-Mw") != "" != !appLevel {
+				t.Fatalf("X-Mw = %q on a replaced response, app level %v", h.Get("X-Mw"), appLevel)
+			}
+		} else if h.Get("X-Handler") != "1" {
+			t.Fatalf("the headers of the handler are lost: %v", h)
 		}
 		if len(c.errs) != 0 {
 			t.Fatalf("reported %v", c.errs)
 		}
 	})
+}
+
+// The Background tasks of a response that the limit replaced do not run (FastAPI: the exception
+// of the send stops the response before them); the cleanups of its dependencies do.
+func TestBodyLimitReplacementSkipsBackgroundTasks(t *testing.T) {
+	t.Parallel()
+	var tasks atomic.Int32
+	a := New(MaxBodySize(0))
+	Post(a, "/", func(_ context.Context, in struct{ BG *responses.BackgroundTasks }) (map[string]bool, error) {
+		in.BG.AddTask(func(context.Context) error { tasks.Add(1); return nil })
+		return map[string]bool{"ok": true}, nil
+	}, Name("p"))
+	rec := httptest.NewRecorder()
+	a.ServeHTTP(rec, httptest.NewRequest("POST", "/", strings.NewReader("x")))
+	if err := a.waitBackground(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != 413 || tasks.Load() != 0 {
+		t.Fatalf("status %d, tasks run %d", rec.Code, tasks.Load())
+	}
 }

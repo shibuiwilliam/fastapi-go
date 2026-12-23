@@ -24,10 +24,20 @@ import (
 // instead of being ignored.
 //
 // Exit codes: 0 after a graceful shutdown (also --help and --version), 2 for a
-// usage error (click's code), 3 for a startup failure, 143 after SIGTERM
-// (uvicorn re-raises the signal), 1 for any other error.
+// usage error (click's code), 3 for a startup failure, 1 for any other error.
+//
+// After a SIGTERM (as the last signal received) Main re-raises it once the
+// shutdown is done, with the default action, so that the parent sees that the
+// process was ended by SIGTERM (uvicorn: capture_signals). SIGINT is not
+// re-raised: uvicorn turns it into a KeyboardInterrupt that run() swallows, and
+// the exit status is 0. Where signals cannot be raised (Windows) the exit code
+// is 143.
 func Main(h http.Handler) {
-	os.Exit(runMain(h, os.Args[1:], os.Stdout, os.Stderr))
+	code, sig := runMainSignal(h, os.Args[1:], os.Stdout, os.Stderr)
+	if sig != nil {
+		raiseSignal(sig)
+	}
+	os.Exit(code)
 }
 
 // progName is the name of the program in usage messages.
@@ -38,8 +48,14 @@ func progName() string {
 	return filepath.Base(os.Args[0])
 }
 
-// runMain is Main without os.Exit.
+// runMain is Main without os.Exit and without the re-raise.
 func runMain(h http.Handler, args []string, stdout, stderr io.Writer) int {
+	code, _ := runMainSignal(h, args, stdout, stderr)
+	return code
+}
+
+// runMainSignal is runMain that also returns the signal to re-raise (nil: none).
+func runMainSignal(h http.Handler, args []string, stdout, stderr io.Writer) (int, os.Signal) {
 	cfg, err := parseFlags(args, os.Getenv)
 	if err == nil {
 		err = cfg.Validate()
@@ -47,10 +63,10 @@ func runMain(h http.Handler, args []string, stdout, stderr io.Writer) int {
 	switch {
 	case errors.Is(err, flag.ErrHelp):
 		fmt.Fprint(stdout, helpText(progName()))
-		return 0
+		return 0, nil
 	case errors.Is(err, errVersion):
 		fmt.Fprintf(stdout, "Running uvicorn %s with Go %s on %s\n", Version, strings.TrimPrefix(runtime.Version(), "go"), osName())
-		return 0
+		return 0, nil
 	case err != nil:
 		// click prints the usage block with an error that has a context. The
 		// parser raises "requires an argument" and "does not take a value"
@@ -61,20 +77,20 @@ func runMain(h http.Handler, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "Usage: %s [OPTIONS]\nTry '%s --help' for help.\n\n", prog, prog)
 		}
 		fmt.Fprintf(stderr, "Error: %v\n", err)
-		return 2
+		return 2, nil
 	}
 	sig, err := run(h, cfg)
 	var ee *ExitError
 	switch {
 	case errors.As(err, &ee):
-		return ee.Code // already logged
+		return ee.Code, nil // already logged
 	case err != nil:
 		fmt.Fprintf(stderr, "Error: %v\n", err)
-		return 1
+		return 1, nil
 	case sig == syscall.SIGTERM:
-		return 128 + int(syscall.SIGTERM)
+		return 128 + int(syscall.SIGTERM), sig // the exit code is for when raising is not possible
 	}
-	return 0
+	return 0, nil
 }
 
 // Version is the uvicorn release whose behaviour this package follows.

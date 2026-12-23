@@ -369,10 +369,7 @@ func (ws *WebSocket) App() *App {
 func (ws *WebSocket) State() datastructures.State {
 	ws.stateOnce.Do(func() {
 		if ci := ws.info(); ci != nil {
-			if ci.State == nil {
-				ci.State = datastructures.State{}
-			}
-			ws.state = ci.State
+			ws.state = ci.RequestState()
 			return
 		}
 		ws.state = datastructures.State{}

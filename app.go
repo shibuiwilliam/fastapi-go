@@ -418,6 +418,11 @@ func RedirectSlashes(enabled bool) AppOption {
 // parts of the lifespans that started are always run, as with a Python lifespan
 // that wraps its yield in try/finally. The lifespan of an *App mounted with Mount
 // is not part of the chain (Starlette's Mount does not start it).
+//
+// Startup and Shutdown of an App are serialised, and a lifespan function runs
+// while that lock is held: calling Startup or Shutdown of the same App from inside
+// a LifespanFunc or a ShutdownFunc deadlocks. Starting a mounted sub-application
+// from its parent's lifespan is fine (it is another App).
 func Lifespan(fn LifespanFunc) LifespanOption {
 	return core.Lifespan(fn)
 }
@@ -672,7 +677,9 @@ type Middleware = core.Middleware
 //     the body is produced as it is written to the client. The status, headers (Headers
 //     keeps repeated values, such as Set-Cookie) and Content can be changed. Returning
 //     another response instead answers the request with it; whatever the rest of the
-//     stack still writes is dropped, but it runs to its end.
+//     stack still writes is dropped, but it runs to its end; if it has not ended by then
+//     its context is cancelled, so a handler that streams without end stops (Starlette:
+//     it gets http.disconnect).
 //   - The body is cached when the function reads it (Request.BodyBytes, Request.JSON,
 //     Request.FormData): the rest of the stack reads the same bytes. After
 //     Request.Stream has delivered the body, the rest of the stack sees an empty one.

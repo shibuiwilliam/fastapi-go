@@ -1,7 +1,6 @@
 package uvicorn
 
 import (
-	"bufio"
 	"bytes"
 	"errors"
 	"io"
@@ -92,61 +91,6 @@ func freeAddr(t *testing.T) (host, port string) {
 	host, port, _ = net.SplitHostPort(ln.Addr().String())
 	ln.Close()
 	return
-}
-
-func TestMainProcess(t *testing.T) {
-	for _, tt := range []struct {
-		name     string
-		sig      syscall.Signal
-		wantCode int
-	}{
-		{"SIGINT exits 0", syscall.SIGINT, 0},
-		{"SIGTERM re-raised (143)", syscall.SIGTERM, 143},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			host, port := freeAddr(t)
-			cmd, logs := startHelperProcess(t, "--host", host, "--port", port)
-			logs.waitFor(t, "Uvicorn running on http://"+host+":"+port+" (Press CTRL+C to quit)")
-			resp, err := noKeepAlive.Get("http://" + host + ":" + port + "/")
-			if err != nil {
-				t.Fatal(err)
-			}
-			b, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			if string(b) != "hello" {
-				t.Errorf("body = %q", b)
-			}
-			if err := cmd.Process.Signal(tt.sig); err != nil {
-				t.Fatal(err)
-			}
-			waitErr := make(chan error, 1)
-			go func() { waitErr <- cmd.Wait() }()
-			select {
-			case err := <-waitErr:
-				code := 0
-				var ee *exec.ExitError
-				if errors.As(err, &ee) {
-					code = ee.ExitCode()
-				} else if err != nil {
-					t.Fatal(err)
-				}
-				if code != tt.wantCode {
-					t.Errorf("exit code = %d, want %d; log:\n%s", code, tt.wantCode, logs.String())
-				}
-			case <-time.After(10 * time.Second):
-				t.Fatal("process did not exit")
-			}
-			sc := bufio.NewScanner(strings.NewReader(logs.String()))
-			var lines []string
-			for sc.Scan() {
-				lines = append(lines, sc.Text())
-			}
-			if len(lines) < 2 || !strings.HasPrefix(lines[0], "INFO:     Started server process [") ||
-				!strings.HasPrefix(lines[len(lines)-1], "INFO:     Finished server process [") {
-				t.Errorf("unexpected log:\n%s", logs.String())
-			}
-		})
-	}
 }
 
 func TestMainProcessEnv(t *testing.T) {

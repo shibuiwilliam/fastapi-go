@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,8 +10,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 )
 
 // Tests of the lifespan chain (App and included routers): the cases of
@@ -169,8 +173,8 @@ func TestRouterLifespanStartupFailureUnwinds(t *testing.T) {
 		t.Fatal("state kept after a failed startup")
 	}
 	// A failed startup leaves the app startable again (it fails again here: the chain is the same).
-	if err := app.Startup(context.Background()); errors.Is(err, errors.New("Startup called twice")) || err == nil {
-		t.Fatalf("second Startup() = %v, want the chain's startup error", err)
+	if err := app.Startup(context.Background()); !errors.Is(err, boom) || strings.Contains(err.Error(), "twice") {
+		t.Fatalf("second Startup() = %v, want the chain's startup error, not \"called twice\"", err)
 	}
 }
 
@@ -306,4 +310,192 @@ func TestAppSatisfiesLifespanInterface(t *testing.T) {
 		Startup(context.Context) error
 		Shutdown(context.Context) error
 	} = (*App)(nil)
+}
+
+// The lifespan shutdown functions get a usable context even when the wait for the
+// background tasks used up the one given to Shutdown.
+func TestShutdownGivesFreshContextAfterTheWaitExpired(t *testing.T) {
+	t.Parallel()
+	type key struct{}
+	var (
+		stopCtxErr  error
+		stopValue   any
+		hasDeadline bool
+		remaining   time.Duration
+		cancelled   = make(chan struct{})
+	)
+	a := plBGApp(func(bg *responses.BackgroundTasks) {
+		bg.AddTask(func(ctx context.Context) error {
+			<-ctx.Done() // a task that outlives the deadline of Shutdown
+			close(cancelled)
+			return ctx.Err()
+		})
+	})
+	a.cfg.lifespan = func(context.Context, *App) (datastructures.State, ShutdownFunc, error) {
+		return nil, func(ctx context.Context) error {
+			stopCtxErr, stopValue = ctx.Err(), ctx.Value(key{})
+			var dl time.Time
+			dl, hasDeadline = ctx.Deadline()
+			remaining = time.Until(dl)
+			return nil
+		}, nil
+	}
+	if err := a.Startup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	c := &collector{}
+	serveWithReporter(a, c, httptest.NewRequest("GET", "/x", nil))
+	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), key{}, "v"), 30*time.Millisecond)
+	defer cancel()
+	if err := a.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Shutdown() = %v, want the deadline error of the wait", err)
+	}
+	<-cancelled
+	if stopCtxErr != nil {
+		t.Fatalf("the shutdown function got an expired context: %v", stopCtxErr)
+	}
+	if stopValue != "v" {
+		t.Fatal("the shutdown context lost the values of ctx")
+	}
+	if !hasDeadline || remaining <= 0 || remaining > shutdownGrace {
+		t.Fatalf("deadline in %v, want within (0, %v]", remaining, shutdownGrace)
+	}
+}
+
+// With time left, the shutdown functions get ctx itself.
+func TestShutdownPassesContextWhenTheWaitFinished(t *testing.T) {
+	t.Parallel()
+	type key struct{}
+	var got any
+	a := New(Lifespan(func(context.Context, *App) (datastructures.State, ShutdownFunc, error) {
+		return nil, func(ctx context.Context) error { got = ctx.Value(key{}); return nil }, nil
+	}))
+	if err := a.Startup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), key{}, "v"))
+	defer cancel()
+	if err := a.Shutdown(ctx); err != nil || got != "v" {
+		t.Fatalf("Shutdown() = %v, value %v", err, got)
+	}
+}
+
+// A sub-application whose parent has no lifespan state uses the state of its own
+// lifespan (an extension: Starlette's sub-application would see an empty state);
+// when the parent has one, it wins and the sub-application's is not visible.
+func TestSubApplicationOwnLifespanStateIsUsedWhenTheParentHasNone(t *testing.T) {
+	t.Parallel()
+	read := func(parent *App) (map[string]any, int) {
+		rec := subAppGet(parent, "/s/state")
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return out, rec.Code
+	}
+	mk := func(parentState datastructures.State) (*App, *App) {
+		sub := New(Lifespan(func(context.Context, *App) (datastructures.State, ShutdownFunc, error) {
+			return datastructures.State{"sub": "own"}, nil, nil
+		}))
+		sub.AddRoute("/state", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(NewRequest(r).State())
+		}))
+		var top *App
+		if parentState == nil {
+			top = New()
+		} else {
+			top = New(Lifespan(func(context.Context, *App) (datastructures.State, ShutdownFunc, error) {
+				return parentState, nil, nil
+			}))
+		}
+		top.Mount("/s", sub)
+		return top, sub
+	}
+	ctx := context.Background()
+
+	top, sub := mk(nil)
+	if err := top.Startup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := read(top); len(got) != 0 {
+		t.Fatalf("state before the sub-application started = %v, want empty", got)
+	}
+	if err := sub.Startup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := read(top); got["sub"] != "own" {
+		t.Fatalf("state = %v, want the sub-application's own", got)
+	}
+
+	top, sub = mk(datastructures.State{"top": 1})
+	if err := top.Startup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := sub.Startup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := read(top); got["top"] != float64(1) || got["sub"] != nil {
+		t.Fatalf("state = %v, want the parent's only", got)
+	}
+}
+
+// A mounted sub-application and the layers above it share the request state (one
+// scope["state"] in Starlette): what the sub-application writes is visible to the
+// middleware of the parent after the call, and the parent's lifespan state is
+// copied once for both.
+func TestMountedAppSharesTheRequestStateWithTheParent(t *testing.T) {
+	t.Parallel()
+	top := New(Lifespan(func(context.Context, *App) (datastructures.State, ShutdownFunc, error) {
+		return datastructures.State{"top": 1}, nil, nil
+	}))
+	sub := New()
+	sub.AddRoute("/w", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		NewRequest(r).State()["written"] = "by sub"
+	}))
+	top.Mount("/s", sub)
+	var seen datastructures.State
+	top.AddMiddleware(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r)
+			seen = NewRequest(r).State()
+		})
+	})
+	if err := top.Startup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	subAppGet(top, "/s/w")
+	if seen["top"] != 1 || seen["written"] != "by sub" {
+		t.Fatalf("state seen by the parent's middleware = %v", seen)
+	}
+}
+
+// The per-request copy of the lifespan state is made by the first State call, not
+// for every request.
+func TestRequestStateIsCopiedLazily(t *testing.T) {
+	t.Parallel()
+	app := New(Lifespan(func(context.Context, *App) (datastructures.State, ShutdownFunc, error) {
+		return datastructures.State{"k": 1}, nil, nil
+	}))
+	var before, after datastructures.State
+	app.AddRoute("/s", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ci := conninfo.Of(r)
+		before = ci.State
+		req := NewRequest(r)
+		first := req.State()
+		after = ci.State
+		first["mine"] = true
+		if again := NewRequest(r).State(); again["mine"] != true || again["k"] != 1 {
+			w.WriteHeader(500) // the copy is made once per request
+		}
+	}))
+	if err := app.Startup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if rec := subAppGet(app, "/s"); rec.Code != 200 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if before != nil || after["k"] != 1 {
+		t.Fatalf("State before the first call = %v, after = %v", before, after)
+	}
+	if _, ok := app.lifespan.state()["mine"]; ok {
+		t.Fatal("the request wrote into the lifespan state")
+	}
 }
