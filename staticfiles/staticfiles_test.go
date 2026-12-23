@@ -70,6 +70,7 @@ func newDir(t *testing.T, opts ...staticfiles.Option) (string, http.Handler) {
 }
 
 func TestStaticFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "<file content>")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -84,6 +85,7 @@ func TestStaticFiles(t *testing.T) {
 }
 
 func TestStaticFilesHeadWithMiddleware(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), strings.Repeat("x", 100))
 	inner := staticfiles.New(staticfiles.Dir(dir))
@@ -96,6 +98,7 @@ func TestStaticFilesHeadWithMiddleware(t *testing.T) {
 }
 
 func TestStaticFilesPost(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "<file content>")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -109,6 +112,7 @@ func TestStaticFilesPost(t *testing.T) {
 }
 
 func TestStaticFilesWithDirectoryReturns404(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "<file content>")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -120,6 +124,7 @@ func TestStaticFilesWithDirectoryReturns404(t *testing.T) {
 }
 
 func TestStaticFilesWithMissingFileReturns404(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "<file content>")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -129,6 +134,7 @@ func TestStaticFilesWithMissingFileReturns404(t *testing.T) {
 }
 
 func TestStaticFilesInstantiatedWithMissingDirectory(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "no_such_directory")
 	_, err := staticfiles.Open(staticfiles.Dir(dir))
 	if err == nil || !strings.Contains(err.Error(), "does not exist") {
@@ -147,6 +153,7 @@ func TestStaticFilesInstantiatedWithMissingDirectory(t *testing.T) {
 }
 
 func TestStaticFilesInstantiatedWithFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := filepath.Join(dir, "example.txt")
 	writeFile(t, p, "x")
@@ -159,6 +166,7 @@ func TestStaticFilesInstantiatedWithFile(t *testing.T) {
 // With CheckDir(false) a directory that is missing when a request arrives is a
 // loud server error (Starlette: check_config raises RuntimeError).
 func TestStaticFilesConfiguredWithMissingDirectory(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "no_such_directory")
 	h := staticfiles.New(staticfiles.Dir(dir), staticfiles.CheckDir(false))
 	for range 2 { // the check is repeated until it passes
@@ -178,6 +186,7 @@ func TestStaticFilesConfiguredWithMissingDirectory(t *testing.T) {
 }
 
 func TestStaticFilesConfiguredWithFileInsteadOfDirectory(t *testing.T) {
+	t.Parallel()
 	p := filepath.Join(t.TempDir(), "example.txt")
 	writeFile(t, p, "x")
 	h := staticfiles.New(staticfiles.Dir(p), staticfiles.CheckDir(false))
@@ -191,6 +200,7 @@ func TestStaticFilesConfiguredWithFileInsteadOfDirectory(t *testing.T) {
 }
 
 func TestStaticFilesNeverReadFileForHeadMethod(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "<file content>")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -202,6 +212,7 @@ func TestStaticFilesNeverReadFileForHeadMethod(t *testing.T) {
 }
 
 func TestStaticFiles304WithEtagMatch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "<file content>")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -223,6 +234,7 @@ func TestStaticFiles304WithEtagMatch(t *testing.T) {
 }
 
 func TestStaticFiles304WithIfNoneMatchWildcard(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "<file content>")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -234,6 +246,7 @@ func TestStaticFiles304WithIfNoneMatchWildcard(t *testing.T) {
 }
 
 func TestStaticFiles200WithEtagMismatch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "<file content>")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -243,6 +256,7 @@ func TestStaticFiles200WithEtagMismatch(t *testing.T) {
 }
 
 func TestStaticFiles200WithEtagMismatchAndTimestampMatch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "<file content>")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -253,6 +267,7 @@ func TestStaticFiles200WithEtagMismatchAndTimestampMatch(t *testing.T) {
 }
 
 func TestStaticFiles304WithLastModifiedCompareLastReq(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := filepath.Join(dir, "example.txt")
 	writeFile(t, p, "<file content>")
@@ -266,6 +281,7 @@ func TestStaticFiles304WithLastModifiedCompareLastReq(t *testing.T) {
 }
 
 func TestStaticFilesRange(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "0123456789")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -286,6 +302,7 @@ func htmlDir(t *testing.T, files map[string]string, opts ...staticfiles.Option) 
 }
 
 func TestStaticFilesHTMLNormal(t *testing.T) {
+	t.Parallel()
 	h := htmlDir(t, map[string]string{
 		"404.html":       "<h1>Custom not found page</h1>",
 		"dir/index.html": "<h1>Hello</h1>",
@@ -310,6 +327,7 @@ func TestStaticFilesHTMLNormal(t *testing.T) {
 }
 
 func TestStaticFilesHTMLRedirectKeepsQuery(t *testing.T) {
+	t.Parallel()
 	h := htmlDir(t, map[string]string{"dir/index.html": "x"})
 	res := do(t, h, "GET", "/dir?a=1&b=2")
 	res.want(t, 307, "")
@@ -321,6 +339,7 @@ func TestStaticFilesHTMLRedirectKeepsQuery(t *testing.T) {
 // Without an App nothing knows the prefix a mount took off, so the redirect
 // is relative to the path the handler sees.
 func TestStaticFilesHTMLRedirectStandaloneStrippedPrefix(t *testing.T) {
+	t.Parallel()
 	inner := htmlDir(t, map[string]string{"dir/index.html": "x"})
 	h := http.StripPrefix("/static", inner)
 	res := do(t, h, "GET", "/static/dir")
@@ -331,6 +350,7 @@ func TestStaticFilesHTMLRedirectStandaloneStrippedPrefix(t *testing.T) {
 }
 
 func TestStaticFilesHTMLWithoutIndex(t *testing.T) {
+	t.Parallel()
 	h := htmlDir(t, map[string]string{"404.html": "<h1>Custom not found page</h1>", "dir/other.txt": "o"})
 	for _, p := range []string{"/dir/", "/dir", "/missing"} {
 		do(t, h, "GET", p).want(t, 404, "<h1>Custom not found page</h1>")
@@ -338,6 +358,7 @@ func TestStaticFilesHTMLWithoutIndex(t *testing.T) {
 }
 
 func TestStaticFilesHTMLWithout404(t *testing.T) {
+	t.Parallel()
 	h := htmlDir(t, map[string]string{"dir/index.html": "<h1>Hello</h1>"})
 	do(t, h, "GET", "/dir/").want(t, 200, "<h1>Hello</h1>")
 	do(t, h, "GET", "/dir").want(t, 307, "")
@@ -345,12 +366,14 @@ func TestStaticFilesHTMLWithout404(t *testing.T) {
 }
 
 func TestStaticFilesHTMLOnlyFiles(t *testing.T) {
+	t.Parallel()
 	h := htmlDir(t, map[string]string{"hello.html": "<h1>Hello</h1>"})
 	do(t, h, "GET", "/").want(t, 404, "Not Found")
 	do(t, h, "GET", "/hello.html").want(t, 200, "<h1>Hello</h1>")
 }
 
 func TestStaticFilesHTMLRoot(t *testing.T) {
+	t.Parallel()
 	h := htmlDir(t, map[string]string{"index.html": "<h1>Root</h1>"})
 	do(t, h, "GET", "/").want(t, 200, "<h1>Root</h1>")
 	// A mount hands the rest of the path as "".
@@ -360,6 +383,7 @@ func TestStaticFilesHTMLRoot(t *testing.T) {
 }
 
 func TestStaticFilesNonHTMLIgnoresIndex(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "dir/index.html"), "x")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -368,6 +392,7 @@ func TestStaticFilesNonHTMLIgnoresIndex(t *testing.T) {
 }
 
 func TestStaticFilesCacheInvalidationForDeletedFileHTMLMode(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p404 := filepath.Join(dir, "404.html")
 	pSome := filepath.Join(dir, "some.html")
@@ -391,6 +416,7 @@ func TestStaticFilesCacheInvalidationForDeletedFileHTMLMode(t *testing.T) {
 }
 
 func TestStaticFilesWithInvalidDirPermissionsReturns401(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs POSIX permissions and a non-root user")
 	}
@@ -405,6 +431,7 @@ func TestStaticFilesWithInvalidDirPermissionsReturns401(t *testing.T) {
 }
 
 func TestStaticFilesNullByteInPath(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	h := staticfiles.New(staticfiles.Dir(dir))
 	req := httptest.NewRequest("GET", "/example%00.txt", nil)
@@ -415,6 +442,7 @@ func TestStaticFilesNullByteInPath(t *testing.T) {
 }
 
 func TestStaticFilesFilenameTooLong(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	h := staticfiles.New(staticfiles.Dir(dir))
 	do(t, h, "GET", "/"+strings.Repeat("a", 8192)+".txt").want(t, 404, "Not Found")
@@ -422,6 +450,7 @@ func TestStaticFilesFilenameTooLong(t *testing.T) {
 }
 
 func TestStaticFilesWebSocketUpgradeIsRejected(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "x")
 	h := staticfiles.New(staticfiles.Dir(dir))
@@ -439,6 +468,7 @@ func symlink(t *testing.T, target, link string) {
 }
 
 func TestStaticFilesFollowsSymlinks(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	statics := filepath.Join(root, "statics")
 	src := t.TempDir()
@@ -457,6 +487,7 @@ func TestStaticFilesFollowsSymlinks(t *testing.T) {
 }
 
 func TestStaticFilesFollowsSymlinkDirectories(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	statics := filepath.Join(root, "statics")
 	src := t.TempDir()
@@ -475,6 +506,7 @@ func TestStaticFilesFollowsSymlinkDirectories(t *testing.T) {
 // Symlinks that stay inside the directory are followed by default
 // (os.path.realpath stays inside).
 func TestStaticFilesDefaultFollowsInsideLinks(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "real/a.txt"), "A")
 	symlink(t, "real", filepath.Join(dir, "alias"))
@@ -485,6 +517,7 @@ func TestStaticFilesDefaultFollowsInsideLinks(t *testing.T) {
 }
 
 func TestStaticFilesDisallowsPathTraversalWithSymlinks(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	statics := filepath.Join(root, "statics")
 	writeFile(t, filepath.Join(root, "index.html"), "<h1>Hello</h1>")
@@ -501,6 +534,7 @@ func TestStaticFilesDisallowsPathTraversalWithSymlinks(t *testing.T) {
 }
 
 func TestStaticFilesAvoidsPathTraversal(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "static/index.html"), "<h1>Hello</h1>")
 	writeFile(t, filepath.Join(root, "static_disallow/index.html"), "<h1>Private</h1>")
@@ -511,6 +545,7 @@ func TestStaticFilesAvoidsPathTraversal(t *testing.T) {
 }
 
 func TestStaticFilesRejectsAbsoluteAndOddPaths(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "secret.txt"), "secret")
 	writeFile(t, filepath.Join(root, "static/ok.txt"), "ok")
@@ -541,6 +576,7 @@ func TestStaticFilesRejectsAbsoluteAndOddPaths(t *testing.T) {
 }
 
 func TestStaticFilesSelfSymlinks(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	statics := filepath.Join(root, "statics")
 	writeFile(t, filepath.Join(statics, "index.html"), "<h1>Hello</h1>")
@@ -561,6 +597,7 @@ func TestStaticFilesRelativeDirectory(t *testing.T) {
 }
 
 func TestStaticFilesDirectoryReplacedBetweenRequests(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	statics := filepath.Join(dir, "s")
 	writeFile(t, filepath.Join(statics, "a.txt"), "old")
@@ -574,6 +611,7 @@ func TestStaticFilesDirectoryReplacedBetweenRequests(t *testing.T) {
 }
 
 func TestStaticFilesUnreadableFileIsNot500ForMissingDir(t *testing.T) {
+	t.Parallel()
 	// A path below a regular file (ENOTDIR) is a plain 404.
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "f"), "x")
@@ -584,6 +622,7 @@ func TestStaticFilesUnreadableFileIsNot500ForMissingDir(t *testing.T) {
 // --- fs.FS sources ---
 
 func TestStaticFilesFS(t *testing.T) {
+	t.Parallel()
 	fsys := fstest.MapFS{
 		"example.txt":    {Data: []byte("<file content>")},
 		"dir/index.html": {Data: []byte("<h1>Hello</h1>")},
@@ -599,6 +638,7 @@ func TestStaticFilesFS(t *testing.T) {
 }
 
 func TestStaticFilesFSSub(t *testing.T) {
+	t.Parallel()
 	fsys := fstest.MapFS{"static/a.txt": {Data: []byte("A")}, "secret.txt": {Data: []byte("S")}}
 	sub, err := fs.Sub(fsys, "static")
 	if err != nil {
@@ -610,6 +650,7 @@ func TestStaticFilesFSSub(t *testing.T) {
 }
 
 func TestStaticFilesFSCheckDir(t *testing.T) {
+	t.Parallel()
 	sub, _ := fs.Sub(fstest.MapFS{"a.txt": {Data: []byte("A")}}, "missing")
 	if _, err := staticfiles.Open(staticfiles.FS(sub)); err == nil {
 		t.Error("missing sub directory: want error")
@@ -625,6 +666,7 @@ func TestStaticFilesFSCheckDir(t *testing.T) {
 // Files without a modification time (embed.FS, MapFS) still get stable
 // validators that change when the handler is created anew.
 func TestStaticFilesFSWithoutModTime(t *testing.T) {
+	t.Parallel()
 	fsys := fstest.MapFS{"a.txt": {Data: []byte("A")}}
 	h := staticfiles.New(staticfiles.FS(fsys))
 	res := do(t, h, "GET", "/a.txt")
@@ -638,6 +680,7 @@ func TestStaticFilesFSWithoutModTime(t *testing.T) {
 }
 
 func TestStaticFilesUnion(t *testing.T) {
+	t.Parallel()
 	d1, d2 := t.TempDir(), t.TempDir()
 	writeFile(t, filepath.Join(d1, "a.txt"), "one")
 	writeFile(t, filepath.Join(d2, "a.txt"), "two")
@@ -649,6 +692,7 @@ func TestStaticFilesUnion(t *testing.T) {
 }
 
 func TestStaticFilesNilSource(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if recover() == nil {
 			t.Error("want panic")
@@ -658,6 +702,7 @@ func TestStaticFilesNilSource(t *testing.T) {
 }
 
 func TestOptionsAreUsableTwice(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "a.txt"), "A")
 	src := staticfiles.Dir(dir)
@@ -668,6 +713,7 @@ func TestOptionsAreUsableTwice(t *testing.T) {
 }
 
 func TestConcurrentRequests(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "a.txt"), "A")
 	h := staticfiles.New(staticfiles.Dir(dir), staticfiles.HTML(true))

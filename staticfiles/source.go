@@ -22,21 +22,32 @@ type part struct {
 // Dir serves the files below the operating-system directory dir (Starlette:
 // StaticFiles(directory=...)). A relative dir is resolved against the working
 // directory at each request, so it follows a chdir; the directory itself may be
-// replaced between requests.
+// replaced between requests (once a request has found it, a gap in which it is
+// missing gives 404, see CheckDir).
+//
+// Everything below dir is served, dotfiles included: ".env", ".git/", editor
+// backups ("x.go~", ".x.swp") and the like are public if they are in the
+// directory. Point Dir at a directory that holds only what may be published.
 //
 // Symlinks. By default a symlink is followed only while it stays inside dir
 // (os.Root); a link that leads out of dir is treated as missing (404).
 // This is stricter than Starlette's os.path.realpath check in one case: os.Root
 // refuses a link with an absolute target even if the target is inside dir, so
 // use relative link targets. FollowSymlinks(true) follows every link, like
-// Starlette's follow_symlink=True. In both modes a request can not name a file
-// above dir.
+// Starlette's follow_symlink=True (and, as there, makes every file the process
+// can read reachable by a link: see FollowSymlinks). In both modes a request
+// can not name a file above dir by its path.
+//
+// Each request opens dir (one file descriptor, released when the request has
+// been answered) and then the file (a second one); see the benchmark in the
+// tests for the cost.
 func Dir(dir string) Source { return Source{parts: []part{{dir: dir}}} }
 
 // FS serves the files of fsys, for example an embed.FS (possibly narrowed with
 // fs.Sub). Names never leave fsys. The FileInfo of the files supplies the
 // validators (ETag, Last-Modified); an fsys without modification times, like
-// embed.FS, gets the time the handler was created (see Handler).
+// embed.FS, gets the time the handler was created, or the time given with
+// ModTime (see Handler).
 func FS(fsys fs.FS) Source {
 	return Source{parts: []part{{fsys: fsys}}}
 }
@@ -103,8 +114,10 @@ func checkDir(dir string) error {
 // function that releases them. A Dir is opened as an os.Root for the duration
 // of the request (unless follow is set). If a directory can not be opened the
 // error says whether the request is forbidden (fs.ErrPermission) or the
-// configuration is broken (*configError).
-func (s Source) acquire(follow bool) ([]fs.FS, func(), error) {
+// configuration is broken (*configError). With skipMissing (the handler has
+// served a request before) a directory that is missing or not a directory is
+// left out, so that it is a plain 404 instead of an error.
+func (s Source) acquire(follow, skipMissing bool) ([]fs.FS, func(), error) {
 	fsyses := make([]fs.FS, 0, len(s.parts))
 	var roots []*os.Root
 	release := func() {
@@ -119,6 +132,10 @@ func (s Source) acquire(follow bool) ([]fs.FS, func(), error) {
 		}
 		if follow {
 			if err := checkDir(p.dir); err != nil {
+				var ce *configError
+				if skipMissing && errors.As(err, &ce) {
+					continue
+				}
 				release()
 				return nil, nil, err
 			}
@@ -127,10 +144,15 @@ func (s Source) acquire(follow bool) ([]fs.FS, func(), error) {
 		}
 		root, err := os.OpenRoot(p.dir)
 		if err != nil {
-			release()
 			// os.OpenRoot reports "not a directory" differently on each
 			// platform, so ask the file system what is wrong.
-			if cerr := checkDir(p.dir); cerr != nil {
+			cerr := checkDir(p.dir)
+			var ce *configError
+			if skipMissing && errors.As(cerr, &ce) {
+				continue
+			}
+			release()
+			if cerr != nil {
 				return nil, nil, cerr
 			}
 			return nil, nil, err

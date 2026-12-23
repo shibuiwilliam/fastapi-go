@@ -3,6 +3,7 @@ package staticfiles
 import "testing"
 
 func TestCleanPath(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in   string
 		want string

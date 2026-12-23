@@ -15,6 +15,7 @@ import (
 // FastAPI's tutorial (docs_src/static_files/tutorial001.py):
 // app.mount("/static", StaticFiles(directory="static"), name="static").
 func TestMountedInApp(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "example.txt"), "<file content>")
 	writeFile(t, filepath.Join(dir, "dir/index.html"), "<h1>Hello</h1>")

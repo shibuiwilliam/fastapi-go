@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 )
 
 // cleanPath turns the URL path that reaches the handler into a name for fs.FS
@@ -17,6 +18,8 @@ import (
 //     over the decoded path);
 //   - has an empty segment, that is "//" in the middle of the path (a trailing
 //     "/" is allowed and ignored);
+//   - is not valid UTF-8 (Starlette decodes the path as UTF-8; macOS file
+//     systems refuse such names with EILSEQ);
 //   - contains a NUL byte or a backslash (a Windows separator; a file whose
 //     name contains one cannot be served);
 //   - contains ":" on Windows (drive names and NTFS alternate data streams).
@@ -25,7 +28,7 @@ import (
 // removed; a path that still begins with "/" has an empty segment and is
 // refused, so absolute paths ("//etc/passwd") never reach the file system.
 func cleanPath(p string) (name string, ok bool) {
-	if strings.ContainsAny(p, "\x00\\") {
+	if strings.ContainsAny(p, "\x00\\") || !utf8.ValidString(p) {
 		return "", false
 	}
 	if runtime.GOOS == "windows" && strings.Contains(p, ":") {
