@@ -4,7 +4,7 @@
 
 - 状態マーカー: `[ ]` 未着手 / `[~]` 着手中 / `[x]` 完了 / `[!]` ブロック中 / `[-]` 取りやめ
 - 各タスクの書式: **ID** タイトル — `deps:` 依存タスク — `agent:` 担当区分。続く行に内容と DoD（完了条件）、ref（参照箇所）を書く。
-- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08・PH-04・PH-06・P1-11・P1-09・P0-05・P0-06・P9-01・PH-09・P2-01・P1-01・P1-12・P4-01・P2-02・P9-02 完了）
+- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08・PH-04・PH-06・P1-11・P1-09・P0-05・P0-06・P9-01・PH-09・P2-01・P1-01・P1-12・P4-01・P2-02・P9-02・PH-05 完了）
 
 ### 担当区分（`agent:`）とモデル
 
@@ -33,7 +33,7 @@
 | Phase | 名称 | Milestone | 完了 / 総数 | 状態 |
 |---|---|---|---|---|
 | P0 | プロジェクト基盤 | M0 | 7 / 8 | 着手中 |
-| PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 6 / 13 | 着手中 |
+| PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 7 / 13 | 着手中 |
 | P1 | 基盤ライブラリ（schema / routing / internal） | M1 | 4 / 14 | 着手中 |
 | P2 | コア: App・Router・パラメータ・レスポンス | M1–M2 | 2 / 16 | 着手中 |
 | P3 | 依存性注入 | M2 | 0 / 10 | 未着手 |
@@ -47,7 +47,7 @@
 | P11 | gRPC | M6 | 0 / 10 | 未着手 |
 | P12 | オブザーバビリティ・CLI・DX | M7 | 0 / 6 | 未着手 |
 | P13 | 品質・性能・リリース | M8 | 0 / 8 | 未着手 |
-| **合計** | | | **22 / 152** | |
+| **合計** | | | **23 / 152** | |
 
 ### 現在のフォーカス
 まず開発ハーネスを立ち上げ、その後の P0 タスクをハーネス経由で進める。
@@ -192,7 +192,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
     - `scope`: スナップショットを取り、差分を検査する。許可 glob の外の変更と、PLAN.md・`.ref/` の変更を検出する。
     - `metrics`: `.harness/metrics.jsonl` を集計する。
   - DoD: 各サブコマンドのテストが通る。review 用の依頼文に実装者の結論が含まれないことをテストで確認している。
-- [ ] **PH-05** フック — deps: PH-02, PH-04 — agent: `impl`
+- [x] **PH-05** フック — deps: PH-02, PH-04 — agent: `impl`（2026-12-23 完了。実機確認: PLAN.md 編集・git commit・.claude/settings.json 編集の拒否、レポート欠落の差し戻し、gofmt 自動適用。verify-quick 失敗の差し戻しはテストで確認。D-038/D-039）
   - 内容:
     - `harness hook <event>` として Go で実装する（§16.7）。対象のイベントは次のとおり。
       - session-start
@@ -1025,6 +1025,10 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
 | D-036 | 2026-12-23 | PLAN.md を索引と `docs/plan/`（`tasks-<Phase>.md`、`decisions.md`、`risks.md`）に分ける構造と、harness・フック・scope の要件を本書 §5 のとおりとする。`docs/plan/**` は `PLAN.md` と同じくオーケストレータだけが編集し、fa-docwriter の許可からも除く。決定ログは追記専用とし、暫定の決定の確定・撤回は新しい ID で記録する。物理的な分割は PH-13 で harness が対応してから行う | 普段の作業に要るのは索引と担当タスクだけで、ID からファイルが決まるフェーズ単位の分割がもっとも単純。harness の単一ファイル形式との両対応で、移行を 1 コミットで安全に行える |
 | D-037 | 2026-12-23 | `internal/multipart` と compat の対象とする python-multipart の版を 0.0.37（`compat/python/uv.lock` の固定版）とする | 挙動は版によって変わる（0.0.20 / 0.0.27 / 0.0.36 とはコーパスの 100 件超で差が出る）。golden は実物の Starlette + python-multipart から生成している（P1-12） |
 | D-038 | 2026-12-23 | SubagentStop ゲートの検査対象は、そのエージェントがレポートの `files_changed` に書いたファイルに限る（ツリー全体の差分は見ない）。手動の `scope check` は従来どおり全体を検査する | 共有ツリーで並列に動く他のエージェントの変更を誤検出して差し戻す問題が実運用で発生したため（PH-05）。自己申告に依存するので、全体検査とレビュー工程で補う |
+| D-039 | 2026-12-23 | サブエージェントは `.claude/settings.json`・`.claude/settings.local.json`・`.claude/agents/**`・`.claude/skills/**`・`.claude/workflows/**`・`.git/**` を編集できない（PreToolUse ガードと SubagentStop のスコープ検査で拒否）。`.claude/worktrees/**` は対象外。これらの編集が必要なタスクはオーケストレータ（`main`）が行う | フックの配線とエージェント定義の改変は、ガード自身の無効化につながるため（PH-05 のレビューで指摘）。ガードは「協調的なエージェントの事故」を防ぐ層であり、敵対的回避は permissions.deny・スコープ検査・レビューとの三層で補う |
+| D-040 | 2026-12-23 | permessage-deflate の window bits は、`server_max_window_bits=N`（N<15）を「文脈なしで 2^N バイト以下のメッセージだけ圧縮し、それ以外は非圧縮」で守り、`client_max_window_bits` は受け入れて応答に含めない。不正・未知のパラメータはそのオファーを拒否して次を試す | stdlib の `compress/flate` は窓サイズを指定できない。RFC 7692 §7.1.2 の範囲内で安全（P9-02） |
+| D-041 | 2026-12-23 | `openapi.Schema` の任意文字列（title、description、pattern、format ほか）は `*string`（nil=省略、空文字=`""` を出力）。それ以外のモデルは `string`（空=省略）。生成器（P4-02）は raw の `*Map[any]` で組み立てて `DocumentFromMap` を使うことを基本とする | FastAPI は `Field(description="")` で `components.schemas` に空文字を出す一方、ルート単位の空 summary/description は落とす（P4-01 で実測） |
+| D-042 | 2026-12-23 | compat の Python 側 Starlette は、参照 commit（`a82d635`）に合わせる。現状の `compat/python/uv.lock` は 1.10.0 の wheel で、重複 `Content-Disposition` の検査が無い | `internal/multipart` の golden は参照 commit のソースから生成しているため。揃える作業は P2-15（チュートリアル互換テスト）の準備で行う |
 
 ---
 
