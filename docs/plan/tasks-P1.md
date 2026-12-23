@@ -21,7 +21,7 @@
       - ジェネリック型、`Opt[T]`、`any`
     - 再帰型を扱えるようにする。
   - DoD: 全型のコンパイルテストが通り、再帰型でも無限ループしない。
-- [ ] **P1-03** `schema`: 文字列からの lax 型変換 — deps: P1-02, P0-08 — agent: `impl`
+- [x] **P1-03** `schema`: 文字列からの lax 型変換 — deps: P1-02, P0-08 — agent: `impl`（2026-12-23 完了。naive datetime は NaiveLocation（D-045）、float32 NaN/Inf は受理（D-046）。date/time/decimal の Kind は後続）
   - 内容:
     - path / query / header / cookie / form の文字列を対象の型へ変換する。Pydantic の lax 規則に従う（例: bool は `true/1/yes/on/t/y` などを受け付ける）。
     - 失敗時のエラー型は `int_parsing`、`bool_parsing`、`float_parsing`、`uuid_parsing`、`datetime_parsing` など。

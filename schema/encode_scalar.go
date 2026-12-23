@@ -135,7 +135,8 @@ func appendFloatDigits(dst []byte, f float64, bits int, py bool) []byte {
 // pydantic's datetime serializer (offset 0 is "Z", the offset is cut to minutes)
 // over datetime.isoformat() (offset 0 is "+00:00", seconds of the offset are
 // kept). Both write the fractional seconds as six digits, and only when they are
-// not zero; nanoseconds are cut to the microseconds Python's datetime holds.
+// not zero; nanoseconds are cut to the microseconds Python's datetime holds. A
+// naive time (Location() == NaiveLocation) is written without an offset.
 func appendTimeISO(dst []byte, t time.Time, pydanticStyle bool) ([]byte, error) {
 	y := t.Year()
 	if y < 1 || y > 9999 {
@@ -151,6 +152,8 @@ func appendTimeISO(dst []byte, t time.Time, pydanticStyle bool) ([]byte, error) 
 	}
 	_, off := t.Zone()
 	switch {
+	case t.Location() == NaiveLocation:
+		// a datetime without tzinfo has no offset (lax.go: NaiveLocation)
 	case off == 0 && pydanticStyle:
 		dst = append(dst, 'Z')
 	default:
