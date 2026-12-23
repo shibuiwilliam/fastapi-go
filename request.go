@@ -223,8 +223,10 @@ func (r *Request) QueryParams() QueryParams {
 // PathParams implements HTTPConnection (Starlette: path_params). The map must not
 // be modified.
 func (r *Request) PathParams() map[string]string {
-	if ci := r.info(); ci != nil && ci.pathParams != nil {
-		return ci.pathParams
+	if ci := r.info(); ci != nil {
+		if m := ci.pathParamMap(); m != nil {
+			return m
+		}
 	}
 	if r.emptyParams == nil {
 		r.emptyParams = map[string]string{}

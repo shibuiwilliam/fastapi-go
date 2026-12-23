@@ -101,6 +101,15 @@ type connInfo struct {
 	server *urlx.Server
 	// pathParams are the matched path parameters (scope["path_params"]).
 	pathParams map[string]string
+	// route is the route the router matched (scope["route"]); nil before routing.
+	route *dispatchItem
+	// paramNames and paramValues are the path parameters the router matched, in
+	// match order and as parallel slices, so that routing does not build a map
+	// per request; pathParamMap builds pathParams from them on demand. The
+	// slices are shared and must not be modified. See dispatch.go.
+	paramNames, paramValues []string
+	// valBuf is the storage of paramValues for the first few parameters.
+	valBuf     [4]string
 	formLimits formLimits
 	// urlPathFor builds the path of a named route (scope["router"].url_path_for);
 	// when nil, app.URLPathFor is used if there is an app.

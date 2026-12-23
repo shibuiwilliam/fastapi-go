@@ -31,7 +31,7 @@
     - RouteOption を全部実装する: response_model 関連、status_code、tags、summary、description、response_description、responses、deprecated、operation_id、include_in_schema、response_class、name、callbacks、openapi_extra、generate_unique_id、max_body_size、form_limits、strict_content_type。
     - name と unique_id を導出する。
   - DoD: 登録とメタデータ導出のテストが通る。
-- [ ] **P2-05** パラメータ解析（`analyze_param` 相当） — deps: P2-04, P1-02 — agent: `impl`
+- [x] **P2-05** パラメータ解析（`analyze_param` 相当） — deps: P2-04, P1-02 — agent: `impl`（2026-12-23 完了。Dependant 解析は Build で集約エラー。*UploadFile の既定必須化（D-049）は後続で反映）
   - 内容:
     - 入力 struct を解析して Dependant を作る（path / query / header / cookie / body / form / file / 特殊型）。
     - 登録時に検出するエラー: path の不一致、path パラメータが非スカラー、不正なタグの組み合わせ。
@@ -70,7 +70,7 @@
     - 既定のハンドラ。
     - ServerError 層: panic の回収、500 ハンドラ、debug 時のトレースバック（HTML またはプレーンテキスト。Accept で切り替える）。
   - DoD: handling-errors の互換テストが通る。
-- [ ] **P2-10** ルータのディスパッチ意味論 — deps: P2-04 — agent: `impl`
+- [x] **P2-10** ルータのディスパッチ意味論 — deps: P2-04 — agent: `impl`（2026-12-23 完了。FULL>405>307>404。Host ルート・Mount・例外層は P2-09/P2-11/P2-12）
   - 内容:
     - FULL を優先し、PARTIAL なら 405 を返す（`Allow` はソート済み、JSON の detail を付ける）。
     - redirect_slashes: 絶対 URL への 307。クエリは維持する。

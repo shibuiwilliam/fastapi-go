@@ -411,8 +411,10 @@ func (ws *WebSocket) BaseURL() URL {
 
 // PathParams implements HTTPConnection.
 func (ws *WebSocket) PathParams() map[string]string {
-	if ci := ws.info(); ci != nil && ci.pathParams != nil {
-		return ci.pathParams
+	if ci := ws.info(); ci != nil {
+		if m := ci.pathParamMap(); m != nil {
+			return m
+		}
 	}
 	ws.paramsOnce.Do(func() { ws.emptyParams = map[string]string{} })
 	return ws.emptyParams

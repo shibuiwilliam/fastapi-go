@@ -171,9 +171,11 @@ func (a *App) checkRoutes() error {
 	if len(errs) > 0 {
 		return joinBuildErrors(errs)
 	}
-	for _, msg := range duplicateOperationIDs(routes) {
-		if a.warnOnce(msg) {
-			slog.Warn(fmt.Sprintf("fastapi: %s", msg))
+	for _, msgs := range [][]string{duplicateOperationIDs(routes), paramWarnings(routes)} {
+		for _, msg := range msgs {
+			if a.warnOnce(msg) {
+				slog.Warn(fmt.Sprintf("fastapi: %s", msg))
+			}
 		}
 	}
 	return nil

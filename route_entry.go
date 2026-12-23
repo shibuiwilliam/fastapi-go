@@ -18,6 +18,9 @@ const (
 	routeAPI routeKind = iota + 1
 	// routeWebSocket is a WebSocket endpoint (FastAPI: APIWebSocketRoute).
 	routeWebSocket
+	// routeRaw is a low-level route that serves an http.Handler (Starlette:
+	// Route, added with App.AddRoute). It is never part of the OpenAPI document.
+	routeRaw
 )
 
 func (k routeKind) String() string {
@@ -26,6 +29,8 @@ func (k routeKind) String() string {
 		return "api"
 	case routeWebSocket:
 		return "websocket"
+	case routeRaw:
+		return "raw"
 	}
 	return "unknown"
 }
@@ -101,6 +106,9 @@ type routeEntry struct {
 	call func(ctx context.Context, in any) (any, error)
 	// wsCall runs a WebSocket handler; in must be a *In.
 	wsCall func(ctx context.Context, ws *WebSocket, in any) error
+
+	// raw is the handler of a routeRaw entry (see dispatch_route.go).
+	raw *rawRoute
 }
 
 // label identifies the route in error messages: "GET /items/{item_id}".

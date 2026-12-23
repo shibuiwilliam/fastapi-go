@@ -143,6 +143,9 @@ type resolvedRoute struct {
 	// stream and streamItem describe an iter.Seq result.
 	stream     streamKind
 	streamItem reflect.Type
+	// dep is the analysis of the input struct (P2-05); nil when the analysis
+	// failed (the errors were returned by resolve).
+	dep *dependant
 }
 
 func (rr *resolvedRoute) deprecated() bool {
@@ -247,7 +250,11 @@ func (e *routeEntry) resolveAs(mode resolveMode, prefix string, parents ...commo
 		rr.pattern = p
 	}
 	rr.pathFormat = rr.pattern.Format()
-	if e.kind == routeWebSocket {
+	var perrs []error
+	rr.dep, perrs = e.checkParams(mode, rr.path, rr.pattern)
+	errs = append(errs, perrs...)
+	if e.kind != routeAPI {
+		// WebSocket and raw routes have no operation: nothing else to derive.
 		return rr, errs
 	}
 

@@ -23,8 +23,10 @@ type rtItem struct {
 	Name string `json:"name"`
 }
 
+// rtPathIn is an input type with no tagged field: the framework does not set
+// ItemID, and no route path has to declare a placeholder for it.
 type rtPathIn struct {
-	ItemID int `path:"item_id"`
+	ItemID int
 }
 
 func readItem(_ context.Context, _ rtPathIn) (rtItem, error)    { return rtItem{Name: "x"}, nil }

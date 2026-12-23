@@ -23,10 +23,10 @@ import (
 //	user middleware   AddMiddleware; the last added is outermost
 //	exception         HTTPException, validation errors... (placeholder, P2-09)
 //	exit stack        UploadFile cleanup                  (placeholder, P2-08)
-//	router            route matching and dispatch         (placeholder, P2-10)
+//	router            route matching and dispatch         (app_router.go, dispatch.go)
 //
-// A layer that is a placeholder is a method below that returns nil (or the 404
-// handler for the router). The task that implements it replaces the method body.
+// A layer that is a placeholder is a method below that returns nil. The task that
+// implements it replaces the method body.
 //
 // Errors cross the stack the way exceptions cross ASGI middleware: an inner
 // layer that cannot handle an error panics with it, standard middleware lets the
@@ -39,7 +39,10 @@ type serverErrorHandler = func(ctx context.Context, r *Request, err error) (Resp
 
 // assemble builds the stack around the router.
 func (a *App) assemble(middlewares []Middleware) (http.Handler, error) {
-	h := a.routerHandler()
+	h, err := a.routerHandler()
+	if err != nil {
+		return nil, err
+	}
 	for _, layer := range []Middleware{a.exitStackLayer(), a.exceptionLayer()} {
 		if layer != nil {
 			h = layer(h)
@@ -55,15 +58,6 @@ func (a *App) assemble(middlewares []Middleware) (http.Handler, error) {
 		h = layer(h)
 	}
 	return a.serverErrorLayer()(h), nil
-}
-
-// routerHandler is the innermost handler. Placeholder: P2-10 replaces it with
-// the router. Until then every request is a 404 with Starlette's default body.
-func (a *App) routerHandler() http.Handler {
-	notFound := NewResponse(http.StatusNotFound, []byte(`{"detail":"Not Found"}`), "application/json")
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = notFound.WriteResponse(w, r)
-	})
 }
 
 // exceptionLayer is Starlette's ExceptionMiddleware. Placeholder (P2-09).
