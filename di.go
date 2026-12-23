@@ -90,7 +90,9 @@ func DepScope(s Scope) DepOption {
 
 // SecurityScopes is injected into fields of this type (FastAPI:
 // fastapi.security.SecurityScopes). Scopes holds the scopes required by every
-// dependant up the chain, deduplicated in order.
+// dependant up the chain, deduplicated in order. Each dependency gets its own copy
+// of the slice, so it may be changed freely; it is never shared with another
+// request or another dependency.
 //
 // See [di.SecurityScopes] for the methods.
 type SecurityScopes = di.SecurityScopes

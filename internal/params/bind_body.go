@@ -1,8 +1,10 @@
 package params
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"slices"
@@ -12,6 +14,8 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
+	"github.com/shibuiwilliam/fastapi-go/internal/multipart"
+	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -119,13 +123,13 @@ func readBody(req Request, media BodyMedia, lenient bool) (*RequestBody, error) 
 			// A limit or a malformed body is an HTTPException(400); anything else
 			// (an I/O error, a temporary file that cannot be created) is "an error
 			// parsing the body", as in FastAPI.
-			return nil, bodyReadError(err)
+			return nil, bodyReadError(req.HTTPRequest().Context(), err)
 		}
 		return &RequestBody{Kind: BodyFormData, Form: form}, nil
 	}
 	raw, err := req.BodyBytes()
 	if err != nil {
-		return nil, bodyReadError(err)
+		return nil, bodyReadError(req.HTTPRequest().Context(), err)
 	}
 	if len(raw) == 0 {
 		return &RequestBody{}, nil
@@ -153,11 +157,24 @@ func readBody(req Request, media BodyMedia, lenient bool) (*RequestBody, error) 
 // form limit) passes through as FastAPI re-raises it. A body limit error and a
 // client disconnect are not "an error parsing the body": they pass through for the
 // layers that own them (413, aborting the request).
-func bodyReadError(err error) error {
+//
+// What is left is the client's 400 "There was an error parsing the body" (FastAPI:
+// `except Exception`). The cause is not shown to the client but it is not lost
+// either: an I/O failure on the server side (no space or descriptors left for an
+// upload, a temporary file that cannot be created) goes to the server-error
+// reporter of the request, or to the log.
+func bodyReadError(ctx context.Context, err error) error {
 	var he *exceptions.HTTPException
 	var mbe *http.MaxBytesError
 	if errors.As(err, &he) || errors.As(err, &mbe) || errors.Is(err, responses.ErrClientDisconnect) {
 		return err
+	}
+	var me *multipart.Error
+	if errors.As(err, &me) {
+		return errParsingBody() // the client's own malformed input: nothing to report
+	}
+	if !srverr.Report(ctx, err) {
+		slog.ErrorContext(ctx, "fastapi: the request body could not be read or parsed", "error", err)
 	}
 	return errParsingBody()
 }

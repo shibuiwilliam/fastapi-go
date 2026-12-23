@@ -312,7 +312,7 @@ func TestAdoptUploadFile(t *testing.T) {
 	t.Parallel()
 	h := textproto.MIMEHeader{"Content-Type": {"text/plain"}}
 
-	m := AdoptUploadFile("a.txt", h, 5, []byte("hello"), nil)
+	m := AdoptUploadFile("a.txt", h, 5, []byte("hello"), nil, false)
 	if m.Filename != "a.txt" || m.Size != 5 || m.ContentType() != "text/plain" || !m.InMemory() {
 		t.Fatalf("memory upload = %+v", m)
 	}
@@ -330,7 +330,7 @@ func TestAdoptUploadFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	tmp.WriteAt([]byte("spilled content"), 0)
-	s := AdoptUploadFile("b.bin", nil, 15, nil, tmp)
+	s := AdoptUploadFile("b.bin", nil, 15, nil, tmp, false)
 	if s.InMemory() || s.Size != 15 {
 		t.Fatalf("spilled upload: inMemory=%v size=%d", s.InMemory(), s.Size)
 	}
@@ -349,5 +349,22 @@ func TestAdoptUploadFile(t *testing.T) {
 	}
 	if err := s.Close(); err != nil {
 		t.Errorf("second Close: %v", err)
+	}
+}
+
+// A file the parser has unlinked has no name to remove: Close must not touch
+// whatever file has that name by now.
+func TestAdoptedUnlinkedUploadFileDoesNotRemoveByName(t *testing.T) {
+	t.Parallel()
+	tmp, err := os.CreateTemp(t.TempDir(), "adopt-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := AdoptUploadFile("x", nil, 0, nil, tmp, true)
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(tmp.Name()); err != nil {
+		t.Errorf("Close removed a name it did not own: %v", err)
 	}
 }

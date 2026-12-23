@@ -20,9 +20,22 @@ const uploadSpoolMax = 1024 * 1024
 // struct, use it with the file tag: `file:"upload"`.
 //
 // An UploadFile is not safe for concurrent use. Close it when done; the
-// framework closes the files of a request's form when the request finishes.
+// framework closes the files of a request's form when the request finishes
+// (after the background tasks, if any).
+//
+// Resource budget: a form is parsed before the route's dependencies run, security
+// dependencies included, so an unauthenticated client can make the server spool
+// uploads (memory up to 1 MiB per file, then a temporary file and an open
+// descriptor each) and hold up to MaxFormFiles descriptors until the request ends.
+// The defaults (1000 files, 1000 fields, 1 MiB per text part) are Starlette's.
+// For routes that take uploads, lower MaxFormFiles and MaxFormFields and bound the
+// whole request with MaxBodySize.
 type UploadFile struct {
-	// Filename is the client-supplied file name (may be empty).
+	// Filename is the client-supplied file name (may be empty). It is untrusted
+	// input: it can contain "../", path separators (either kind), NUL and other
+	// control characters. Never pass it to filepath.Join, os.Create and the like as
+	// it is: take filepath.Base of it (after rejecting "", "." and ".."), or better
+	// generate your own name and keep this one as metadata.
 	Filename string
 	// Size is the size in bytes (Starlette: size). It grows with Write.
 	Size int64
@@ -35,6 +48,9 @@ type UploadFile struct {
 	pos     int64 // read/write position, tracked in both modes
 	file    *os.File
 	closed  bool
+	// unlinked: the temporary file has no name any more (the parser unlinked it at
+	// creation), so Close has nothing to remove.
+	unlinked bool
 }
 
 // UploadFileOption configures [NewUploadFile].
@@ -203,6 +219,9 @@ func (f *UploadFile) Close() error {
 	}
 	name := f.file.Name()
 	err := f.file.Close()
+	if f.unlinked {
+		return err
+	}
 	if rmErr := os.Remove(name); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) && err == nil {
 		err = rmErr
 	}

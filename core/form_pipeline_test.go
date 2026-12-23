@@ -247,3 +247,78 @@ func TestFormUploadOverHTTP(t *testing.T) {
 		t.Error("the file is not closed after the request")
 	}
 }
+
+// A handler that parses the form itself (no Form or File parameter on the route)
+// owns nothing special: the files are still the request's, and a background task
+// can read them after the response.
+func TestFormParsedByTheHandlerStaysOpenForBackgroundTasks(t *testing.T) {
+	t.Parallel()
+	type in struct {
+		Req *Request
+		BG  *responses.BackgroundTasks
+	}
+	var f *upl
+	var content int
+	var readErr error
+	a := New()
+	Post(a, "/up", func(_ context.Context, i in) (any, error) {
+		form, err := i.Req.FormData()
+		if err != nil {
+			return nil, err
+		}
+		file, ok := form.File("f")
+		if !ok {
+			return nil, errors.New("no file")
+		}
+		f = file
+		i.BG.AddTask(func(context.Context) error {
+			b, err := io.ReadAll(file)
+			content, readErr = len(b), err
+			return err
+		})
+		return map[string]any{"ok": true}, nil
+	}, Name("up"))
+	rec := fgDoMultipart(a, "/up", rfBody(rfFile("f", "a.bin", strings.Repeat("y", 2<<20), "")))
+	if rec.Code != 200 {
+		t.Fatalf("status = %d %s", rec.Code, rec.Body)
+	}
+	if err := a.waitBackground(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if readErr != nil || content != 2<<20 {
+		t.Errorf("task read %d bytes, err %v", content, readErr)
+	}
+	if !fpClosed(f) {
+		t.Error("the file is still open after the background tasks")
+	}
+}
+
+// A spool that fails (here: no usable temporary directory) is the client's 400 as
+// in FastAPI, but the cause is reported to the server, not lost.
+func TestFormSpoolFailureIsReported(t *testing.T) {
+	t.Setenv("TMPDIR", "/nonexistent-dir-for-spool-test")
+	t.Setenv("TMP", "/nonexistent-dir-for-spool-test")
+	t.Setenv("TEMP", "/nonexistent-dir-for-spool-test")
+	var seen []*upl
+	var mu sync.Mutex
+	a := fpApp(&seen, &mu)
+	c := &collector{}
+	req := httptest.NewRequest("POST", "/up", strings.NewReader(rfBody(rfText("n", "v"), rfFile("f", "a.bin", strings.Repeat("x", 2<<20), ""))))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary="+rfBoundary)
+	rec := serveWithReporter(a, c, req)
+	if rec.Code != 400 || rec.Body.String() != `{"detail":"There was an error parsing the body"}` {
+		t.Fatalf("answer = %d %s", rec.Code, rec.Body)
+	}
+	if len(c.errs) != 1 || !errors.Is(c.errs[0], os.ErrNotExist) {
+		t.Fatalf("reported = %v", c.errs)
+	}
+
+	// The client's own malformed multipart is not reported.
+	c = &collector{}
+	req = httptest.NewRequest("POST", "/up", strings.NewReader("garbage"))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=abc")
+	rec = serveWithReporter(a, c, req)
+	if rec.Code != 400 || len(c.errs) != 0 {
+		t.Errorf("malformed: %d, reported %v", rec.Code, c.errs)
+	}
+}

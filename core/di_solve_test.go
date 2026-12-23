@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,6 +17,8 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 )
 
 // Unit tests of the dependency solver (pipeline_solve.go) for what the golden test
@@ -556,5 +560,287 @@ func TestSolverOrder(t *testing.T) {
 	slServe(a, "/x")
 	if want := []string{"d1", "d2", "f2", "f1"}; !slices.Equal(log, want) {
 		t.Fatalf("order = %v, want %v", log, want)
+	}
+}
+
+// slPlan returns the plan of the only API route of a built app.
+func slPlan(t testing.TB, a *App) *routePlan {
+	t.Helper()
+	if err := a.Build(); err != nil {
+		t.Fatal(err)
+	}
+	var p *routePlan
+	for _, it := range a.dispatch.Load().items {
+		if rp, ok := it.handler.(*routePlan); ok {
+			p = rp
+		}
+	}
+	if p == nil {
+		t.Fatal("no plan")
+	}
+	return p
+}
+
+// slSolve runs the solver on a GET of target, recovering a panic of a provider.
+func slSolve(p *routePlan, target string) (iv *injectValues, res params.BindResult, panicked any, err error) {
+	iv = &injectValues{}
+	r := httptest.NewRequest("GET", target, nil)
+	defer func() { panicked = recover() }()
+	res, err = p.solve(r.Context(), p.graphFor(), NewRequest(r), iv)
+	return
+}
+
+// The scopes a dependency gets are its own copy: whatever a provider does to them
+// (append into spare capacity, sort, write an element) stays with that call, also
+// with concurrent requests (run with -race).
+func TestSolverSecurityScopesAreCopies(t *testing.T) {
+	t.Parallel()
+	type seen []string
+	var bad atomic.Int32
+	a := New()
+	Provide(a, func(_ context.Context, in struct {
+		SC di.SecurityScopes
+	}) (seen, error) {
+		got := slices.Clone(in.SC.Scopes)
+		if !slices.Equal(got, []string{"a", "b", "c"}) {
+			bad.Add(1)
+		}
+		in.SC.Scopes[0] = "x"
+		_ = append(in.SC.Scopes, "audit")
+		sort.Sort(sort.Reverse(sort.StringSlice(in.SC.Scopes)))
+		return got, nil
+	})
+	Get(a, "/x", func(_ context.Context, in struct {
+		S seen `security:"a b c"`
+	}) (seen, error) {
+		return in.S, nil
+	}, Name("x"))
+	plBuild(t, a)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 100 {
+				rec, _ := slServe(a, "/x")
+				if rec.Code != 200 || rec.Body.String() != `["a","b","c"]` {
+					t.Errorf("= %d %q", rec.Code, rec.Body)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if bad.Load() != 0 {
+		t.Fatalf("%d requests saw scopes changed by another request", bad.Load())
+	}
+	// The graph's own slice is untouched.
+	g := slPlan(t, a).graphFor().g
+	for _, n := range g.Nodes {
+		if !slices.Equal(n.Scopes, []string{"a", "b", "c"}) {
+			t.Fatalf("scopes of the graph node = %v", n.Scopes)
+		}
+	}
+}
+
+// The teardowns of the dependencies that ran are held on every path that stops the
+// request: a dependency that returns an error, one that panics, and a validation
+// error of a later dependency (FastAPI unwinds the exit stack of the earlier ones).
+func TestSolverHoldsCleanupsOnEveryPath(t *testing.T) {
+	t.Parallel()
+	type first struct{}
+	type second struct{}
+	type later struct{}
+	build := func(mode string) *routePlan {
+		a := New()
+		ProvideWithCleanup(a, func(context.Context, slNoIn) (first, di.Cleanup, error) {
+			return first{}, func(context.Context, error) error { return nil }, nil
+		})
+		ProvideWithCleanup(a, func(context.Context, slNoIn) (second, di.Cleanup, error) {
+			return second{}, func(context.Context, error) error { return nil }, nil
+		})
+		Provide(a, func(_ context.Context, in struct {
+			X int `query:"x"`
+		}) (later, error) {
+			switch mode {
+			case "error":
+				return later{}, errors.New("stop")
+			case "panic":
+				panic("kaboom")
+			}
+			return later{}, nil
+		})
+		Get(a, "/x", func(context.Context, struct {
+			F first  `depends:""`
+			S second `depends:""`
+			L later  `depends:""`
+		}) (string, error) {
+			return "ok", nil
+		}, Name("x"))
+		return slPlan(t, a)
+	}
+	for _, tc := range []struct {
+		mode, target string
+		wantErr      bool
+		wantPanic    bool
+		wantErrs     int
+		wantHeld     int
+	}{
+		{"error", "/x?x=1", true, false, 0, 2},
+		{"panic", "/x?x=1", false, true, 0, 2},
+		{"validation", "/x", false, false, 1, 2},
+		{"ok", "/x?x=1", false, false, 0, 2},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			t.Parallel()
+			iv, res, pv, err := slSolve(build(tc.mode), tc.target)
+			if (err != nil) != tc.wantErr || (pv != nil) != tc.wantPanic || len(res.Errs) != tc.wantErrs {
+				t.Fatalf("err=%v panic=%v errs=%v", err, pv, res.Errs)
+			}
+			if len(iv.cleanups) != tc.wantHeld {
+				t.Fatalf("held %d cleanups, want %d", len(iv.cleanups), tc.wantHeld)
+			}
+		})
+	}
+}
+
+// Overrides are changed while requests run: every request answers with one of the
+// two providers, and nothing is torn (run with -race; the graph is compiled again for
+// each generation).
+func TestSolverOverridesWhileServing(t *testing.T) {
+	t.Parallel()
+	type user string
+	a := New()
+	Provide(a, func(context.Context, slNoIn) (user, error) { return "real", nil })
+	Get(a, "/x", func(_ context.Context, in struct {
+		U user `depends:""`
+	}) (string, error) {
+		return string(in.U), nil
+	}, Name("x"))
+	plBuild(t, a)
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if i%2 == 0 {
+				OverrideValue[user](a, "fake")
+			} else {
+				ClearOverride[user](a)
+			}
+		}
+	})
+	var servers sync.WaitGroup
+	for range 4 {
+		servers.Go(func() {
+			for range 200 {
+				rec, _ := slServe(a, "/x")
+				if b := rec.Body.String(); rec.Code != 200 || (b != `"real"` && b != `"fake"`) {
+					t.Errorf("= %d %q", rec.Code, b)
+					return
+				}
+			}
+		})
+	}
+	servers.Wait()
+	close(stop)
+	wg.Wait()
+}
+
+// A dependency can read the body that the route already read (the request caches it).
+func TestSolverDependencyReadsBodyAfterTheRoute(t *testing.T) {
+	t.Parallel()
+	type raw string
+	a := New()
+	Provide(a, func(_ context.Context, in struct {
+		Req *Request
+	}) (raw, error) {
+		b, err := in.Req.BodyBytes()
+		return raw(b), err
+	})
+	Post(a, "/x", func(_ context.Context, in struct {
+		B   pgBody `body:""`
+		Raw raw    `depends:""`
+	}) (string, error) {
+		return string(in.Raw), nil
+	}, Name("x"))
+	rec, c := plDo(a, "POST", "/x", `{"n":1,"label":"l"}`, "Content-Type", "application/json")
+	if rec.Code != 200 || rec.Body.String() != `"{\"n\":1,\"label\":\"l\"}"` || len(c.errs) != 0 {
+		t.Fatalf("= %d %q %v", rec.Code, rec.Body, c.errs)
+	}
+}
+
+// A struct dependency whose Resolve has a value receiver is resolved, for T and *T.
+type slValueHook struct {
+	Q *string `query:"q"`
+}
+
+func (v slValueHook) Resolve(context.Context) error {
+	if v.Q != nil && *v.Q == "bad" {
+		return exceptions.NewHTTPException(http.StatusTeapot, "bad q")
+	}
+	return nil
+}
+
+func TestSolverValueReceiverResolve(t *testing.T) {
+	t.Parallel()
+	a := New()
+	Get(a, "/v", func(_ context.Context, in struct {
+		V slValueHook `depends:""`
+	}) (string, error) {
+		return "ok", nil
+	}, Name("v"))
+	Get(a, "/p", func(_ context.Context, in struct {
+		V *slValueHook `depends:""`
+	}) (string, error) {
+		return "ok", nil
+	}, Name("p"))
+	for _, path := range []string{"/v", "/p"} {
+		if rec, _ := slServe(a, path+"?q=fine"); rec.Code != 200 {
+			t.Fatalf("%s = %d %q", path, rec.Code, rec.Body)
+		}
+		if rec, _ := slServe(a, path+"?q=bad"); rec.Code != 418 || rec.Body.String() != `{"detail":"bad q"}` {
+			t.Fatalf("%s = %d %q", path, rec.Code, rec.Body)
+		}
+	}
+}
+
+// The dependencies of an input are as deep as its types are nested, which is fixed by
+// the program, so the solver recurses without a limit: a chain of 5000 struct
+// dependencies (built with reflect, since Go needs a type for each) compiles and
+// solves.
+func TestSolverDeepChain(t *testing.T) {
+	t.Parallel()
+	const depth = 5000
+	next := reflect.TypeFor[struct {
+		Q *string `query:"q"`
+	}]()
+	for range depth {
+		next = reflect.StructOf([]reflect.StructField{{
+			Name: "Next", Type: reflect.PointerTo(next), Tag: `depends:""`,
+		}})
+	}
+	dep, err := params.DependantOf(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New()
+	g, probs := depgraph.CompileGraph(&depgraph.Route{
+		Label: "GET /deep", InType: next, Dependant: dep, Overrides: &a.overrides,
+	})
+	if len(probs) != 0 || g == nil {
+		t.Fatalf("compile: %v", probs)
+	}
+	pg := &planGraph{g: g}
+	g.Walk(func(n *depgraph.Node) { pg.edges += len(n.Edges) })
+	r := httptest.NewRequest("GET", "/deep?q=x", nil)
+	res, err := (&routePlan{}).solve(r.Context(), pg, NewRequest(r), &injectValues{})
+	if err != nil || len(res.Errs) != 0 || !res.In.IsValid() {
+		t.Fatalf("solve: %v %v", res.Errs, err)
+	}
+	if len(g.Nodes) != depth {
+		t.Fatalf("nodes = %d", len(g.Nodes))
 	}
 }

@@ -56,6 +56,9 @@ func diLoad(t testing.TB) diDoc {
 	if err := json.Unmarshal(data, &d); err != nil {
 		t.Fatal(err)
 	}
+	if d.FastAPI != "0.168.4" {
+		t.Fatalf("golden of FastAPI %s", d.FastAPI)
+	}
 	return d
 }
 

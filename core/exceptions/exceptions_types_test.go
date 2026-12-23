@@ -185,3 +185,14 @@ func FuzzValidationText(f *testing.F) {
 		}
 	})
 }
+
+func TestDependencyScopeErrorIs(t *testing.T) {
+	t.Parallel()
+	err := fmt.Errorf("w: %w", &DependencyScopeError{Message: "bad scope"})
+	if !errors.Is(err, &FastAPIError{Message: "bad scope"}) {
+		t.Error("errors.Is must find the FastAPIError that the scope error is")
+	}
+	if errors.Is(err, &FastAPIError{Message: "other"}) {
+		t.Error("a FastAPIError with another message is another error")
+	}
+}

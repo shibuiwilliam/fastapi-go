@@ -48,6 +48,9 @@ func (a *App) assemble(middlewares []Middleware) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	if d, ok := h.(*dispatcher); ok {
+		d.fastErrors = a.fastErrors()
+	}
 	for _, layer := range []Middleware{a.exitStackLayer(), a.exceptionLayer(a.excSnapshot())} {
 		if layer != nil {
 			h = layer(h)

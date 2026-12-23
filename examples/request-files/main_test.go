@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -111,5 +113,38 @@ func TestMultipleFiles(t *testing.T) {
 	}
 	if code, _ := upload(t, "002", "/uploadfiles/"); code != 422 {
 		t.Errorf("no files = %d", code)
+	}
+}
+
+// The client chooses the file name: only its last element is ever used.
+func TestSaveUploadSanitizesTheFileName(t *testing.T) {
+	dir := t.TempDir()
+	app := saveApp(dir)
+	send := func(name string) (int, string) {
+		ct, body := multipartBody(part{"file", name, "data", "text/plain"})
+		req := httptest.NewRequest("POST", "/save/", strings.NewReader(body))
+		req.Header.Set("Content-Type", ct)
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	for name, want := range map[string]string{
+		"../../etc/passwd": "passwd", `..\..\boot.ini`: "boot.ini", "/abs/path.txt": "path.txt", "plain.txt": "plain.txt",
+	} {
+		if code, body := send(name); code != 200 || body != `{"saved":"`+want+`"}` {
+			t.Errorf("%q: = %d %s", name, code, body)
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, want)); err != nil || string(b) != "data" {
+			t.Errorf("%q: %q, %v", name, b, err)
+		}
+	}
+	// Nothing was written outside dir, and names that are no name are refused.
+	if code, _ := send("plain.txt"); code != 400 {
+		t.Errorf("overwriting an existing file = %d", code)
+	}
+	for _, name := range []string{"..", "dir/", "x/.."} {
+		if code, _ := send(name); code != 400 {
+			t.Errorf("%q = %d", name, code)
+		}
 	}
 }

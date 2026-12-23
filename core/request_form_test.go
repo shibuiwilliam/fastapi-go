@@ -418,10 +418,7 @@ func FuzzRequestForm(f *testing.F) {
 		}
 		whole, closeWhole, errWhole := parse(strings.NewReader(body))
 		defer closeWhole()
-		if cut < 0 {
-			cut = -cut
-		}
-		cut %= len(body) + 1
+		cut = int(uint(cut) % uint(len(body)+1))
 		split, closeSplit, errSplit := parse(io.MultiReader(strings.NewReader(body[:cut]), strings.NewReader(body[cut:])))
 		defer closeSplit()
 		var he1, he2 *exceptions.HTTPException

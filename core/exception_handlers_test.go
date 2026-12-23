@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
@@ -26,6 +27,9 @@ import (
 type unicornError struct{ Name string }
 
 func (e *unicornError) Error() string { return "unicorn " + e.Name }
+
+// UnicornName makes *unicornError satisfy an interface that is not error itself.
+func (e *unicornError) UnicornName() string { return e.Name }
 
 type none struct{}
 
@@ -360,24 +364,271 @@ func TestRouterErrorsAreHTTPExceptions(t *testing.T) {
 
 func TestHandlerOrderIsRegistrationOrder(t *testing.T) {
 	t.Parallel()
+	// A wide interface that *unicornError satisfies, and the specific type: the first
+	// registered wins, so registering the wide one first hides the other.
+	type named interface {
+		error
+		UnicornName() string
+	}
+	wide := func(ctx context.Context, r *Request, err named) (responses.Responder, error) {
+		return responses.NewPlainTextResponse(200, "wide "+err.UnicornName()), nil
+	}
+	specific := func(ctx context.Context, r *Request, err *unicornError) (responses.Responder, error) {
+		return responses.NewPlainTextResponse(200, "specific"), nil
+	}
+	for name, tc := range map[string]struct {
+		first, second func(*App)
+		want          string
+	}{
+		"wide first": {
+			func(a *App) { ExceptionHandler(a, wide) }, func(a *App) { ExceptionHandler(a, specific) }, "wide yolo",
+		},
+		"specific first": {
+			func(a *App) { ExceptionHandler(a, specific) }, func(a *App) { ExceptionHandler(a, wide) }, "specific",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := New()
+			tc.first(a)
+			tc.second(a)
+			raising(a, "/u", &unicornError{Name: "yolo"}, false)
+			if rec := do(a, "GET", "/u"); body(rec) != tc.want {
+				t.Errorf("got %q, want %q", body(rec), tc.want)
+			}
+		})
+	}
+}
+
+// apiError wraps an HTTPException, as an application error type would.
+type apiError struct{ HTTP *exceptions.HTTPException }
+
+func (e *apiError) Error() string { return "api: " + e.HTTP.Error() }
+func (e *apiError) Unwrap() error { return e.HTTP }
+
+func TestOuterTypeBeatsWhatItWraps(t *testing.T) {
+	t.Parallel()
+	// The chain is walked from the outside in; Starlette looks at the class of the
+	// exception itself, so the handler of the outer type wins over the (default)
+	// handler of the HTTPException inside.
 	a := New()
-	reply := func(s string) func(context.Context, *Request, error) (responses.Responder, error) {
-		return func(context.Context, *Request, error) (responses.Responder, error) {
-			return responses.NewPlainTextResponse(200, s), nil
+	ExceptionHandler(a, func(ctx context.Context, r *Request, err *apiError) (responses.Responder, error) {
+		return responses.NewPlainTextResponse(err.HTTP.StatusCode, "api error handler"), nil
+	})
+	raising(a, "/outer", &apiError{HTTP: exceptions.NewHTTPException(409, "x")}, false)
+	raising(a, "/wrapped", fmt.Errorf("ctx: %w", &apiError{HTTP: exceptions.NewHTTPException(409, "x")}), false)
+	raising(a, "/joined", errors.Join(errors.New("a"), &apiError{HTTP: exceptions.NewHTTPException(409, "x")}), false)
+	raising(a, "/plain", exceptions.NewHTTPException(409, "plain"), false)
+	for path, want := range map[string]string{
+		"/outer": "api error handler", "/wrapped": "api error handler", "/joined": "api error handler",
+		"/plain": `{"detail":"plain"}`,
+	} {
+		if rec := do(a, "GET", path); rec.Code != 409 || body(rec) != want {
+			t.Errorf("%s: got %d %q, want %q", path, rec.Code, body(rec), want)
 		}
 	}
-	h1, h2 := reply("first"), reply("second")
-	// Both match *unicornError (the second through the interface); the first
-	// registered wins.
-	ExceptionHandler(a, func(ctx context.Context, r *Request, err *unicornError) (responses.Responder, error) {
-		return h1(ctx, r, err)
+	// Without a handler for the outer type, the HTTPException inside answers, also by
+	// its status handler.
+	b := New()
+	StatusExceptionHandler(b, 409, func(ctx context.Context, r *Request, err *exceptions.HTTPException) (responses.Responder, error) {
+		return responses.NewPlainTextResponse(409, "status 409"), nil
 	})
-	ExceptionHandler(a, func(ctx context.Context, r *Request, err interface{ error }) (responses.Responder, error) {
-		return h2(ctx, r, err)
+	raising(b, "/outer", &apiError{HTTP: exceptions.NewHTTPException(409, "x")}, false)
+	if rec := do(b, "GET", "/outer"); rec.Code != 409 || body(rec) != "status 409" {
+		t.Errorf("inner status handler: got %d %q", rec.Code, body(rec))
+	}
+	// A status handler of an outer level goes before the type handlers of the next.
+	c := New()
+	ExceptionHandler(c, func(ctx context.Context, r *Request, err *exceptions.HTTPException) (responses.Responder, error) {
+		return responses.NewPlainTextResponse(409, "type"), nil
 	})
-	raising(a, "/u", &unicornError{}, false)
-	if rec := do(a, "GET", "/u"); body(rec) != "first" {
-		t.Errorf("got %q", body(rec))
+	StatusExceptionHandler(c, 409, func(ctx context.Context, r *Request, err *exceptions.HTTPException) (responses.Responder, error) {
+		return responses.NewPlainTextResponse(409, "status"), nil
+	})
+	raising(c, "/x", fmt.Errorf("w: %w", exceptions.NewHTTPException(409, "x")), false)
+	if rec := do(c, "GET", "/x"); body(rec) != "status" {
+		t.Errorf("status before type: %q", body(rec))
+	}
+}
+
+func TestStatus500IsAlsoTheServerErrorHandler(t *testing.T) {
+	t.Parallel()
+	// FastAPI.build_middleware_stack: the key 500 is the error handler of
+	// ServerErrorMiddleware, like Exception.
+	a := New()
+	var seen []int
+	StatusExceptionHandler(a, 500, func(ctx context.Context, r *Request, err *exceptions.HTTPException) (responses.Responder, error) {
+		seen = append(seen, err.StatusCode)
+		return responses.NewJSONResponse(500, map[string]any{"handler": "500", "detail": err.Detail}), nil
+	})
+	raising(a, "/err", errors.New("oops"), false)
+	Get(a, "/panic", func(context.Context, none) (none, error) { panic("p") }, Name("panic"))
+	raising(a, "/http500", exceptions.NewHTTPException(500, "boom"), false)
+	for path, want := range map[string]string{
+		"/err":     `{"detail":"Internal Server Error","handler":"500"}`,
+		"/panic":   `{"detail":"Internal Server Error","handler":"500"}`,
+		"/http500": `{"detail":"boom","handler":"500"}`,
+	} {
+		c := &collector{}
+		rec := serveWithReporter(a, c, httptest.NewRequest("GET", path, nil))
+		if rec.Code != 500 || body(rec) != want {
+			t.Errorf("%s: got %d %q, want %q", path, rec.Code, body(rec), want)
+		}
+		wantReports := 1
+		if path == "/http500" {
+			wantReports = 0 // a handled HTTPException is not a server error
+		}
+		if len(c.errs) != wantReports {
+			t.Errorf("%s: reported %v", path, c.errs)
+		}
+	}
+	// The last registration wins between the two ways to install the server handler.
+	ExceptionHandler(a, func(ctx context.Context, r *Request, err error) (responses.Responder, error) {
+		return responses.NewPlainTextResponse(500, "error handler"), nil
+	})
+	if rec := do(a, "GET", "/err"); body(rec) != "error handler" {
+		t.Errorf("after ExceptionHandler[error]: %q", body(rec))
+	}
+	// Debug mode shows the page first.
+	d := New(Debug(true))
+	StatusExceptionHandler(d, 500, func(context.Context, *Request, *exceptions.HTTPException) (responses.Responder, error) {
+		t.Error("debug mode must not call the 500 handler")
+		return nil, nil
+	})
+	raising(d, "/err", errors.New("oops"), false)
+	if rec := do(d, "GET", "/err"); rec.Code != 500 || !strings.Contains(body(rec), "oops") {
+		t.Errorf("debug: %d %.60q", rec.Code, body(rec))
+	}
+}
+
+func TestFastErrorsAnswerLikeTheDefaultHandler(t *testing.T) {
+	t.Parallel()
+	// The router answers its own 404 and 405 directly when nothing can see them; the
+	// bytes are those of the default handler (which a delegating handler forces).
+	fast := New()
+	slow := New()
+	ExceptionHandler(slow, HTTPExceptionHandler)
+	for _, a := range []*App{fast, slow} {
+		raising(a, "/x", exceptions.NewHTTPException(400, nil), false)
+		get(a, "/y", func(context.Context, none) (none, error) { return none{}, nil })
+		post(a, "/y", func(context.Context, none) (none, error) { return none{}, nil })
+	}
+	if err := fast.Build(); err != nil || !fast.dispatch.Load().fastErrors {
+		t.Fatalf("the plain app must take the fast path: %v", err)
+	}
+	if err := slow.Build(); err != nil || slow.dispatch.Load().fastErrors {
+		t.Fatalf("an *HTTPException handler must disable it: %v", err)
+	}
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/missing"}, {"POST", "/x"}, {"DELETE", "/y"}, {"HEAD", "/x"}, {"PUT", "/y"},
+	} {
+		f, s := do(fast, tc.method, tc.path), do(slow, tc.method, tc.path)
+		if f.Code != s.Code || body(f) != body(s) || f.Header().Get("Allow") != s.Header().Get("Allow") ||
+			f.Header().Get("Content-Type") != s.Header().Get("Content-Type") || f.Header().Get("Content-Length") != s.Header().Get("Content-Length") {
+			t.Errorf("%s %s: fast %d %q %v, slow %d %q %v", tc.method, tc.path, f.Code, body(f), f.Header(), s.Code, body(s), s.Header())
+		}
+	}
+	if rec := do(fast, "DELETE", "/y"); rec.Header().Get("Allow") != "GET" {
+		t.Errorf("Allow = %q", rec.Header().Get("Allow"))
+	}
+}
+
+func TestFastErrorsConditions(t *testing.T) {
+	t.Parallel()
+	h := func(context.Context, *Request, *exceptions.HTTPException) (responses.Responder, error) {
+		return responses.NewPlainTextResponse(200, "x"), nil
+	}
+	for name, tc := range map[string]struct {
+		setup func(*App)
+		fast  bool
+	}{
+		"none":          {func(*App) {}, true},
+		"other status":  {func(a *App) { StatusExceptionHandler(a, 418, h) }, true},
+		"404":           {func(a *App) { StatusExceptionHandler(a, 404, h) }, false},
+		"405":           {func(a *App) { StatusExceptionHandler(a, 405, h) }, false},
+		"HTTPException": {func(a *App) { ExceptionHandler(a, h) }, false},
+		"other type": {func(a *App) {
+			ExceptionHandler(a, func(context.Context, *Request, *unicornError) (responses.Responder, error) { return nil, nil })
+		}, true},
+		"validation": {func(a *App) { ExceptionHandler(a, RequestValidationExceptionHandler) }, true},
+		"server error": {func(a *App) {
+			ExceptionHandler(a, func(context.Context, *Request, error) (responses.Responder, error) { return nil, nil })
+		}, true},
+		"500 is not a router": {func(a *App) { StatusExceptionHandler(a, 500, h) }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := New()
+			tc.setup(a)
+			raising(a, "/x", errors.New("x"), false)
+			if err := a.Build(); err != nil {
+				t.Fatal(err)
+			}
+			if got := a.dispatch.Load().fastErrors; got != tc.fast {
+				t.Errorf("fastErrors = %v, want %v", got, tc.fast)
+			}
+		})
+	}
+	// A registration after the build switches the path on the next build.
+	a := New()
+	raising(a, "/x", errors.New("x"), false)
+	if rec := do(a, "GET", "/missing"); body(rec) != `{"detail":"Not Found"}` {
+		t.Fatalf("fast: %q", body(rec))
+	}
+	StatusExceptionHandler(a, 404, func(context.Context, *Request, *exceptions.HTTPException) (responses.Responder, error) {
+		return responses.NewPlainTextResponse(404, "custom"), nil
+	})
+	if rec := do(a, "GET", "/missing"); body(rec) != "custom" {
+		t.Errorf("after registering: %q", body(rec))
+	}
+}
+
+func TestWebSocketCloseFallbacks(t *testing.T) {
+	wsLeakCheck(t)
+	long := strings.Repeat("é", 100) // 200 bytes
+	a := New()
+	for path, err := range map[string]error{
+		"/long":    exceptions.NewWebSocketException(4000, long),
+		"/badcode": exceptions.NewWebSocketException(1006, "reserved"),
+		"/badutf":  exceptions.NewWebSocketException(4001, "a\xffb"),
+	} {
+		WebSocketRoute(a, path, func(ctx context.Context, ws *WebSocket, in none) error {
+			if aerr := ws.Accept(ctx); aerr != nil {
+				return aerr
+			}
+			return err
+		}, Name("ws"+nameRe.ReplaceAllString(path, "_")))
+	}
+	s := &wsTestServer{Server: httptest.NewServer(a)}
+	t.Cleanup(s.Close)
+
+	c, _ := wsConnect(t, s, wsDialOpts{path: "/long"})
+	code, reason := wsClientCloseCode(t, c)
+	if code != 4000 || len(reason) > 123 || !utf8.ValidString(reason) || !strings.HasPrefix(long, reason) || len(reason) < 120 {
+		t.Errorf("long: %d %d bytes %q", code, len(reason), reason)
+	}
+	c, _ = wsConnect(t, s, wsDialOpts{path: "/badcode"})
+	if code, _ := wsClientCloseCode(t, c); code != 1011 {
+		t.Errorf("a code that cannot be sent: %d, want 1011", code)
+	}
+	c, _ = wsConnect(t, s, wsDialOpts{path: "/badutf"})
+	if code, reason := wsClientCloseCode(t, c); code != 4001 || !utf8.ValidString(reason) {
+		t.Errorf("invalid UTF-8: %d %q", code, reason)
+	}
+}
+
+func TestTruncateUTF8(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in   string
+		n    int
+		want string
+	}{
+		{"abc", 5, "abc"}, {"abc", 2, "ab"}, {"éé", 3, "é"}, {"éé", 4, "éé"}, {"日本", 4, "日"}, {"", 3, ""}, {"é", 0, ""},
+	} {
+		if got := truncateUTF8(tc.in, tc.n); got != tc.want {
+			t.Errorf("truncateUTF8(%q, %d) = %q, want %q", tc.in, tc.n, got, tc.want)
+		}
 	}
 }
 

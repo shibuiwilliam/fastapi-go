@@ -322,7 +322,16 @@ type PathParamError = datastructures.PathParamError
 // struct, use it with the file tag: `file:"upload"`.
 //
 // An UploadFile is not safe for concurrent use. Close it when done; the
-// framework closes the files of a request's form when the request finishes.
+// framework closes the files of a request's form when the request finishes
+// (after the background tasks, if any).
+//
+// Resource budget: a form is parsed before the route's dependencies run, security
+// dependencies included, so an unauthenticated client can make the server spool
+// uploads (memory up to 1 MiB per file, then a temporary file and an open
+// descriptor each) and hold up to MaxFormFiles descriptors until the request ends.
+// The defaults (1000 files, 1000 fields, 1 MiB per text part) are Starlette's.
+// For routes that take uploads, lower MaxFormFiles and MaxFormFields and bound the
+// whole request with MaxBodySize.
 //
 // See [datastructures.UploadFile] for the methods.
 type UploadFile = datastructures.UploadFile

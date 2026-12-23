@@ -406,7 +406,7 @@ func NewResponseValidationError(errs []schema.ErrorDetail, body any) *ResponseVa
 	return exceptions.NewResponseValidationError(errs, body)
 }
 
-// ExceptionHandler registers h for errors that match E with errors.As (FastAPI:
+// ExceptionHandler registers h for errors of type E (FastAPI:
 // @app.exception_handler(ExcClass)). E is inferred from h.
 //
 // A handler runs when a route, a provider, a cleanup or the router raises an error
@@ -417,15 +417,29 @@ func NewResponseValidationError(errs []schema.ErrorDetail, body any) *ResponseVa
 // middleware and outside the routes, so user middleware sees the response and
 // never the exception.
 //
-// The lookup is: the status handler of an *HTTPException (StatusExceptionHandler),
-// then the type handlers in registration order, first match wins. The default
-// handlers for *HTTPException and *RequestValidationError come first;
-// registering E again, also for those two, replaces the earlier handler in its
-// place. Wrapped errors match too (errors.As): a handler for *HTTPException also
-// handles fmt.Errorf("...: %w", httpException).
+// The lookup walks the chain of the error from the outside in (the error, then what
+// its Unwrap returns, and so on; every branch of an errors.Join in order). At each
+// level it tries the status handler of an *HTTPException (StatusExceptionHandler),
+// then the type handlers in registration order, and the first match wins. A handler
+// for an outer error type therefore beats the handler of the error it wraps
+// (Starlette looks only at the class of the exception itself), and a wrapped error
+// is handled when no outer level matches: a handler for *HTTPException also handles
+// fmt.Errorf("...: %w", httpException). The default handlers for *HTTPException and
+// *RequestValidationError come first; registering E again, also for those two,
+// replaces the earlier handler in its place.
 //
-// Registering for E = error installs the server-error handler (FastAPI: a handler
-// for Exception, or for 500). It is the last resort: it receives what nothing else
+// E is matched by type assertion, so an interface type matches every error that
+// implements it. Register the specific types first: a wide interface registered
+// before a specific type hides it, because the first match wins. With
+//
+//	ExceptionHandler(app, func(ctx context.Context, r *Request, err interface{ error; Timeout() bool }) (Responder, error) { ... })
+//	ExceptionHandler(app, func(ctx context.Context, r *Request, err *MyTimeoutErr) (Responder, error) { ... })
+//
+// the second handler is never called for a *MyTimeoutErr that has a Timeout
+// method; register it first.
+//
+// E = error (an interface{ error } is the same type) is not a type handler: it
+// installs the server-error handler (FastAPI: a handler for Exception, or for 500). It is the last resort: it receives what nothing else
 // handled, including recovered panics (a runtime.Error arrives as it is; a panic
 // value that is not an error arrives wrapped in an error whose text is "panic: ..."),
 // and the errors of other handlers. As in Starlette,
@@ -443,9 +457,15 @@ func ExceptionHandler[E error](app *App, h func(ctx context.Context, r *Request,
 // @app.exception_handler(404)). Status handlers are consulted before type
 // handlers. The Allow header of a 405 is in err.Headers.
 //
-// Unlike Starlette, a handler for 500 is not the server-error handler: it handles
-// an *HTTPException with status 500 only, as any other status. Use
-// ExceptionHandler[error] for panics and unhandled errors.
+// A handler for 500 is also the server-error handler, as in Starlette and FastAPI
+// (where the key 500 is the same as Exception): it answers panics and unhandled
+// errors too, and the last of StatusExceptionHandler(app, 500, ...) and
+// ExceptionHandler[error] wins. It is called with the *HTTPException when there
+// is one, else with a new HTTPException(500) (the error itself is reported to the
+// server as always; use ExceptionHandler[error] to see it). An HTTPException(500)
+// raised by the application goes the status route, so the handler also answers it
+// (in Starlette the default handler does). In debug mode the traceback page comes
+// first, as in Starlette.
 //
 // It panics if h is nil or status is not in 100..999.
 func StatusExceptionHandler(app *App, status int, h func(ctx context.Context, r *Request, err *HTTPException) (Responder, error)) {

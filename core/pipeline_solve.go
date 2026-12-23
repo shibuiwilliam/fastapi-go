@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
+	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -43,8 +45,18 @@ import (
 // use runs every time and fills the slot only if it is still empty ("if use_cache and
 // key not in cache" / "if key not in cache" of utils.py), in the order of the uses.
 //
-// The solver is sequential (D-030, Q-03): parallel resolution of siblings is the
-// opt-in of P3-09, which must keep this order for errors and for the slot.
+// The solver is sequential (D-030, Q-03). Seams for the tasks that build on it:
+//
+//   - P3-04 runs the cleanups that hold() collects (see pendingCleanup).
+//   - P3-05 gives lifespan-scoped nodes their startup value; until then they are
+//     solved per request like any other node (use is where a lifespan node would read
+//     the app's cache instead of running).
+//   - P3-08 (max_concurrency) takes the semaphore around the Prov.Call in run; P6
+//     replaces the call of Sec.Authenticate there as well.
+//   - P3-09 (parallel siblings) cannot share a solver between branches: errs, stack,
+//     cleanups and the injected-values scopes are per-branch state, merged in edge
+//     order afterwards, and the cache cell is one guarded cell whose first user is
+//     decided by the order of the edges, not by who finishes first.
 
 // pendingCleanup is the teardown of a dependency that ran, waiting for the cleanup
 // phase of the request.
@@ -119,11 +131,13 @@ func (p *routePlan) solve(ctx context.Context, pg *planGraph, req *Request, iv *
 	if g.CacheSlots > 0 {
 		s.cache = make([]cacheCell, g.CacheSlots)
 	}
-	in, _, err := s.solveInput(g.Root)
 	// The dependencies that ran have their teardown, whether the request goes on or
-	// not (a validation error or a failing dependency is also a request that needs
-	// its cleanups).
-	iv.cleanups = s.cleanups
+	// not: a validation error, a failing dependency and a panic of a later dependency
+	// are all requests that need the cleanups of the earlier ones (FastAPI unwinds the
+	// exit stack of the dependencies that had run). The deferred assignment also holds
+	// them when a provider panics.
+	defer func() { iv.cleanups = s.cleanups }()
+	in, _, err := s.solveInput(g.Root)
 	if err != nil {
 		return params.BindResult{}, err
 	}
@@ -150,7 +164,11 @@ func (s *solver) solveInput(n *depgraph.Node) (in reflect.Value, ok bool, err er
 	}
 	o := s.opts
 	inj := s.inj
-	inj.Scopes = di.SecurityScopes{Scopes: n.Scopes}
+	if injectsScopes(n.Dep) {
+		// n.Scopes is shared by every request (it belongs to the graph); a provider may
+		// append to, sort or write into what it gets, so it gets a copy.
+		inj.Scopes = di.SecurityScopes{Scopes: slices.Clone(n.Scopes)}
+	}
 	o.Inject = &inj
 	res := params.BindInputWith(s.req, n.Dep, s.body, o)
 	s.errs = append(s.errs, res.Errs...)
@@ -172,16 +190,22 @@ func (s *solver) solveInput(n *depgraph.Node) (in reflect.Value, ok bool, err er
 // for a nil value.
 func (s *solver) use(e *depgraph.Edge) (reflect.Value, error) {
 	n := e.To
-	in, ok, err := s.solveInput(n)
-	if err != nil || !ok {
-		return reflect.Value{}, err
-	}
 	var cell *cacheCell
 	if n.CacheSlot >= 0 {
 		cell = &s.cache[n.CacheSlot]
+		// A filled cell means the same key already ran without a single validation
+		// error in its subtree, and the request has not changed since, so binding it
+		// again could only find the same (no) errors: FastAPI re-reports the errors of a
+		// shared dependency for every use (Q-02), but it can only do so while the
+		// dependency has errors, and then the cell is empty. Skipping the re-bind of a
+		// cache hit costs nothing observable and saves an input struct per hit.
 		if n.UseCache && cell.filled {
 			return cell.val, nil
 		}
+	}
+	in, ok, err := s.solveInput(n)
+	if err != nil || !ok {
+		return reflect.Value{}, err
 	}
 	v, err := s.run(n, in)
 	if err != nil {
@@ -235,6 +259,16 @@ func (s *solver) run(n *depgraph.Node, in reflect.Value) (reflect.Value, error) 
 		return in, nil
 	}
 	return reflect.Value{}, fmt.Errorf("fastapi: %s: cannot be resolved (node kind %s)", n.Desc, n.Kind)
+}
+
+// injectsScopes reports whether the input struct d has a SecurityScopes field.
+func injectsScopes(d *params.Dependant) bool {
+	for _, in := range d.Injects {
+		if in.Kind == reflectx.InjectSecurityScopes {
+			return true
+		}
+	}
+	return false
 }
 
 // hold keeps the teardown of a dependency that ran (see pendingCleanup).

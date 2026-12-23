@@ -447,6 +447,19 @@ func (r *Request) Stream() iter.Seq2[[]byte, error] {
 // of fields is 1000." or "Invalid multipart data.". Unlike FastAPI, a route's
 // limits also apply to a FormData call in a handler of a route that has no form
 // parameters.
+//
+// The files of a failed or successful parse are closed at the end of the request;
+// when a route fails with an exception (a 422, a 400 and so on) they are closed
+// before the exception handlers run, so a custom handler cannot read an
+// UploadFile of RequestValidationError.Body (FastAPI closes them after the
+// response).
+//
+// Resource budget: the form is parsed before dependencies, security included,
+// are resolved, so an unauthenticated client can make the server spool uploads
+// (1 MiB in memory per file, then a temporary file and an open descriptor each,
+// up to MaxFormFiles at a time). The defaults (1000 files, 1000 fields, 1 MiB per
+// text part) are Starlette's. On a route that takes uploads, lower MaxFormFiles
+// and MaxFormFields and set MaxBodySize.
 func (r *Request) FormData() (*datastructures.FormData, error) {
 	if r.form != nil {
 		return r.form, nil
@@ -489,9 +502,9 @@ func formDataOf(f *multipart.Form) *datastructures.FormData {
 				h.Add(hh.Name, hh.Value)
 			}
 		}
-		mem, file, _ := it.File.Detach()
+		mem, file, unlinked, _ := it.File.Detach()
 		items[i] = datastructures.FormItem{Key: it.Name,
-			File: datastructures.AdoptUploadFile(it.File.Filename, h, it.File.Size(), mem, file)}
+			File: datastructures.AdoptUploadFile(it.File.Filename, h, it.File.Size(), mem, file, unlinked)}
 	}
 	return datastructures.FormDataOf(items)
 }

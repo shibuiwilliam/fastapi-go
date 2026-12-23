@@ -3,6 +3,7 @@ package multipart
 import (
 	"io"
 	"os"
+	"runtime"
 	"testing"
 )
 
@@ -138,11 +139,11 @@ func TestFileDetach(t *testing.T) {
 
 	mem := newFile("m", nil, cfg)
 	mem.Write([]byte("abc"))
-	data, f, ok := mem.Detach()
+	data, f, _, ok := mem.Detach()
 	if !ok || f != nil || string(data) != "abc" {
 		t.Fatalf("memory Detach = %q, %v, %v", data, f, ok)
 	}
-	if _, _, ok := mem.Detach(); ok {
+	if _, _, _, ok := mem.Detach(); ok {
 		t.Error("second Detach succeeded")
 	}
 	if err := mem.Close(); err != nil {
@@ -154,8 +155,8 @@ func TestFileDetach(t *testing.T) {
 	if spilled.InMemory() {
 		t.Fatal("did not spill")
 	}
-	data, f, ok = spilled.Detach()
-	if !ok || data != nil || f == nil {
+	data, f, unlinked, ok := spilled.Detach()
+	if !ok || data != nil || f == nil || unlinked != (runtime.GOOS != "windows") {
 		t.Fatalf("spilled Detach = %q, %v, %v", data, f, ok)
 	}
 	if err := spilled.Close(); err != nil {
@@ -172,7 +173,7 @@ func TestFileDetach(t *testing.T) {
 
 	closed := newFile("c", nil, cfg)
 	closed.Close()
-	if _, _, ok := closed.Detach(); ok {
+	if _, _, _, ok := closed.Detach(); ok {
 		t.Error("Detach of a closed file succeeded")
 	}
 	if ents, _ := os.ReadDir(dir); len(ents) != 0 {

@@ -89,16 +89,17 @@ func NewURLPath(path, protocol, host string) URLPath {
 // AdoptUploadFile builds an UploadFile over content that a parser has already
 // spooled, without copying it: mem holds the content, or file does when it
 // spilled to a temporary file (at most one is set; file must be positioned at
-// its start and the UploadFile takes ownership of its descriptor and removes
-// its name on Close). size is the content size and the read position starts at
+// its start and the UploadFile takes ownership of its descriptor). Close removes
+// the temporary file by name unless unlinked says it has none (a Unix temporary
+// file that was unlinked at creation). size is the content size and the read position starts at
 // 0, as after Starlette's parser seeks to the start of a part.
 //
 // It is for the framework's own packages and is not part of the public API.
 //
 //fastapi:internal
-func AdoptUploadFile(filename string, header textproto.MIMEHeader, size int64, mem []byte, file *os.File, opts ...UploadFileOption) *UploadFile {
+func AdoptUploadFile(filename string, header textproto.MIMEHeader, size int64, mem []byte, file *os.File, unlinked bool, opts ...UploadFileOption) *UploadFile {
 	f := NewUploadFile(filename, header, opts...)
-	f.mem, f.file, f.Size = mem, file, size
+	f.mem, f.file, f.Size, f.unlinked = mem, file, size, unlinked
 	return f
 }
 

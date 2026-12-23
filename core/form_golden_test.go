@@ -40,6 +40,29 @@ type fgResult struct {
 	Body    string          `json:"body"`
 	Status  int             `json:"status"`
 	JSON    json.RawMessage `json:"json"`
+	// Chunks are the sizes of the ASGI messages the body arrived in (null: one).
+	Chunks []int `json:"chunks"`
+}
+
+// fgChunkReader returns the body one recorded message per Read, as the server
+// delivers it (an empty message is a (0, nil) read).
+type fgChunkReader struct {
+	body   []byte
+	chunks []int
+}
+
+func (c *fgChunkReader) Read(p []byte) (int, error) {
+	if len(c.chunks) == 0 {
+		return 0, io.EOF
+	}
+	n := min(c.chunks[0], len(p))
+	c.chunks[0] -= n
+	if c.chunks[0] == 0 {
+		c.chunks = c.chunks[1:]
+	}
+	copy(p, c.body[:n])
+	c.body = c.body[n:]
+	return n, nil
 }
 
 func fgLoad(t testing.TB) fgDoc {
@@ -415,7 +438,11 @@ func TestFormGolden(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequest(r.Method, "http://testserver"+r.Path, bytes.NewReader(body))
+			var rd io.Reader = bytes.NewReader(body)
+			if r.Chunks != nil {
+				rd = &fgChunkReader{body: body, chunks: append([]int(nil), r.Chunks...)}
+			}
+			req := httptest.NewRequest(r.Method, "http://testserver"+r.Path, rd)
 			req.Header = http.Header{}
 			for _, h := range r.Headers {
 				req.Header.Add(h[0], h[1])

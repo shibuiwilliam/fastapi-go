@@ -63,7 +63,7 @@
     - 制約タグがある型では戻り値を検証し、違反は `ResponseValidationError` にする。
     - 制約がない型では検証を省いてコストをゼロにする。
   - DoD: response-model と response-status-code の互換テストが通る。
-- [x] **P2-09** 例外とハンドラ — deps: P2-08 — agent: `impl`（2026-12-23 完了。レビュー待ち）
+- [x] **P2-09** 例外とハンドラ — deps: P2-08 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容:
     - 例外型: `HTTPException`（detail の既定値は reason phrase、headers）、`RequestValidationError`（422）、`ResponseValidationError`（500）、`WebSocketException`、`FastAPIError`、`DependencyScopeError`。
     - `ExceptionHandler[E]` の照合順: ステータス別 → 型別。

@@ -196,6 +196,13 @@ func (e *DependencyScopeError) Error() string { return e.Message }
 // class DependencyScopeError(FastAPIError)).
 func (e *DependencyScopeError) Unwrap() error { return &FastAPIError{Message: e.Message} }
 
+// Is reports whether target is a *FastAPIError with the same message, so that
+// errors.Is(err, fastAPIError) holds although Unwrap builds the FastAPIError anew.
+func (e *DependencyScopeError) Is(target error) bool {
+	fe, ok := target.(*FastAPIError)
+	return ok && fe.Message == e.Message
+}
+
 // BuildError collects every definition error found by Build, so that a wrong
 // app is reported completely at startup instead of one error per run (FastAPI
 // raises the first one). Retrieve it with errors.As; errors.Is and errors.As

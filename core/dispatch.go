@@ -40,7 +40,9 @@ import (
 // way (a panic that the exception layer of the app recovers, see app_stack.go), so
 // that handlers for it, and status handlers for 404 and 405, apply. The redirect
 // of redirect_slashes is a response, not an exception, and the WebSocket close
-// before accept is not an HTTP answer at all.
+// before accept is not an HTTP answer at all. When the app registered no handler that
+// could see them, the two are not raised but answered directly with the default
+// response (App.fastErrors), which is byte for byte what the handler would write.
 
 // itemKind says what a dispatchItem is.
 type itemKind uint8
@@ -86,6 +88,8 @@ type dispatchItem struct {
 	// Computed by newDispatcher.
 	names []string // parameter names of the pattern
 	allow string   // the Allow header of the 405 of an itemRoute ("" when none)
+	// notAllowedResp is the response of the default handler for the 405 of an itemRoute.
+	notAllowedResp *responses.Response
 }
 
 // dispatcher is the compiled router: an immutable value, safe for concurrent use.
@@ -93,6 +97,12 @@ type dispatcher struct {
 	seq             *routing.Sequence
 	items           []dispatchItem
 	redirectSlashes bool
+	// fastErrors lets notFound and methodNotAllowed write the response of the default
+	// HTTPException handler themselves instead of raising the exception (see
+	// App.fastErrors); set by App.assemble, false for a dispatcher used alone.
+	fastErrors bool
+	// notFoundResp is the response of the default handler for HTTPException(404).
+	notFoundResp *responses.Response
 }
 
 // newDispatcher compiles items, which are copied. Item i of the result is item i
@@ -101,6 +111,7 @@ func newDispatcher(items []dispatchItem, redirectSlashes bool) (*dispatcher, err
 	d := &dispatcher{
 		items:           slices.Clone(items),
 		redirectSlashes: redirectSlashes,
+		notFoundResp:    responses.NewResponse(http.StatusNotFound, []byte(`{"detail":"Not Found"}`), "application/json"),
 	}
 	var b routing.SequenceBuilder
 	for i := range d.items {
@@ -142,6 +153,10 @@ func newDispatcher(items []dispatchItem, redirectSlashes bool) (*dispatcher, err
 	for i := range d.items {
 		if it := &d.items[i]; it.kind == itemRoute {
 			it.allow = strings.Join(d.seq.Methods(i), ", ")
+			it.notAllowedResp = responses.NewResponse(http.StatusMethodNotAllowed, []byte(`{"detail":"Method Not Allowed"}`), "application/json")
+			if it.allow != "" {
+				it.notAllowedResp.Headers = http.Header{"Allow": {it.allow}}
+			}
 		}
 	}
 	return d, nil
@@ -311,13 +326,25 @@ func (d *dispatcher) redirect(w http.ResponseWriter, r *http.Request, ci *connin
 // notFound raises HTTPException(404) for an HTTP request (Starlette: Router.not_found
 // raises it when it runs inside an application). The detail is the phrase of the
 // status.
-func (d *dispatcher) notFound(_ http.ResponseWriter, _ *http.Request) {
+//
+// When the app registered no handler that could see it (App.fastErrors), the response
+// of the default handler is written directly: a 404 is a common request and raising
+// costs a panic and a recover.
+func (d *dispatcher) notFound(w http.ResponseWriter, r *http.Request) {
+	if d.fastErrors {
+		_ = d.notFoundResp.WriteResponse(w, r)
+		return
+	}
 	panic(exceptions.NewHTTPException(http.StatusNotFound, nil))
 }
 
 // methodNotAllowed raises HTTPException(405, headers={"Allow": ...}). The Allow
 // header lists the methods of the route that matched partially, sorted.
-func (d *dispatcher) methodNotAllowed(_ http.ResponseWriter, _ *http.Request, it *dispatchItem) {
+func (d *dispatcher) methodNotAllowed(w http.ResponseWriter, r *http.Request, it *dispatchItem) {
+	if d.fastErrors {
+		_ = it.notAllowedResp.WriteResponse(w, r)
+		return
+	}
 	e := exceptions.NewHTTPException(http.StatusMethodNotAllowed, nil)
 	if it.allow != "" {
 		e.Headers = map[string]string{"Allow": it.allow}

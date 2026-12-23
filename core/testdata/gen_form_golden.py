@@ -288,10 +288,12 @@ APPS = {"main": app, "limits": limits_app, "tiny": tiny}
 requests: list[dict[str, Any]] = []
 
 
-def add(app_id, name, method, path, content_type, body, headers=None):
+def add(app_id, name, method, path, content_type, body, headers=None, chunks=None):
+    """chunks: sizes of the http.request ASGI messages the body is delivered in (the
+    TestClient sends one message; uvicorn sends one per read, at most 64 KiB)."""
     requests.append({"app": app_id, "name": name, "method": method, "path": path,
                      "headers": ([["content-type", content_type]] if content_type else []) + (headers or []),
-                     "body": body})
+                     "body": body, "chunks": chunks})
 
 
 def post_mp(path, name, parts, app_id="main", **kw):
@@ -548,9 +550,105 @@ def build_requests():
     lim("/x", "tiny-part-2", [text("a", "xx")], app_id="tiny")
     lim("/x", "tiny-fields-default", fields(5), app_id="tiny")
 
+    # --- headers and bodies that python-multipart treats in its own way
+    post_mp("/uploadfile/", "x-transfer-encoding-base64", [part("file", b"aGVsbG8=", filename="a.txt", ctype="text/plain",
+                                                                   headers=[("Content-Transfer-Encoding", "base64")])])
+    post_mp("/request-form/", "x-transfer-encoding-text", [part("t", b"aGVsbG8=", headers=[("Content-Transfer-Encoding", "base64")])])
+    post_mp("/uploadfile/", "x-filename-star", [part("file", b"x", ctype="text/plain",
+                                                       raw_disposition=b"form-data; name=\"file\"; filename*=utf-8''h%C3%A9llo.txt")])
+    post_mp("/uploadfile/", "x-filename-star-and-plain", [part("file", b"x", ctype="text/plain",
+                                                                 raw_disposition=b"form-data; name=\"file\"; filename=\"plain.txt\"; filename*=utf-8''star.txt")])
+    post_mp("/uploadfile/", "x-filename-nul", [part("file", b"x", filename=b"a\x00b.txt", ctype="text/plain")])
+    post_mp("/uploadfile/", "x-filename-empty-quoted", [part("file", b"x", raw_disposition=b'form-data; name="file"; filename=""')])
+    post_mp("/uploadfile/", "x-filename-unquoted", [part("file", b"x", raw_disposition=b"form-data; name=\"file\"; filename=plain.txt")])
+    post_mp("/request-form/", "x-name-unquoted", [part("t", b"v", raw_disposition=b"form-data; name=t")])
+    post_mp("/request-form/", "x-name-nul", [part("t", b"v", raw_disposition=b'form-data; name="t\x00u"')])
+    post_mp("/request-form/", "x-duplicate-disposition-params", [part("t", b"v", raw_disposition=b'form-data; name="a"; name="b"')])
+    nested = b"--inner\r\nContent-Disposition: attachment; filename=\"i.txt\"\r\n\r\ninner data\r\n--inner--"
+    post_mp("/request-form/", "x-nested-multipart-mixed", [part("files", nested, ctype="multipart/mixed; boundary=inner")])
+    post_mp("/uploadfile/", "x-nested-multipart-mixed-as-file", [part("file", nested, filename="mixed", ctype="multipart/mixed; boundary=inner")])
+    lf = (b'--abc\nContent-Disposition: form-data; name="a"\n\nv\n--abc--\n')
+    add("main", "x-lf-only-text", "POST", "/request-form/", "multipart/form-data; boundary=abc", lf)
+    crlf_then_lf = (b'--abc\r\nContent-Disposition: form-data; name="a"\r\n\r\nv\r\n--abc\nContent-Disposition: form-data; name="b"\n\nw\n--abc--\n')
+    add("main", "x-mixed-crlf-lf", "POST", "/request-form/", "multipart/form-data; boundary=abc", crlf_then_lf)
+    lf_headers_crlf_body = (b'--abc\r\nContent-Disposition: form-data; name="a"\n\r\nv\r\n--abc--\r\n')
+    add("main", "x-lf-in-headers", "POST", "/request-form/", "multipart/form-data; boundary=abc", lf_headers_crlf_body)
+    add("main", "x-boundary-with-trailing-spaces", "POST", "/request-form/", "multipart/form-data; boundary=abc",
+        b'--abc  \r\nContent-Disposition: form-data; name="a"\r\n\r\nv\r\n--abc--  \r\n')
+    add("main", "x-header-obs-fold", "POST", "/request-form/", "multipart/form-data; boundary=abc",
+        b'--abc\r\nContent-Disposition: form-data;\r\n name="a"\r\n\r\nv\r\n--abc--\r\n')
+    add("main", "x-content-disposition-lowercase-header", "POST", "/request-form/", "multipart/form-data; boundary=abc",
+        b'--abc\r\ncontent-disposition: form-data; name="a"\r\nCONTENT-TYPE: text/plain\r\n\r\nv\r\n--abc--\r\n')
+
+    # --- the body arrives in several ASGI messages
+    small = mp([text("a", "1"), file("f", "x.txt", b"hello", "text/plain"), text("b", "caf\u00e9")], boundary="abc")
+    for cut in range(1, len(small)):
+        add("main", "chunk-split-%03d" % cut, "POST", "/request-form/", "multipart/form-data; boundary=abc", small, chunks=[cut, len(small) - cut])
+    add("main", "chunk-one-byte", "POST", "/request-form/", "multipart/form-data; boundary=abc", small, chunks=[1] * len(small))
+    qs = b"username=a+b%26c&password=%E2%82%AC"
+    for cut in range(1, len(qs)):
+        add("main", "chunk-urlencoded-%02d" % cut, "POST", "/login/", "application/x-www-form-urlencoded", qs, chunks=[cut, len(qs) - cut])
+    add("main", "chunk-upload-64k", "POST", "/uploadfile/", "multipart/form-data; boundary=" + BOUNDARY,
+        mp([file("file", "big.bin", bytes(range(256)) * 1200, "application/octet-stream")]), chunks=[65536] * 5 + [None])
+    add("main", "chunk-upload-boundary-split", "POST", "/uploadfile/", "multipart/form-data; boundary=" + BOUNDARY,
+        mp([file("file", "a.bin", b"x" * 100, "text/plain")]), chunks=[170, 3, 1, 1, 1, 1000])
+    add("main", "chunk-limits-across-chunks", "POST", "/request-form-limited/", "multipart/form-data; boundary=" + BOUNDARY,
+        mp([text("a", "x" * 11)]), chunks=[60, 1, 1, 1])
+    add("main", "chunk-fields-across-chunks", "POST", "/request-form-limited/", "multipart/form-data; boundary=" + BOUNDARY,
+        mp([text("a", "1"), text("b", "2"), text("c", "3")]), chunks=[7] * 40)
+    add("main", "chunk-garbage", "POST", "/uploadfile/", "multipart/form-data; boundary=abc", b"not multipart at all", chunks=[3, 5, 12])
+    add("main", "chunk-empty-messages", "POST", "/request-form/", "multipart/form-data; boundary=abc", small, chunks=[0, 10, 0, len(small) - 10, 0])
+
 
 def b2s(b):
     return b.decode("latin-1")
+
+
+def split_chunks(body, sizes):
+    """sizes: a list of message sizes; a trailing None takes the rest, and the rest is
+    appended as one more message when the sizes do not cover the body."""
+    out, pos = [], 0
+    for n in sizes:
+        if n is None:
+            n = len(body) - pos
+        out.append(body[pos:pos + n])
+        pos += n
+    if pos < len(body):
+        out.append(body[pos:])
+    return out
+
+
+def asgi_call(app, r):
+    """Serve the request with the body in several http.request messages."""
+    import asyncio
+
+    chunks = split_chunks(r["body"], r["chunks"])
+    r["chunks"] = [len(c) for c in chunks]
+    msgs = [{"type": "http.request", "body": c, "more_body": i < len(chunks) - 1} for i, c in enumerate(chunks)]
+    sent = []
+
+    async def run():
+        queue = list(msgs)
+
+        async def receive():
+            if queue:
+                return queue.pop(0)
+            await asyncio.sleep(3600)  # http.disconnect never comes in these cases
+
+        async def send(m):
+            sent.append(m)
+
+        headers = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in r["headers"]]
+        headers.append((b"content-length", str(len(r["body"])).encode()))
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": r["method"], "scheme": "http",
+                 "path": r["path"], "raw_path": r["path"].encode(), "root_path": "", "query_string": b"", "headers": headers,
+                 "client": ("testclient", 50000), "server": ("testserver", 80)}
+        await asyncio.wait_for(app(scope, receive, send), 30)
+
+    asyncio.run(run())
+    status = next(m["status"] for m in sent if m["type"] == "http.response.start")
+    body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    return status, body
 
 
 def main(out_path):
@@ -558,14 +656,18 @@ def main(out_path):
     clients = {k: TestClient(a, raise_server_exceptions=False, follow_redirects=False) for k, a in APPS.items()}
     out = []
     for r in requests:
-        resp = clients[r["app"]].request(r["method"], r["path"], headers=[(k, v) for k, v in r["headers"]], content=r["body"])
+        if r["chunks"] is not None:
+            status, raw = asgi_call(APPS[r["app"]], r)
+        else:
+            resp = clients[r["app"]].request(r["method"], r["path"], headers=[(k, v) for k, v in r["headers"]], content=r["body"])
+            status, raw = resp.status_code, resp.content
         try:
-            body = resp.json()
+            body = json.loads(raw)
         except ValueError:
-            body = {"__text__": resp.text}
+            body = {"__text__": raw.decode("utf-8", "replace")}
         out.append({
             "app": r["app"], "name": r["name"], "method": r["method"], "path": r["path"], "headers": r["headers"],
-            "body": base64.b64encode(r["body"]).decode(), "status": resp.status_code, "json": body,
+            "body": base64.b64encode(r["body"]).decode(), "status": status, "json": body, "chunks": r["chunks"],
         })
     import fastapi
     doc = {"fastapi": fastapi.__version__, "results": out}

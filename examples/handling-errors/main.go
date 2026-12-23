@@ -4,13 +4,14 @@
 // Each Python tutorial file declares its own app, so each one is a separate app
 // constructor; tutorial004 to tutorial006 override the same handlers differently.
 //
-//	go run ./examples/handling-errors --port 8000
+//	go run ./examples/handling-errors --tutorial 004 --port 8000
 package main
 
 import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
@@ -152,6 +153,10 @@ type Item struct {
 func tutorial005() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ExceptionHandler(app, func(ctx context.Context, r *fastapi.Request, err *fastapi.RequestValidationError) (fastapi.Responder, error) {
+		// jsonable_encoder({"detail": exc.errors(), "body": exc.body}). The two members
+		// are encoded one by one and joined: schema.AppendJSONable does not apply its
+		// rules (bytes as text, an empty location as []) to the members of a
+		// *schema.Object, and a map would sort the keys ("body" before "detail").
 		detail, derr := schema.AppendJSONable(nil, err.Errors())
 		body, berr := schema.AppendJSONable(nil, err.Body)
 		if derr != nil || berr != nil {
@@ -187,6 +192,33 @@ var tutorials = map[string]func() *fastapi.App{
 	"004": tutorial004, "005": tutorial005, "006": tutorial006,
 }
 
+// selectTutorial removes --tutorial NAME (or --tutorial=NAME) from args and returns
+// NAME, "003" when it is not given. The rest of the arguments are uvicorn's, which
+// rejects an option it does not know, so the standard flag package cannot be used
+// here.
+func selectTutorial(args []string) (name string, rest []string) {
+	name = "003"
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--tutorial" && i+1 < len(args):
+			name = args[i+1]
+			i++
+		case strings.HasPrefix(a, "--tutorial="):
+			name = strings.TrimPrefix(a, "--tutorial=")
+		default:
+			rest = append(rest, a)
+		}
+	}
+	return name, rest
+}
+
 func main() {
-	uvicorn.Main(tutorials["003"]())
+	name, rest := selectTutorial(os.Args[1:])
+	build, ok := tutorials[name]
+	if !ok {
+		fmt.Fprintf(os.Stderr, "unknown --tutorial %q (001 to 006)\n", name)
+		os.Exit(2)
+	}
+	os.Args = append(os.Args[:1], rest...)
+	uvicorn.Main(build())
 }

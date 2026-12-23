@@ -133,7 +133,9 @@ func Security[T any](scopes ...string) Dependency {
 
 // SecurityScopes is injected into fields of this type (FastAPI:
 // fastapi.security.SecurityScopes). Scopes holds the scopes required by every
-// dependant up the chain, deduplicated in order.
+// dependant up the chain, deduplicated in order. Each dependency gets its own copy
+// of the slice, so it may be changed freely; it is never shared with another
+// request or another dependency.
 type SecurityScopes struct {
 	Scopes []string
 }

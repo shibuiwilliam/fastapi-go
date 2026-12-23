@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 )
 
@@ -45,7 +47,9 @@ func (e *fzE) Resolve(context.Context) error {
 	return nil
 }
 
-type fzRuns struct{ a, b, c, d atomic.Int32 }
+// fzRuns counts the runs of the providers; held counts the providers that returned a
+// teardown and no error, whose cleanups the solver must hold.
+type fzRuns struct{ a, b, c, d, held atomic.Int32 }
 
 var fzMu sync.Mutex // the fuzz function is serial; this protects the shared app against -parallel
 
@@ -72,11 +76,12 @@ func FuzzSolver(f *testing.F) {
 	f.Add(uint16(0b00_10_00_00_00), "/x?a=1", "h", "", "")
 	var runs fzRuns
 	a := New()
-	Provide(a, func(_ context.Context, in struct {
+	ProvideWithCleanup(a, func(_ context.Context, in struct {
 		Q int `query:"a" default:"0"`
-	}) (fzA, error) {
+	}) (fzA, di.Cleanup, error) {
 		runs.a.Add(1)
-		return fzA(in.Q), nil
+		runs.held.Add(1)
+		return fzA(in.Q), func(context.Context, error) error { return nil }, nil
 	})
 	Provide(a, func(_ context.Context, in struct {
 		A fzA    `depends:""`
@@ -136,6 +141,7 @@ func FuzzSolver(f *testing.F) {
 		runs.b.Store(0)
 		runs.c.Store(0)
 		runs.d.Store(0)
+		runs.held.Store(0)
 		fzEMode.Store(int32(modes >> 8 & 3))
 		defer fzEMode.Store(0)
 		m := func(i int) int { return int(modes >> (2 * i) & 3) }
@@ -191,5 +197,31 @@ func FuzzSolver(f *testing.F) {
 		if rec.Code == 200 && (runs.a.Load() == 0 || runs.d.Load() != 1) {
 			t.Fatalf("a successful request ran a=%d d=%d", runs.a.Load(), runs.d.Load())
 		}
+
+		// The cleanups of the providers that completed are held whatever stopped the
+		// request, a panic included.
+		runs.held.Store(0)
+		p := slPlanOf(a)
+		iv := &injectValues{}
+		func() {
+			defer func() { _ = recover() }()
+			hr := httptest.NewRequest("POST", "http://testserver"+target, strings.NewReader(body))
+			hr.Header = req.Header.Clone()
+			_, _ = p.solve(hr.Context(), p.graphFor(), NewRequest(hr), iv)
+		}()
+		if int(runs.held.Load()) != len(iv.cleanups) {
+			t.Fatalf("%d providers returned a teardown, %d held", runs.held.Load(), len(iv.cleanups))
+		}
 	})
+}
+
+// slPlanOf returns the plan of the only API route of an app that was built.
+func slPlanOf(a *App) *routePlan {
+	var p *routePlan
+	for _, it := range a.dispatch.Load().items {
+		if rp, ok := it.handler.(*routePlan); ok {
+			p = rp
+		}
+	}
+	return p
 }

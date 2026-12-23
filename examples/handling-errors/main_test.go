@@ -94,3 +94,21 @@ func TestTutorial006(t *testing.T) {
 		t.Errorf("foo = %d %q", rec.Code, rec.Body)
 	}
 }
+
+func TestSelectTutorial(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		name string
+		rest []string
+	}{
+		{nil, "003", nil},
+		{[]string{"--port", "8000"}, "003", []string{"--port", "8000"}},
+		{[]string{"--tutorial", "004", "--port", "8000"}, "004", []string{"--port", "8000"}},
+		{[]string{"--port=1", "--tutorial=006"}, "006", []string{"--port=1"}},
+	} {
+		name, rest := selectTutorial(tc.args)
+		if name != tc.name || strings.Join(rest, " ") != strings.Join(tc.rest, " ") {
+			t.Errorf("selectTutorial(%v) = %q %v, want %q %v", tc.args, name, rest, tc.name, tc.rest)
+		}
+	}
+}

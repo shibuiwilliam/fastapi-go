@@ -70,10 +70,6 @@ type routePlan struct {
 	// status is the route's Status option, 0 when not set.
 	status int
 	kind   planKind
-	// needResp and needBG: the input struct has a *Response / *BackgroundTasks field,
-	// so the request gets one. They are the plan's own; the dependencies add theirs
-	// (planGraph.needResp, which also holds these).
-	needResp, needBG bool
 	// boxResponder is set when Out is a non-pointer type whose pointer implements
 	// Responder (a JSONResponse returned by value): the value is boxed to its pointer.
 	boxResponder reflect.Type
@@ -130,7 +126,6 @@ func (a *App) newRoutePlan(rr *resolvedRoute) (*routePlan, error) {
 	if pg := p.graphFor(); pg.g != nil {
 		p.bind = pg.g.BindOptions()
 	}
-	p.needResp, p.needBG = injectsOf(p.dep)
 	switch e.out.kind {
 	case outAny:
 		p.kind = planAny
@@ -204,6 +199,11 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	out, err := p.entry.call(r.Context(), res.In.Addr().Interface())
+	if fc == nil && req.form != nil {
+		// The handler parsed the form itself (Request.FormData): its files are the
+		// request's too, and a background task may read them.
+		r, fc = withFormCleanup(r, req)
+	}
 	if err != nil {
 		p.fail(w, r, err)
 		return
@@ -223,7 +223,10 @@ func (p *routePlan) graphFor() *planGraph {
 	}
 	g, probs := depgraph.CompileGraph(p.app.depRoute(p.rr))
 	pg := &planGraph{gen: gen, g: g, probs: probs}
-	pg.needResp, pg.needBG = p.needResp, p.needBG
+	// The handler's own input first (p.dep is set before the first call), then the
+	// dependencies' (the root of the graph is the same input, so this is only what a
+	// route without a graph needs).
+	pg.needResp, pg.needBG = injectsOf(p.dep)
 	if g != nil {
 		// The injected values of every dependency, the root included (its Dep is the
 		// plan's own).
