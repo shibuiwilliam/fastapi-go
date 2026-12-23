@@ -98,7 +98,7 @@
     - base_url `http://testserver`、Cookie の保持、follow_redirects、サーバ例外の再送出、ストリーミングボディ。
     - アサーション用のヘルパー。
   - DoD: 以降の全互換テストの基盤として使える。
-- [ ] **P2-14** 最小の `uvicorn.Run` — deps: P2-03 — agent: `impl`
+- [x] **P2-14** 最小の `uvicorn.Run` — deps: P2-03 — agent: `impl`（2026-12-23 完了。最小版。DoD の go run ./examples/first-steps は P2-04/P2-08 後に確認。未実装オプションは P8 で（Run は not implemented エラー））
   - 内容: `http.Server` を起動し、SIGINT / SIGTERM で基本的な graceful shutdown を行い、起動ログを出す。本実装は P8 で行う。
   - DoD: `go run ./examples/first-steps` が動く。
 - [ ] **P2-15** チュートリアル互換テスト（バッチ 1） — deps: P2-09, P2-11, P2-13, P0-06 — agent: `test`

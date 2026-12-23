@@ -1,0 +1,4 @@
+INFO:     Started server process [PID]
+INFO:     Waiting for application startup.
+ERROR:    db is down
+ERROR:    Application startup failed. Exiting.

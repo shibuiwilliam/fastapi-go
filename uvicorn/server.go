@@ -2,12 +2,12 @@ package uvicorn
 
 import (
 	"context"
+	"io"
+	"net"
 	"net/http"
+	"os"
 	"time"
 )
-
-// notImplemented is the panic value used by the P0-05 API stubs.
-const notImplemented = "uvicorn: not implemented (P0-05 API stub)"
 
 // Lifespan is implemented by handlers with startup and shutdown hooks (ASGI
 // lifespan). *fastapi.App implements it. With Config.Lifespan "auto" (the
@@ -85,26 +85,40 @@ type Config struct {
 	// SSLKeyfile and SSLCertfile enable TLS.
 	SSLKeyfile  string
 	SSLCertfile string
+
+	// ReadHeaderTimeout bounds how long a client may take to send the
+	// request headers (default 10s; negative disables). uvicorn has no such
+	// option; it is a Go addition against slowloris (docs/compat.md).
+	ReadHeaderTimeout time.Duration
+
+	// Listener, when non-nil, is served instead of binding Host and Port
+	// (the way to use an ephemeral port: Port 0 means the default 8000, not
+	// "any port"). The server owns it and closes it on every exit path.
+	Listener net.Listener
+	// Signals, when non-nil, replaces the process signal handling of Run:
+	// the first value starts the graceful shutdown, a second os.Interrupt
+	// forces the exit (uvicorn: SIGINT / SIGTERM). Intended for tests.
+	Signals <-chan os.Signal
+	// LogWriter receives the server log (default os.Stderr, where uvicorn
+	// writes its "uvicorn" and "uvicorn.error" loggers).
+	LogWriter io.Writer
 }
 
 // Run serves h until SIGINT or SIGTERM and performs uvicorn's graceful shutdown.
-// It calls h's Startup and Shutdown when h implements Lifespan. A startup
-// failure is returned as an *ExitError with Code 3.
+// It calls h's Startup and Shutdown when h implements Lifespan, and h.Build()
+// first when h has a Build() error method (*fastapi.App). A startup failure is
+// returned as an *ExitError with Code 3.
+//
+// A second SIGINT during the shutdown forces the exit (uvicorn: force_exit).
+//
+// This is the minimal server of P2-14. Options of Config that are not
+// implemented yet (Workers > 1, UDS, FD, HTTP2, SSL*, LimitConcurrency,
+// LimitMaxRequests) make Run return an error; the others that are not
+// implemented (NoAccessLog, proxy and header options, Backlog, WS*) are
+// ignored until P8.
 func Run(h http.Handler, cfg Config) error {
-	panic(notImplemented)
-}
-
-// Main parses uvicorn's command-line flags and UVICORN_* environment variables,
-// runs h and exits the process with uvicorn's exit code (uvicorn: the CLI).
-// Typical use: func main() { uvicorn.Main(newApp()) }.
-func Main(h http.Handler) {
-	panic(notImplemented)
-}
-
-// ParseFlags parses uvicorn's command-line flags and UVICORN_* environment
-// variables into a Config, for programs that build their own command line.
-func ParseFlags(args []string) (Config, error) {
-	panic(notImplemented)
+	_, err := run(h, cfg)
+	return err
 }
 
 // Server is a server that can be embedded and controlled programmatically
@@ -120,8 +134,9 @@ func NewServer(h http.Handler, cfg Config) *Server {
 }
 
 // Serve runs the server until ctx is cancelled, then shuts down gracefully.
+// Cancelling ctx is the equivalent of the first SIGINT / SIGTERM of Run.
 func (s *Server) Serve(ctx context.Context) error {
-	panic(notImplemented)
+	return s.serve(ctx, nil)
 }
 
 // ExitError carries uvicorn's process exit code (3 for a startup failure).
