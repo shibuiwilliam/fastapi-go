@@ -389,7 +389,13 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 ### 4.23 Mount・Host・URL 生成（P2-12。参照: `.ref/starlette/starlette/routing.py`）
 - **`URLPathFor` の戻り値**: `(URLPath, error)`（Starlette の `url_path_for` は `URLPath`（`host`/`protocol` を持つ str のサブクラス）を返す）。文字列では host と protocol を運べないため。`NoMatchFound` のパラメータ名は、Go の map に順序が無いのでソートして並べる（Starlette は kwargs の順）。エラー文言は `%q` で、通常の名前では Python と同じ。
 - **マウントされた `*App` が見る `r.URL.Path`**: 全体のまま（ルーティングは `ci.path` と `rootPath`）。それ以外の `http.Handler` は剥がしたパスのコピーを受け取る（`http.StripPrefix` 相当。`RawPath` はクリア。元のリクエストは変更しない）。Starlette はどちらも scope の `path`/`root_path` で渡す。
-- **sub-app の定義エラー**: その App 自身の `Build` で報告される（FastAPI と同じ独立性）。親の `Build` からの早期検出は P2-12 の修正で対応する。親の `Startup`/`Shutdown` は sub-app の lifespan を起動しない（Starlette の `Mount` と同じ）。
-- **`Name("")`**: 「名前なし」として扱う（Starlette では `name=""` と `None` が別）。**`Mount("users")`（`/` で始まらない）**: Starlette は assert、Go は Build エラー（CLAUDE.md §3.7）。**`int` convertor に非数値**を `url_path_for` に渡すと、Starlette は `ValueError`、Go は `PathParamError`。
+- **sub-app の定義エラー**: 親の `Build` がマウントされた `*App`（`Host` に渡したものも）を `Build` し、エラーをマウントパス付きで集約する（`mounted app at "/v1/s": ...`。FastAPI は sub-app を独立に扱い、エラーは最初のリクエスト時）。sub-app のルータの後からの登録も親の次の `Build` に反映される。親の `Build` は sub-app を凍結する（以後の `AddMiddleware` は panic）。自分自身へのマウント（直接・間接）は Build エラー。親の `Startup`/`Shutdown` は sub-app の lifespan を起動しない（Starlette の `Mount` と同じ。必要なら呼び出し側が `sub.Startup` を呼ぶ）。リクエストの state は親の lifespan state のコピー。
+- **`Name("")`**: 「名前なし」として扱う（Starlette の `Mount(name="")` は空文字を名前に持つ）。**`Mount("users")`（`/` で始まらない）**: Starlette は assert、Go は Build エラー（CLAUDE.md §3.7）。**`int` convertor に非数値**を `url_path_for` に渡すと、Starlette は `ValueError`、Go は `PathParamError`。
 - **sub-app 内ミドルウェアによるパスの書き換え**: Starlette では `scope["path"]` の書き換えがルーティングに効くが、マウントされた `*App` では最初の Mount で固定した `ci.path` を使うため効かない（マウントされていない App では効く）。対応は P2-08 の後に判断する。
 - **未実装**: `MaxBodySize` の mount への継承（FastAPI の `wrap_app_with_body_limit`）は P5-02。OpenAPI の `servers` / docs の `root_path` は P4。`--root-path` の uvicorn 側は P8-09。
+
+### 4.24 依存グラフ（P3-02。参照: `.ref/fastapi/fastapi/dependencies/utils.py`、`routing.py`）
+- **循環**: FastAPI は依存の循環で無限に再帰する。Go は Build エラー（`dependency cycle: *A -> *B -> *A`。型名の昇順で開始点を決める）。
+- **スコープ規則**: FastAPI の `DependencyScopeError` と同じ規則を、明示スコープ（使用箇所のタグ / `DepScope`、なければ `ProvideScope`）で判定する（FastAPI の `Depends(scope=...)` に相当）。`ProvideValue` / `OverrideValue` は「lifespan は lifespan にだけ依存」の規則の対象外（固定値は解決するものが無い）。`Override` が `ProvideScope` を宣言しなければ置き換え元のスコープを引き継ぐ（Go 固有）。`ProvideScope(ScopeFunction)` を request スコープの cleanup 付きの親の子に付けるとエラー（FastAPI にはプロバイダ単位のスコープが無いので、素の `Depends(f)` では起きない）。
+- **Build 後の Override で再コンパイルが失敗**したとき（スコープ違反など）は、リクエスト時に 500 とログ（FastAPI は request 時に `DependencyScopeError`）。
+- **キャッシュとエラーの重複**: FastAPI と同じく、依存は使用ごとに再帰解決し、キャッシュ済みでもサブ依存のパラメータエラーは使用ごとに報告される（Q-02 の方針）。
