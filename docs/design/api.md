@@ -4,6 +4,7 @@
 - 根拠: CLAUDE.md §3・§5 の初期案をスタブ実装（`go build` / `go vet` / `golangci-lint` が通る）と `examples/` の 6 本のチュートリアル移植で検証した結果。
 - 状態: **確定**（D-028。§11 の C-1・C-2・C-3・C-13 は 2026-12-23 にユーザーが承認、残りは本書の案どおり）。変更する場合は、本書（付録 A を含む）・CLAUDE.md §5 の要点・`examples/` を同時に直し、決定ログに記録する（CLAUDE.md §14）。付録 A は元 CLAUDE.md §5 の本文（PH-09 で移動）。
 - スタブの本体は `panic("…: not implemented (P0-05 API stub)")` である。本書のシグネチャが正であり、実装タスク（P1 以降）はこれに従う。内部の config 構造体などの非公開部分は実装タスクで自由に変えてよい。
+- 公開 API はルートパッケージ `fastapi` だけである。型と関数の定義元は実装パッケージ `core/…` で、ルートはそれを型エイリアスと関数ラッパで再公開する（D-059）。`core/…` は互換性を保証せず、利用者は import しない（D-060）。メソッドとフィールドの godoc は `core/…` のページにある。§2.1 の表の「ファイル」列は定義元のファイルで、現在はすべて `core/` 直下にある（S2 以降に移る先は [`layout.md`](layout.md) §3.2・§7.4）。
 
 ---
 
@@ -13,7 +14,7 @@
 
 | 対象 | 場所 | 結果 |
 |---|---|---|
-| スタブ | `*.go`（ルート）、`schema/`、`security/`、`fastapitest/`、`uvicorn/` | `go build ./... && go vet ./...` が通る。`golangci-lint run` も 0 件 |
+| スタブ | `*.go`（P0-05 当時のルート。現在は `core/…` とルートのファサード）、`schema/`、`security/`、`fastapitest/`、`uvicorn/` | `go build ./... && go vet ./...` が通る。`golangci-lint run` も 0 件 |
 | チュートリアル移植 | `examples/first-steps`、`query-params-str-validations`、`body-multiple-params`、`dependencies-with-yield`、`security-oauth2-jwt`、`bigger-applications` | すべてコンパイルできる。examples は同一モジュール（go.mod なし）で、依存は標準ライブラリのみ |
 | 推論・誤用・統一ハンドラ | セッションの scratchpad（リポジトリ外。コードは §1.5 に要点を載せた） | 下記のとおり |
 
@@ -50,7 +51,7 @@
 ### 1.4 オプション型の分離
 
 - 封印したインタフェース（非公開メソッド）4 種と、複数レベル用の合成インタフェース 3 種でコンパイルが通る（§8）。
-- 誤ったレベルに渡すとコンパイルエラーになることを確認した: `NewRouter(Title(...))`、`New(Prefix(...))`、`Get(..., Prefix(...))`、`IncludeRouter(r, Status(201))`。メッセージは `fastapi.AppOption does not implement fastapi.RouterOption (missing method applyRouter)` の形になる。
+- 誤ったレベルに渡すとコンパイルエラーになることを確認した: `NewRouter(Title(...))`、`New(Prefix(...))`、`Get(..., Prefix(...))`、`IncludeRouter(r, Status(201))`。メッセージは `fastapi.AppOption does not implement fastapi.RouterOption (missing method applyRouter)` の形になる。ルートのファサード化（D-059）の後は、後半が定義元の名前で出る見込みである（`… fastapi.RouterOption value …: fastapi.AppOption does not implement core.RouterOption`。根拠は [`layout.md`](layout.md) §2.1 の検証）。
 - revive の `unexported-return` に当たらない（関数はすべて公開インタフェース型を返す）。
 
 ### 1.5 統一ハンドラ（REST / GraphQL / gRPC）
@@ -88,21 +89,23 @@ grpcx.Unary(svc, "GetItem", getItem)
 
 ## 2. パッケージと公開シンボル
 
+§2.1 のシンボルはすべて `fastapi.` で使う。`core/…` の import パスは公開 API ではない。
+
 ### 2.1 `fastapi`（ルートパッケージ）
 
 | 分類 | シンボル | ファイル |
 |---|---|---|
-| アプリ | `App`、`New`、`(*App).ServeHTTP / Build / Startup / Shutdown / IncludeRouter / AddRoute / AddMiddleware / Webhooks / ClearOverrides / State / Routes / OpenAPIJSON` | `app.go` |
-| マウント・URL 生成 | `(*App).Mount / Host / URLPathFor`、`(*APIRouter).Mount / Host`、`URLPath`、`NoMatchFoundError`、`PathParamError`、`(*Request).RootPath`、`(*WebSocket).RootPath` | `mount.go`、`url_path.go` |
-| ルータ | `APIRouter`、`NewRouter`、`Registrar`、`(*APIRouter).IncludeRouter / Mount / AddRoute` | `router.go` |
-| ルート登録 | `Get`、`Post`、`Put`、`Patch`、`Delete`、`Head`、`Options`、`Trace`、`APIRoute`、`WebSocketRoute` | `routes.go` |
-| DI | `Provide`、`ProvideWithCleanup`、`ProvideValue`、`ProvideSecurity`、`Override`、`OverrideWithCleanup`、`OverrideValue`、`ClearOverride`、`Dep`、`Security`、`Dependency`、`DepOption`、`UseCache`、`DepScope`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`、`Scope`（`ScopeFunction` / `ScopeRequest` / `ScopeLifespan`）、`Cleanup`、`ResolveHook`、`CleanupHook`、`SecurityScheme[T]`、`SecuritySchemeObject`、`SecurityScopes` | `di.go` |
-| オプション | `AppOption`、`RouterOption`、`RouteOption`、`IncludeOption`、`Option`、`GroupOption`、`DocOption` と各オプション関数（§8）、`ResponseSpec`、`RouteContext` | `options.go` |
-| リクエスト | `Request`、`NewRequest`、`HTTPConnection`、`State`、`Address`、`Headers`、`QueryParams`、`KeyValue`、`URL`、`URLReplace`、`FormData`、`FormItem`、`UploadFile`、`UploadFileOption`（`UploadSpoolMax` / `UploadSpoolDir`）、`ErrClientDisconnect`、`ErrStreamConsumed`、`ErrMultipartNotImplemented` | `request.go`、`datastructures.go`、`url.go`、`uploadfile.go` |
-| レスポンス | `Responder`、`ResponderFunc`、`ResponseClassType`、`ResponseClassInfo`、`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`（+ `NewFileResponseFS`、`FileETag` / `FileLastModified` / `IsNotModified` / `NewNotModifiedResponse`）、`EventSourceResponse`、`ServerSentEvent`、`BackgroundError`、ストリーム用アダプタ（`StreamChunks` / `StreamChunksErr` / `StreamReader`（+ `StreamReaderKeepOpen`）/ `StreamChan`）、各 `New…Response`、`CookieOption`（`CookieSecure` / `CookieHTTPOnly` / `CookieSameSite` / `CookiePartitioned`）、`ValidCookieName` | `response.go`、`cookie.go` |
-| 例外 | `HTTPException`、`NewHTTPException`、`WebSocketException`、`NewWebSocketException`、`RequestValidationError`、`WebSocketRequestValidationError`、`ResponseValidationError`、`DependencyScopeError`、`BuildError`、`EndpointContext`、`ExceptionHandler`、`StatusExceptionHandler`、`HTTPExceptionHandler`、`RequestValidationExceptionHandler` | `exceptions.go` |
-| ミドルウェア | `Middleware`（= `func(http.Handler) http.Handler` の別名）、`HTTPMiddleware`、`CallNext` | `middleware.go` |
-| その他 | `BackgroundTasks`、`NewBackgroundTasks`、`LifespanFunc`、`ShutdownFunc`、`WebSocket`、`NewWebSocket`、`WebSocketState`、`WebSocketDisconnect`、`WebSocketMode`（`WebSocketModeText` / `WebSocketModeBinary`）、`IterJSON[T]`、`ErrWebSocketDisconnected` / `ErrWebSocketUsage` / `ErrWebSocketMessageType`、`WebSocketConfig`（`Validate`）、`WebSocketDeflate`、`WithWebSocketConfig`、`AcceptOption`、`AcceptSubprotocol`、`AcceptHeaders`、`AcceptConfig`、`JSONableEncoder`、`Opt[T]`（= `schema.Opt[T]`） | `background.go`、`lifespan.go`、`websocket.go`、`encoders.go` |
+| アプリ | `App`、`New`、`(*App).ServeHTTP / Build / Startup / Shutdown / IncludeRouter / AddRoute / AddMiddleware / Webhooks / ClearOverrides / State / Routes / OpenAPIJSON` | `core/app.go` |
+| マウント・URL 生成 | `(*App).Mount / Host / URLPathFor`、`(*APIRouter).Mount / Host`、`URLPath`、`NoMatchFoundError`、`PathParamError`、`(*Request).RootPath`、`(*WebSocket).RootPath` | `core/mount.go`、`core/url_path.go` |
+| ルータ | `APIRouter`、`NewRouter`、`Registrar`、`(*APIRouter).IncludeRouter / Mount / AddRoute` | `core/router.go` |
+| ルート登録 | `Get`、`Post`、`Put`、`Patch`、`Delete`、`Head`、`Options`、`Trace`、`APIRoute`、`WebSocketRoute` | `core/routes.go` |
+| DI | `Provide`、`ProvideWithCleanup`、`ProvideValue`、`ProvideSecurity`、`Override`、`OverrideWithCleanup`、`OverrideValue`、`ClearOverride`、`Dep`、`Security`、`Dependency`、`DepOption`、`UseCache`、`DepScope`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`、`Scope`（`ScopeFunction` / `ScopeRequest` / `ScopeLifespan`）、`Cleanup`、`ResolveHook`、`CleanupHook`、`SecurityScheme[T]`、`SecuritySchemeObject`、`SecurityScopes` | `core/di.go` |
+| オプション | `AppOption`、`RouterOption`、`RouteOption`、`IncludeOption`、`Option`、`GroupOption`、`DocOption` と各オプション関数（§8）、`ResponseSpec`、`RouteContext` | `core/options.go` |
+| リクエスト | `Request`、`NewRequest`、`HTTPConnection`、`State`、`Address`、`Headers`、`QueryParams`、`KeyValue`、`URL`、`URLReplace`、`FormData`、`FormItem`、`UploadFile`、`UploadFileOption`（`UploadSpoolMax` / `UploadSpoolDir`）、`ErrClientDisconnect`、`ErrStreamConsumed`、`ErrMultipartNotImplemented` | `core/request.go`、`core/datastructures.go`、`core/url.go`、`core/uploadfile.go` |
+| レスポンス | `Responder`、`ResponderFunc`、`ResponseClassType`、`ResponseClassInfo`、`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`（+ `NewFileResponseFS`、`FileETag` / `FileLastModified` / `IsNotModified` / `NewNotModifiedResponse`）、`EventSourceResponse`、`ServerSentEvent`、`BackgroundError`、ストリーム用アダプタ（`StreamChunks` / `StreamChunksErr` / `StreamReader`（+ `StreamReaderKeepOpen`）/ `StreamChan`）、各 `New…Response`、`CookieOption`（`CookieSecure` / `CookieHTTPOnly` / `CookieSameSite` / `CookiePartitioned`）、`ValidCookieName` | `core/response.go`、`core/cookie.go` |
+| 例外 | `HTTPException`、`NewHTTPException`、`WebSocketException`、`NewWebSocketException`、`RequestValidationError`、`WebSocketRequestValidationError`、`ResponseValidationError`、`DependencyScopeError`、`BuildError`、`EndpointContext`、`ExceptionHandler`、`StatusExceptionHandler`、`HTTPExceptionHandler`、`RequestValidationExceptionHandler` | `core/exceptions.go` |
+| ミドルウェア | `Middleware`（= `func(http.Handler) http.Handler` の別名）、`HTTPMiddleware`、`CallNext` | `core/middleware.go` |
+| その他 | `BackgroundTasks`、`NewBackgroundTasks`、`LifespanFunc`、`ShutdownFunc`、`WebSocket`、`NewWebSocket`、`WebSocketState`、`WebSocketDisconnect`、`WebSocketMode`（`WebSocketModeText` / `WebSocketModeBinary`）、`IterJSON[T]`、`ErrWebSocketDisconnected` / `ErrWebSocketUsage` / `ErrWebSocketMessageType`、`WebSocketConfig`（`Validate`）、`WebSocketDeflate`、`WithWebSocketConfig`、`AcceptOption`、`AcceptSubprotocol`、`AcceptHeaders`、`AcceptConfig`、`JSONableEncoder`、`Opt[T]`（= `schema.Opt[T]`） | `core/background.go`、`core/lifespan.go`、`core/websocket.go`、`core/encoders.go` |
 
 ### 2.2 `schema`
 
@@ -375,9 +378,9 @@ JSON Schema をカスタマイズするフック（`schema.JSONSchemaer` / `sche
 - `[]byte` は pydantic の `{"type":"string","format":"binary"}`。FastAPI の `{"type":"string","contentMediaType":"application/octet-stream"}` にするには `WithFastAPIBytes()`。固定幅整数の範囲は既定では出さない（Python の int に範囲はない）。`WithIntegerRanges()` で `minimum` / `maximum` を出す。
 - FastAPI 固有の後処理（数値の float 化、`description` の `\f` 切り詰め、パラメータ最上位の title、`None` の除去、`Schema` モデルのキー順）は `openapi` の段で行う。
 
-### 4.5 リクエストのバインド（P2-06 / P2-07。実装は `bind*.go`）
+### 4.5 リクエストのバインド（P2-06 / P2-07。実装は `core/bind*.go`）
 
-入力 struct の構築は FastAPI の `request_params_to_args` / `request_body_to_args` と同じ規則で行う。期待値は実物の FastAPI から作った golden（`testdata/bind_golden.json.gz`、生成は `testdata/gen_bind_golden.py`。2925 リクエスト）で検証している。
+入力 struct の構築は FastAPI の `request_params_to_args` / `request_body_to_args` と同じ規則で行う。期待値は実物の FastAPI から作った golden（`core/testdata/bind_golden.json.gz`、生成は `core/testdata/gen_bind_golden.py`。2925 リクエスト）で検証している。
 
 - **エラーは集約**し、順序は path → query → header → cookie → body（宣言順）。`missing` の `input` は null（param model のメンバーだけは、モデルの入力 object）。
 - **値の選び方**: query / form は最後の値、header は先頭の値、スライスは全部。form では空文字と空のファイル入力（ファイル名なし・サイズ 0）を「無い」として扱う（必須なら `missing`、そうでなければ既定値）。path / query / header / cookie の値が `""` でも「ある」（form だけが違う）。
@@ -444,7 +447,7 @@ func (a *App) ClearOverrides()
 - **max_concurrency**: `MaxConcurrency(n)` はプロバイダ単位（全ルートで 1 つのセマフォ）。タグの `max_concurrency=N` はフィールド宣言単位（struct 型 + フィールド番号で 1 つ）。FastAPI の「`Depends` オブジェクト単位」に対して、タグの宣言 1 か所が `Annotated` エイリアス 1 つに当たる。
 - **Cleanup の意味論**: `err` は現在のエラー（成功なら nil）。非 nil を返すとそれが現在のエラーを置き換える（例: ドメインエラーを `*HTTPException` に変える）。nil を返しても現在のエラーは変わらない（**エラーを握りつぶせない**）。function スコープは送信前、request スコープは送信後に LIFO で実行する。送信後のクリーンアップのエラーはレスポンスを変えられないのでログに出す。
 
-### 5.2.1 コンパイル済みグラフ（P3-02。実装は `graph.go`）
+### 5.2.1 コンパイル済みグラフ（P3-02。実装は `core/graph.go`）
 
 `App.compileGraph(rr)` はルートごとに依存グラフ `depGraph` を作る（FastAPI の `get_dependant` が作る `Dependant` の木に当たる）。`Build()` は全ルートのグラフを**検査のためにコンパイルして捨てる**（`resolvedRoute.graph` に残るのは Build の検査用の `resolvedRoute` だけで、ディスパッチは自分の `resolvedRoute` を作るので request 経路では使えない）。request 経路はルート計画の組み立てで自分の `rr` に対して `compileGraph(rr)` を呼び、Override の世代（`overrideStore.generation`）が変わったら作り直す。ソルバ（P3-03）は型の解決・タグの読み取り・スコープの判定をリクエストで行わず、このグラフをたどるだけにする。
 
@@ -529,7 +532,7 @@ type ResponderFunc func(w http.ResponseWriter, r *http.Request) error
   - `DeleteCookie(name, path, domain string, opts ...CookieOption)`: `Max-Age=0` と現在時刻の `expires`。既定は `SameSite=lax`。`CookieSecure()` / `CookieHTTPOnly()` / `CookieSameSite(http.SameSite)` / `CookiePartitioned()` で `delete_cookie` のその他の引数を指定する。
 - **レスポンスクラス**は型引数で指定する: `ResponseClass[HTMLResponse]()`。制約 `ResponseClassType` は値レシーバの `ResponseClass() ResponseClassInfo`（メディアタイプと、結果をレスポンスに変える関数）である。利用者定義のクラス（FastAPI のカスタムレスポンスクラス）も同じメソッドを実装すればよい。`ResponseClassInfo` の詳細は P6 で詰める。
 - **ステータスの優先順位**: 注入した `*Response` の `StatusCode`（0 以外）→ `Status(n)` → レスポンスクラスの既定値。1xx / 204 / 205 / 304 はボディを空にする。
-- **実装（P2-08。`pipeline*.go`）**: ルートごとに `routePlan` を Build 時に組み立てる（`Out` の分類、response model、レスポンスクラス、dump オプション）ので、リクエスト時の反射は `bindInput` の分だけ。
+- **実装（P2-08。`core/pipeline*.go`）**: ルートごとに `routePlan` を Build 時に組み立てる（`Out` の分類、response model、レスポンスクラス、dump オプション）ので、リクエスト時の反射は `bindInput` の分だけ。
   - 順序は FastAPI と同じ。本文を 1 回だけ読む → パラメータの束縛（422 / 400 / 413 / 切断はここで決まる）→ ハンドラ → 結果の検証と直列化 → 書き出し → Background。
   - **response model の検証**は 3 通り。`Out` がモデルと同じ型で制約タグ・enum タグ・`Validate` が無ければ検証しない（コストゼロ）。あれば結果を JSON にして decoder に通し直す（`respValidate`。検証用の dump は `schema.ForValidation()` で `omitempty` / `omitzero` を無視して全メンバーを書き、`Opt` の未設定だけ書かない。出力の JSON とは別物で、検証に通ったら出力は従来どおり）。enum 型（`schema.Enum`）も検証の対象で、定義外の値は `ResponseValidationError` になる。`ResponseModel[M]` で `Out` と型が違う（`any`、親モデル、`map`）ときは検証して M の値に変換してから直列化する（`respConvert`。FastAPI のデータフィルタ）。違反は loc が `["response", ...]` の `ResponseValidationError`（500。クライアントにはボディの詳細を出さず、server-error 層が報告する）。
   - response model が無い（`any`）とき、`ResponseModelInclude` などの dump オプションは無視する（FastAPI は `jsonable_encoder(response_content)` だけ）。明示したレスポンスクラスがあるときは、response model の JSON を Python の `json.dumps` の float 書式で書く。
@@ -581,7 +584,7 @@ type DocOption   interface{ AppOption; RouteOption }                            
 ```
 
 - 非公開メソッドで封印しているので、利用者は独自のオプションを作れない（設定構造体を後から自由に変えられる）。
-- 複数レベルで使えるオプションは「その組み合わせの合成インタフェース」を返す。実装は共通設定（`commonConfig`）への関数 1 つを 4 つのメソッドで包む（`options.go` の `commonOption`）。connect-go の `Option`（`ClientOption` + `HandlerOption`）と同じ流儀である。
+- 複数レベルで使えるオプションは「その組み合わせの合成インタフェース」を返す。実装は共通設定（`commonConfig`）への関数 1 つを 4 つのメソッドで包む（`core/options.go` の `commonOption`）。connect-go の `Option`（`ClientOption` + `HandlerOption`）と同じ流儀である。
 - 組み合わせの数を抑えるため、FastAPI にないレベルでも意味が明確なものは全レベルで受ける（`Tags` を app に、`StrictContentType` を include に）。
 
 ### 8.2 一覧

@@ -56,6 +56,8 @@ func main() {
 
 ハンドラの正準シグネチャは `func(ctx context.Context, in In) (Out, error)` です。入力は struct のフィールドとタグで宣言します。`Out` がそのままレスポンスモデルになります。
 
+利用者が import するのは `github.com/shibuiwilliam/fastapi-go`（パッケージ `fastapi`）と、`uvicorn`・`security` などの機能別のサブパッケージです。ルートの `fastapi` は型と関数を `core/` の実装から再公開しています。`core/…` は実装パッケージで、互換性を保証しません。型とメソッドの説明は `core/…` の godoc にありますが、利用するときは `fastapi.` の名前を使います。
+
 ## ドキュメント
 
 | ファイル | 内容 |

@@ -58,10 +58,12 @@ FastAPI Go は、Python の **FastAPI**（とその土台の Starlette・Pydanti
  ─────────────────────────────── ───────────────────────────────────────────────────────
  uvicorn (ASGI server)       →   uvicorn/        net/http.Server ベースのサーバ・CLI・supervisor
  ASGI (scope/receive/send)   →   net/http        http.Handler / ResponseWriter / Hijacker / context
- Starlette (toolkit)         →   internal/routing, fastapi(Request/Response/WebSocket),
+ Starlette (toolkit)         →   core/（Request/WebSocket、レスポンス、データ構造）, internal/routing,
                                  middleware/, staticfiles/, templating/
  Pydantic                    →   schema/         検証・型変換・シリアライズ・JSON Schema
- FastAPI                     →   fastapi (root), openapi/, security/, fastapitest/
+ FastAPI                     →   core/（App、APIRouter、DI、例外）, openapi/, security/, fastapitest/
+                                 （公開名はすべてルート fastapi のファサード。fastapi/__init__.py と同じ役割。
+                                  core/ の内部の分割と internal/ への切り出しは layout.md §3.2 の計画）
  (拡張)                      →   graphql/, grpcx/, telemetry/, settings/, cmd/fastapi-go/
 ```
 
@@ -69,8 +71,14 @@ FastAPI Go は、Python の **FastAPI**（とその土台の Starlette・Pydanti
 
 ```
 fastapi-go/                      module github.com/shibuiwilliam/fastapi-go
-├── *.go                         package fastapi: App, APIRouter, ルート登録, DI, Request/Response,
-│                                例外, encoders, BackgroundTasks, SSE/JSONL, WebSocket API, lifespan
+├── doc.go                       package fastapi: 公開 API のファサード（手書きはパッケージ文書だけ）
+├── app.go di.go requests.go     tools/facadegen が tools/facadegen/api.txt から生成する
+│   responses.go                 型エイリアス・関数ラッパ（DO NOT EDIT）
+├── core/                        実装パッケージ（公開だが互換性は保証しない。利用者は import しない）
+│   ├── *.go                     package core: App, APIRouter, オプション, ルート登録・解決・include・Mount,
+│   │                            Request, WebSocket, パイプライン, lifespan, 例外ハンドラ, Provide/Override,
+│   │                            SSE/JSONL, BackgroundTasks, encoders
+│   └── testdata/                golden（bind・response・mount）と生成スクリプト
 ├── schema/                      Pydantic 相当（公開パッケージ。単体でも使える）
 ├── openapi/                     OpenAPI 3.1 モデル（順序保持）・生成器・Swagger UI/ReDoc
 ├── security/                    APIKey*, HTTPBasic/Bearer/Digest, OAuth2*, OpenIdConnect
@@ -89,11 +97,16 @@ fastapi-go/                      module github.com/shibuiwilliam/fastapi-go
 │   ├── wsproto/                 RFC 6455 / RFC 7692 の実装
 │   ├── multipart/               制限付きストリーミング form パーサ
 │   ├── jsonx/                   JSON コーデック抽象・順序付きオブジェクト
+│   ├── urlx/                    URL（分割と結合）
+│   ├── respx/                   Cookie・quote などの部品
+│   ├── srverr/                  server error（panic の回収）の部品
+│   ├── afterresp/               送信後の処理（BackgroundTasks、cleanup）
 │   └── exitstack/               LIFO クリーンアップスタック
 ├── cmd/fastapi-go/              CLI: dev / run / openapi / proto / sdl / new
 ├── examples/                    公式チュートリアル各ページの移植（1 ページ 1 ディレクトリ）
 ├── compat/                      Python FastAPI との差分テストハーネス（開発専用）
 ├── docs/                        design/, reference/, harness/, compat.md（意図的な非互換の一覧）
+├── tools/facadegen/             ルートのファサードの生成器（api.txt から生成。公開面は surface.txt）
 ├── tools/harness/               開発ハーネスの CLI（stdlib のみ。§16）
 ├── scripts/harness              ハーネス CLI のラッパー（ビルドをキャッシュする）
 ├── .claude/                     agents/（fa-*）, skills/, workflows/, settings.json（§16）
@@ -101,7 +114,7 @@ fastapi-go/                      module github.com/shibuiwilliam/fastapi-go
 └── .ref/                        参照実装の clone（gitignore）
 ```
 
-Starlette 層は独立パッケージにしない。Go では `net/http` が Starlette の多くを担うので、ルートパッケージと `internal/routing`・`middleware/` に統合する。
+公開名はすべて `fastapi.*` で、Starlette 層を利用者向けの別パッケージにはしない。Go では `net/http` が Starlette の多くを担う。実装は現在 `core/` に置き、ルートはそれを再公開するファサードにする（D-059・D-060）。`core/` は今後 `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` と `internal/` のエンジン部分に分ける計画で、配置と段階は [`layout.md`](layout.md) §3・§5 にある。
 
 ### 4.3 リクエストの流れ
 

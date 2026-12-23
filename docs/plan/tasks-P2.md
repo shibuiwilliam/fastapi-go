@@ -141,6 +141,6 @@
 - [ ] **P2-25** ルートの整理 S6（任意）: `internal/dispatch` を切り出す — deps: P2-22 — agent: `impl`
   - 内容: `dispatch.go`・`url_path.go` を移す。`core` がまだ大きいと感じたときだけ行う。**排他**。
   - DoD: P2-20 と同じ。
-- [ ] **P2-26** ルートの整理: 文書の追従 — deps: P2-20 — agent: `docs`
+- [x] **P2-26** ルートの整理: 文書の追従 — deps: P2-20 — agent: `docs`（2026-12-23 完了。S1 時点のパスで追従。S2 以降の移動に合わせた api.md の定義元列の更新は各段階で）
   - 内容: `docs/design/layout.md` §7 の差分を反映する（architecture.md §4、api.md の冒頭と §2.1 のファイル参照、compat.md、docs/README.md の索引、README.md）。CLAUDE.md はオーケストレータが直した。以降の段階でも api.md の定義元の列を追従させる。
   - DoD: 文書内のファイル名・パッケージ名の参照が実際のレイアウトと一致する。

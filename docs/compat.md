@@ -429,7 +429,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **`HTTPException` の既定 detail**は Python の `http.HTTPStatus` の phrase（413 `Content Too Large`、414、416、418 `I'm a Teapot`、422 `Unprocessable Content` は net/http と異なる）。
 - **413**: 暫定で `{"detail":"Content Too Large"}`。本実装は P5-02。
 - **`response_model` のオプション**（include / exclude / exclude_*）は、response model が無いときは無視される（FastAPI と同じ）。
-- **本文が UTF-16 の BOM で始まる JSON**: Python は UTF-16 と判定して 422 `json_invalid`、Go は 400（`bind_body.go` の対応が必要。followup）。
+- **本文が UTF-16 の BOM で始まる JSON**: Python は UTF-16 と判定して 422 `json_invalid`、Go は 400（`core/bind_body.go` の対応が必要。followup）。
 - **`iter.Seq` の結果**は未実装（P5-06）。現状は 500 とエラー報告。
 - **`App.Shutdown` の順序**（P2-08 のレビュー対応）: 実行中の Background タスクの完了を待ってから lifespan の shutdown を実行する（uvicorn と同じ）。`Shutdown` の ctx の期限が来たらタスクを取り消す。
 - **Enum 型の検証**: 結果が enum の定義外の値なら `ResponseValidationError`（500）。FastAPI はモデルのインスタンスを再検証しないが、Go の型は構築時に検証されないのでその分を補う。

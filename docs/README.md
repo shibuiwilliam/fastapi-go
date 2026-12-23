@@ -28,6 +28,7 @@ FastAPI Go のドキュメントの入口である。**いつ・何を読むか*
 | 対象（主なタスク） | 必読 | 必要に応じて |
 |---|---|---|
 | 公開 API の設計・変更 | `design/api.md`（本文と付録 A）、`CLAUDE.md` §3・§14 | `design/architecture.md` §6 |
+| パッケージ構成・ファイルの置き場所（全タスク） | `design/layout.md` §3.2・§3.6 | `design/layout.md` §2.4・§4（公開 API や層間の受け渡しを足すとき） |
 | `internal/reflectx`（タグ解析・名前変換。P1-01、P1-02） | `design/api.md` §3・§4、`reference/fastapi-core.md` §3・§4 | `reference/fastapi-openapi-security-starlette.md` §A（`get_openapi_path` の operationId） |
 | `schema/`: 型変換・検証・エラー文言（P1-03〜P1-06） | `reference/pydantic.md` §0.3（タスク別の参照先）・§1〜§3、`design/api.md` §2.2・§4 | `reference/pydantic.md` §5（未確定事項） |
 | `schema/`: JSON Schema と命名（P1-07、P1-14） | `reference/pydantic.md` §4、`design/api.md` §4 | `design/schema-naming.md`（P1-14 で作成） |
@@ -101,6 +102,7 @@ FastAPI Go のドキュメントの入口である。**いつ・何を読むか*
 | [`harness/design.md`](harness/design.md) | 開発ハーネスの原則、構成、エージェント定義、パイプライン、CLI、フック、スキル、権限、記録、品質 | §16.1〜§16.5、§16.7〜§16.11 |
 | 本書（`README.md`） | 索引、参照実装と調査ノートの一覧 | §2（後半） |
 | [`design/doc-structure.md`](design/doc-structure.md) | 文書構造の設計、保守の規則、PLAN.md の分割仕様（PH-13） | — |
+| [`design/layout.md`](design/layout.md) | リポジトリ構成とルートパッケージの分割（ルートはファサード、実装は `core/`、エンジン部分は `internal/`）、依存の層、移行の段階（P2-18 の改訂版） | — |
 | [`design/README.md`](design/README.md) | 設計文書の目次 | — |
 | [`compat.md`](compat.md) | 公式ドキュメントの互換マトリクスと、意図的な非互換の一覧 | — |
 | `reference/*.md` | 参照実装の調査ノート（§2 を参照） | — |
