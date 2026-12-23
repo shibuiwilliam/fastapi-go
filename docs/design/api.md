@@ -105,7 +105,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 
 ### 2.2 `schema`
 
-`Opt[T]`（`Some` / `Null` / `IsSet` / `IsNull` / `Get` / `IsZero` / JSON）、`Loc`、`ErrorDetail`、`ValidationError`、`NewValidationError`、`CustomError`、`NewCustomError`、`Validator`、`Enum`、`Mode`（`ModeValidation` / `ModeSerialization`）、`DumpOption`（`ExcludeUnset` / `ExcludeDefaults` / `ExcludeNone` / `Include` / `Exclude`）、`TypeAdapter[T]`（`NewTypeAdapter` / `Validate` / `ValidateJSON` / `DumpJSON` / `JSONSchema`）。
+`Opt[T]`（`Some` / `Null` / `IsSet` / `IsNull` / `Get` / `IsZero` / JSON）、`Loc`、`ErrorDetail`、`ValidationError`、`NewValidationError`、`CustomError`、`NewCustomError`、`Validator`、`Enum`、`Mode`（`ModeValidation` / `ModeSerialization`）、`DumpOption`（`ExcludeUnset` / `ExcludeDefaults` / `ExcludeNone` / `Include` / `Exclude`）、`TypeAdapter[T]`（`NewTypeAdapter` / `Validate` / `ValidateJSON` / `DumpJSON` / `JSONSchema`）、デコーダ（P1-04: `(*Type).Decoder` / `Decoder` / `(*Decoder).Decode` / `ParseJSON` / `JSONParseError`）。
 
 - `Opt[T]` は `IsZero` を持つので、`json:"x,omitzero"`（Go 1.24 以降）で未設定を省ける。
 - **型モデル（P1-02）**:

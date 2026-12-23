@@ -1,0 +1,614 @@
+package schema
+
+import (
+	"errors"
+	"fmt"
+	"math/big"
+	"reflect"
+	"sync/atomic"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
+	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
+)
+
+// This file is the JSON decoder (P1-04): it validates a tree of Python-like
+// values (see decode_input.go) against a compiled Type and stores the result in a
+// Go value, collecting every error instead of stopping at the first. The rules
+// are those of pydantic-core's validate_python in lax mode with
+// from_attributes=True, which is how FastAPI validates a body (decision D-025,
+// docs/reference/pydantic.md 0.2 and 3). The golden file
+// testdata/decode_golden.json.gz records what real pydantic does.
+//
+// It is a two-pass design: the parser builds the value tree, then the decoders
+// (one per Type node, built once by decoders) walk it and assign to the Go value.
+// A fused single pass is a later optimisation (P13-02).
+
+// Decoder validates input values and stores them in Go values of one Type
+// (pydantic: the validator of a TypeAdapter). Build it once with (*Type).Decoder;
+// it is immutable and safe for concurrent use.
+type Decoder struct {
+	t *Type
+	d *decoder
+}
+
+// Decoder returns the decoder of t. It builds, once per node, the decoders of t
+// and of every type reachable from it, converts the default tags of the models and
+// checks them, and reports definition mistakes (a default that does not validate)
+// as an error. A Type from Compile or CompileField can be used.
+func (t *Type) Decoder() (*Decoder, error) {
+	d, err := decoders.Build(t)
+	if err != nil {
+		return nil, err
+	}
+	if !d.checked.Load() {
+		markRecursive(d)
+		if err := d.checkDefaults(map[*decoder]bool{}); err != nil {
+			return nil, err
+		}
+	}
+	return &Decoder{t: t, d: d}, nil
+}
+
+// Type returns the type the decoder validates.
+func (d *Decoder) Type() *Type { return d.t }
+
+// Decode validates input and stores it in dst, which must be settable and of type
+// Type().GoType (a field, an element of a slice, or reflect.New(t).Elem()). It
+// returns every validation error, in pydantic's order, with Loc starting with loc
+// (pydantic: the loc prefix FastAPI adds, such as "body"); nil means success.
+// input is a value tree as described in decode_input.go. dst is unspecified when
+// errors are returned.
+//
+// The rules are pydantic's lax Python-mode rules (docs/reference/pydantic.md 3):
+// an int field takes 1, 1.0, "1" and true; a str field takes only strings; a model
+// takes only an object (model_attributes_type otherwise, decision D-025); a
+// missing field is "missing" with the whole object as input; unknown fields are
+// ignored, or extra_forbidden with `extra:"forbid"`.
+func (d *Decoder) Decode(dst reflect.Value, input any, loc Loc) []ErrorDetail {
+	st := decState{prefix: loc}
+	d.d.decode(&st, dst, input)
+	return st.errs
+}
+
+// ---------------------------------------------------------------------------
+// state and errors
+
+// locItem is one element of the location stack: a field name, a key or an index.
+type locItem struct {
+	name  string
+	idx   int
+	isIdx bool
+}
+
+// decState is the state of one Decode call.
+type decState struct {
+	prefix Loc
+	stack  []locItem
+	errs   []ErrorDetail
+	rec    int // nesting of recursive nodes (see recursionLimit)
+}
+
+func (st *decState) push(name string) { st.stack = append(st.stack, locItem{name: name}) }
+func (st *decState) pushIdx(i int)    { st.stack = append(st.stack, locItem{idx: i, isIdx: true}) }
+func (st *decState) pop()             { st.stack = st.stack[:len(st.stack)-1] }
+
+// loc returns the current location as a new Loc.
+func (st *decState) loc() Loc {
+	l := make(Loc, 0, len(st.prefix)+len(st.stack)+1)
+	l = append(l, st.prefix...)
+	for _, it := range st.stack {
+		if it.isIdx {
+			l = append(l, it.idx)
+		} else {
+			l = append(l, it.name)
+		}
+	}
+	return l
+}
+
+// add records an error of the catalog at the current location.
+func (st *decState) add(typ string, input any, kv ...any) {
+	e := errDetail(typ, input, kv...)
+	e.Loc = st.loc()
+	st.errs = append(st.errs, *e)
+}
+
+// addAt records an error one level below the current location.
+func (st *decState) addAt(name string, typ string, input any, kv ...any) {
+	st.push(name)
+	st.add(typ, input, kv...)
+	st.pop()
+}
+
+// addIdx records an error at index i below the current location.
+func (st *decState) addIdx(i int, typ string, input any, kv ...any) {
+	st.pushIdx(i)
+	st.add(typ, input, kv...)
+	st.pop()
+}
+
+// addDetail records an error produced by a converter (empty Loc) at the current
+// location followed by the extra location items.
+func (st *decState) addDetail(e *ErrorDetail, extra ...any) {
+	l := st.loc()
+	l = append(l, extra...)
+	e.Loc = append(l, e.Loc...)
+	st.errs = append(st.errs, *e)
+}
+
+// ---------------------------------------------------------------------------
+// the decoder of a node
+
+// decodeMode says how a node is decoded.
+type decodeMode uint8
+
+const (
+	modeKind    decodeMode = iota // by the node's Kind
+	modeLiteral                   // an `enum` tag (Literal)
+	modeJSON                      // the type implements json.Unmarshaler
+)
+
+// decoder is the compiled decoder of one Type node (the artifact of StageDecode).
+type decoder struct {
+	t    *Type
+	kind Kind
+	mode decodeMode
+
+	elem *decoder // pointer, Opt, slice, array, map value
+	key  *decoder // map key
+
+	fields []decField // struct
+	forbid bool       // extra:"forbid"
+
+	validate bool // the type implements Validator
+
+	checked   atomic.Bool // defaults verified
+	recursive atomic.Bool // the node is where a recursive type refers back to itself (see markRecursive)
+}
+
+// decField is a struct member of a decoder.
+type decField struct {
+	f        *Field
+	name     string
+	d        *decoder
+	required bool
+	def      defaultMode
+	defVal   reflect.Value // an immutable scalar default, converted once
+	defTree  any           // the input a default is decoded from, once per use
+	defText  string
+}
+
+type defaultMode uint8
+
+const (
+	noDefault  defaultMode = iota
+	defScalar              // defVal holds the value
+	defDecoded             // defTree is decoded afresh for every use (slices, maps, structs ...)
+)
+
+var decoders = NewBuilder(StageDecode, func(s *Session[decoder], t *Type, out *decoder) error {
+	out.t, out.kind = t, t.Kind
+	out.validate = t.Hooks.Validate
+	switch {
+	case t.Literal != nil:
+		out.mode = modeLiteral
+		return nil
+	case t.Hooks.JSONUnmarshal && jsonHookKind(t.Kind):
+		out.mode = modeJSON
+		return nil
+	}
+	switch t.Kind {
+	case KindPtr, KindOpt, KindSlice, KindArray:
+		e, err := s.Build(t.Elem)
+		if err != nil {
+			return err
+		}
+		out.elem = e
+	case KindMap:
+		k, err := s.Build(t.Key)
+		if err != nil {
+			return err
+		}
+		e, err := s.Build(t.Elem)
+		if err != nil {
+			return err
+		}
+		out.key, out.elem = k, e
+	case KindStruct:
+		out.forbid = t.Config.Extra == reflectx.ExtraForbid
+		out.fields = make([]decField, len(t.Fields))
+		var errs []error
+		for i, f := range t.Fields {
+			fd, err := s.Build(f.Type)
+			if err != nil {
+				return err
+			}
+			df := decField{f: f, name: f.Name, d: fd, required: f.Required}
+			if f.Meta.Default != nil {
+				if err := df.buildDefault(t, f); err != nil {
+					errs = append(errs, err)
+				}
+			}
+			out.fields[i] = df
+		}
+		return errors.Join(errs...)
+	}
+	return nil
+})
+
+// jsonHookKind reports the kinds whose json.Unmarshaler is honoured: user types.
+// The kinds with a built-in meaning (time.Time, UUID, enums, any ...) are decoded
+// by their own rules.
+func jsonHookKind(k Kind) bool {
+	switch k {
+	case KindBool, KindInt, KindUint, KindFloat, KindString, KindBytes, KindText,
+		KindSlice, KindArray, KindMap, KindStruct:
+		return true
+	}
+	return false
+}
+
+// buildDefault converts the default tag of a member. An immutable scalar is
+// converted now; anything else keeps an input tree that is decoded for each use,
+// so that no two decoded values share a slice, map or pointer.
+func (df *decField) buildDefault(owner *Type, f *Field) error {
+	text := *f.Meta.Default
+	df.defText = text
+	fail := func(err error) error {
+		return &CompileError{GoType: owner.GoType, Field: f.GoName, Err: fmt.Errorf("invalid default %q: %v", text, err)}
+	}
+	if compositeKind(f.Type) {
+		tree, err := jsonx.Parse([]byte(text))
+		if err != nil {
+			return fail(err)
+		}
+		df.def, df.defTree = defDecoded, tree
+		return nil
+	}
+	if immutableKind(f.Type.Kind) {
+		v := reflect.New(f.Type.GoType).Elem()
+		if e := f.Type.setString(v, text); e != nil {
+			return fail(errors.New(e.Msg))
+		}
+		df.def, df.defVal = defScalar, v
+		return nil
+	}
+	df.def, df.defTree = defDecoded, text // a pointer, Opt, any or custom scalar: decoded from the text
+	return nil
+}
+
+// compositeKind reports whether a default of the type is JSON: slices, arrays, maps,
+// structs and any (json.RawMessage too), also behind pointers and Opt.
+func compositeKind(t *Type) bool {
+	for t.Kind == KindPtr || t.Kind == KindOpt {
+		t = t.Elem
+	}
+	if t.Literal != nil {
+		// a numeric or bool Literal is written as a JSON number or bool: the text "1"
+		// is a str to setString and never matches Literal[1]
+		return t.Kind != KindString
+	}
+	switch t.Kind {
+	case KindSlice, KindArray, KindMap, KindStruct, KindAny:
+		return true
+	}
+	return false
+}
+
+func immutableKind(k Kind) bool {
+	switch k {
+	case KindBool, KindInt, KindUint, KindFloat, KindString, KindTime, KindDuration, KindUUID,
+		KindIP, KindPrefix, KindEnum:
+		return true
+	}
+	return false
+}
+
+// checkDefaults decodes every composite default once (the decoders are complete
+// now), so that a default that does not validate is reported when the decoder is
+// built, not on a request.
+func (d *decoder) checkDefaults(seen map[*decoder]bool) error {
+	if d == nil || seen[d] || d.checked.Load() {
+		return nil
+	}
+	seen[d] = true
+	var errs []error
+	for i := range d.fields {
+		df := &d.fields[i]
+		if df.def == defDecoded {
+			st := decState{}
+			dst := reflect.New(df.f.Type.GoType).Elem()
+			df.d.decode(&st, dst, df.defTree)
+			if len(st.errs) > 0 {
+				errs = append(errs, &CompileError{GoType: d.t.GoType, Field: df.f.GoName,
+					Err: fmt.Errorf("invalid default %q: %v", df.defText, NewValidationError(st.errs...))})
+			}
+		}
+		if err := df.d.checkDefaults(seen); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	for _, c := range []*decoder{d.elem, d.key} {
+		if err := c.checkDefaults(seen); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	d.checked.Store(true)
+	return nil
+}
+
+// decode validates in and stores it in dst.
+func (d *decoder) decode(st *decState, dst reflect.Value, in any) {
+	in = canon(in)
+	if d.recursive.Load() {
+		if st.rec >= recursionLimit {
+			st.addRecursion(in)
+			return
+		}
+		st.rec++
+		defer func() { st.rec-- }()
+	}
+	before := len(st.errs)
+	switch d.mode {
+	case modeLiteral:
+		d.decodeLiteral(st, dst, in)
+	case modeJSON:
+		d.decodeJSON(st, dst, in)
+	default:
+		d.decodeKind(st, dst, in)
+	}
+	if len(st.errs) != before {
+		return
+	}
+	// P1-05: the constraint checks of d.t.Constraints (gt, ge, min_length, pattern,
+	// ...) run here, on the converted value, before the Validate hook.
+	if d.validate {
+		d.runValidate(st, dst, in)
+	}
+}
+
+func (d *decoder) decodeKind(st *decState, dst reflect.Value, in any) {
+	switch d.kind {
+	case KindPtr:
+		if in == nil {
+			dst.SetZero()
+			return
+		}
+		p := reflect.New(d.t.Elem.GoType)
+		d.elem.decode(st, p.Elem(), in)
+		dst.Set(p)
+	case KindOpt:
+		acc, ok := optAccess(dst)
+		if !ok {
+			st.add("model_attributes_type", in)
+			return
+		}
+		if in == nil {
+			acc.optSetState(optNull)
+			return
+		}
+		acc.optSetState(optValue)
+		d.elem.decode(st, reflect.ValueOf(acc.optValuePtr()).Elem(), in)
+	case KindStruct:
+		d.decodeStruct(st, dst, in)
+	case KindSlice:
+		d.decodeSlice(st, dst, in)
+	case KindArray:
+		d.decodeArray(st, dst, in)
+	case KindMap:
+		d.decodeMap(st, dst, in)
+	case KindAny:
+		d.decodeAny(st, dst, in)
+	default:
+		d.decodeScalar(st, dst, in)
+	}
+}
+
+func (d *decoder) decodeStruct(st *decState, dst reflect.Value, in any) {
+	dv, ok := dictOf(in)
+	if !ok {
+		// from_attributes=True: a model given anything but a dict is
+		// model_attributes_type, never model_type (decision D-025)
+		st.add("model_attributes_type", in)
+		return
+	}
+	for i := range d.fields {
+		df := &d.fields[i]
+		v, present := dv.get(df.name)
+		if !present {
+			switch {
+			case df.def != noDefault:
+				if fv, ok := df.f.Value(dst, true); ok {
+					df.applyDefault(st, fv)
+				}
+			case df.required:
+				st.addAt(df.name, "missing", in)
+			}
+			continue
+		}
+		fv, ok := df.f.Value(dst, true)
+		if !ok {
+			continue
+		}
+		st.push(df.name)
+		df.d.decode(st, fv, v)
+		st.pop()
+	}
+	if d.forbid {
+		dv.each(func(k string, v any) {
+			if d.t.FieldByName(k) == nil {
+				st.addAt(k, "extra_forbidden", v)
+			}
+		})
+	}
+}
+
+// applyDefault stores the default of a member that is absent from the input.
+func (df *decField) applyDefault(st *decState, fv reflect.Value) {
+	if df.def == defScalar {
+		fv.Set(df.defVal)
+		return
+	}
+	// A default was checked when the decoder was built, so this does not fail; an
+	// error would be a bug, and is recorded rather than lost.
+	df.d.decode(st, fv, df.defTree)
+}
+
+func (d *decoder) decodeSlice(st *decState, dst reflect.Value, in any) {
+	list, ok := in.([]any)
+	if !ok {
+		st.add("list_type", in)
+		return
+	}
+	out := reflect.MakeSlice(d.t.GoType, len(list), len(list))
+	for i, v := range list {
+		st.pushIdx(i)
+		d.elem.decode(st, out.Index(i), v)
+		st.pop()
+	}
+	dst.Set(out)
+}
+
+func (d *decoder) decodeArray(st *decState, dst reflect.Value, in any) {
+	list, ok := in.([]any)
+	if !ok {
+		st.add("tuple_type", in)
+		return
+	}
+	n := d.t.Len
+	if len(list) > n {
+		// pydantic checks the length of a fixed tuple before its items
+		st.add("too_long", list, "field_type", "Tuple", "max_length", n, "actual_length", len(list))
+		return
+	}
+	out := reflect.New(d.t.GoType).Elem()
+	for i := 0; i < n; i++ {
+		if i >= len(list) {
+			st.addIdx(i, "missing", list)
+			continue
+		}
+		st.pushIdx(i)
+		d.elem.decode(st, out.Index(i), list[i])
+		st.pop()
+	}
+	dst.Set(out)
+}
+
+func (d *decoder) decodeMap(st *decState, dst reflect.Value, in any) {
+	dv, ok := dictOf(in)
+	if !ok {
+		st.add("dict_type", in)
+		return
+	}
+	out := reflect.MakeMapWithSize(d.t.GoType, dv.len())
+	kt, vt := d.t.GoType.Key(), d.t.GoType.Elem()
+	dv.each(func(k string, v any) {
+		kv := reflect.New(kt).Elem()
+		failed := false
+		if e := d.key.t.setString(kv, k); e != nil {
+			// a key error is located at (key, "[key]"); the value is validated all the same
+			st.addDetail(e, k, "[key]")
+			failed = true
+		}
+		vv := reflect.New(vt).Elem()
+		before := len(st.errs)
+		st.push(k)
+		d.elem.decode(st, vv, v)
+		st.pop()
+		if !failed && len(st.errs) == before {
+			out.SetMapIndex(kv, vv)
+		}
+	})
+	dst.Set(out)
+}
+
+func (d *decoder) decodeAny(st *decState, dst reflect.Value, in any) {
+	if dst.Kind() != reflect.Interface { // json.RawMessage
+		b, err := jsonx.Marshal(in)
+		if err != nil {
+			st.add("value_error", in, "error", err)
+			return
+		}
+		dst.SetBytes(b)
+		return
+	}
+	v, err := plainValue(in, 0)
+	if err != nil {
+		st.add("recursion_depth_exceeded", nil)
+		return
+	}
+	if v == nil {
+		dst.SetZero()
+		return
+	}
+	dst.Set(reflect.ValueOf(v))
+}
+
+// decodeJSON decodes into a type that implements json.Unmarshaler: the value tree
+// is written as JSON and handed to UnmarshalJSON. An error is a value_error. The
+// method runs on a fresh value, so dst is untouched on failure.
+func (d *decoder) decodeJSON(st *decState, dst reflect.Value, in any) {
+	b, err := jsonx.Marshal(in)
+	if err != nil {
+		st.add("value_error", in, "error", err)
+		return
+	}
+	tmp := reflect.New(d.t.GoType)
+	um, ok := tmp.Interface().(interface{ UnmarshalJSON([]byte) error })
+	if !ok {
+		st.add("model_attributes_type", in)
+		return
+	}
+	if err := um.UnmarshalJSON(b); err != nil {
+		st.add("value_error", in, "error", err)
+		return
+	}
+	dst.Set(tmp.Elem())
+}
+
+// runValidate calls the Validate method of the decoded value (pydantic:
+// model_validator(mode="after") / AfterValidator) and records its error:
+//   - *ValidationError: its errors, located below the current location;
+//   - *CustomError: an error of that type and message;
+//   - any other error: value_error, "Value error, <msg>".
+//
+// The input of the error is the input of the value, as pydantic does for an after
+// validator. (P1-06 owns the full semantics; this is the call point.)
+func (d *decoder) runValidate(st *decState, dst reflect.Value, in any) {
+	if !dst.CanAddr() {
+		return
+	}
+	v, ok := dst.Addr().Interface().(Validator)
+	if !ok {
+		return
+	}
+	err := v.Validate()
+	if err == nil {
+		return
+	}
+	var ve *ValidationError
+	var ce *CustomError
+	switch {
+	case errors.As(err, &ve):
+		for _, e := range ve.Errors() {
+			l := st.loc()
+			e.Loc = append(l, e.Loc...)
+			st.errs = append(st.errs, e)
+		}
+	case errors.As(err, &ce):
+		e := ErrorDetail{Type: ce.Type, Loc: st.loc(), Msg: ce.Error(), Input: in, Ctx: ce.Ctx}
+		st.errs = append(st.errs, e)
+	default:
+		st.add("value_error", in, "error", err)
+	}
+}
+
+// bigToFloat converts a big integer the way Python's float(int) does; ok is false
+// when it overflows float64.
+func bigToFloat(b *big.Int) (float64, bool) {
+	f, _ := new(big.Float).SetInt(b).Float64()
+	return f, !(f > 1.7976931348623157e308 || f < -1.7976931348623157e308)
+}

@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"bytes"
 	"reflect"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
@@ -54,8 +55,22 @@ func (o Opt[T]) MarshalJSON() ([]byte, error) {
 	return jsonx.Marshal(o.value)
 }
 
-// UnmarshalJSON implements json.Unmarshaler.
-func (o *Opt[T]) UnmarshalJSON(data []byte) error { panic(notImplemented) }
+// UnmarshalJSON implements json.Unmarshaler: null makes the Opt null, anything
+// else a value decoded into T with encoding/json. A field that is absent from the
+// JSON is never visited, so it stays unset. (The schema decoder handles Opt itself
+// and does not call this.)
+func (o *Opt[T]) UnmarshalJSON(data []byte) error {
+	if string(bytes.TrimSpace(data)) == "null" {
+		o.optSetState(optNull)
+		return nil
+	}
+	var v T
+	if err := jsonx.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	o.value, o.state = v, optValue
+	return nil
+}
 
 // optAccessor lets the decoder and the serializer read and write an Opt[T]
 // through reflection, which cannot reach its unexported fields. Use optAccess to

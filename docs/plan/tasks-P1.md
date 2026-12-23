@@ -26,7 +26,7 @@
     - path / query / header / cookie / form の文字列を対象の型へ変換する。Pydantic の lax 規則に従う（例: bool は `true/1/yes/on/t/y` などを受け付ける）。
     - 失敗時のエラー型は `int_parsing`、`bool_parsing`、`float_parsing`、`uuid_parsing`、`datetime_parsing` など。
   - DoD: pydantic-core の規則表と一致するテーブルテストが通る。
-- [ ] **P1-04** `schema`: JSON デコードとエラー集約 — deps: P1-02 — agent: `impl`
+- [x] **P1-04** `schema`: JSON デコードとエラー集約 — deps: P1-02 — agent: `impl`（2026-12-23 完了。実物の pydantic と約 8300 件で一致。union の Kind は無い（設計課題）。制約検証の差し込み点は P1-05、Validate フックは P1-06）
   - 内容:
     - JSON から対象の型へデコードする。エラーは fail-fast にせず全件集める。
     - loc 配列（`["body","items",0,"price"]`）を作る。

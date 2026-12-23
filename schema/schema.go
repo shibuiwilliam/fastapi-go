@@ -1,5 +1,10 @@
 package schema
 
+import (
+	"reflect"
+	"sync"
+)
+
 // Validator is implemented by models and named types that validate themselves
 // after decoding (pydantic: model_validator(mode="after") and AfterValidator).
 // A plain error becomes a value_error ("Value error, <msg>"); a *CustomError
@@ -72,22 +77,64 @@ func Exclude(fields ...string) DumpOption {
 // TypeAdapter validates, serializes and describes values of T (pydantic:
 // TypeAdapter). It is compiled once and safe for concurrent use.
 type TypeAdapter[T any] struct {
-	_ [0]T
+	t   *Type
+	dec *Decoder
+
+	encOnce sync.Once
+	enc     *Encoder[T]
+	encErr  error
 }
 
-// NewTypeAdapter compiles T. It reports malformed tags and unsupported types.
-func NewTypeAdapter[T any]() (*TypeAdapter[T], error) { panic(notImplemented) }
+// NewTypeAdapter compiles T and builds its decoder. It reports malformed tags,
+// unsupported types and defaults that do not validate. The serializer is built on
+// first use, so a type that can be validated but not serialized is not rejected here.
+func NewTypeAdapter[T any]() (*TypeAdapter[T], error) {
+	t, err := Compile(reflect.TypeFor[T]())
+	if err != nil {
+		return nil, err
+	}
+	dec, err := t.Decoder()
+	if err != nil {
+		return nil, err
+	}
+	return &TypeAdapter[T]{t: t, dec: dec}, nil
+}
 
 // Validate validates a Go value decoded from JSON or built from request data
-// (pydantic: validate_python, lax mode).
-func (a *TypeAdapter[T]) Validate(input any) (T, error) { panic(notImplemented) }
+// (pydantic: validate_python, lax mode, from_attributes=True). input is a value
+// tree: nil, bool, string, int64 or *big.Int, float64, []any, map[string]any or
+// *jsonx.Object; other Go numbers, typed slices and maps with string keys are
+// converted. The error is a *ValidationError holding every error found.
+func (a *TypeAdapter[T]) Validate(input any) (T, error) {
+	var out T
+	if errs := a.dec.Decode(reflect.ValueOf(&out).Elem(), input, nil); len(errs) > 0 {
+		var zero T
+		return zero, NewValidationError(errs...)
+	}
+	return out, nil
+}
 
-// ValidateJSON parses and validates JSON (pydantic: validate_json).
-func (a *TypeAdapter[T]) ValidateJSON(data []byte) (T, error) { panic(notImplemented) }
+// ValidateJSON parses and validates JSON the way FastAPI validates a body:
+// json.loads, then validate_python. Malformed JSON is a *ValidationError with one
+// json_invalid error (loc is the character position, see ParseJSON); input that
+// json.loads rejects in another way is a *JSONParseError. (pydantic's own
+// validate_json reports parse errors differently; FastAPI does not use it.)
+func (a *TypeAdapter[T]) ValidateJSON(data []byte) (T, error) {
+	v, err := ParseJSON(data)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return a.Validate(v)
+}
 
-// DumpJSON serializes v (pydantic: dump_json).
+// DumpJSON serializes v (pydantic: dump_json), with the Encoder of T.
 func (a *TypeAdapter[T]) DumpJSON(v T, opts ...DumpOption) ([]byte, error) {
-	panic(notImplemented)
+	a.encOnce.Do(func() { a.enc, a.encErr = NewEncoder[T]() })
+	if a.encErr != nil {
+		return nil, a.encErr
+	}
+	return a.enc.Dump(v, opts...)
 }
 
 // JSONSchema returns the JSON Schema of T as ordered JSON (pydantic:

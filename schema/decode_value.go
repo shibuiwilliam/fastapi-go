@@ -1,0 +1,525 @@
+package schema
+
+import (
+	"math"
+	"math/big"
+	"net/netip"
+	"reflect"
+	"unicode/utf8"
+)
+
+// This file converts the scalar values of a JSON body (bool, int, float, str) to
+// Go scalars with pydantic's lax rules for a Python value (docs/reference/pydantic.md
+// 3). A str input is converted exactly as a str from a path or query parameter, by
+// Type.setString (lax.go); the other inputs are handled here.
+
+// decodeScalar validates in against a scalar kind and stores it in dst.
+func (d *decoder) decodeScalar(st *decState, dst reflect.Value, in any) {
+	if s, ok := in.(string); ok {
+		if d.kind == KindString {
+			dst.SetString(s)
+		} else if e := d.t.setString(dst, s); e != nil {
+			st.addDetail(e)
+		}
+		return
+	}
+	switch d.kind {
+	case KindBool:
+		d.decodeBool(st, dst, in)
+	case KindInt, KindUint:
+		d.decodeInt(st, dst, in)
+	case KindFloat:
+		d.decodeFloat(st, dst, in)
+	case KindString:
+		if b, ok := in.([]byte); ok {
+			if !utf8.Valid(b) {
+				st.add("string_unicode", in)
+				return
+			}
+			dst.SetString(string(b))
+			return
+		}
+		st.add("string_type", in)
+	case KindBytes:
+		if b, ok := in.([]byte); ok {
+			dst.SetBytes(append([]byte(nil), b...))
+			return
+		}
+		st.add("bytes_type", in)
+	case KindTime:
+		d.decodeTime(st, dst, in)
+	case KindDuration:
+		d.decodeDuration(st, dst, in)
+	case KindUUID:
+		st.add("uuid_type", in)
+	case KindIP, KindPrefix:
+		d.decodeIP(st, dst, in)
+	case KindURL:
+		st.add("url_type", in)
+	case KindText:
+		st.add("string_type", in)
+	case KindEnum:
+		d.decodeEnum(st, dst, in)
+	default:
+		st.add("model_attributes_type", in)
+	}
+}
+
+// decodeBool: bool; the ints 0 and 1; floats 0.0 and 1.0 (other whole floats are
+// bool_parsing, the rest bool_type) (validate_bool, int_as_bool).
+func (d *decoder) decodeBool(st *decState, dst reflect.Value, in any) {
+	switch x := in.(type) {
+	case bool:
+		dst.SetBool(x)
+	case int64:
+		if x != 0 && x != 1 {
+			st.add("bool_parsing", in)
+			return
+		}
+		dst.SetBool(x == 1)
+	case float64:
+		// a whole float inside the i64 range follows the int rule (float_as_int)
+		switch i, typ := floatAsInt(x); {
+		case typ != "":
+			st.add("bool_type", in)
+		case i != 0 && i != 1:
+			st.add("bool_parsing", in)
+		default:
+			dst.SetBool(i == 1)
+		}
+	default:
+		st.add("bool_type", in)
+	}
+}
+
+// pyIntOf reads a Python int out of an input: a bool counts as 0 or 1.
+func pyIntOf(in any) (v int64, b *big.Int, ok bool) {
+	switch x := in.(type) {
+	case bool:
+		if x {
+			return 1, nil, true
+		}
+		return 0, nil, true
+	case int64:
+		return x, nil, true
+	case *big.Int:
+		return 0, x, true
+	}
+	return 0, nil, false
+}
+
+// floatAsInt is float_as_int: a whole float strictly inside the i64 range.
+func floatAsInt(f float64) (v int64, typ string) {
+	switch {
+	case math.IsNaN(f) || math.IsInf(f, 0):
+		return 0, "finite_number"
+	case f != math.Trunc(f):
+		return 0, "int_from_float"
+	case f > -(1<<63) && f < 1<<63:
+		return int64(f), ""
+	}
+	return 0, "int_parsing_size"
+}
+
+// decodeInt: ints (arbitrary precision), bools, whole floats; the value must fit the
+// Go type, otherwise less_than_equal / greater_than_equal with the type's bound
+// (decision D-027 D1).
+func (d *decoder) decodeInt(st *decState, dst reflect.Value, in any) {
+	iv, bv, ok := pyIntOf(in)
+	if !ok {
+		f, isFloat := in.(float64)
+		if !isFloat {
+			st.add("int_type", in)
+			return
+		}
+		var typ string
+		if iv, typ = floatAsInt(f); typ != "" {
+			st.add(typ, in)
+			return
+		}
+	}
+	bits := d.t.Bits
+	if d.kind == KindInt {
+		lo, hi := minInt64(bits), maxInt64(bits)
+		switch {
+		case bv != nil && bv.Sign() < 0, bv == nil && iv < lo:
+			st.add("greater_than_equal", in, "ge", lo)
+		case bv != nil, iv > hi:
+			st.add("less_than_equal", in, "le", hi)
+		default:
+			dst.SetInt(iv)
+		}
+		return
+	}
+	hi := maxUint64(bits)
+	switch {
+	case bv != nil && bv.Sign() < 0, bv == nil && iv < 0:
+		st.add("greater_than_equal", in, "ge", int64(0))
+	case bv != nil && (!bv.IsUint64() || bv.Uint64() > hi), bv == nil && uint64(iv) > hi:
+		if hi > math.MaxInt64 {
+			st.add("less_than_equal", in, "le", hi)
+		} else {
+			st.add("less_than_equal", in, "le", int64(hi))
+		}
+	case bv != nil:
+		dst.SetUint(bv.Uint64())
+	default:
+		dst.SetUint(uint64(iv))
+	}
+}
+
+// decodeFloat: floats, ints and bools (a huge int that does not fit a float is
+// float_type, as pydantic's extraction fails). A float32 field is range checked
+// like an integer (decision D-027 D1).
+func (d *decoder) decodeFloat(st *decState, dst reflect.Value, in any) {
+	var f float64
+	switch x := in.(type) {
+	case float64:
+		f = x
+	case int64:
+		f = float64(x)
+	case bool:
+		if x {
+			f = 1
+		}
+	case *big.Int:
+		var ok bool
+		if f, ok = bigToFloat(x); !ok {
+			st.add("float_type", in)
+			return
+		}
+	default:
+		st.add("float_type", in)
+		return
+	}
+	if d.t.Bits == 32 && !math.IsNaN(f) && !math.IsInf(f, 0) {
+		if f > math.MaxFloat32 {
+			st.add("less_than_equal", in, "le", float64(math.MaxFloat32))
+			return
+		}
+		if f < -math.MaxFloat32 {
+			st.add("greater_than_equal", in, "ge", -float64(math.MaxFloat32))
+			return
+		}
+	}
+	dst.SetFloat(f)
+}
+
+// numberAsFloat reads an int, float or bool input as a float, the way the
+// datetime and timedelta validators read a number: ok is false for other inputs
+// and for an int too large for a float.
+func numberAsFloat(in any) (f float64, ok bool) {
+	switch x := in.(type) {
+	case float64:
+		return x, true
+	case int64:
+		return float64(x), true
+	case *big.Int:
+		return bigToFloat(x)
+	}
+	return 0, false
+}
+
+// decodeTime: an int or float is a Unix timestamp (seconds, or milliseconds above
+// 2e10), UTC; a bool is datetime_type (int_as_datetime, float_as_datetime).
+func (d *decoder) decodeTime(st *decState, dst reflect.Value, in any) {
+	var dt spDateTime
+	var e spErr
+	switch x := in.(type) {
+	case int64:
+		dt, e = spFromTimestamp(x, 0, spInfer)
+	case float64, *big.Int:
+		f, ok := numberAsFloat(x)
+		if !ok {
+			st.add("datetime_type", in)
+			return
+		}
+		dt, e = spFromFloat(f)
+	default:
+		st.add("datetime_type", in)
+		return
+	}
+	if e != spOK {
+		st.add("datetime_parsing", in, "error", e.String())
+		return
+	}
+	if dt.date.year == 0 {
+		st.add("datetime_parsing", in, "error", "year 0 is out of range")
+		return
+	}
+	setValue(dst, dt.goTime())
+}
+
+// decodeDuration: an int, float or bool is a number of seconds (int_as_duration,
+// float_as_duration); the result must fit time.Duration (decision D-027 D1).
+func (d *decoder) decodeDuration(st *decState, dst reflect.Value, in any) {
+	var sd spDuration
+	var e spErr
+	switch x := in.(type) {
+	case bool:
+		sd, e = durationFromSeconds(btoi(x))
+	case int64:
+		sd, e = durationFromSeconds(x)
+	case float64, *big.Int:
+		f, ok := numberAsFloat(x)
+		if !ok {
+			st.add("time_delta_type", in)
+			return
+		}
+		sd, e = durationFromFloat(f)
+	default:
+		st.add("time_delta_type", in)
+		return
+	}
+	if e != spOK {
+		st.add("time_delta_parsing", in, "error", e.String())
+		return
+	}
+	secs := uint64(sd.day)*86400 + uint64(sd.second)
+	if secs > maxDurationMicro/1_000_000 || secs*1_000_000+uint64(sd.microus) > maxDurationMicro {
+		if sd.positive {
+			st.add("less_than_equal", in, "le", humanTimedelta(maxDurationMicro))
+		} else {
+			st.add("greater_than_equal", in, "ge", humanTimedelta(-maxDurationMicro))
+		}
+		return
+	}
+	us := int64(secs*1_000_000 + uint64(sd.microus))
+	if !sd.positive {
+		us = -us
+	}
+	dst.SetInt(us * 1000)
+}
+
+func btoi(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// durationFromSeconds is int_as_duration.
+func durationFromSeconds(total int64) (spDuration, spErr) {
+	positive := total >= 0
+	var abs uint64
+	if positive {
+		abs = uint64(total)
+	} else {
+		abs = -uint64(total) // wraps correctly for math.MinInt64
+	}
+	if abs/86400 > math.MaxUint32 {
+		return spDuration{}, spDurationDaysTooLarge
+	}
+	sd := spDuration{positive: positive, day: uint32(abs / 86400), second: uint32(abs % 86400)}
+	e := sd.normalize()
+	return sd, e
+}
+
+// durationFromFloat is float_as_duration.
+func durationFromFloat(f float64) (spDuration, spErr) {
+	positive := f >= 0
+	abs := math.Abs(f)
+	micro := math.Round((abs - math.Trunc(abs)) * 1_000_000)
+	var secs uint64
+	if abs >= math.MaxUint64 {
+		secs = math.MaxUint64
+	} else {
+		secs = uint64(abs)
+	}
+	sd := spDuration{positive: positive, day: spSatUint32(abs / 86400), second: uint32(secs % 86400), microus: spSatUint32(micro)}
+	e := sd.normalize()
+	return sd, e
+}
+
+// decodeIP: IPvAnyAddress / IPvAnyNetwork also accept an int (and a bool, which is
+// an int in Python): 0 to 2**32-1 is an IPv4 address, up to 2**128-1 an IPv6
+// address; a network from an int is a host network (/32 or /128). Anything else is
+// ip_any_address / ip_any_network.
+func (d *decoder) decodeIP(st *decState, dst reflect.Value, in any) {
+	fail := "ip_any_address"
+	if d.kind == KindPrefix {
+		fail = "ip_any_network"
+	}
+	iv, bv, ok := pyIntOf(in)
+	if !ok || (bv == nil && iv < 0) || (bv != nil && (bv.Sign() < 0 || bv.BitLen() > 128)) {
+		st.add(fail, in)
+		return
+	}
+	n := bv
+	if n == nil {
+		n = big.NewInt(iv)
+	}
+	var a netip.Addr
+	if n.BitLen() <= 32 {
+		var b [4]byte
+		n.FillBytes(b[:])
+		a = netip.AddrFrom4(b)
+	} else {
+		var b [16]byte
+		n.FillBytes(b[:])
+		a = netip.AddrFrom16(b)
+	}
+	if d.kind == KindPrefix {
+		setValue(dst, netip.PrefixFrom(a, a.BitLen()))
+		return
+	}
+	setValue(dst, a)
+}
+
+// decodeEnum: the member of an Enum type for a non-string input (a string goes
+// through setEnum). A str enum accepts only a str. An int enum takes ints, bools
+// and whole floats (lax int); a float enum takes floats, ints and bools. A big
+// int is int_parsing_size for an int enum; anything else is "enum".
+func (d *decoder) decodeEnum(st *decState, dst reflect.Value, in any) {
+	info := d.t.Enum
+	switch info.Base {
+	case KindInt, KindUint:
+		var i int64
+		switch x := in.(type) {
+		case bool:
+			i = btoi(x)
+		case int64:
+			i = x
+		case *big.Int:
+			st.add("int_parsing_size", in)
+			return
+		case float64:
+			v, typ := floatAsInt(x)
+			if typ != "" {
+				d.enumError(st, in)
+				return
+			}
+			i = v
+		default:
+			d.enumError(st, in)
+			return
+		}
+		for _, m := range info.Values {
+			switch v := m.Value.(type) {
+			case int64:
+				if v == i {
+					dst.Set(m.Go)
+					return
+				}
+			case uint64:
+				if i >= 0 && v == uint64(i) {
+					dst.Set(m.Go)
+					return
+				}
+			}
+		}
+	case KindFloat:
+		f, ok := numberAsFloat(in)
+		if b, isBool := in.(bool); isBool {
+			f, ok = float64(btoi(b)), true
+		}
+		if ok {
+			for _, m := range info.Values {
+				if m.Value.(float64) == f {
+					dst.Set(m.Go)
+					return
+				}
+			}
+		}
+	}
+	d.enumError(st, in)
+}
+
+func (d *decoder) enumError(st *decState, in any) {
+	vals := make([]any, len(d.t.Enum.Values))
+	for i, m := range d.t.Enum.Values {
+		vals[i] = m.Value
+	}
+	st.add("enum", in, "expected", expectedRepr(vals))
+}
+
+// decodeLiteral validates a field with an `enum` tag (pydantic: Literal). A str
+// literal matches only an equal str. A numeric or bool literal matches by Python
+// equality, so 1, 1.0 and true all match Literal[1]; a str never does. An int
+// literal given an int beyond i64 is int_parsing_size (literal.rs validate).
+func (d *decoder) decodeLiteral(st *decState, dst reflect.Value, in any) {
+	t := d.t
+	fail := func() { st.add("literal_error", in, "expected", expectedRepr(t.Literal)) }
+	if t.Kind == KindString {
+		s, ok := in.(string)
+		if !ok {
+			fail()
+			return
+		}
+		for _, m := range t.Literal {
+			if m.(string) == s {
+				dst.SetString(s)
+				return
+			}
+		}
+		fail()
+		return
+	}
+	// the numeric value of the input, as a float for the comparison
+	var f float64
+	switch x := in.(type) {
+	case bool:
+		f = float64(btoi(x))
+	case int64:
+		f = float64(x)
+	case float64:
+		f = x
+	case *big.Int:
+		if t.Kind == KindInt || t.Kind == KindUint {
+			st.add("int_parsing_size", in)
+			return
+		}
+		var ok bool
+		if f, ok = bigToFloat(x); !ok {
+			fail()
+			return
+		}
+	default:
+		fail()
+		return
+	}
+	if i, ok := in.(int64); ok && (t.Kind == KindInt || t.Kind == KindUint) {
+		// exact comparison for large ints (a float cannot tell 2**53 and 2**53+1 apart)
+		for _, m := range t.Literal {
+			switch v := m.(type) {
+			case int64:
+				if v == i {
+					dst.SetInt(v)
+					return
+				}
+			case uint64:
+				if i >= 0 && v == uint64(i) {
+					dst.SetUint(v)
+					return
+				}
+			}
+		}
+		fail()
+		return
+	}
+	for _, m := range t.Literal {
+		switch v := m.(type) {
+		case int64:
+			if float64(v) == f {
+				dst.SetInt(v)
+				return
+			}
+		case uint64:
+			if float64(v) == f {
+				dst.SetUint(v)
+				return
+			}
+		case float64:
+			if v == f {
+				dst.SetFloat(v)
+				return
+			}
+		case bool:
+			if f == float64(btoi(v)) {
+				dst.SetBool(v)
+				return
+			}
+		}
+	}
+	fail()
+}
