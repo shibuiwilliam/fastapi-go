@@ -46,7 +46,7 @@
     - `encoding.TextUnmarshaler`、`json.Unmarshaler` / `Marshaler` を尊重する。
     - JSON Schema をカスタマイズするフックのインタフェースを定義する。
   - DoD: 各フックのテストが通る。
-- [x] **P1-07** `schema`: JSON Schema 2020-12 の生成（Pydantic 互換） — deps: P1-05, P0-08 — agent: `impl`（2026-12-23 完了。pydantic 2.14.4 と byte 一致（単体 47 件 + 共有 defs 10 件）。FastAPI 側の後処理は P4。レビュー待ち）
+- [x] **P1-07** `schema`: JSON Schema 2020-12 の生成（Pydantic 互換） — deps: P1-05, P0-08 — agent: `impl`（2026-12-23 完了。pydantic 2.14.4 と byte 一致（単体 47 件 + 共有 defs 10 件）。FastAPI 側の後処理は P4。レビュー待ち。レビュー指摘を修正済み。pydantic と byte 一致、変異テストは生成器そのものを壊す形に）
   - 内容:
     - title の導出（モデル名、フィールド名の `"item_id"` → `"Item Id"`）。
     - 任意型の `anyOf: [T, {"type":"null"}]` 表現。

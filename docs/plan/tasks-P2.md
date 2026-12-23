@@ -117,3 +117,6 @@
 - [ ] **P2-17** パラメータ/form の union モデルと examples — deps: P1-19, P2-07 — agent: `impl`
   - 内容: query/form の union 値、`Union[A, B]` の body、`list[A | B]`、判別 union の body を扱い、チュートリアルの該当ページ相当を `examples/` に置く（union.md §8）。
   - DoD: union を使うチュートリアルの互換テストが通る。
+- [~] **P2-18** ルートパッケージの分割: 配置の設計 — deps: P2-08 — agent: `design`
+  - 内容: ルートに Go ファイルが 103 個（非テスト 58 個、約 1.5 万行）あり読みにくい。ユーザーの指示（2026-12-23）で、ルートに置く Go ファイルを最小にする。`github.com/shibuiwilliam/fastapi-go`（`fastapi.Get(app, ...)` などの公開 API）の import パスと API は維持し、実装を責務ごとのパッケージ（`internal/` 配下など）へ移す。依存の層、ルートに残すもの（型エイリアスとジェネリック関数のラッパ）、godoc の見え方、`examples/`・`middleware/`・`staticfiles/`・`fastapitest/` などの依存元への影響、移行手順（段階とコミット単位）を決める。
+  - DoD: `docs/design/layout.md` に設計を記録し、決定ログに記録し、CLAUDE.md §4.2 の更新案と実行タスク（P2-19 以降）の分割案を出す。

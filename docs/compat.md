@@ -194,7 +194,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 |---|---|---|
 | 依存のキャッシュ済みエラーの重複報告を再現するか（PLAN Q-02） | P3-03 | 422 の detail が観測可能なので、再現する方向で検討する |
 | `include_router` の live inclusion の範囲（PLAN Q-06） | P2-11 | atomic 差し替えで対応する。コストが大きければ Build 前のみにする |
-| `-Input` / `-Output` の分離判定（PLAN Q-07） | P1-07 | 差が生じる場合だけ分離する |
+| `-Input` / `-Output` の分離判定（PLAN Q-07） | P1-07（完了） | pydantic のアルゴリズムを移植し、validation / serialization の両モードで生成して等価なら 1 つにする。Go 固有の分離要因は無く、フックがモードで違うスキーマを返す場合と、両モードで使う再帰モデルだけが分離する（D-026） |
 
 以下の 4.5 以降は、実装済みのパッケージごとの非互換・制限を記録する。項目の書式は「何が・Python / FastAPI / Starlette ではどうで・本プロジェクトではどうか・理由」である。理由が記録されていない項目には「（理由: 要確認）」と書く。
 
@@ -359,7 +359,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **Duration の範囲外の入力**: `time.Duration` の範囲（約 ±292 年）を超える入力のエラー（D-027 D1）は元の入力を `input` に載せる。pydantic の timedelta にはこの上限が無いので対応する挙動が無い。制約（`gt` など）違反の `input` は pydantic と同じく秒の float。（理由: Go の `time.Duration` が int64 ナノ秒であるため）
 - **ctx の境界**: 整数の境界が uint64 を超えるときは `*big.Int`。型の範囲より緩い境界（`int8` に `le:"1000"`）は型の範囲（`le: 127`）で報告する。
 - **定義エラー**: 制約タグの誤り（整数への小数の境界、変換できない境界、コンパイルできない pattern）は `Compile` / `CompileField` が返す（fail fast。pydantic はモデル定義時に例外）。
-- **JSON Schema フック**: `JSONSchemaer` が `map[string]any` を返すと `properties` / `default` 配下のキー順が失われる。順序が要る場合の扱いは P1-07 で決める。
+- **JSON Schema フック**: `JSONSchemaer` が `map[string]any` を返すと `properties` / `default` 配下のキー順が失われる。順序が要るときは `*schema.Object`（順序を保つ）を返す（P1-07 で対応）。
 
 ### 4.21 uvicorn（P8-01、P8-03、P8-05。参照: `.ref/uvicorn/uvicorn/`）
 - **`Server` ヘッダ**: 既定は `fastapi-go`（uvicorn は `uvicorn`）。`--header Server:X` は既定を置き換え、`--no-server-header` でも残る（uvicorn と同じ）。（理由: 偽の `uvicorn` を名乗るのは不正確なため。D-056）
@@ -399,3 +399,16 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **スコープ規則**: FastAPI の `DependencyScopeError` と同じ規則を、明示スコープ（使用箇所のタグ / `DepScope`、なければ `ProvideScope`）で判定する（FastAPI の `Depends(scope=...)` に相当）。`ProvideValue` / `OverrideValue` は「lifespan は lifespan にだけ依存」の規則の対象外（固定値は解決するものが無い）。`Override` が `ProvideScope` を宣言しなければ置き換え元のスコープを引き継ぐ（Go 固有）。`ProvideScope(ScopeFunction)` を request スコープの cleanup 付きの親の子に付けるとエラー（FastAPI にはプロバイダ単位のスコープが無いので、素の `Depends(f)` では起きない）。
 - **Build 後の Override で再コンパイルが失敗**したとき（スコープ違反など）は、リクエスト時に 500 とログ（FastAPI は request 時に `DependencyScopeError`）。
 - **キャッシュとエラーの重複**: FastAPI と同じく、依存は使用ごとに再帰解決し、キャッシュ済みでもサブ依存のパラメータエラーは使用ごとに報告される（Q-02 の方針）。
+
+### 4.25 JSON Schema の生成（P1-07。参照: `.ref/pydantic/pydantic/json_schema.py`、`.ref/fastapi/fastapi/_compat/v2.py`）
+- **`[]byte`**: pydantic は `{type: string, format: binary}`。FastAPI は `{type: string, contentMediaType: application/octet-stream}` に上書きする。`schema` は pydantic の形が既定で、`WithFastAPIBytes()` で FastAPI の形。`contentEncoding: base64` は出さない（Go のモデルでは選べない）。
+- **固定長整数の範囲**: 既定ではスキーマに出さない（pydantic の `int` に範囲は無い）。`WithIntegerRanges()` で `minimum` / `maximum` を足す。デコーダは範囲外を拒否する（D-027 D1）。
+- **固定長配列 `[N]T`**: pydantic の位置指定タプル（`prefixItems` + `minItems` / `maxItems`）。N が 1024 超、または N × 要素のノード数が 4096 超（入れ子）のときは `items` + `minItems` / `maxItems` に落とす（Go のみの逸脱。巨大な出力を防ぐ）。
+- **`$defs` の名前**: 暫定の Go 風（`DefaultNamer`。P1-14 で確定）。型名をそのまま使い、ジェネリクスの型引数は Python 風に表示する（`string`→`str`、`[]T`→`list[T]`、`*T`→`Union[T, NoneType]`、`time.Time`→`datetime`）。pydantic の module 修飾名とは異なる。型の import パスは同名の型の区別に使い、pydantic と違って**型引数の import パスも修飾する**（`Page[a.Item]` と `Page[b.Item]` は登録順に依存せず固定の名前。pydantic は出会った順に `__1` / `__2`）。同名・同パス（関数内の型）は pydantic と同じく出会った順に番号を振る。
+- **再帰する名前付きのスライス / 配列 / マップ**（`type Tree map[string]Tree`）: `$defs` の定義と `$ref` にする（pydantic の再帰型エイリアスと byte 一致）。再帰しない名前付きの非 struct 型はインライン。常に定義になるのは名前付き struct と Enum 型だけ。
+- **description**: モデルの description は空フィールドの `description` タグから。Go のドキュメントコメントは実行時に読めないので、pydantic の docstring 由来の description は出ない。Enum 型にも description は付かない。
+- **既定値**: `Opt[T]` と必須でない `*T` は pydantic と同じく `default: null`（FastAPI の出力段階が null を除去する。P4）。float フィールドの `default` タグは書かれた文字列で int / float を区別する（`default:"1"` は `1`、`"1.0"` は `1.0`）。整数フィールドの `ge:"1.0"` のような小数形の境界は書かれたまま（`minimum: 1.0`）出す。検証側は整数に正規化する。
+- **両モードで使う再帰モデル**: 自己参照の名前が違うので `-Input` / `-Output` に分かれる（pydantic も同じ）。
+- **`$ref` の書き換え**: 定義名を変えるとき、`$ref` の値だけを置き換える（pydantic は ref と等しい任意の文字列を置き換える。ref の文字列がデータとして含まれる場合だけ差が出る）。
+- **フック**: `JSONSchemaer` / `JSONSchemaExtender` の panic は error にする（pydantic は伝播する）。フックが返す値の入れ子は 128 段まで。
+- **FastAPI 固有の後処理**は P4: 数値キーワードの float 化、`\f` での description の切り詰め、パラメータ / body の title、None の除去、Schema モデルのキー順、`UploadFile` の `format: binary`。date / time / decimal の Kind は無く何も出力しない（Union は P1-21）。`include_in_schema=false` のモデルフィールドは未対応。
