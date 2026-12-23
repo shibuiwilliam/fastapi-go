@@ -2,11 +2,13 @@ package fastapi
 
 import (
 	"context"
+	htemplate "html/template"
 	"net/http"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	ttemplate "text/template"
 )
 
 // Expectations come from the reference implementation:
@@ -673,6 +675,97 @@ func TestScopeRules(t *testing.T) {
 			want: []string{"lifespan dependency", "requires", `scope "lifespan"`, "grInQ.Q"},
 		},
 		{
+			name: "lifespan provider with a path parameter",
+			setup: func(a *App) {
+				grProv[*grA, struct {
+					ID string `path:"id"`
+				}](a, ProvideScope(ScopeLifespan))
+			},
+			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
+			want: []string{"lifespan dependency", "path"},
+		},
+		{
+			name: "lifespan provider with a header",
+			setup: func(a *App) {
+				grProv[*grA, struct {
+					H string `header:"x-h"`
+				}](a, ProvideScope(ScopeLifespan))
+			},
+			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
+			want: []string{"lifespan dependency", "header"},
+		},
+		{
+			name: "lifespan provider with a cookie",
+			setup: func(a *App) {
+				grProv[*grA, struct {
+					C string `cookie:"c"`
+				}](a, ProvideScope(ScopeLifespan))
+			},
+			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
+			want: []string{"lifespan dependency", "cookie"},
+		},
+		{
+			name: "lifespan provider with a body",
+			setup: func(a *App) {
+				grProv[*grA, struct {
+					B grBodyV `body:"b"`
+				}](a, ProvideScope(ScopeLifespan))
+			},
+			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
+			want: []string{"lifespan dependency", "body"},
+		},
+		{
+			name: "lifespan provider with injected SecurityScopes",
+			setup: func(a *App) {
+				grProv[*grA, grScopedIn](a, ProvideScope(ScopeLifespan))
+			},
+			in:   func(a *App) { Get(a, "/x", grH[grInA], Name("x")) },
+			want: []string{"lifespan dependency", "Scopes"},
+		},
+		{
+			name:  "lifespan struct dependency with a parameter",
+			setup: func(a *App) {},
+			in: func(a *App) {
+				Get(a, "/x", grH[struct {
+					P grLifeQ `depends:"scope=lifespan"`
+				}], Name("x"))
+			},
+			want: []string{"lifespan dependency", "struct dependency", "grLifeQ.Q"},
+		},
+		{
+			name: "lifespan struct dependency on a dependency without scope",
+			setup: func(a *App) {
+				grProv[*grB, struct{}](a)
+			},
+			in: func(a *App) {
+				Get(a, "/x", grH[struct {
+					P *grLifeParent `depends:"scope=lifespan"`
+				}], Name("x"))
+			},
+			want: []string{"lifespan dependency", "struct dependency", "grLifeParent.B"},
+		},
+		{
+			name: "lifespan entry of Dependencies with a child without scope",
+			setup: func(a *App) {
+				grProv[*grB, struct{}](a)
+				grProv[*grA, grInB](a)
+			},
+			in: func(a *App) {
+				Get(a, "/x", grH[struct{}], Name("x"), Dependencies(Dep[*grA](DepScope(ScopeLifespan))))
+			},
+			want: []string{"lifespan dependency", "grInB.B"},
+		},
+		{
+			name: "lifespan entry of Dependencies with lifespan children",
+			setup: func(a *App) {
+				grProv[*grB, struct{}](a, ProvideScope(ScopeLifespan))
+				grProv[*grA, grInB](a)
+			},
+			in: func(a *App) {
+				Get(a, "/x", grH[struct{}], Name("x"), Dependencies(Dep[*grA](DepScope(ScopeLifespan))))
+			},
+		},
+		{
 			name: "lifespan provider with an injected request",
 			setup: func(a *App) {
 				grProv[*grA, struct{ R *Request }](a, ProvideScope(ScopeLifespan))
@@ -860,6 +953,16 @@ func TestScopeRules(t *testing.T) {
 			}
 		})
 	}
+}
+
+// grLifeQ is a struct dependency that reads a query parameter.
+type grLifeQ struct {
+	Q string `query:"q"`
+}
+
+// grLifeParent is a struct dependency that depends on a provider.
+type grLifeParent struct {
+	B *grB `depends:""`
 }
 
 // grHookDep is a struct dependency with teardown, so its scope is request.
@@ -1291,5 +1394,83 @@ func TestGraphIsStableAcrossCompiles(t *testing.T) {
 	}
 	if g1.root == g2.root {
 		t.Fatal("each compile builds its own graph")
+	}
+}
+
+// ---- the key carries the provider ------------------------------------------
+
+func TestSameTypeFromTwoProvidersIsTwoKeys(t *testing.T) {
+	t.Parallel()
+	a := New()
+	grProv[*grA, struct{}](a, ProvideScope(ScopeLifespan))
+	r := NewRouter()
+	grProv[*grA, struct{}](r, ProvideScope(ScopeLifespan))
+	Get(a, "/app", grH[grInA], Name("app"))
+	Get(r, "/router", grH[grInA], Name("router"))
+	a.IncludeRouter(r)
+	gs := grGraphs(t, a)
+	n1, n2 := gs["GET /app"].root.edges[0].to, gs["GET /router"].root.edges[0].to
+	if n1.prov == nil || n2.prov == nil || n1.prov == n2.prov {
+		t.Fatalf("providers: %v %v", n1.prov, n2.prov)
+	}
+	if n1.key == n2.key {
+		t.Fatalf("two providers of one type must have two keys: %+v", n1.key)
+	}
+	// The same provider in two routes has the same key.
+	Get(a, "/app2", grH[grInA], Name("app2"))
+	gs = grGraphs(t, a)
+	if gs["GET /app2"].root.edges[0].to.key != n1.key {
+		t.Fatal("one provider, one key")
+	}
+}
+
+func TestCacheSlots(t *testing.T) {
+	t.Parallel()
+	type in struct {
+		A1 *grA `depends:""`
+		B  *grB `depends:""`
+		A2 *grA `depends:"nocache"`
+		A3 *grA `depends:""`
+	}
+	a := New()
+	grProv[*grA, struct{}](a)
+	grProv[*grB, grInA](a)
+	Get(a, "/x", grH[in], Name("x"))
+	g := grGraphs(t, a)["GET /x"]
+	if g.root.cacheSlot != -1 {
+		t.Errorf("root slot = %d", g.root.cacheSlot)
+	}
+	if g.cacheSlots != 2 {
+		t.Fatalf("cacheSlots = %d, want 2 (A and B)", g.cacheSlots)
+	}
+	e := g.root.edges
+	if e[0].to.cacheSlot != e[2].to.cacheSlot || e[0].to.cacheSlot != e[3].to.cacheSlot || e[0].to.cacheSlot == e[1].to.cacheSlot {
+		t.Fatalf("slots: %d %d %d %d", e[0].to.cacheSlot, e[1].to.cacheSlot, e[2].to.cacheSlot, e[3].to.cacheSlot)
+	}
+	if e[0].to == e[2].to || e[0].to != e[3].to {
+		t.Fatal("nocache must be a node of its own, the cached uses one node")
+	}
+	for _, n := range g.nodes {
+		if n.cacheSlot < 0 || n.cacheSlot >= g.cacheSlots {
+			t.Errorf("slot %d out of range", n.cacheSlot)
+		}
+	}
+}
+
+func TestCycleMessageOrdersByImportPath(t *testing.T) {
+	t.Parallel()
+	// text/template.Template and html/template.Template print the same name; the
+	// message must not depend on which one the walk met first.
+	a, b := reflect.TypeFor[ttemplate.Template](), reflect.TypeFor[htemplate.Template]()
+	if a.String() != b.String() {
+		t.Skip("the types print differently")
+	}
+	if typeSortKey(a) == typeSortKey(b) {
+		t.Fatal("typeSortKey must tell the import paths apart")
+	}
+	m1 := cycleMessage([]reflect.Type{a, b})
+	m2 := cycleMessage([]reflect.Type{b, a})
+	if m1 != m2 {
+		t.Fatalf("the same cycle reads differently:\n%s\n%s", m1, m2)
 	}
 }

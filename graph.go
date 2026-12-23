@@ -22,9 +22,11 @@ import (
 // path, or the struct itself), and the supplier's own input struct is analysed in
 // turn.
 //
-// The graph is compiled once per route at Build (App.compileGraph) and is
-// immutable afterwards. The solver (P3-03) walks it: it never resolves a type, looks
-// at a tag or reflects at request time. What the compile checks, in one pass:
+// The graph of a route is compiled by App.compileGraph and is immutable. Build
+// compiles every route's graph to check it (the result is thrown away); the request
+// path compiles its own for the route plan, and again when the overrides change
+// (overrideStore.generation). The solver (P3-03) walks the graph: it never resolves
+// a type, looks at a tag or reflects at request time. What the compile checks, in one pass:
 //
 //   - every dependency type has a supplier (the errors of P3-01);
 //   - the dependencies do not form a cycle: A -> B -> A is a Build error that names
@@ -75,9 +77,18 @@ func (k nodeKind) String() string {
 
 // nodeKey is the cache key of a node (FastAPI: DependencyCacheKey, the tuple
 // (call, scopes, computed scope)).
+//
+// FastAPI keys by the function, which is the provider; here the type stands for it
+// within one route, but two routes can resolve the same type to different
+// providers (one per router), so the key carries the provider record too. A
+// lifespan dependency is therefore shared across routes by key alone: the same
+// key is the same provider with the same scopes.
 type nodeKey struct {
 	// typ is the dependency type.
 	typ reflect.Type
+	// prov is the provider or override that supplies the type; nil for a struct
+	// dependency and the root.
+	prov *provider
 	// scopes are the OAuth2 scopes, sorted and deduplicated, joined by a NUL byte;
 	// empty unless the node uses scopes.
 	scopes string
@@ -133,6 +144,11 @@ type depNode struct {
 	usesScopes bool
 	// key is the cache key.
 	key nodeKey
+	// cacheSlot is the dense index of key in the graph (0 .. depGraph.cacheSlots-1),
+	// the same for every node that has the same key (a cached node and the nocache
+	// nodes of the key), so that the solver keeps its per-request cache in a slice.
+	// -1 for the root.
+	cacheSlot int
 	// concurrent: the provider asked to be resolved in parallel with its siblings
 	// (Concurrent); maxConcurrency is the provider's MaxConcurrency, 0 for none.
 	concurrent     bool
@@ -165,19 +181,38 @@ type depEdge struct {
 
 // depGraph is the compiled dependency graph of one route.
 //
-// For the solver (P3-03): bind the root's input with bindInputWith (the request
-// body is read once, with readBody(req, g.media, g.lenient), and passed to every
-// dependant), then run the nodes. Sequentially, the order of nodes is a valid
-// execution order, and it is the order in which FastAPI solves the dependencies
-// (depth first, in declaration order, the Dependencies entries first). The
-// resolution of a type, the scopes and the cache keys are all decided here.
+// Solving (P3-03). The body is read once, with readBody(req, g.media, g.lenient),
+// and passed to every dependant. FastAPI solves the dependencies per use: it
+// recurses into each sub-dependant, in declaration order (the Dependencies entries
+// first), and for a dependant whose cache key is already filled it still binds the
+// parameters of the dependant and reports their validation errors, once for every
+// use, before it takes the cached value (solve_dependencies, utils.py). So the
+// solver must walk the edges, depth first, once per use, and bind node.dep with
+// bindInputWith at every use; it must not run the nodes of g.nodes once each,
+// which would report a parameter error of a shared dependency only once and in a
+// different place of the 422 list.
+//
+// The cache is a slice of g.cacheSlots entries indexed by depNode.cacheSlot. A
+// cached node reads its slot and, if it is empty, runs and fills it. A nocache
+// node of the same key always runs, and fills the slot only if it is still empty
+// (FastAPI: "if use_cache and key not in cache"). Which node of a key meets the
+// empty slot first is decided by the order of the uses (the depth-first order of
+// the edges), not by the node's index in g.nodes, so a solver that resolves
+// siblings concurrently (Concurrent) must treat the slot as one guarded cell and
+// take the order of the uses from the edges.
+//
+// The resolution of a type, the scopes and the cache keys are all decided here.
 type depGraph struct {
 	// root is the route's own node; its edges are what the handler needs.
 	root *depNode
-	// nodes are the other nodes, each once, dependencies before dependents (the
-	// order in which a sequential solve first runs them). A nocache use is a node of
-	// its own.
+	// nodes are the other nodes, each once, dependencies before dependents. A
+	// nocache use is a node of its own. nodes is a list for walking the whole graph
+	// (collecting lifespan nodes, the OpenAPI document, checks); it is not the
+	// execution plan, see "Solving" below.
 	nodes []*depNode
+	// cacheSlots is the number of distinct cache keys (the length of the solver's
+	// per-request cache); see depNode.cacheSlot.
+	cacheSlots int
 	// params are the path, query, header and cookie parameters of the whole route
 	// (FastAPI: get_flat_dependant), param models replaced by their members; the
 	// body list is the body, form and file parameters as the dependants declare them.
@@ -266,6 +301,7 @@ type graphCompiler struct {
 
 	probs []depProblem
 	cache map[nodeKey]*depNode
+	slots map[nodeKey]int
 	nodes []*depNode
 	// stack holds the dependency types of the path being expanded, to find cycles.
 	stack []reflect.Type
@@ -293,13 +329,24 @@ func (a *App) chainOfRoute(rr *resolvedRoute) providerChain {
 }
 
 // compileGraph compiles the dependency graph of rr against the overrides of the
-// App as they are now. Overrides may change after Build; the solver compiles
-// again for the new generation (overrideStore.generation) and caches by it.
+// App as they are now. The Build check calls it for every route to report the
+// definition errors; the request path calls it for its own resolvedRoute when it
+// plans the route, and again when overrideStore.generation has changed.
 //
-// It returns a nil graph, with the problems, when the route has a definition
-// error, and a nil graph without problems for a route that has no handler input
-// to resolve (a raw http.Handler route, or a route whose input struct failed its
-// own analysis, which resolveAs reported).
+// The contract:
+//
+//   - (graph, nil): the graph is complete and immutable.
+//   - (nil, problems): the dependencies of the route have a definition error. At
+//     Build this is part of the *BuildError. After Build an Override can make an
+//     error appear that Build did not see (an override whose own input needs a type
+//     nothing provides, or whose scope breaks a rule, or a cycle): the request must
+//     fail with a 500 and the problems must be logged, as FastAPI raises
+//     DependencyScopeError while it solves the request. It is not a validation
+//     error and not a panic; the next request, after the override is cleared,
+//     compiles again and works.
+//   - (nil, nil): the route has no dependency graph at all, which is only a raw
+//     http.Handler route (AddRoute) or a route whose input struct failed its own
+//     analysis (resolveAs reported that; Build fails).
 func (a *App) compileGraph(rr *resolvedRoute) (*depGraph, []depProblem) {
 	e := rr.entry
 	if e == nil || e.kind == routeRaw {
@@ -310,11 +357,12 @@ func (a *App) compileGraph(rr *resolvedRoute) (*depGraph, []depProblem) {
 		chain: a.chainOfRoute(rr),
 		label: e.label(),
 		cache: map[nodeKey]*depNode{},
+		slots: map[nodeKey]int{},
 		res:   map[reflect.Type]resolution{},
 		uses:  map[reflect.Type]usesState{},
 	}
 	root := &depNode{
-		kind: nodeRoot, dep: rr.dep, index: -1, useCache: true,
+		kind: nodeRoot, dep: rr.dep, index: -1, cacheSlot: -1, useCache: true,
 		// The handler is function scoped (FastAPI: get_dependant(scope="function")).
 		scope: ScopeFunction, computed: ScopeFunction,
 		desc: "the handler of " + c.label,
@@ -343,10 +391,11 @@ func (a *App) compileGraph(rr *resolvedRoute) (*depGraph, []depProblem) {
 		return nil, nil
 	}
 	g := &depGraph{
-		root:     root,
-		nodes:    c.nodes,
-		lenient:  rr.common.strictContentType != nil && !*rr.common.strictContentType,
-		parallel: rr.common.parallelDependencies != nil && *rr.common.parallelDependencies,
+		root:       root,
+		nodes:      c.nodes,
+		cacheSlots: len(c.slots),
+		lenient:    rr.common.strictContentType != nil && !*rr.common.strictContentType,
+		parallel:   rr.common.parallelDependencies != nil && *rr.common.parallelDependencies,
 	}
 	g.flatten()
 	return g, nil
@@ -646,7 +695,7 @@ func (c *graphCompiler) edge(parent *depNode, s edgeSpec, via string) *depEdge {
 	// The OAuth2 scopes and the cache key.
 	scopes := mergeScopes(parent.scopes, s.scopes)
 	uses := len(s.scopes) > 0 || c.typeUses(t)
-	key := nodeKey{typ: t, scope: computed}
+	key := nodeKey{typ: t, prov: p, scope: computed}
 	if uses {
 		key.scopes = scopesKey(scopes)
 	}
@@ -661,8 +710,14 @@ func (c *graphCompiler) edge(parent *depNode, s edgeSpec, via string) *depEdge {
 		}
 	}
 
+	slot, ok := c.slots[key]
+	if !ok {
+		slot = len(c.slots)
+		c.slots[key] = slot
+	}
 	n := &depNode{
-		kind: kind, typ: t, prov: p, override: p != nil && p.override, dep: dep,
+		cacheSlot: slot,
+		kind:      kind, typ: t, prov: p, override: p != nil && p.override, dep: dep,
 		scope: scope, computed: computed, cleanup: cleanup, useCache: !s.noCache,
 		scopes: scopes, usesScopes: uses, key: key, desc: desc,
 	}
@@ -733,7 +788,7 @@ func lifespanRequires(n *depNode, field string) string {
 func cycleMessage(types []reflect.Type) string {
 	start := 0
 	for i, t := range types {
-		if t.String() < types[start].String() {
+		if typeSortKey(t) < typeSortKey(types[start]) {
 			start = i
 		}
 	}
@@ -743,4 +798,15 @@ func cycleMessage(types []reflect.Type) string {
 	}
 	names = append(names, names[0])
 	return fmt.Sprintf("dependency cycle: %s (a dependency cannot depend on itself, directly or through other dependencies)", strings.Join(names, " -> "))
+}
+
+// typeSortKey orders types for a deterministic message. The import path comes
+// first, so that two types with the same package name and type name (different
+// import paths) still order the same way every time.
+func typeSortKey(t reflect.Type) string {
+	base, stars := t, ""
+	for base.Kind() == reflect.Pointer {
+		base, stars = base.Elem(), stars+"*"
+	}
+	return base.PkgPath() + "\x00" + stars + t.String()
 }

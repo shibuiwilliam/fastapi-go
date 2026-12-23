@@ -35,7 +35,17 @@ var fzKeys = []reflect.Type{
 type fzModel struct {
 	provided [8]bool
 	deps     [8][]int
-	roots    [][]int
+	// fields are the uses behind deps: the scope and nocache of each field.
+	fields    [8][]fzField
+	provScope [8]Scope
+	cleanup   [8]bool
+	roots     [][]int
+}
+
+type fzField struct {
+	to      int
+	scope   Scope
+	nocache bool
 }
 
 // fzBuild registers a random model in a new App and returns it with the model.
@@ -45,26 +55,36 @@ func fzBuild(seed uint64, tags bool) (*App, *fzModel) {
 	a := New()
 	scopes := []string{"", "function", "request", "lifespan"}
 	for i := range fzKeys {
-		if rng.IntN(5) == 0 {
-			continue // not provided
+		if rng.IntN(5) == 0 && seed%4 < 2 {
+			continue // not provided (half of the seeds provide every key)
 		}
 		m.provided[i] = true
 		n := rng.IntN(4)
+		if seed%2 == 0 && i == len(fzKeys)-1 {
+			n = 0 // an acyclic model: a key depends on later keys only
+		}
 		var fields []reflect.StructField
 		for j := 0; j < n; j++ {
 			to := rng.IntN(len(fzKeys))
+			if seed%2 == 0 {
+				to = i + 1 + rng.IntN(len(fzKeys)-i-1)
+			}
 			m.deps[i] = append(m.deps[i], to)
 			tag := `depends:""`
+			fld := fzField{to: to}
 			if tags {
 				switch rng.IntN(6) {
 				case 0:
 					tag = `depends:"nocache"`
+					fld.nocache = true
 				case 1:
-					tag = fmt.Sprintf(`depends:"scope=%s"`, scopes[1+rng.IntN(3)])
+					fld.scope = Scope(scopes[1+rng.IntN(3)])
+					tag = fmt.Sprintf(`depends:"scope=%s"`, fld.scope)
 				case 2:
 					tag = fmt.Sprintf(`security:"s%d"`, rng.IntN(3))
 				}
 			}
+			m.fields[i] = append(m.fields[i], fld)
 			fields = append(fields, reflect.StructField{
 				Name: fmt.Sprintf("F%d", j), Type: fzKeys[to], Tag: reflect.StructTag(tag),
 			})
@@ -78,6 +98,7 @@ func fzBuild(seed uint64, tags bool) (*App, *fzModel) {
 		if tags {
 			p.cfg.scope = Scope(scopes[rng.IntN(len(scopes))])
 		}
+		m.cleanup[i], m.provScope[i] = p.cleanup, p.cfg.scope
 		addProvider(a, p)
 	}
 	for r := 0; r < 1+rng.IntN(3); r++ {
@@ -130,6 +151,48 @@ func (m *fzModel) reach() (cycle, missing bool) {
 	return cycle, missing
 }
 
+// scopeModel is the independent oracle of the scope rules and of the node keys:
+// it walks every path from the roots (the graph must have no cycle and no missing
+// provider) and returns whether a rule is broken and the set of (type, computed
+// scope) pairs that the graph must have as nodes.
+func (m *fzModel) scopeModel() (broken bool, pairs map[[2]string]bool) {
+	pairs = map[[2]string]bool{}
+	var visit func(k int, use Scope)
+	visit = func(k int, use Scope) {
+		explicit := use
+		if explicit == "" {
+			explicit = m.provScope[k]
+		}
+		computed := explicit
+		if computed == "" && m.cleanup[k] {
+			computed = ScopeRequest
+		}
+		pairs[[2]string{fzKeys[k].String(), string(computed)}] = true
+		for _, f := range m.fields[k] {
+			child := f.scope
+			if child == "" {
+				child = m.provScope[f.to]
+			}
+			if explicit == ScopeLifespan && child != ScopeLifespan {
+				broken = true
+			}
+			if m.cleanup[k] && computed == ScopeRequest && child == ScopeFunction {
+				broken = true
+			}
+			if child == ScopeLifespan && f.nocache {
+				broken = true
+			}
+			visit(f.to, f.scope)
+		}
+	}
+	for _, root := range m.roots {
+		for _, k := range root {
+			visit(k, "")
+		}
+	}
+	return broken, pairs
+}
+
 func fzCheck(t *testing.T, seed uint64, tags bool) {
 	t.Helper()
 	a, m := fzBuild(seed, tags)
@@ -150,6 +213,29 @@ func fzCheck(t *testing.T, seed uint64, tags bool) {
 	}
 	if got := pvCount(errs, "no provider for type") > 0; got != missing {
 		t.Fatalf("seed %d: missing reported = %v, reachable = %v\n%q", seed, got, missing, errs)
+	}
+	if !cycle && !missing {
+		broken, pairs := m.scopeModel()
+		got := pvCount(errs, "lifespan dependency")+pvCount(errs, "has a scope of")+pvCount(errs, "cannot disable the cache") > 0
+		if got != broken {
+			t.Fatalf("seed %d: scope error reported = %v, expected %v\n%q", seed, got, broken, errs)
+		}
+		if !broken {
+			rrs, _, _ := a.resolveAll()
+			have := map[[2]string]bool{}
+			for _, rr := range rrs {
+				g, _ := a.compileGraph(rr)
+				if g == nil {
+					t.Fatalf("seed %d: no graph", seed)
+				}
+				for _, n := range g.nodes {
+					have[[2]string{n.typ.String(), string(n.computed)}] = true
+				}
+			}
+			if !reflect.DeepEqual(have, pairs) {
+				t.Fatalf("seed %d: node (type, scope) pairs = %v, want %v", seed, have, pairs)
+			}
+		}
 	}
 	if err != nil {
 		return

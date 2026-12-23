@@ -426,15 +426,17 @@ func (a *App) ClearOverrides()
 
 ### 5.2.1 コンパイル済みグラフ（P3-02。実装は `graph.go`）
 
-`Build()` はルートごとに依存グラフ `depGraph` を作る（FastAPI の `get_dependant` が作る `Dependant` の木に当たる）。ソルバ（P3-03）は型の解決・タグの読み取り・スコープの判定をリクエストで行わず、このグラフをたどるだけにする。
+`App.compileGraph(rr)` はルートごとに依存グラフ `depGraph` を作る（FastAPI の `get_dependant` が作る `Dependant` の木に当たる）。`Build()` は全ルートのグラフを**検査のためにコンパイルして捨てる**（`resolvedRoute.graph` に残るのは Build の検査用の `resolvedRoute` だけで、ディスパッチは自分の `resolvedRoute` を作るので request 経路では使えない）。request 経路はルート計画の組み立てで自分の `rr` に対して `compileGraph(rr)` を呼び、Override の世代（`overrideStore.generation`）が変わったら作り直す。ソルバ（P3-03）は型の解決・タグの読み取り・スコープの判定をリクエストで行わず、このグラフをたどるだけにする。
 
-- **ノード**（`depNode`）は 1 つの依存: プロバイダ / override（`func`）、固定値、セキュリティスキーム、struct 依存、ルート自身（`root`）。持つもの: 型キー、`dependant`（`In` のパラメータとサブ依存）、宣言スコープと計算済みスコープ、Cleanup の有無、`nocache` か、OAuth2 scopes（親から継承）、キャッシュキー、`Concurrent` / `MaxConcurrency`。
+- **ノード**（`depNode`）は 1 つの依存: プロバイダ / override（`func`）、固定値、セキュリティスキーム、struct 依存、ルート自身（`root`）。持つもの: 型キー、`dependant`（`In` のパラメータとサブ依存）、宣言スコープと計算済みスコープ、Cleanup の有無、`nocache` か、OAuth2 scopes（親から継承）、キャッシュキーと密なキャッシュスロット（`cacheSlot`）、`Concurrent` / `MaxConcurrency`。
 - **辺**（`depEdge`）は 1 回の使用: `depends` / `security` フィールド、または `Dependencies(...)` の要素（値は捨てる）。持つもの: 行き先のノード、フィールド（`depRef`）、使用箇所のスコープ・`nocache`・scopes・`max_concurrency`（宣言単位のキー）。
-- **ルートの辺の順序**: `Dependencies` の要素（app → 親ルータ → include → ルータ → ルートの順。FastAPI の `get_parameterless_sub_dependant` を先頭へ挿入）、次に入力 struct のフィールドの宣言順。ノードの順（`depGraph.nodes`）は深さ優先・宣言順の後行順で、依存先が依存元より前に来る。逐次解決はこの順に走らせればよい。
-- **共有**: キャッシュキー（型、scopes を使う依存ならソート済み scopes、計算済みスコープ）が同じなら、どの経路から来ても 1 ノード。`nocache` の使用は同じキーを持つ別ノードになる。scopes を使う依存とは、自分が `security` タグを受ける、`SecurityScopes` を注入する、セキュリティスキームである、またはそれらに依存する依存（FastAPI の `_uses_scopes`）。scopes は親から子へ伝わり（親の scopes、続いて自分の scopes のうち未登録のもの）、`SecurityScopes` の注入値になる。
+- **ルートの辺の順序**: `Dependencies` の要素（app → 親ルータ → include → ルータ → ルートの順。FastAPI の `get_parameterless_sub_dependant` を先頭へ挿入）、次に入力 struct のフィールドの宣言順。`depGraph.nodes` は各ノードを 1 回ずつ、依存先が依存元より前に来る順（深さ優先・宣言順の後行順）に並べた**走査用の一覧**（lifespan ノードの収集、OpenAPI、検査用）で、実行計画ではない。
+- **解決（ソルバの契約。Q-02）**: FastAPI は依存を**使用ごとに**再帰解決し、キャッシュ済みの依存でもそのパラメータを毎回 bind して検証エラーを使用ごとに報告する（`solve_dependencies`、`utils.py`）。ソルバは `nodes` を 1 回ずつ走らせず、`root` から**辺を深さ優先・使用ごとに**たどり、使用ごとに `node.dep` を `bindInputWith` で bind する。キャッシュは `depGraph.cacheSlots` 個のスロットの配列で、`node.cacheSlot` で引く（同じキーのノードは同じスロット）。キャッシュ済みノードはスロットが空なら実行して埋め、`nocache` ノード（同じキーの別ノード）は毎回実行してスロットが空のときだけ埋める。どのノードが先に空のスロットに当たるかは辺の使用順で決まり `nodes` の添字では決まらないので、`Concurrent` で兄弟を並列に解決するときもスロットは 1 つの保護されたセルとして扱い、使用順は辺から取る。
+- **共有**: キャッシュキー（型、提供元のプロバイダ、scopes を使う依存ならソート済み scopes、計算済みスコープ）が同じなら、どの経路から来ても 1 ノード。`nocache` の使用は同じキーを持つ別ノードになる。scopes を使う依存とは、自分が `security` タグを受ける、`SecurityScopes` を注入する、セキュリティスキームである、またはそれらに依存する依存（FastAPI の `_uses_scopes`）。scopes は親から子へ伝わり（親の scopes、続いて自分の scopes のうち未登録のもの）、`SecurityScopes` の注入値になる。
 - **ルート全体の入力**: `depGraph.params` は全ノードの path / query / header / cookie（param model はメンバーに展開）と body を平坦化したもの（`get_flat_dependant`）。`embedBody`（`_should_embed_body_fields`）と body の種類 `media` はここで決め、`bindOptions()` が `bindOptions.embedBody` / `lenientContentType`（`StrictContentType(false)`）を返す。body は 1 回だけ読み、全ノードの `dependant` に渡す。
 - **検査**（すべて `Build()` がまとめて返す。同じ問題を複数のルートが踏んでも 1 件にまとめ、ルートを最大 5 件示す）: 提供元の無い型（P3-01）、**循環**（`dependency cycle: *A -> *B -> *A`。同じ循環はどこから入っても同じ文言）、スコープ違反（§5.2 のスコープ）、`Dependencies` に零値の `Dependency` を渡した、使用箇所の不正なスコープ、プロバイダの `In` を binder がコンパイルできない（`prepare` の失敗）。
-- **override**: グラフは Build 時点の override を使ってコンパイルする。override は Build の後でも変わるので、ソルバは override の世代（`overrideStore.generation`）ごとに `App.compileGraph` で作り直す。
+- **キーに提供元を含める理由**: 同じ型でもルータごとに別のプロバイダに解決されうる（FastAPI のキーは関数なので提供元が違えば別キー）。lifespan の依存を全ルートにわたって集めて 1 回だけ起動する（P3-05）ときは、`depNode.key`（提供元を含む）で dedupe すれば、同じ型の別プロバイダが衝突しない。
+- **override と再コンパイルの契約**: グラフはコンパイル時点の override を使う。override は Build の後でも変わるので、request 経路は `overrideStore.generation` ごとに `compileGraph(rr)` で作り直す。戻り値は 3 通り: `(graph, nil)` は完全なグラフ、`(nil, problems)` は定義エラー、`(nil, nil)` は依存グラフを持たないルート（raw ルート、または入力 struct の解析自体が失敗したルート。後者は Build が失敗する）だけ。Build の後の Override で `(nil, problems)` になったとき（Override の `In` が要求する型を提供する者がいない、スコープ規則違反、循環。Build は Override を後から追加されたものとしては見ない）、そのリクエストは **500 にして problems をログに出す**（FastAPI も request 時の `solve_dependencies` で `DependencyScopeError` を送出する）。422 でもパニックでもない。Override を戻せば次のリクエストから再び通る。
 - コンパイルのコストは 1000 ルート（共有するプロバイダ 4 つ、struct 依存 1 つ）で約 5 ms（`BenchmarkCompileGraph`）。
 
 ### 5.3 副作用だけの依存

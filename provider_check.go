@@ -93,8 +93,9 @@ type depChecker struct {
 
 // checkDependencies returns the definition errors of the providers and of the
 // dependency graphs of routes: types nothing provides, cycles, scope violations.
-// It is run by checkRoutes, and it stores the compiled graph in each route
-// (resolvedRoute.graph). entered are the routers reached through IncludeRouter:
+// It is run by checkRoutes. The graphs are compiled to be checked; they are kept
+// in the resolvedRoutes of this check only (resolvedRoute.graph), and the request
+// path compiles its own (compileGraph). entered are the routers reached through IncludeRouter:
 // their registrations are checked even if no route needs them.
 func (a *App) checkDependencies(routes []*resolvedRoute, entered []*APIRouter) []error {
 	c := &depChecker{a: a, seenSet: map[*providerSet]bool{}, found: map[findingKey]*finding{}}

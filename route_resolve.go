@@ -154,8 +154,12 @@ type resolvedRoute struct {
 	// dep is the analysis of the input struct (P2-05); nil when the analysis
 	// failed (the errors were returned by resolve).
 	dep *dependant
-	// graph is the compiled dependency graph (P3-02), set by the Build check of the
-	// dependencies; nil for a raw route and when the route has a definition error.
+	// graph is the dependency graph that the Build check compiled for this
+	// resolvedRoute, for the check only. Dispatch resolves its own resolvedRoutes,
+	// so the request path must not rely on it (it is nil there): it calls
+	// App.compileGraph(rr) itself, again when the overrides change (see
+	// compileGraph for the contract). Nil for a raw route and when the route has a
+	// definition error.
 	graph *depGraph
 }
 
