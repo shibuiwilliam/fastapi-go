@@ -98,7 +98,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 | DI | `Provide`、`ProvideWithCleanup`、`ProvideValue`、`ProvideSecurity`、`Override`、`OverrideWithCleanup`、`OverrideValue`、`ClearOverride`、`Dep`、`Security`、`Dependency`、`DepOption`、`UseCache`、`DepScope`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`、`Scope`（`ScopeFunction` / `ScopeRequest` / `ScopeLifespan`）、`Cleanup`、`ResolveHook`、`CleanupHook`、`SecurityScheme[T]`、`SecuritySchemeObject`、`SecurityScopes` | `di.go` |
 | オプション | `AppOption`、`RouterOption`、`RouteOption`、`IncludeOption`、`Option`、`GroupOption`、`DocOption` と各オプション関数（§8）、`ResponseSpec`、`RouteContext` | `options.go` |
 | リクエスト | `Request`、`NewRequest`、`HTTPConnection`、`State`、`Address`、`Headers`、`QueryParams`、`KeyValue`、`URL`、`URLReplace`、`FormData`、`FormItem`、`UploadFile`、`UploadFileOption`（`UploadSpoolMax` / `UploadSpoolDir`）、`ErrClientDisconnect`、`ErrStreamConsumed`、`ErrMultipartNotImplemented` | `request.go`、`datastructures.go`、`url.go`、`uploadfile.go` |
-| レスポンス | `Responder`、`ResponderFunc`、`ResponseClassType`、`ResponseClassInfo`、`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`、`EventSourceResponse`、`ServerSentEvent`、各 `New…Response` | `response.go` |
+| レスポンス | `Responder`、`ResponderFunc`、`ResponseClassType`、`ResponseClassInfo`、`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`、`EventSourceResponse`、`ServerSentEvent`、`BackgroundError`、各 `New…Response`、`CookieOption`（`CookieSecure` / `CookieHTTPOnly` / `CookieSameSite` / `CookiePartitioned`）、`ValidCookieName` | `response.go`、`cookie.go` |
 | 例外 | `HTTPException`、`NewHTTPException`、`WebSocketException`、`NewWebSocketException`、`RequestValidationError`、`WebSocketRequestValidationError`、`ResponseValidationError`、`DependencyScopeError`、`BuildError`、`EndpointContext`、`ExceptionHandler`、`StatusExceptionHandler`、`HTTPExceptionHandler`、`RequestValidationExceptionHandler` | `exceptions.go` |
 | ミドルウェア | `Middleware`（= `func(http.Handler) http.Handler` の別名）、`HTTPMiddleware`、`CallNext` | `middleware.go` |
 | その他 | `BackgroundTasks`、`NewBackgroundTasks`、`LifespanFunc`、`ShutdownFunc`、`WebSocket`、`WebSocketState`、`WebSocketDisconnect`、`AcceptOption`、`AcceptSubprotocol`、`AcceptHeaders`、`JSONableEncoder`、`Opt[T]`（= `schema.Opt[T]`） | `background.go`、`lifespan.go`、`websocket.go`、`encoders.go` |
@@ -354,6 +354,12 @@ type ResponderFunc func(w http.ResponseWriter, r *http.Request) error
 
 - レスポンス型（`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`）は公開フィールドを持つ struct で、`WriteResponse` はポインタレシーバ。短い構築用に `NewJSONResponse(status, content)` などを用意する。ヘッダは `http.Header`、バックグラウンドタスクは `Background *BackgroundTasks` フィールドで渡す。
 - `WriteResponse` は最初の書き込みの前に失敗を判断する。最初の書き込み前に返したエラーはハンドラのエラーと同じに扱い（500 など）、書き込み後のエラーはログに出して接続を中断する。
+  - 例外は `*BackgroundError`（`Unwrap` 付き）: レスポンスクラスは送信と flush の後に `Background` のタスクを実行し、タスクのエラーと panic（recover して包む）を `*BackgroundError` で返す。レスポンスは配信済みなので、App 層はログだけを出し、接続を中断しない。
+  - ステータスは 100..999 で、101 を除く 1xx は最終レスポンスとして不正（何も書かずにエラーを返す。Starlette は任意の値を通す）。
+- `JSONResponse` / `HTMLResponse` / `PlainTextResponse` は `MediaType string` を持つ（Starlette の `media_type=`。`text/*` で charset が無ければ `; charset=utf-8` を付ける）。`RedirectResponse` は持たない。
+- Cookie（`Response` / `JSONResponse` / `HTMLResponse` / `PlainTextResponse` / `RedirectResponse` 共通）:
+  - `SetCookie(c *http.Cookie)`: SimpleCookie 互換の書式。空 `Path` は `/`、`SameSite` のゼロ値は `lax`、`http.SameSiteDefaultMode` は属性なし（Starlette の `samesite=None`）。`path=None` は表現できない。名前が不正（`ValidCookieName` が false）なら panic する（Starlette の `CookieError`）。`;`・制御文字・非 ASCII を含む `Path` / `Domain` は net/http と同様に属性ごと落とす。
+  - `DeleteCookie(name, path, domain string, opts ...CookieOption)`: `Max-Age=0` と現在時刻の `expires`。既定は `SameSite=lax`。`CookieSecure()` / `CookieHTTPOnly()` / `CookieSameSite(http.SameSite)` / `CookiePartitioned()` で `delete_cookie` のその他の引数を指定する。
 - **レスポンスクラス**は型引数で指定する: `ResponseClass[HTMLResponse]()`。制約 `ResponseClassType` は値レシーバの `ResponseClass() ResponseClassInfo`（メディアタイプと、結果をレスポンスに変える関数）である。利用者定義のクラス（FastAPI のカスタムレスポンスクラス）も同じメソッドを実装すればよい。`ResponseClassInfo` の詳細は P6 で詰める。
 - **ステータスの優先順位**: 注入した `*Response` の `StatusCode`（0 以外）→ `Status(n)` → レスポンスクラスの既定値。1xx / 204 / 205 / 304 はボディを空にする。
 

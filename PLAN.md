@@ -4,7 +4,7 @@
 
 - 状態マーカー: `[ ]` 未着手 / `[~]` 着手中 / `[x]` 完了 / `[!]` ブロック中 / `[-]` 取りやめ
 - 各タスクの書式: **ID** タイトル — `deps:` 依存タスク — `agent:` 担当区分。続く行に内容と DoD（完了条件）、ref（参照箇所）を書く。
-- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08・PH-04・PH-06・P1-11・P1-09・P0-05・P0-06・P9-01・PH-09・P2-01・P1-01・P1-12・P4-01 完了）
+- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08・PH-04・PH-06・P1-11・P1-09・P0-05・P0-06・P9-01・PH-09・P2-01・P1-01・P1-12・P4-01・P2-02 完了）
 
 ### 担当区分（`agent:`）とモデル
 
@@ -35,7 +35,7 @@
 | P0 | プロジェクト基盤 | M0 | 7 / 8 | 着手中 |
 | PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 6 / 13 | 着手中 |
 | P1 | 基盤ライブラリ（schema / routing / internal） | M1 | 4 / 14 | 着手中 |
-| P2 | コア: App・Router・パラメータ・レスポンス | M1–M2 | 1 / 16 | 着手中 |
+| P2 | コア: App・Router・パラメータ・レスポンス | M1–M2 | 2 / 16 | 着手中 |
 | P3 | 依存性注入 | M2 | 0 / 10 | 未着手 |
 | P4 | OpenAPI・ドキュメント UI | M1–M2 | 1 / 8 | 着手中 |
 | P5 | リクエスト / レスポンス拡張（form・file・stream・SSE） | M3 | 0 / 10 | 未着手 |
@@ -47,7 +47,7 @@
 | P11 | gRPC | M6 | 0 / 10 | 未着手 |
 | P12 | オブザーバビリティ・CLI・DX | M7 | 0 / 6 | 未着手 |
 | P13 | 品質・性能・リリース | M8 | 0 / 8 | 未着手 |
-| **合計** | | | **20 / 152** | |
+| **合計** | | | **21 / 152** | |
 
 ### 現在のフォーカス
 まず開発ハーネスを立ち上げ、その後の P0 タスクをハーネス経由で進める。
@@ -364,7 +364,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
       - `Body()` / `JSON()` / `Form()`（キャッシュする）、`Stream()`、`IsDisconnected()`（ctx を使う）
     - データ構造: `Headers`、`QueryParams`、`URL`、`Address`、`State`、`FormData`、`UploadFile`。
   - DoD: Starlette の requests / datastructures テスト相当が通る。
-- [ ] **P2-02** Responder とレスポンスクラス — deps: P1-09 — agent: `impl`
+- [x] **P2-02** Responder とレスポンスクラス — deps: P1-09 — agent: `impl`（2026-12-23 完了。compat 記録待ち: 205 空ボディ、status 検証、Cookie の差、JSON の float/キー順。BackgroundError は App 層で log のみ）
   - 内容:
     - `Responder` インタフェースを定義する。
     - レスポンスクラス: `Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`（URL の quote 規則、307）。

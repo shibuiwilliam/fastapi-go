@@ -1,8 +1,13 @@
 package fastapi
 
 import (
+	"cmp"
+	"fmt"
 	"iter"
 	"net/http"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
+	"github.com/shibuiwilliam/fastapi-go/internal/respx"
 )
 
 // Responder is a response that writes itself (Starlette: Response.__call__). A
@@ -14,6 +19,11 @@ import (
 // error returned before the first write is handled like a handler error (500
 // unless an exception handler matches); an error after the first write is
 // logged and the connection is aborted.
+//
+// The one exception is *BackgroundError: the response classes run their
+// Background tasks after the response has been written and flushed, and
+// return a task's failure as a *BackgroundError. The response is already
+// delivered, so callers must only log it and must not abort the connection.
 type Responder interface {
 	WriteResponse(w http.ResponseWriter, r *http.Request) error
 }
@@ -66,16 +76,26 @@ func NewResponse(status int, content []byte, mediaType string) *Response {
 	return &Response{StatusCode: status, Content: content, MediaType: mediaType}
 }
 
-// SetCookie adds a Set-Cookie header (Starlette: set_cookie). An empty Path
-// becomes "/" and an unset SameSite becomes Lax, as in Starlette.
-func (r *Response) SetCookie(c *http.Cookie) { panic(notImplemented) }
-
-// DeleteCookie expires a cookie (Starlette: delete_cookie).
-func (r *Response) DeleteCookie(name, path, domain string) { panic(notImplemented) }
-
-// WriteResponse implements Responder.
+// WriteResponse implements Responder. It writes the status (200 when
+// StatusCode is 0), Headers, the computed Content-Length and Content-Type
+// (see below), and Content, and then runs Background.
+//
+// As in Starlette's Response.init_headers, Content-Length is the length of
+// Content unless Headers has a Content-Length or the status is below 200, 204
+// or 304; Content-Type is MediaType, with "; charset=utf-8" appended for
+// "text/*" types that name no charset, unless Headers has a Content-Type. The
+// body is not sent for 1xx, 204, 205 and 304 (Content-Length is "0" for 205).
+// WriteResponse does not modify the receiver, so a Response may be written
+// more than once and from several goroutines.
+//
+// The status must be 100..999 and not an interim 1xx other than 101 (those
+// cannot be a final response); otherwise an error is returned before anything
+// is written. Starlette accepts any status.
 func (r *Response) WriteResponse(w http.ResponseWriter, req *http.Request) error {
-	panic(notImplemented)
+	return writeOut(w, req, &outgoing{
+		status: r.StatusCode, body: r.Content, contentType: mediaTypeHeader(r.MediaType),
+		headers: r.Headers, background: r.Background,
+	})
 }
 
 // ResponseClass implements ResponseClassType.
@@ -86,6 +106,9 @@ func (Response) ResponseClass() ResponseClassInfo { return ResponseClassInfo{} }
 type JSONResponse struct {
 	StatusCode int
 	Content    any
+	// MediaType overrides the default application/json (Starlette: media_type=). A
+	// "text/*" type without a charset gets "; charset=utf-8".
+	MediaType  string
 	Headers    http.Header
 	Background *BackgroundTasks
 }
@@ -95,9 +118,19 @@ func NewJSONResponse(status int, content any) *JSONResponse {
 	return &JSONResponse{StatusCode: status, Content: content}
 }
 
-// WriteResponse implements Responder.
+// WriteResponse implements Responder. Content is rendered with the framework's
+// JSON codec (compact separators, no ASCII escaping, no HTML escaping); an
+// error such as NaN or an unsupported type is returned before anything is
+// written. Content-Type is MediaType, default "application/json". Header and status rules are those of Response.WriteResponse.
 func (r *JSONResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error {
-	panic(notImplemented)
+	body, err := jsonx.Marshal(r.Content)
+	if err != nil {
+		return fmt.Errorf("fastapi: render JSONResponse: %w", err)
+	}
+	return writeOut(w, req, &outgoing{
+		status: r.StatusCode, body: body, contentType: mediaTypeHeader(cmp.Or(r.MediaType, "application/json")),
+		headers: r.Headers, background: r.Background,
+	})
 }
 
 // ResponseClass implements ResponseClassType.
@@ -109,6 +142,9 @@ func (JSONResponse) ResponseClass() ResponseClassInfo {
 type HTMLResponse struct {
 	StatusCode int
 	Content    string
+	// MediaType overrides the default text/html (Starlette: media_type=). A
+	// "text/*" type without a charset gets "; charset=utf-8".
+	MediaType  string
 	Headers    http.Header
 	Background *BackgroundTasks
 }
@@ -118,9 +154,13 @@ func NewHTMLResponse(status int, content string) *HTMLResponse {
 	return &HTMLResponse{StatusCode: status, Content: content}
 }
 
-// WriteResponse implements Responder.
+// WriteResponse implements Responder; Content-Type is MediaType, default
+// "text/html; charset=utf-8". See Response.WriteResponse for the rules.
 func (r *HTMLResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error {
-	panic(notImplemented)
+	return writeOut(w, req, &outgoing{
+		status: r.StatusCode, text: r.Content, contentType: mediaTypeHeader(cmp.Or(r.MediaType, "text/html")),
+		headers: r.Headers, background: r.Background,
+	})
 }
 
 // ResponseClass implements ResponseClassType.
@@ -132,6 +172,9 @@ func (HTMLResponse) ResponseClass() ResponseClassInfo {
 type PlainTextResponse struct {
 	StatusCode int
 	Content    string
+	// MediaType overrides the default text/plain (Starlette: media_type=). A
+	// "text/*" type without a charset gets "; charset=utf-8".
+	MediaType  string
 	Headers    http.Header
 	Background *BackgroundTasks
 }
@@ -141,9 +184,13 @@ func NewPlainTextResponse(status int, content string) *PlainTextResponse {
 	return &PlainTextResponse{StatusCode: status, Content: content}
 }
 
-// WriteResponse implements Responder.
+// WriteResponse implements Responder; Content-Type is MediaType, default
+// "text/plain; charset=utf-8". See Response.WriteResponse for the rules.
 func (r *PlainTextResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error {
-	panic(notImplemented)
+	return writeOut(w, req, &outgoing{
+		status: r.StatusCode, text: r.Content, contentType: mediaTypeHeader(cmp.Or(r.MediaType, "text/plain")),
+		headers: r.Headers, background: r.Background,
+	})
 }
 
 // ResponseClass implements ResponseClassType.
@@ -165,9 +212,20 @@ func NewRedirectResponse(url string) *RedirectResponse {
 	return &RedirectResponse{URL: url}
 }
 
-// WriteResponse implements Responder.
+// WriteResponse implements Responder. The Location header is URL
+// percent-encoded as urllib.parse.quote(url, safe=":/%#?=@[]!$&'()*+,;") does,
+// so already-encoded input is not double-encoded; it replaces any Location in
+// Headers; an empty URL gives an empty Location header, as in Starlette. The
+// body is empty (Content-Length: 0) and there is no Content-Type.
 func (r *RedirectResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error {
-	panic(notImplemented)
+	status := r.StatusCode
+	if status == 0 {
+		status = http.StatusTemporaryRedirect
+	}
+	return writeOut(w, req, &outgoing{
+		status: status, redirect: true, location: respx.QuoteLocation(r.URL),
+		headers: r.Headers, background: r.Background,
+	})
 }
 
 // StreamingResponse streams chunks (Starlette: StreamingResponse). The stream
