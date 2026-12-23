@@ -166,7 +166,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | 項目 | FastAPI（参照実装）の挙動 | FastAPI Go の方針 | 理由 |
 |---|---|---|---|
 | 子ルータの `on_startup` | 子ルータの `on_startup` が 2 回実行される | 再現しない | CLAUDE.md §10 は、Go の都合または FastAPI 側のバグ的挙動による非互換として挙げている。個別の理由は要確認 |
-| `ReadHeaderTimeout` | 参照実装の既定値は未確認 | 既定で設定する | slowloris 対策。uvicorn との差は P8-05 で `.ref/` を確認して記録する（要確認） |
+| `ReadHeaderTimeout` | uvicorn にはヘッダ読み取りのタイムアウトが無い | 既定 10 秒で設定する（負の値で無効） | slowloris 対策（意図的な非互換）。詳細は §4.21 |
 
 ### 4.2 PLAN.md で記録すると定められた項目
 
@@ -176,7 +176,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | permessage-deflate（RFC 7692） | stdlib の `compress/flate` は窓サイズを指定できない。その制約への対応を記録する | PLAN P9-02 |
 | `wsgi` | WSGI は扱わず、任意の `http.Handler` のマウント（`app.Mount`）で代替する | PLAN P7-12 |
 | `custom-request-and-route` | ルートクラスによる拡張の代替手段を設計して記録する | PLAN P7-12 |
-| `server` ヘッダの既定値 | `uvicorn` にするか `fastapi-go` にするかは未決（`--no-server-header` で消せるようにする方向） | PLAN Q-01（P8-05 で決定） |
+| `server` ヘッダの既定値 | `fastapi-go`（決定。`--no-server-header` で消せる） | PLAN Q-01 → D-056（P8-05） |
 
 ### 4.3 CLAUDE.md §1 の非目標
 
@@ -360,3 +360,17 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **ctx の境界**: 整数の境界が uint64 を超えるときは `*big.Int`。型の範囲より緩い境界（`int8` に `le:"1000"`）は型の範囲（`le: 127`）で報告する。
 - **定義エラー**: 制約タグの誤り（整数への小数の境界、変換できない境界、コンパイルできない pattern）は `Compile` / `CompileField` が返す（fail fast。pydantic はモデル定義時に例外）。
 - **JSON Schema フック**: `JSONSchemaer` が `map[string]any` を返すと `properties` / `default` 配下のキー順が失われる。順序が要る場合の扱いは P1-07 で決める。
+
+### 4.21 uvicorn（P8-01、P8-03、P8-05。参照: `.ref/uvicorn/uvicorn/`）
+- **`Server` ヘッダ**: 既定は `fastapi-go`（uvicorn は `uvicorn`）。`--header Server:X` は既定を置き換え、`--no-server-header` でも残る（uvicorn と同じ）。（理由: 偽の `uvicorn` を名乗るのは不正確なため。D-056）
+- **既定ヘッダとハンドラのヘッダ**: uvicorn は `server`/`date`/`--header` を先頭に付けるだけで重複排除しない（アプリが同名を付けると 2 回送られる）。Go はハンドラが付けた名前を優先し、既定ヘッダは未設定のときだけ追加する。ヘッダ名は net/http の正規形（uvicorn は小文字）。
+- **`ReadHeaderTimeout`**: 既定 10 秒（負で無効）。（理由: slowloris 対策の意図的な非互換。uvicorn にはヘッダ読み取りのタイムアウトが無い）タイムアウトした部分的なリクエストには net/http が 400 か 408 で応えるか、黙って閉じる。
+- **keep-alive**: `TimeoutKeepAlive`（既定 5 秒）は `http.Server.IdleTimeout` に対応し、レスポンス完了後から数える（uvicorn の `on_response_complete` のタイマーと同じ）。負の値（uvicorn の `--timeout-keep-alive 0`）は keep-alive を無効にして `Connection: close` を送る。
+- **ヘッダサイズ上限**: `H11MaxIncompleteEventSize` は `MaxHeaderBytes` に対応する（実効上限は net/http の 4 KiB の余裕を含む）。超過は 431（uvicorn の h11 は 400）。0 のときの既定は net/http の 1 MiB（uvicorn の h11 は 16 KiB、httptools は実質無制限）。
+- **不正なリクエスト**: net/http の 400（本文 `400 Bad Request`）。uvicorn は `Invalid HTTP request received.` と警告ログ。リスナーを包まないと変更できない。
+- **panic と未応答の 500**: ハンドラの panic でレスポンス開始前なら 500 `Internal Server Error`（`text/plain; charset=utf-8`、`Connection: close`、`Content-Length` 付き。uvicorn は chunked）で、古いヘッダは消す。スタックは ERROR ログにだけ出し、レスポンスには出さない。開始後は接続を切る。`http.ErrAbortHandler` は黙って再 panic する。ハンドラが何も書かずに戻ったら 500 とエラーログ（uvicorn の `ASGI callable returned without starting response.` と同じ。素の net/http は空の 200）。`WriteHeader` のみ・`Flush`・Hijack・クライアント切断後は対象外。
+- **`Content-Length` の不一致**: 宣言より長い本文は `Write` が `http.ErrContentLength` を返し超過分は送らない（`Response content longer than Content-Length` をログ）。短い場合はハンドラ終了時にログして接続を閉じる。HEAD・204・304・1xx・`Transfer-Encoding` あり・切断後は検査しない。
+- **`--fd`**: ソケットを dup し、元の記述子は Go が閉じる。uvicorn の `socket.fromfd` は元を閉じない。0〜2 は閉じない。
+- **UDS**: 作成後に mode 0666 にする（既存ファイルは据え置き。uvicorn と同じ）。古いソケットは置き換えるが、ソケット以外のファイルは置き換えない。
+- **`localhost`**: uvicorn（asyncio）は解決された全アドレス（127.0.0.1 と ::1）で待ち受ける。Go の現状の実装は 1 つのアドレスのみ（通常 127.0.0.1）。（対応状況は P8-05 の修正の結果に従う）
+- **WebSocket と graceful shutdown**: Hijack 済みの接続のハンドラへは、タイムアウトか強制終了までシャットダウンが通知されない（uvicorn は close 1012 を送る）。`TimeoutGracefulShutdown: 0` で WebSocket が開いていると 2 回目の SIGINT まで終了しない。P9 で対応する。
