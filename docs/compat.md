@@ -372,5 +372,16 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **`Content-Length` の不一致**: 宣言より長い本文は `Write` が `http.ErrContentLength` を返し超過分は送らない（`Response content longer than Content-Length` をログ）。短い場合はハンドラ終了時にログして接続を閉じる。HEAD・204・304・1xx・`Transfer-Encoding` あり・切断後は検査しない。
 - **`--fd`**: ソケットを dup し、元の記述子は Go が閉じる。uvicorn の `socket.fromfd` は元を閉じない。0〜2 は閉じない。
 - **UDS**: 作成後に mode 0666 にする（既存ファイルは据え置き。uvicorn と同じ）。古いソケットは置き換えるが、ソケット以外のファイルは置き換えない。
-- **`localhost`**: uvicorn（asyncio）は解決された全アドレス（127.0.0.1 と ::1）で待ち受ける。Go の現状の実装は 1 つのアドレスのみ（通常 127.0.0.1）。（対応状況は P8-05 の修正の結果に従う）
+- **ホスト名**: IP リテラルでない `Host`（`localhost` など）は名前解決し、重複を除いた全アドレス（127.0.0.1 と ::1）で待ち受ける（asyncio の `create_server` と同じ）。ポート 0 のときは最初のアドレスのポートを全アドレスで共有する（asyncio はアドレスごとに別ポート）。bind できない IPv6 アドレス（`EAFNOSUPPORT` / `EADDRNOTAVAIL`、unix のみ）は、他のアドレスが使えれば警告してスキップする（asyncio は `socket()` の失敗だけをスキップし、bind の失敗は起動失敗）。それ以外の bind エラーは起動失敗で、開いたリスナーを閉じる。（理由: IPv6 を無効にしたコンテナで起動できなくならないようにするため）
+- **`--header` の検証**: 名前が HTTP のトークンでない、または値に CR / LF / NUL を含むと起動時に `ConfigError`。uvicorn は受理して最初のレスポンスで失敗または不正な出力になる。（理由: fail fast）
+- **UDS とシンボリックリンク**: 古いソケットの検査と mode のコピーは `Lstat` を使い、シンボリックリンクは辿らず削除もしない（bind は失敗する。uvicorn は辿る）。`chmod` は bind 後にまだソケットであることを確認してから行う。systemd の `LISTEN_PID` / `LISTEN_FDS` / `LISTEN_FDNAMES` は PID が一致しなくても unset する（`sd_listen_fds` と同じ）。
 - **WebSocket と graceful shutdown**: Hijack 済みの接続のハンドラへは、タイムアウトか強制終了までシャットダウンが通知されない（uvicorn は close 1012 を送る）。`TimeoutGracefulShutdown: 0` で WebSocket が開いていると 2 回目の SIGINT まで終了しない。P9 で対応する。
+
+### 4.22 パラメータとボディの束縛（P2-06、P2-07。参照: `.ref/fastapi/fastapi/dependencies/utils.py`、`routing.py`）
+- **header の param model の extra**: net/http はヘッダの到着順を保持しないので、`extra_forbidden` のエラーは名前順（`Host` が先）になる（Python は到着順）。query / form / cookie の model は FastAPI と同じ初出順。`loc` は同一。
+- **header の param model の `missing`**: エラーの `input`（model の入力 object）のキーは、名前をフィールド名から導出したメンバーでは kebab-case のリクエスト名になる（Python はアンダースコアのフィールド名）。`loc` は同一。
+- **NaN / Infinity を含む JSON ボディ**: Go は `json_invalid`（D-027 D3）。Python の `json.loads` は受理し、FastAPI は描画できず 500 になる。
+- **ボディ読み取り中の切断**: `ErrClientDisconnect` はリクエストを中止する（FastAPI は 400 `There was an error parsing the body`。相手が切断済みなので観測できない）。`*http.MaxBytesError` は 413 のために透過する（P5-02）。
+- **multipart**: `Request.FormData` は P5-01 で `internal/multipart` に接続するまで `multipart/form-data` を 400 `There was an error parsing the body` で応える（暫定）。束縛そのものは実物の FastAPI の multipart golden で検証済み。Starlette 1.10 は空のファイル名のパートを空ファイルでなくテキストの `""` にし、束縛はその出力に従う。
+- **テキスト項目にファイル**: そのフィールド自身の型のエラー（`int_type`、`string_type` など）になる。FastAPI の `input` は UploadFile の `__dict__` のダンプで、再現しない（`*UploadFile` が入る）。
+- **検証エラー件数**: 上限なし（FastAPI と同じ）。巨大な配列の全要素が不正なとき、エラーと 422 の本文のサイズが入力の数十倍になりうる。上限は P5-02 / P13 でデコーダ内に設ける（R-13）。
