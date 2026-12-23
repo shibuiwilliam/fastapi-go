@@ -151,3 +151,6 @@
     - OpenAPI で `*string` + `format` を持つフィールドの `format` の位置を pydantic に合わせる（`anyOf[0]` の中）。`compat/cases/extra-data-types/001` の `known_openapi_diffs` を外す。
   - DoD: 該当の skip と `known_openapi_diffs` が無くなり、golden が一致する。
 
+- [ ] **P2-28** `Request.State` の並行書き込み対策と分岐 panic のスタック — deps: P3-09 — agent: `impl`
+  - 内容: P3-09 のレビューで見つかった 2 点。(1) `Request.State()` が素の `map` で、`ParallelDependencies(true)` の兄弟依存が同時に書くと回復できない `fatal error: concurrent map writes` になる。`sync.Mutex` 付きの `State` 型（`Get`・`Set`・`Delete`・`Range`・互換のための `Map()`）にするか、並列分岐で `State` への書き込みを検出して分かりやすく失敗させる。API の影響（`request.state.user = ...` 相当の書き方）を api.md に反映。(2) `handleServerError`（`core/app_stack.go`）が既にキャプチャ済みの `*srverr.PanicError` を受け取り、並列分岐の panic の元のスタックを 500 のレポートに出す。
+  - DoD: 並列の兄弟が `State` に書いても fatal にならないテストが通る（`-race`）。分岐の panic のスタックがレポートに出るテストが通る。

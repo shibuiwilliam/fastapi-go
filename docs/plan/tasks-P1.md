@@ -106,7 +106,7 @@
 - [x] **P1-17** ユニオン型: 型・Compile・reflectx・エイリアス — deps: P1-16 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容: `docs/design/union.md` §3・§4 に従い、`schema.Union2..Union8`、`KindUnion`（Members / Discriminator / UnionMode）、`Compile` の検査（null・any・入れ子・重複メンバーは Build エラー）、`reflectx` のタグ（`discriminator`）、`fastapi.UnionN` エイリアスを実装する。**Q-11（公開 API の確認）が未了のうちは暫定仕様**。
   - DoD: コンパイルテストと定義エラーのテストが通る。
-- [~] **P1-18** ユニオン型: 実物の pydantic の golden — deps: P1-17 — agent: `test`
+- [x] **P1-18** ユニオン型: 実物の pydantic の golden — deps: P1-17 — agent: `test`（2026-12-23 完了。golden 生成と pending タグ付きテスト。P1-19 のレビューと合わせて確認。JSON モードは FastAPI が Python モードで検証する（D-025）ため P1-19 で扱いを決める）
   - 内容: union.md 付録 A と §5 の挙動（smart / left_to_right / 判別 union のエラー loc・type・msg、exactness、ラベル）の golden を pydantic 2.14.4 から生成する。
   - DoD: golden が生成され、`make compat` 方式で再生成できる。
 - [ ] **P1-19** ユニオン型: デコーダ — deps: P1-18, P1-05 — agent: `impl`

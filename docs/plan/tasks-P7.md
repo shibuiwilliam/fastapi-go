@@ -23,13 +23,13 @@
 - [x] **P7-04** TrustedHost / HTTPSRedirect — deps: P7-01 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正中）
   - 内容: 厳密な Host パース、www へのリダイレクト、307 の規則。
   - DoD: テストが通る。
-- [~] **P7-05** Sessions / Authentication — deps: P7-01 — agent: `impl`
+- [x] **P7-05** Sessions / Authentication — deps: P7-01 — agent: `impl`（2026-12-24 完了。レビュー済み（承認）。指摘を修正済み。Starlette と cookie が byte 互換。D-083）
   - 内容:
     - itsdangerous 互換の TimestampSigner（Starlette の Cookie と相互運用できること）。
     - accessed / modified の追跡と `Vary: Cookie`。
     - AuthenticationMiddleware と `Requires`（scopes、redirect）。
   - DoD: Starlette で生成した Cookie を検証できる。
-- [~] **P7-06** ProxyHeaders ミドルウェア — deps: P7-01 — agent: `impl`
+- [x] **P7-06** ProxyHeaders ミドルウェア — deps: P7-01 — agent: `impl`（2026-12-24 完了。レビュー済み（承認）。指摘を修正済み。D-083）
   - 内容: uvicorn の意味論を再現する（`docs/reference/uvicorn.md` §6）。対象は信頼するアドレス（IP、CIDR、リテラル、`*`）、XFF を右から走査する処理、X-Forwarded-Proto。uvicorn パッケージと共用する。
   - DoD: uvicorn の proxy_headers テスト相当が通る。
 - [x] **P7-07** StaticFiles — deps: P5-04 — agent: `impl`（2026-12-23 完了。App.Mount 経由の統合テストは P2-12 後に自動で有効化（TestMountedInApp））

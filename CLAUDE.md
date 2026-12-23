@@ -166,8 +166,8 @@ make verify-quick  # 変更のあるパッケージだけを対象にした高�
 ### 1 タスクの進め方
 各工程の担当とモデルは §15 に従う。全文（10 工程）は [`docs/harness/orchestration.md`](docs/harness/orchestration.md) §11。要点:
 1. オーケストレータが `PLAN.md` のタスクを `[~]` にする（deps の完了を確認し、`agent:` で担当を決める）。
-2. 担当は `.ref/` の原典と `docs/reference/` を読む。impl / test は**互換テストを先に書き**（期待値は参照実装から。可能なら `compat/` の golden、チュートリアル相当なら `examples/` も）、実装し、公開 API に godoc（対応する FastAPI の API 名）を書き、`make fmt test lint`（性能に関わるなら `make bench`）を通す。
-3. 別インスタンスの review → 修正 → オーケストレータが自分で `make test lint` を実行して検証する → 必要なら docs → `PLAN.md` を `[x]` にし、決定ログを記録して、小さな単位でコミットする（Conventional Commits）。
+2. 担当は `.ref/` の原典と `docs/reference/` を読む。impl / test は**互換テストを先に書き**（期待値は参照実装から。可能なら `compat/` の golden、チュートリアル相当なら `examples/` も）、実装し、公開 API に godoc（対応する FastAPI の API 名）を書き、**タスク単位の検証（T1: 変更したパッケージだけの gofmt・vet・`go test -race -count=1`・lint）**を通す。
+3. **レビューはリスク区分 R2（セキュリティ・並行性の基盤・公開 API）だけ**独立に行い、修正に戻すのは blocker と major のみ（minor と nit は `docs/plan/backlog.md`）。オーケストレータはウェーブ単位（T2: build・vet・facadegen・変更したパッケージのテスト）で検証してコミットし、**全件テスト・全 lint・fuzz・反復・ベンチは数ウェーブごとのバッチ回帰（T3: `make verify` ほか）でまとめて行い**、その後に push する。詳細は `docs/harness/orchestration.md` §15.5（D-084）。`PLAN.md` を `[x]` にし、決定ログを記録して、小さな単位でコミットする（Conventional Commits）。
 
 ## 12. コーディング規約
 

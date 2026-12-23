@@ -32,7 +32,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 
 ## 基盤（設計・ツール・規約）
 
-- [~] **P14-01** 公開ドキュメントの設計 — deps: P2-15 — agent: `design`
+- [x] **P14-01** 公開ドキュメントの設計 — deps: P2-15 — agent: `design`（2026-12-23 完了。docs/design/public-docs.md（付録 A: 203 ページ、マトリクス 99 行を機械照合済み）。D-077〜D-082）
   - 内容: `docs/design/public-docs.md` を作る（内部文書なので日本語）。次を決めて決定ログに記録する。
     - 読者とページの方針（利用者向け・コントリビューター向け）、サイトの全体 nav（FastAPI の `mkdocs.yml` を手本に、Go 固有の章 GraphQL・gRPC・CLI・移行を足す）。
     - 言語方針（D-072: 英語が主、日本語を追加）の具体化: ディレクトリ（`site/docs/en/`・`site/docs/ja/`）、nav の翻訳、言語切り替え、日本語版が未翻訳のページの扱い（英語版へのフォールバックと表示）、翻訳の同期検査。mkdocs-material と i18n プラグインの選定、GitHub Pages へのデプロイ（Actions）、検索（英語・日本語）、バージョニング（`mike` など）、カスタムドメインの有無。
@@ -41,24 +41,33 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
     - 執筆規約（文体、見出し、admonition、コードブロック、用語集、「FastAPI との違い」欄、リンクの書式）と、ページごとの DoD。
     - `docs/` の内部文書（`design/*`・`reference/*`・`harness/*`・`plan/*`）と公開サイトの関係。**内部文書を複製せず、公開ページは要約とリンクにする。正は 1 か所**（`docs/design/doc-structure.md` の方針と同じ）。
   - DoD: `docs/design/public-docs.md` と決定ログがある。ページ設計書が互換マトリクスの全 99 行と、Go 固有の章の全ページを覆っている。
-- [ ] **P14-02** ドキュメントのツールチェーン — deps: P14-01 — agent: `impl`
-  - 内容:
-    - `site/` の雛形（`mkdocs.yml`、nav、mkdocs-material のテーマ、i18n、`docs/en/` の空ページと `docs/ja/` の雛形）、`make docs`（ビルド）・`make docs-serve`・`make docs-check`。
-    - コード取り込み（ディレクティブの展開。`examples/` の行範囲、ハイライト）と golden の取り込み。展開は生成器の前処理（`tools/docsmacro`）か mkdocs のマクロで行い、Go の依存は stdlib のみ（`tools/` の規則）。
-    - `tools/docscheck`（stdlib のみ）: P14 の「機械検査」の全項目。互換マトリクス（`docs/compat.md` §3）と nav の対応を検査する。
-    - CI（P0-04）に `docs-check` と `make docs` を足す。GitHub Pages のデプロイのワークフロー（main への push で公開。公開操作は P14-28 まで無効にしておく）。
-    - `CLAUDE.md` §4.2 のディレクトリ構成に `site/` と `tools/docscheck` を足す（オーケストレータが反映）。
-  - DoD: 雛形のサイトがビルドできる。docscheck の各検査にテスト（正常・異常）がある。`make verify` に `docs-check` が入る。
-- [ ] **P14-03** 用語集と執筆ガイドの清書 — deps: P14-01 — agent: `docs`
+- [ ] **P14-02** ドキュメントのツールチェーン（サイトの雛形・docsmacro） — deps: P14-01 — agent: `impl`
+  - 内容: `docs/design/public-docs.md` §3・§4・§2 に従う（D-077〜D-080）。
+    - `site/`（`pyproject.toml` + `uv.lock`: mkdocs==1.6.1・mkdocs-material==9.8.2 を固定、`exclude-newer`、プラグインは組み込みの search だけ。`mkdocs.yml` の INHERIT の 2 層）、全ページの stub（付録 A のページ設計書に従う）、`.gitignore` に `site/build/`。
+    - `tools/docsmacro`（stdlib のみ）: 言語ごとのビルドの staging（`stage`・`langs`・`show`・`stamp`）、取り込みディレクティブ `{* path region[...] hl[...] title["..."] *}` と golden の取り込み（`case[...]`・`path[...]`）、`{* @fastapi *}`・`{* @matrix *}` の `docs/compat.md` からの生成、未翻訳ページの英語表示 + 告知 + `noindex`、`source_hash`、`tools/internal/docsfmt`（共有）。
+    - Make: `make docs`・`docs-serve`・`docs-lock`・`docs-screenshots`・`docs-check`（docscheck は P14-30）。`.github/workflows/docs.yml`（PR でビルド、main への push で Pages にデプロイ。**デプロイは P14-28 まで `&& false` で無効**）。
+    - `CLAUDE.md` §4.2・§11・§12 のディレクトリ構成・コマンド・依存ポリシーに `site/`・`tools/docsmacro`・`tools/docscheck` を足す（オーケストレータが反映）。
+  - DoD: 雛形のサイトがビルドできる（英語。日本語は stub のフォールバック）。docsmacro の各機能にテスト（正常・異常）がある。取り込みマーカー（`//docs:start`・`//docs:end`）が godoc・gofmt・golangci-lint を通る。
+
+- [ ] **P14-30** `tools/docscheck`（機械検査） — deps: P14-02 — agent: `impl`
+  - 内容: `docs/design/public-docs.md` §5 の検査 C01〜C18（取り込み先の存在と範囲、リンク切れ、nav・付録 A・`docs/compat.md` §3 の一致、`examples/` の被参照、用語集の禁止語、コードブロックの言語指定、見出し規則、公開 API（`api.txt` と公開サブパッケージの公開識別子）が reference に載ること、翻訳の欠落と古い版（`source_hash`）、README の同期 ほか）。`site/docscheck/` の設定、重大度（error/warn）、`-release` モード、正常・異常のテスト。`make docs-check` と `make verify`・`ci.yml` に組み込む（Go のみで動く）。
+  - DoD: 各検査にテストがある。実リポジトリで `docscheck` が通る（stub の段階で warn のみ）。
+- [ ] **P14-31** ドキュメント用の example（quickstart・learn） — deps: P14-02 — agent: `impl`
+  - 内容: `examples/quickstart`・`examples/learn-go-types`・`examples/learn-concurrency`（P14-04・P14-05 が取り込む。テスト付き。`//docs:start`・`//docs:end` マーカー）。
+  - DoD: テストが通る。docsmacro の取り込みで展開できる。
+- [ ] **P14-32** 担当のないページの example と golden — deps: P14-02, P4-07, P3-10 — agent: `test`
+  - 内容: schema-extra-example、additional-responses、openapi-callbacks、openapi-webhooks、path-operation-advanced-configuration、advanced-python-types（Go の型）、testing-database の example（`examples/`）と、実物の FastAPI との golden（`compat/` の方式）。`docs/design/public-docs.md` 付録 A の Depends 列で他のタスクが example を持つページは対象外。
+  - DoD: golden が一致する（差は理由付きで記録）。
+- [ ] **P14-03** 用語集と執筆ガイドの清書 — deps: P14-01, P14-30 — agent: `docs`
   - 内容: `site/docs/en/contributing/writing-docs.md`（執筆規約: 英語の文体、見出し、用語、admonition、例の取り込み）と `site/docs/en/about/glossary.md`（用語集: Python/FastAPI の用語と Go/FastAPI Go の用語の対応、日本語訳の列つき。日本語版の訳語の統一に使う）。`docscheck` の禁止語リストの元データにする。
   - DoD: 用語集が P14-01 の方針に従い、レビュー（review）を通っている。
 
 ## 利用者向け: はじめに・基礎
 
-- [ ] **P14-04** トップページ・特徴・インストール・Quick Start — deps: P14-02, P2-15 — agent: `docs`
+- [ ] **P14-04** トップページ・特徴・インストール・Quick Start — deps: P14-03, P14-31, P2-15 — agent: `docs`
   - 内容: `index.md`（概要、最小の例、`/docs` の画面、依存、インストール）、`features.md`、`install.md`、`quickstart.md`（`go mod init` から、最初の API、`uvicorn.Run`、`/docs`、テスト）、`learn/index.md`。
   - DoD: Quick Start の手順が P14-27 の検証で動く。各ページに「FastAPI との違い」欄がある。レビュー済み。
-- [ ] **P14-05** Go の基礎（learn） — deps: P14-02 — agent: `docs`
+- [ ] **P14-05** Go の基礎（learn） — deps: P14-03, P14-31 — agent: `docs`
   - 内容: FastAPI の `python-types.md`・`async.md` に当たる章。Go の型・struct タグ・ジェネリクス・`context.Context`・`error`・`goroutine` と並行処理の考え方（既定は逐次、並列はオプトイン）、FastAPI からの Python → Go の対応表（`architecture.md` §6）。
   - DoD: 例は `examples/` から取り込む。レビュー済み。
 
@@ -73,8 +82,8 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [ ] **P14-08** チュートリアル 3: セキュリティ — deps: P14-03, P6-06 — agent: `docs`
   - 内容: security/index、first-steps、get-current-user、simple-oauth2、oauth2-jwt。**資格情報の比較（`subtle.ConstantTimeCompare` と空文字の落とし穴）、ログへの秘密の混入、`Validate`** の注意を明記する。
   - DoD: P14-06 と同じ。セキュリティ上の記述はレビューで特に確認する。
-- [ ] **P14-09** チュートリアル 4: アプリの構成・運用 — deps: P14-03, P7-12, P5-09, P12-05, P12-06 — agent: `docs`
-  - 内容: middleware、cors、bigger-applications、background-tasks、metadata、frontend、static-files、stream-json-lines、server-sent-events、sql-databases、testing、debugging。
+- [ ] **P14-09** チュートリアル 4: アプリの構成・運用 — deps: P14-03, P7-12, P5-09, P12-04, P12-05, P12-06 — agent: `docs`
+  - 内容: middleware、cors、bigger-applications、background-tasks、metadata、frontend、static-files、stream-json-lines、server-sent-events、sql-databases、testing、debugging（debug モード（P12-04）を含む）。各ページの deps は付録 A の Depends 列に従う。
   - DoD: P14-06 と同じ。
 
 ## 利用者向け: 高度なガイド・How-to・デプロイ
@@ -83,7 +92,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
   - 内容: additional-responses、additional-status-codes、custom-response、response-directly、response-headers、response-cookies、response-change-status-code、json-base64-bytes、stream-data、strict-content-type、path-operation-advanced-configuration、openapi-callbacks、openapi-webhooks、generate-clients、dataclasses（struct）、advanced-python-types（Go の型）。
   - DoD: P14-06 と同じ。
 - [ ] **P14-11** 高度なガイド 2: アプリケーションの高度な機能 — deps: P14-03, P7-12, P9-06, P6-06, P3-10 — agent: `docs`
-  - 内容: advanced-dependencies、security/（http-basic-auth、oauth2-scopes）、middleware（高度）、lifespan、settings、sub-applications、behind-a-proxy、templates、websockets、using-request-directly、request-body-limits、wsgi（`http.Handler` のマウント）、testing-dependencies、testing-lifespan、testing-websockets、async-tests、opentelemetry。
+  - 内容: advanced-dependencies、security/（http-basic-auth、oauth2-scopes）、middleware（高度）、lifespan、settings、sub-applications、behind-a-proxy、templates、websockets、using-request-directly、request-body-limits、wsgi（`http.Handler` のマウント）、testing-dependencies、testing-lifespan、testing-websockets、async-tests。（opentelemetry は P14-16。）
   - DoD: P14-06 と同じ。
 - [ ] **P14-12** How-to — deps: P14-03, P4-07, P3-10 — agent: `docs`
   - 内容: authentication-error-status-code、conditional-openapi、configure-swagger-ui、custom-docs-ui-assets、custom-request-and-route、extending-openapi、general、graphql（`graphql/` へ誘導）、migrate（FastAPI からの移行は `migration/` へ）、separate-openapi-schemas、testing-database。
@@ -101,16 +110,16 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
   - 内容: コードファーストのサービス（`pb:"N"`）、同一ポートでの配信、メソッドの種類、DI・metadata・エラーの写像、reflection・health、統一ハンドラ（REST・GraphQL・gRPC）。
   - DoD: P14-06 と同じ。
 - [ ] **P14-16** CLI・telemetry・vet・エディタ支援 — deps: P14-03, P12-01, P12-02, P12-03, P12-04 — agent: `docs`
-  - 内容: `fastapi-go` CLI（dev・run・openapi・proto・sdl・new）、OpenTelemetry、`fastapi-go vet`、debug モード、エディタ・gopls の補完のための注意。
+  - 内容: `fastapi-go` CLI（dev・run・openapi・proto・sdl・new）、OpenTelemetry（advanced/opentelemetry のページ）、`fastapi-go vet`、エディタ・gopls の補完のための注意。
   - DoD: P14-06 と同じ。
 
 ## 利用者向け: リファレンス・互換性・移行・About
 
 - [ ] **P14-17** リファレンス — deps: P14-03, P13-07 — agent: `docs`
   - 内容: `reference/`（FastAPI の `reference/` に当たる）。pkg.go.dev と godoc の Example への導線、パッケージ別の概要（`fastapi`・`schema`・`openapi`・`security`・`middleware`・`staticfiles`・`templating`・`fastapitest`・`settings`・`uvicorn`・`graphql`・`grpcx`・`telemetry`）、**struct タグの一覧表**（`query`・`path`・`header`・`cookie`・`form`・`body` ほか、制約タグ、`depends`、`default`、`alias`、`example` など）、オプション一覧、FastAPI の名前 → FastAPI Go の名前の対応表、エラー型・エラー JSON の一覧。
-  - DoD: 公開 API のすべての名前が対応表と godoc に載る（`tools/facadegen/surface.txt` から機械検査する。docscheck）。レビュー済み。
+  - DoD: 公開 API のすべての名前が対応表と godoc に載る（`tools/facadegen/api.txt` と公開サブパッケージの公開識別子から機械検査する。docscheck C14）。レビュー済み。
 - [ ] **P14-18** 互換性・移行・About — deps: P14-03, P13-04, P13-01 — agent: `docs`
-  - 内容: `compat/`（公開版の互換マトリクスと意図的な非互換。`docs/compat.md` を元に、利用者向けに再編。**正は `docs/compat.md`**）、`migration/`（FastAPI から FastAPI Go への移行ガイド: コードの対応、型・タグ・DI・エラー・非同期の考え方の違い、落とし穴）、`about/`（alternatives、history-design-future、benchmarks（`docs/benchmarks.md` の公開版）、FAQ、help、release-notes の書式）。
+  - 内容: `compatibility/`（公開版の互換マトリクス（`{* @matrix *}` で `docs/compat.md` §3 から生成）と意図的な非互換。`docs/compat.md` を元に、利用者向けに再編。**正は `docs/compat.md`**）、`migration/`（FastAPI から FastAPI Go への移行ガイド: コードの対応、型・タグ・DI・エラー・非同期の考え方の違い、落とし穴）、`about/`（alternatives、history-design-future、benchmarks（`docs/benchmarks.md` の公開版）、FAQ、help、release-notes の書式）。
   - DoD: 互換マトリクスの全 99 行に対応ページ（または「対応しない」と理由）がある（docscheck）。ベンチマークの数値は `docs/benchmarks.md` と一致する。レビュー済み。
 
 ## コントリビューター向け
@@ -149,8 +158,18 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
   - 内容: 新しい空のディレクトリで Quick Start・README・`contributing/setup` の手順を実行して動作を確認する（`go mod init`・`go get`・`go run`・`curl`・`make` のターゲット）。`docs-smoke` の CI ジョブとして自動化する（ネットワークが要る部分は分ける）。全ページが取り込む `examples/` のテストが通ることを確認する。
   - DoD: CI で動く。失敗したら docs か実装の不具合として報告する。
 - [ ] **P14-28** サイトの公開 — deps: P14-26, P14-27 — agent: `main`
-  - 内容: GitHub Pages のデプロイを有効にし、公開 URL・検索・リンク・pkg.go.dev との整合を確認する。README とサイトの相互リンク。公開 URL は GitHub Pages の既定（`https://<owner>.github.io/<repo>/`）で、カスタムドメインは使わない（D-075）。公開操作（Pages の有効化、private vulnerability reporting の有効化）はリポジトリの設定の変更なので、**ユーザーに確認してから**行う。P13-08（v0.1.0）より前に済ませる。
+  - 内容: GitHub Pages のデプロイを有効にし、公開 URL・検索・リンク・pkg.go.dev との整合を確認する。README とサイトの相互リンク。公開 URL は GitHub Pages の既定（`https://<owner>.github.io/<repo>/`）で、カスタムドメインは使わない（D-075）。公開操作（Pages の有効化、private vulnerability reporting の有効化）はリポジトリの設定の変更なので、**ユーザーに確認してから**行う。**前提: リポジトリが public であること**（GitHub Pages と private vulnerability reporting と内部文書への blob URL のリンクが成立する条件。ユーザーに確認する）。手順: Pages の source を GitHub Actions に変更（ユーザーに依頼）、`docs.yml` の `&& false` を外す、`docscheck -release`。P13-08（v0.1.0）より前に済ませる。
   - DoD: サイトが公開されている。
 - [ ] **P14-29** 日本語版 — deps: P14-28 — agent: `docs`
   - 内容: `site/docs/ja/` に全ページを日本語で翻訳する（D-072: 英語が主、日本語を追加）。用語集（P14-03）の日本語訳に従い、コードは同一（取り込み元も同じ）。nav・言語切り替えを有効にし、`docscheck` が翻訳の欠落と古い版（英語版が更新されたのに日本語版が古いページ）を検出する。翻訳の手順をコントリビューター向けに書く（FastAPI の `translations.md` が手本）。
   - DoD: 全ページに日本語版があるか、欠落が一覧になっている（欠落は英語版にフォールバックして表示する）。レビュー済み。v0.1.0（P13-08）の公開は英語版だけで足りる（日本語版は公開後に続けてよい）。
+- [ ] **P14-33** mkdocs-material から Zensical への移行の評価 — deps: P14-28 — agent: `design`
+  - 内容: mkdocs-material は 2027-05-05 に保守が終わる（公式のアナウンス）。Zensical へ移行する費用と時期を評価し、**2027-05-05 より前**に移行の計画（または移行しない理由）を決定ログに記録する。`docs/design/public-docs.md` §3.8 の「Zensical 互換の制約」（プラグインは search のみ、取り込みと多言語は Go の前処理）に沿って作ってあるので、変更は設定とテーマが中心の見込み。
+  - DoD: 評価と決定が決定ログにある。
+
+## 他のフェーズへの依頼（`docs/design/public-docs.md` §8.1 から。各タスクの着手時にオーケストレータが依頼文へ入れる）
+
+公開ドキュメントが取り込む example を、機能のタスクが作る（付録 A の Depends 列が正）。
+- P4-06: `separate-openapi-schemas`。P6-06: `security-oauth2-scopes`・`authentication-error-status-code`。P7-12: `static-files`・`templates`・`using-request-directly`・`wsgi`・`custom-request-and-route`・`frontend`・`settings`。P9-06: `websockets`・`testing-websockets`。P12-01: `opentelemetry`。P11-01: gRPC の標準モードとコードファーストの example の割り当て。P5-09: `additional-status-codes`・`response-directly`。P12-05 は `impl→docs` にして `examples/testing`・`debugging`・`async-tests` を作る（文章は P14-09・P14-11）。
+- P13-01: `docs/benchmarks.md` の結果の表を言語に依存しない区間（`<!--docs:start results-->`）にして公開サイトが取り込めるようにする。
+- `examples/events`→`lifespan`、`testing-events`→`testing-lifespan` に改名する（任意）。

@@ -20,12 +20,12 @@
     - SecurityScopes の蓄積。
     - OAuth2PasswordRequestForm と Strict 版（form model として実装する）。
   - DoD: security/* と oauth2-scopes の互換テストが通る。
-- [~] **P6-05** security と OpenAPI の統合 — deps: P6-04, P4-02 — agent: `impl`
+- [x] **P6-05** security と OpenAPI の統合 — deps: P6-04, P4-02 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-073）
   - 内容: DFS で scheme を収集し、scopes をマージ・重複除去して、operation ごとに security を出す。
   - DoD: OpenAPI の golden が一致する。
 - [ ] **P6-06** チュートリアル互換テスト（security） — deps: P6-05 — agent: `test`
   - 内容: security/first-steps、get-current-user、simple-oauth2、oauth2-jwt（JWT ライブラリは examples 側の go.mod に置く）、advanced/security/*、how-to/authentication-error-status-code。
   - DoD: golden が一致する。
-- [~] **P6-07** HTTPBearer / HTTPDigest の資格情報を型パラメータにする（Q-12 案 A） — deps: P6-03 — agent: `impl`
+- [x] **P6-07** HTTPBearer / HTTPDigest の資格情報を型パラメータにする（Q-12 案 A） — deps: P6-03 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-073）
   - 内容: `HTTPBearer[T ~struct{Scheme, Credentials string}]` と `HTTPDigest[T …]` にして `*T` を供給する（D-073）。これで同じ scope に別名の `HTTPBearer` を複数置け、`HTTPBearer` と `HTTPDigest` も registry で衝突しない。P6-03 の `HTTPDigestCredentials`（案 B）は取り除き、`HTTPAuthorizationCredentials` を既定の `T` として残す（型引数の既定がない言語なので、例と godoc に `security.HTTPBearer[security.HTTPAuthorizationCredentials]{}` の書き方を載せる）。秘密の伏せ字（`LogValue` ほか）・`Validate` は `T` に対応させる（`T` が埋め込む型を想定）。
   - DoD: golden（実物の FastAPI との 1706 リクエスト）が不変で通る。同じ App に別名の `HTTPBearer` を 2 つ登録するテストが通る。`docs/design/api.md` §2.3・§12、`docs/compat.md` §4.44 の `HTTPDigestCredentials` の記述を更新している。レビュー済み。
