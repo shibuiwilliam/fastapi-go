@@ -62,7 +62,7 @@ FastAPI Go は、Python の **FastAPI**（とその土台の Starlette・Pydanti
 | fastapi/fastapi | 0.168.4 | `7cc661e` (2026-12-22) | ルートパッケージ `fastapi`、`openapi/`、`security/`、`fastapitest/` |
 | Kludex/starlette | 1.10.x | `a82d635` (2026-12-19) | `internal/routing`、Request/Response、`middleware/`、`staticfiles/`、`templating/` |
 | Kludex/uvicorn | 0.54 以降 | `2a9369d` (2026-12-19) | `uvicorn/` |
-| pydantic / pydantic-core | P0-08 で取得 | — | `schema/`（エラー型・メッセージ、JSON Schema 生成） |
+| pydantic/pydantic（pydantic-core は同リポジトリの `pydantic-core/` サブツリー。`.ref/pydantic-core` はそこへの symlink） | 2.14.4（pydantic-core 2.50.5） | `1642a81` (2026-11-19) | `schema/`（エラー型・メッセージ、JSON Schema 生成） |
 
 参照ソースの置き場所と、事前に読む資料は次のとおり。
 

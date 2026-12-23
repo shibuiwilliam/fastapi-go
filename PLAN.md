@@ -4,7 +4,7 @@
 
 - 状態マーカー: `[ ]` 未着手 / `[~]` 着手中 / `[x]` 完了 / `[!]` ブロック中 / `[-]` 取りやめ
 - 各タスクの書式: **ID** タイトル — `deps:` 依存タスク — `agent:` 担当区分。続く行に内容と DoD（完了条件）、ref（参照箇所）を書く。
-- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07 完了）
+- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08 完了）
 
 ### 担当区分（`agent:`）とモデル
 
@@ -32,7 +32,7 @@
 
 | Phase | 名称 | Milestone | 完了 / 総数 | 状態 |
 |---|---|---|---|---|
-| P0 | プロジェクト基盤 | M0 | 4 / 8 | 着手中 |
+| P0 | プロジェクト基盤 | M0 | 5 / 8 | 着手中 |
 | PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 3 / 12 | 着手中 |
 | P1 | 基盤ライブラリ（schema / routing / internal） | M1 | 0 / 14 | 未着手 |
 | P2 | コア: App・Router・パラメータ・レスポンス | M1–M2 | 0 / 16 | 未着手 |
@@ -47,7 +47,7 @@
 | P11 | gRPC | M6 | 0 / 10 | 未着手 |
 | P12 | オブザーバビリティ・CLI・DX | M7 | 0 / 6 | 未着手 |
 | P13 | 品質・性能・リリース | M8 | 0 / 8 | 未着手 |
-| **合計** | | | **7 / 151** | |
+| **合計** | | | **8 / 151** | |
 
 ### 現在のフォーカス
 まず開発ハーネスを立ち上げ、その後の P0 タスクをハーネス経由で進める。
@@ -134,7 +134,7 @@ P3/P4/P9 → P10, P11 → P12 → P13
     - `NOTICE` を作る。FastAPI / Starlette / uvicorn を設計の参照元として記載する。
     - `README.md` の初版を書く。
   - DoD: 互換マトリクスに `.ref/fastapi/docs/en/docs/{tutorial,advanced,how-to}` の全ページが載っている。
-- [ ] **P0-08** pydantic / pydantic-core の参照取得と調査 — deps: P0-02 — agent: `design`
+- [x] **P0-08** pydantic / pydantic-core の参照取得と調査 — deps: P0-02 — agent: `design`（2026-12-23 完了。決定 D-024〜D-027。外部 crate（speedate/uuid/jiter/url）のソースを .ref に置くかは未決）
   - 内容:
     - `.ref/pydantic` と `.ref/pydantic-core` を固定 commit で clone する（`make ref` にも追加）。
     - 次の 3 点を `docs/reference/pydantic.md` にまとめる。
@@ -1002,6 +1002,10 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
 | D-021 | 2026-12-23 | 実行記録は `.harness/`（gitignore）に置き、永続的な判断は決定ログに書く | 記録でリポジトリが肥大化するのを避けつつ、セッションをまたいだ引き継ぎ（handoff）を可能にする |
 | D-022 | 2026-12-23 | フル ID（`claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5`）でのピン留めは有効。代替方法は不要 | PH-01 のスモークテストで、5 種すべてがシステムプロンプト上で意図どおりのモデルとして動くことを確認した（R-11 の確認項目を消化） |
 | D-023 | 2026-12-23 | harness の `plan` の解釈規則を次のとおり定める。<br>・`deps:` の `Mn` は、最後のマイルストーンが Mn 以下のフェーズの全タスクが完了したら満たされたとみなす<br>・`[-]`（取りやめ）のタスクは進捗サマリの総数から除き、依存元からは満たされたものとして扱う<br>・完了日は行末の備考の先頭（`（YYYY-MM-DD 完了。…）`）に置く | PH-03 の実装とレビューで確認した。CLAUDE.md §13 に規定がなかったため明文化する |
+| D-024 | 2026-12-23 | pydantic の参照版を v2.14.4（`1642a81`、pydantic-core 2.50.5）に固定する。pydantic-core は pydantic リポジトリ内のサブツリーで、`.ref/pydantic-core` はそこへの symlink とする | FastAPI 0.168.4 の `uv.lock` が固定している版に合わせた（P0-08） |
+| D-025 | 2026-12-23 | `schema/` は pydantic の Python モード（`validate_python(value, from_attributes=True)`、lax）の意味論と文言を再現する。モデルの型エラーは常に `model_attributes_type` とする | FastAPI が実際にそう呼んでいるため。JSON 用の文言を使うと 422 が一致しない |
+| D-026 | 2026-12-23 | 全モデルについて validation 用と serialization 用の 2 つのスキーマを生成し、pydantic と同じ名前割り当て（候補を順に試し、スキーマ等価で `-Input` / `-Output` を決める）に従う（Q-07 への回答案） | 差が出る条件を個別に判定する仕組みを作るより、pydantic の挙動をそのまま再現するほうが確実 |
+| D-027 | 2026-12-23 | **【暫定・ユーザー確認待ち】** 互換方針の 4 点を、P0-08 の推奨案で暫定採用する。<br>・D1: Go の固定長整数と float32 の範囲外は、型の上限・下限を ctx にした `less_than_equal` / `greater_than_equal` で報告し、JSON Schema に暗黙の上限・下限は出さない<br>・D2: `enum:"a,b"` タグは Literal 相当（`literal_error`、インライン `enum`）、列挙インタフェースを実装した名前付き型は Enum 相当（`enum` エラー、`$defs` + `$ref`）<br>・D3: JSON body の `NaN` / `Infinity` / `-Infinity` は再現せず `json_invalid` にする（`1e400` は ±Inf として受理）。`docs/compat.md` に記録する<br>・D4: `pattern` の `\d` `\w` `\s` はコンパイル時に Unicode クラスへ置き換える（ctx と OpenAPI には元の文字列を出す） | 詳細は `docs/reference/pydantic.md` と P0-08 の報告。P1-03 / P1-05 / P1-07 の着手前にユーザーへ確認する |
 
 ---
 
@@ -1016,7 +1020,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
 | Q-04 | 統一ハンドラでタグが 3 種類（`path` / `pb` / `arg`）並ぶ記述性の問題 | P0-05 | 共通タグ（`name`）で名前を共有する案を検討する |
 | Q-05 | 性能目標の具体値（スループットの倍率、allocs/op） | P13-01 | 代表シナリオで FastAPI + uvicorn の 10 倍以上、hello world で 10 allocs/op 以下 |
 | Q-06 | `include_router` の live inclusion をどこまで再現するか（Build 後のルート追加） | P2-11 | atomic 差し替えで対応する。コストが大きければ「Build 前のみ」に縮める |
-| Q-07 | Pydantic の `-Input` / `-Output` 分離の判定を Go でどう再現するか（computed fields がない） | P1-07 | `omitempty` やシリアライザのカスタマイズが validation モードと serialization モードで差を生む場合だけ分離する |
+| Q-07 | Pydantic の `-Input` / `-Output` 分離の判定を Go でどう再現するか（computed fields がない） | P1-07 | `omitempty` やシリアライザのカスタマイズが validation モードと serialization モードで差を生む場合だけ分離する（D-026 で回答案を記録。P1-07 で確定） |
 | Q-08 | CLAUDE.md を分割してスリムにするか（サブエージェントが毎回全文を読み込むコスト） | PH-09（P0-05 の後） | 分割する方向。**ユーザーの承認を得てから**実施する |
 | Q-09 | 保存済みワークフローで fa-* エージェントとピン留めモデルを使えるか | PH-08 | 使えなければスキル（`/task`、`/batch`）だけで運用する |
 | Q-10 | SubagentStop で差し戻したとき、連続差し戻しの上限やタイムアウトをどう扱うか | PH-05 / PH-11 | JSON の `decision: "block"` を使う。上限に達したらオーケストレータに委ね、パイロットで調整する |
