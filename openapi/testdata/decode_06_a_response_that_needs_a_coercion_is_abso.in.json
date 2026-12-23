@@ -1,0 +1,1 @@
+{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{"/a":{"get":{"responses":{"200":{"description":"ok","content":{"a/b":{"schema":{"dependentRequired":{"a":["b"]},"type":"object"}}},"headers":{"h":{"schema":{"type":"string"}}}},"201":{"links":{"l":{"operationId":"o"}},"description":"d"}},"tags":["a"]}}}}

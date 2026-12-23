@@ -1,0 +1,1 @@
+{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{"/a":{"x-e":1,"post":{"responses":{"default":{"description":"x"}},"tags":["a"]},"summary":"s"}}}

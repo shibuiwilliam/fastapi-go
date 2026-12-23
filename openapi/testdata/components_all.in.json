@@ -1,0 +1,32 @@
+{"openapi":"3.1.0","info":{"title":"t","version":"1"},"components":{
+ "x-c": {"a": null, "b": 2},
+ "pathItems": {"p": {"$ref": "#/y", "summary": "s"}, "q": {"get": {"responses": {"200": {"description": "ok"}}}}},
+ "callbacks": {"c": {"$ref": "#/x"}, "d": {"{$a}": {"get": {"responses": {}}}}, "x-e": [1, null], "raw": {"{$b}": {"post": {"responses": {"200": {"description": "z"}}, "tags": ["t"]}}}},
+ "links": {"l": {"server": {"url": "u", "variables": {}}, "operationRef": "r"}},
+ "securitySchemes": {
+   "ApiKey": {"in": "header", "name": "X-API-Key", "type": "apiKey", "description": "key"},
+   "Query": {"type": "apiKey", "in": "query", "name": "k"},
+   "Basic": {"type": "http", "scheme": "basic"},
+   "Bearer": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "jwt"},
+   "Digest": {"scheme": "digest", "type": "http", "description": "d"},
+   "OAuth2": {"type": "oauth2", "flows": {
+      "password": {"tokenUrl": "token", "scopes": {}},
+      "authorizationCode": {"scopes": {"read": "Read", "write": "Write"}, "tokenUrl": "t", "authorizationUrl": "a", "refreshUrl": "r"},
+      "implicit": {"authorizationUrl": "https://a.example.com", "scopes": {"me": "Me"}},
+      "clientCredentials": {"tokenUrl": "tok", "scopes": {"x": "X"}, "x-f": 1}
+   }, "description": "oauth"},
+   "Oidc": {"type": "openIdConnect", "openIdConnectUrl": "https://o.example.com/.well-known/openid-configuration"},
+   "Ref": {"$ref": "#/components/securitySchemes/ApiKey"}
+ },
+ "headers": {"h": {"schema": {"type": "string"}, "description": "d", "$ref": "x"}, "plain": {"required": true, "style": "simple", "explode": false, "allowReserved": false, "content": {"text/plain": {"schema": {"type": "string"}}}, "example": 1, "examples": {"e": {"value": 1}}, "deprecated": true}},
+ "requestBodies": {"b": {"content": {}}, "c": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/x"}}}, "description": "d"}},
+ "examples": {
+   "a": {"externalValue": "http://a.example.com", "zz": 1, "value": {"k": null}, "description": "d", "summary": "s"},
+   "b": {"value": null, "summary": "s"},
+   "c": {"$ref": "#/x"},
+   "d": {"$ref": "#/x", "summary": "s"}
+ },
+ "parameters": {"p": {"in": "query", "name": "q", "schema": {"type": "string"}, "description": "d", "required": true, "x-p": 1}, "r": {"$ref": "#/x"}},
+ "responses": {"r": {"$ref": "#/x"}, "ok": {"description": "OK", "x-r": 1}},
+ "schemas": {"Z": {"type": "string"}, "A": {"type": "integer", "minimum": 0}, "M": {"$ref": "#/components/schemas/A"}}
+}}

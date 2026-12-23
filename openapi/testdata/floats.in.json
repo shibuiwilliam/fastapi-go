@@ -1,0 +1,15 @@
+{"openapi":"3.1.0","info":{"title":"t","version":"1"},"components":{"schemas":{
+ "Floats": {
+  "type": "number",
+  "multipleOf": 0.1,
+  "maximum": 100000000000000000000,
+  "exclusiveMaximum": 1e20,
+  "minimum": -5,
+  "exclusiveMinimum": 1e-5,
+  "default": 1.0,
+  "const": 1e16,
+  "examples": [1, 1.5, 1e-7, 123456789012345680000, 0.0001, 1e15, -0.0],
+  "example": 3.0
+ },
+ "Big": {"maximum": 1.5e300, "minimum": -1e-300, "multipleOf": 123456789, "default": 12345678901234567890123}
+}}}

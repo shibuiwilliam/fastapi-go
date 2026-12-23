@@ -1,0 +1,1 @@
+{"openapi":"3.1.0","info":{"title":"t","version":"1"},"webhooks":{"newItem":{"post":{"summary":"New","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Item"}}},"required":true},"responses":{"200":{"description":"ok"}}}},"ref":{"$ref":"#/components/pathItems/p"}},"security":[{"b":["x"]},{"a":[]}]}

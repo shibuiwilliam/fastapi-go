@@ -1,0 +1,19 @@
+{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{
+ "/params/{item_id}": {"get": {
+   "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "integer", "minimum": 1}}}}},
+   "tags": ["items"],
+   "operationId": "read_item",
+   "parameters": [
+     {"schema": {"type": "integer", "minimum": 1, "maximum": 10.5, "default": null, "title": "Item Id"}, "in": "path", "name": "item_id", "required": true},
+     {"name": "q", "in": "query", "required": false, "schema": {"anyOf": [{"type": "string", "maxLength": 50}, {"type": "null"}], "title": "Q"}, "description": "query", "deprecated": true}
+   ],
+   "summary": "Read Item"
+ }},
+ "/external": {"get": {"responses": {"200": {"description": "ok"}}, "tags": ["a"], "externalDocs": {"url": "http://e.example.com"}}},
+ "/dependent": {"post": {"responses": {"200": {"description": "ok"}}, "tags": ["a"], "requestBody": {"content": {"application/json": {"schema": {"dependentRequired": {"a": ["b"]}}}}}}},
+ "/example_url": {"post": {"responses": {"200": {"description": "ok"}}, "tags": ["a"], "requestBody": {"content": {"application/json": {"examples": {"e": {"externalValue": "http://e.example.com"}}}}}}},
+ "/path_level_param": {"parameters": [{"in": "header", "name": "X-T", "schema": {"type": "string"}}], "get": {"responses": {"200": {"description": "ok"}}, "tags": ["a"]}},
+ "/lax_response": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"dependentRequired": {"a": ["b"]}, "type": "object"}}}, "headers": {"h": {"schema": {"type": "string"}}}}, "201": {"description": "typed", "links": {"l": {"operationId": "o"}}, "content": {"text/plain": {"schema": {"type": "string", "minimum": 2}}}}}, "tags": ["a"]}},
+ "/invalid": {"get": {"responses": {"200": {"description": "ok"}}, "tags": ["a"], "deprecated": ["x"]}},
+ "/typed": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "integer", "minimum": 1}}}}}, "tags": ["a"]}}
+}}

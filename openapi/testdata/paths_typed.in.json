@@ -1,0 +1,41 @@
+{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{
+ "/items": {
+  "x-path": {"a": null, "b": 1},
+  "parameters-none": null,
+  "post": {
+   "x-op": [1, null],
+   "responses": {
+    "422": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}}, "description": "Validation Error"},
+    "x-resp": {"k": null, "v": 1},
+    "200": {
+     "links": {"next": {"server": {"url": "https://s.example.com"}, "description": "d", "requestBody": {"a": null}, "parameters": {"id": "$response.body#/id", "n": null}, "operationId": "getItem", "operationRef": "r", "x-link": 1}},
+     "content": {"application/json": {"example": {"a": 1.5, "b": null}, "examples": {"one": {"value": {"k": null}, "summary": "s", "description": "d"}, "two": {"$ref": "#/components/examples/Two"}}, "schema": {"type": "string"}, "encoding": {"file": {"allowReserved": true, "explode": false, "style": "form", "headers": {"X-H": {"schema": {"type": "string"}, "description": "h"}}, "contentType": "image/png"}}}},
+     "headers": {"X-Rate": {"x-h": 1, "schema": {"type": "integer", "minimum": 1}, "required": false, "description": "rate", "deprecated": false}, "X-Ref": {"$ref": "#/components/headers/H"}},
+     "description": "ok"
+    }
+   },
+   "requestBody": {"description": "body", "required": true, "content": {"multipart/form-data": {"schema": {"$ref": "#/components/schemas/Body"}}, "application/json": {"schema": {"type": "integer", "minimum": 1, "exclusiveMaximum": 10}}}},
+   "callbacks": {"cb": {"{$request.body#/url}": {"post": {"responses": {"200": {"description": "ok"}}}}}, "ref": {"$ref": "#/components/callbacks/C"}},
+   "deprecated": true,
+   "security": [{"OAuth2": ["me", "items"]}, {"ApiKey": []}, {}],
+   "servers": [{"url": "/s"}],
+   "operationId": "create_item_items__post",
+   "description": "desc",
+   "summary": "Create Item",
+   "tags": ["items", "write"]
+  },
+  "get": {"responses": {"default": {"description": "x"}}, "summary": "List"},
+  "servers": [{"url": "/p"}],
+  "description": "path desc",
+  "summary": "path sum",
+  "$ref": "#/components/pathItems/P",
+  "delete": {"responses": {}},
+  "trace": {"responses": {"200": {"description": "t"}}},
+  "head": {"responses": {"200": {"description": "h"}}},
+  "patch": {"responses": {"200": {"description": "p"}}},
+  "options": {"responses": {"200": {"description": "o"}}},
+  "put": {"responses": {"200": {"description": "u"}}}
+ },
+ "x-ext-path": {"a": 1, "b": null},
+ "/other": {"description": "only", "get": {"deprecated": false, "responses": {"200": {"description": "ok"}}}}
+}}

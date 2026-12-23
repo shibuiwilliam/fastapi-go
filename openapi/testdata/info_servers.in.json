@@ -1,0 +1,25 @@
+{
+ "x-top": {"b": null, "a": [1, null, {"z": null}]},
+ "externalDocs": {"url": "https://docs.example.com", "description": "Docs"},
+ "tags": [
+  {"externalDocs": {"url": "HTTP://Example.COM:80", "description": "d"}, "description": "tag one", "name": "one", "x-tag": true},
+  {"name": "two"}
+ ],
+ "servers": [
+  {"url": "http://localhost:8000", "description": "local"},
+  {"url": "/sub"},
+  {"variables": {"env": {"default": "prod", "enum": ["prod", "dev"], "description": "env"}, "port": {"default": "443"}}, "url": "https://{env}.example.com:{port}", "x-s": 1}
+ ],
+ "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+ "info": {
+  "version": "1.0.0",
+  "license": {"url": "https://www.apache.org/licenses/LICENSE-2.0.html", "name": "Apache 2.0", "identifier": "Apache-2.0", "x-l": null},
+  "contact": {"email": "a@example.com", "url": "http://x-force.example.com/contact/", "name": "Deadpoolio"},
+  "termsOfService": "http://example.com/terms/",
+  "description": "Ünï   <b>&amp;</b> \u0001 \"q\" \\ / \n\t",
+  "summary": "sum",
+  "title": "My API",
+  "x-logo": {"url": "https://example.com/logo.png", "altText": null}
+ },
+ "openapi": "3.1.0"
+}

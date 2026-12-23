@@ -1,0 +1,13 @@
+{"openapi":"3.1.0","info":{"title":"t","version":"1"},"components":{"securitySchemes":{
+ "ApiKey": {"in": "header", "name": "X-API-Key", "type": "apiKey", "description": "key"},
+ "Basic": {"type": "http", "scheme": "basic"},
+ "Bearer": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "jwt"},
+ "OAuth2": {"type": "oauth2", "flows": {
+    "password": {"tokenUrl": "token", "scopes": {}},
+    "authorizationCode": {"scopes": {"read": "Read", "write": "Write"}, "tokenUrl": "t", "authorizationUrl": "a", "refreshUrl": "r"},
+    "implicit": {"authorizationUrl": "https://a.example.com", "scopes": {"me": "Me"}},
+    "clientCredentials": {"tokenUrl": "tok", "scopes": {"x": "X"}}
+ }, "description": "oauth"},
+ "Oidc": {"type": "openIdConnect", "openIdConnectUrl": "https://o.example.com/.well-known/openid-configuration"},
+ "Ref": {"$ref": "#/components/securitySchemes/ApiKey"}
+}}}
