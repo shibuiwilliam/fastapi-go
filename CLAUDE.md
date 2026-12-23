@@ -15,6 +15,7 @@
 |---|---|
 | 公開 API・タグ・DI・レスポンス・例外 | `docs/design/api.md`（正）、対応する `docs/reference/*.md` の節と `.ref/` の原典 |
 | パッケージ構成・処理の層・goroutine | `docs/design/architecture.md` §4・§7 |
+| ファイルの置き場所・実装パッケージ（`core/…`）の層・ファサードの生成 | `docs/design/layout.md` §2.4・§3.2・§3.6・§4 |
 | `schema/`（検証・エラー文言・JSON Schema） | `docs/reference/pydantic.md` §0.3（タスク別の参照先） |
 | uvicorn / GraphQL / gRPC | `docs/reference/uvicorn.md`、`docs/design/graphql.md`、`docs/design/grpc.md` |
 | タスクの運用・ハーネスの改修 | `docs/harness/orchestration.md`、`docs/harness/design.md` |
@@ -79,7 +80,7 @@ FastAPI Go は、Python の **FastAPI**（とその土台の Starlette・Pydanti
 5. **意味論はデフォルトで決定的に、並列化は明示的に。**
    - デフォルトの実行順序・エラー順序・クリーンアップ順序は FastAPI と同じにする。
    - goroutine による並列化は、効果が明確な箇所でオプトインまたは自動的に行う（§7）。
-6. **依存は最小にする。** コア（ルートパッケージと `internal/`、`schema/`、`openapi/`、`security/`、`middleware/`、`uvicorn/` ほか）は**標準ライブラリのみ**とする（§12）。
+6. **依存は最小にする。** コア（ルートパッケージと `core/`、`internal/`、`schema/`、`openapi/`、`security/`、`middleware/`、`uvicorn/` ほか）は**標準ライブラリのみ**とする（§12）。
 7. **エラーは値で返す。**
    - ハンドラとプロバイダは `error` を返す。
    - リクエスト処理中の panic は ServerError 層で回収して 500 にする。
@@ -90,9 +91,9 @@ FastAPI Go は、Python の **FastAPI**（とその土台の Starlette・Pydanti
 
 全文（図を含む）は [`docs/design/architecture.md`](docs/design/architecture.md) §4（同じ節番号）。要点:
 ### 4.1 レイヤ対応
-uvicorn → `uvicorn/`、ASGI → `net/http`（`http.Handler`）、Starlette → ルートパッケージ・`internal/routing`・`middleware/`・`staticfiles/`・`templating/`、Pydantic → `schema/`、FastAPI → ルートパッケージ・`openapi/`・`security/`・`fastapitest/`。
+uvicorn → `uvicorn/`、ASGI → `net/http`（`http.Handler`）、Starlette → `core`（Request/WebSocket）・`core/datastructures`・`core/responses`・`internal/routing`・`middleware/`・`staticfiles/`・`templating/`、Pydantic → `schema/`、FastAPI → `core`・`core/di`・`core/exceptions`・`internal/params`・`internal/depgraph`・`openapi/`・`security/`・`fastapitest/`。公開名はすべてルート `fastapi` のファサードが提供する（`core/…` は実装パッケージ）。
 ### 4.2 ディレクトリ構成（目標）
-ルートパッケージ `fastapi`（App、APIRouter、ルート登録、DI、Request/Response、例外、BackgroundTasks、SSE/JSONL、WebSocket API、lifespan）。Starlette 層は独立パッケージにしない。コア: `schema/`、`openapi/`、`security/`、`middleware/`、`staticfiles/`、`templating/`、`fastapitest/`、`settings/`、`uvicorn/`、`internal/`（`reflectx`、`routing`、`wsproto`、`multipart`、`jsonx`、`exitstack` ほか）。拡張: `telemetry/`、`graphql/`、`grpcx/`、`cmd/fastapi-go/`。開発用: `examples/`（チュートリアル 1 ページ 1 ディレクトリ）、`compat/`、`docs/`、`tools/harness/`、`scripts/harness`、`.claude/`。`.harness/` と `.ref/` は gitignore。
+ルートパッケージ `fastapi` は公開 API のファサードで、`doc.go` と、`tools/facadegen` が `tools/facadegen/api.txt` から生成する 4 ファイル（型エイリアスと関数ラッパ）だけを置く。ルートに手書きの Go ファイルやテストを足さない（D-059・D-061）。ルートが再公開する型と関数は公開の実装パッケージ `core`（App、APIRouter、オプション、ルート登録・解決・Mount、Request/WebSocket、パイプライン、lifespan）と `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` に、エンジン部分は `internal/`（`conninfo`、`params`、`depgraph`、`dispatch`）に置く。層と依存の向きは [`docs/design/layout.md`](docs/design/layout.md) §3。`core/…` は互換性を保証しない実装パッケージで、利用者と `security/` などはルートだけを import する（D-060。depguard）。公開 API を足すときは実装パッケージに書いて一覧に足し、`go generate ./...` する。コア: `schema/`、`openapi/`、`security/`、`middleware/`、`staticfiles/`、`templating/`、`fastapitest/`、`settings/`、`uvicorn/`、`core/`、`internal/`（上記と `reflectx`、`routing`、`wsproto`、`multipart`、`jsonx`、`exitstack` ほか）。拡張: `telemetry/`、`graphql/`、`grpcx/`、`cmd/fastapi-go/`。開発用: `examples/`（チュートリアル 1 ページ 1 ディレクトリ）、`compat/`、`docs/`、`tools/harness/`、`tools/facadegen/`、`scripts/harness`、`.claude/`。`.harness/` と `.ref/` は gitignore。
 ### 4.3 リクエストの流れ
 uvicorn.Server → ServerError（最外層）→ ExceptionTelemetry → AppBodyLimit → user middlewares（後から追加したものほど外側）→ Exception → ExitStack → Router → Route（body → 依存解決 → ハンドラ → シリアライズ → function スコープの cleanup → 送信 → request スコープの cleanup → BackgroundTasks）。
 
@@ -200,13 +201,15 @@ make verify-quick  # 変更のあるパッケージだけを対象にした高�
 ### 依存ポリシー
 | 範囲 | 許可する依存 |
 |---|---|
-| コア（ルートパッケージ、`schema`、`openapi`、`security`、`middleware`、`staticfiles`、`templating`、`fastapitest`、`settings`、`uvicorn`、`internal/*`） | **標準ライブラリのみ**（`golang.org/x/*` も原則使わない） |
+| コア（ルートパッケージ、`core`、`core/*`、`schema`、`openapi`、`security`、`middleware`、`staticfiles`、`templating`、`fastapitest`、`settings`、`uvicorn`、`internal/*`） | **標準ライブラリのみ**（`golang.org/x/*` も原則使わない）。depguard の `core` 規則で検査する |
 | `graphql/` | `github.com/vektah/gqlparser/v2` |
 | `grpcx/` | `google.golang.org/grpc`、`google.golang.org/protobuf` |
 | `telemetry/` | `go.opentelemetry.io/otel` 系 |
 | `cmd/fastapi-go` | 必要最小限（ファイル監視はまず stdlib のポーリングで実装する） |
-| `tools/harness`（開発ハーネス） | **標準ライブラリのみ** |
+| `tools/harness`（開発ハーネス）、`tools/facadegen`（ファサードの生成） | **標準ライブラリのみ** |
 | `examples/` | 個別の `go.mod` を持ってよい（JWT ライブラリや DB ドライバなど） |
+
+`security/`・`middleware/`・`staticfiles/`・`templating/`・`fastapitest/`・`settings/`・`uvicorn/`・`examples/`・`compat/` は `core/…` を import しない（ルート `fastapi` を使う。depguard の `facade-only` 規則）。
 
 新しい依存を追加するときは、**事前に `PLAN.md` の決定ログに理由を記録する**。
 
@@ -227,7 +230,7 @@ make verify-quick  # 変更のあるパッケージだけを対象にした高�
 
 - `.ref/` はコミットしない。参照実装を更新する場合は、commit を決定ログに記録し、本ファイル §2 の表を更新する。
 - FastAPI の挙動が奇妙に見えても、まず参照実装のテストで意図を確認する。再現するかしないかを判断した場合は `docs/compat.md` に記録する。
-- 公開 API を変えるときは、`examples/` と `docs/design/api.md` を同時に更新する。
+- 公開 API を変えるときは、`examples/` と `docs/design/api.md` を同時に更新する。公開 API は `core/…` に doc 付きで書き、`tools/facadegen/api.txt` に足して `go generate ./...` し、ルートの生成ファイルと `tools/facadegen/surface.txt` も一緒にコミットする（`layout.md` §2.4）。`examples/` はルート `fastapi` だけを import する（`core/…` を使う例を書かない）。
 - 性能を主張するときは、必ずベンチマーク結果を根拠にする（`docs/benchmarks.md`）。
 
 ## 15. サブエージェント運用

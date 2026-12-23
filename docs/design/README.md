@@ -14,6 +14,7 @@
 | `graphql.md` | 元 `CLAUDE.md` §8（GraphQL の初期設計）。P10-01 で API、型の対応表、実行モデル、トランスポート、gqlparser 採用の ADR を追記して確定する | PH-09（確定は P10-01） | 初期設計（D-007） |
 | `grpc.md` | 元 `CLAUDE.md` §9（gRPC の初期設計）。P11-01 で標準モード、コードファースト、同一ポートと専用ポートの選択、status への写像表を追記して確定する | PH-09（確定は P11-01） | 初期設計（D-008） |
 | `doc-structure.md` | 文書構造の設計（各文書の役割と読むタイミング、`CLAUDE.md` に残すものと移すもの、保守の規則）と、PLAN.md の分割仕様（PH-13） | PH-09 | 確定（§5 は PH-13 で実装） |
+| `layout.md` | リポジトリのディレクトリ構成とルートパッケージの分割。ルートは公開 API のファサード（`doc.go` と、`tools/facadegen` が公開 API の一覧から生成する型エイリアス・関数ラッパの 4 ファイル）にする。ルートが再公開する型と関数は公開の実装パッケージ `core`・`core/datastructures`・`core/responses`・`core/exceptions`・`core/di` に置き（互換性は保証しない。利用者はルートだけを import する）、エンジン部分は `internal/`（`conninfo`、`params`、`depgraph`、任意で `dispatch`）に置く。現状の実測（ファイルの責務、ファイル間の参照、公開シグネチャの循環）、依存の層、godoc の見え方とその質の規則、層間の受け渡し（`export.go` と `//fastapi:internal`）、`facadegen` の検査、新しいコードの置き場所、移行の段階（S0〜S6）と実行タスク案（P2-19〜P2-26）、決定ログ案（D-059〜D-062）、CLAUDE.md・architecture.md・api.md・README・`.golangci.yml`・Makefile の差分案を含む | P2-18 | 改訂版（L-1〜L-4 は 2026-12-23 にユーザーが決定。L-5 は要確認） |
 | `union.md` | ユニオン型（`int \| str`、`Union[A, B]`、判別 union）の表現（`schema.Union2`〜`Union8`）、`KindUnion` の型モデル、smart / left_to_right / 判別 union のデコード（exactness、エラーのラベル）、直列化、JSON Schema（`anyOf` / `oneOf` + `discriminator`）、実装タスクの分割案。pydantic 2.14.4 / FastAPI 0.168.4 の実測を付録に含む | P1-16 | 設計（公開 API の判断 U-1〜U-3 は要確認） |
 
 ## 予定している文書

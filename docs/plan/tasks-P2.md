@@ -117,6 +117,30 @@
 - [ ] **P2-17** パラメータ/form の union モデルと examples — deps: P1-19, P2-07 — agent: `impl`
   - 内容: query/form の union 値、`Union[A, B]` の body、`list[A | B]`、判別 union の body を扱い、チュートリアルの該当ページ相当を `examples/` に置く（union.md §8）。
   - DoD: union を使うチュートリアルの互換テストが通る。
-- [~] **P2-18** ルートパッケージの分割: 配置の設計 — deps: P2-08 — agent: `design`
+- [x] **P2-18** ルートパッケージの分割: 配置の設計 — deps: P2-08 — agent: `design`
   - 内容: ルートに Go ファイルが 103 個（非テスト 58 個、約 1.5 万行）あり読みにくい。ユーザーの指示（2026-12-23）で、ルートに置く Go ファイルを最小にする。`github.com/shibuiwilliam/fastapi-go`（`fastapi.Get(app, ...)` などの公開 API）の import パスと API は維持し、実装を責務ごとのパッケージ（`internal/` 配下など）へ移す。依存の層、ルートに残すもの（型エイリアスとジェネリック関数のラッパ）、godoc の見え方、`examples/`・`middleware/`・`staticfiles/`・`fastapitest/` などの依存元への影響、移行手順（段階とコミット単位）を決める。
   - DoD: `docs/design/layout.md` に設計を記録し、決定ログに記録し、CLAUDE.md §4.2 の更新案と実行タスク（P2-19 以降）の分割案を出す。
+- [ ] **P2-19** ルートの整理 S0: `tools/facadegen`（生成器と検査） — deps: P2-18 — agent: `impl`
+  - 内容: `docs/design/layout.md` §2.4・§6 に従い、一覧 `api.txt` からエイリアスと関数ラッパを生成し、`-check`（生成物の一致、ルートの Go ファイルが 5 個だけ、公開識別子の分類、公開面のスナップショット）を持つ生成器を作る。一覧はまだ書かない。標準ライブラリのみ。
+  - DoD: フィクスチャ（ジェネリック型・制約付き型パラメータ・func 型・封印 interface・定数ブロック・引数名とパッケージ名の衝突ほか）で生成結果が期待どおりで、出力が決定的である。
+- [ ] **P2-20** ルートの整理 S1: 実装を `core/` へ移し、ファサードを生成する — deps: P2-19 — agent: `impl`
+  - 内容: ルートの `doc.go` 以外の `*.go` と `testdata/` を `core/` へ `git mv` する（`layout.md` §6）。`api.txt` を書き `go generate` する。`reflectx.TypeString` を足してメッセージを直す。Makefile（`generate`、`facade-check`）、`scripts/verify-quick`、`.golangci.yml` の depguard（`core`、`facade-only`）を直す。**排他（他の Go のタスクを止める）**。
+  - DoD: `go build ./... && go vet ./... && go test -race ./...` と `go run ./tools/facadegen -check` が通る。ルートの公開識別子の名前の集合が前後で同じ。`examples/`・`security/`・`staticfiles/` などを変更せずにコンパイルできる。テスト数とホットパスの allocs/op が変わらない。
+- [ ] **P2-21** ルートの整理 S2: `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` を切り出す — deps: P2-20 — agent: `impl`
+  - 内容: `layout.md` §3.2 の L1 の 4 パッケージ。アクセサと受け渡し用の struct は `export.go`。P2-09（例外）の前に行う。**排他**。
+  - DoD: P2-20 と同じ。
+- [ ] **P2-22** ルートの整理 S3: `internal/conninfo` を切り出す — deps: P2-21 — agent: `impl`
+  - 内容: `request_conn.go` を移す。`Info.App` / `Info.Route` を `any` にする。**排他**。
+  - DoD: P2-20 と同じ。
+- [ ] **P2-23** ルートの整理 S4: `internal/params` を切り出す — deps: P2-22 — agent: `impl`
+  - 内容: `params*.go`・`bind*.go` を移す。`params.Request` interface、注入値の `any` 化、`FlattenErrors` を入れる。P5-01（form と file）より前。**排他**。
+  - DoD: P2-20 と同じ。
+- [ ] **P2-24** ルートの整理 S5: `internal/depgraph` を切り出す — deps: P2-23 — agent: `impl`
+  - 内容: `provider*.go`・`graph.go`・`app_overrides.go` を移す。`depgraph.Route` を入れる。P3-03（ソルバ）より前。**排他**。
+  - DoD: P2-20 と同じ。
+- [ ] **P2-25** ルートの整理 S6（任意）: `internal/dispatch` を切り出す — deps: P2-22 — agent: `impl`
+  - 内容: `dispatch.go`・`url_path.go` を移す。`core` がまだ大きいと感じたときだけ行う。**排他**。
+  - DoD: P2-20 と同じ。
+- [ ] **P2-26** ルートの整理: 文書の追従 — deps: P2-20 — agent: `docs`
+  - 内容: `docs/design/layout.md` §7 の差分を反映する（architecture.md §4、api.md の冒頭と §2.1 のファイル参照、compat.md、docs/README.md の索引、README.md）。CLAUDE.md はオーケストレータが直した。以降の段階でも api.md の定義元の列を追従させる。
+  - DoD: 文書内のファイル名・パッケージ名の参照が実際のレイアウトと一致する。
