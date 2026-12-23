@@ -8,7 +8,7 @@ UVICORN_SHA   := 2a9369d442e16d565f51f70d3520dfd7cfcbc87b
 # pydantic v2.14.4 (bundles pydantic-core 2.50.5 under pydantic-core/).
 PYDANTIC_SHA  := 1642a816171707dd8c58da6fff8061a59348402c
 
-.PHONY: help test lint bench cover fmt ref compat fmt-check verify verify-quick harness
+.PHONY: help test lint bench bench-quick bench-median cover fmt ref compat fmt-check verify verify-quick harness
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
