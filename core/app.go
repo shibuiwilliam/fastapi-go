@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 )
 
 // App is a FastAPI Go application (FastAPI: fastapi.FastAPI). It implements
@@ -36,7 +37,7 @@ type App struct {
 
 	// overrides is the dependency override registry (FastAPI:
 	// app.dependency_overrides).
-	overrides overrideStore
+	overrides depgraph.OverrideStore
 
 	// lifespan is the runtime of the lifespan function (see Startup).
 	lifespan lifespanRuntime
@@ -245,7 +246,7 @@ func (a *App) Webhooks() *APIRouter { return a.webhooks }
 
 // ClearOverrides removes every dependency override (FastAPI:
 // app.dependency_overrides = {}).
-func (a *App) ClearOverrides() { a.overrides.clear() }
+func (a *App) ClearOverrides() { a.overrides.Clear() }
 
 // State returns the app state (Starlette: app.state): one map for the whole
 // application, created by New. It is not synchronised; fill it before serving or

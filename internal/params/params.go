@@ -560,3 +560,9 @@ func (a *analyzer) checkListDefault(desc string, p *Param, def string) {
 		a.failf(desc, "default %q is not a valid value: %s (at %v)", def, errs[0].Msg, errs[0].Loc)
 	}
 }
+
+// InjectDesc names the injected field in of the input struct d in messages
+// ("GetItemIn.Req").
+func InjectDesc(d *Dependant, in Injection) string {
+	return fmt.Sprintf("%s.%s", TypeLabel(d.Typ), in.GoName)
+}

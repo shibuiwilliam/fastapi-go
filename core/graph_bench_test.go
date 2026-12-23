@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 )
 
 // benchGraphApp is an App with n routes that share a small provider tree: the
@@ -40,7 +41,7 @@ func BenchmarkCompileGraph(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		for _, rr := range rrs {
-			if g, probs := a.compileGraph(rr); g == nil || len(probs) > 0 {
+			if g, probs := depgraph.CompileGraph(a.depRoute(rr)); g == nil || len(probs) > 0 {
 				b.Fatal(probs)
 			}
 		}

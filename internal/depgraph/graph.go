@@ -1,4 +1,4 @@
-package core
+package depgraph
 
 import (
 	"fmt"
@@ -20,14 +20,14 @@ import (
 // signatures. Here a dependency is identified by its Go type (docs/design/api.md
 // §5.2), so the graph is built by resolving types: for every `depends` and
 // `security` field of an input struct and every Dependencies(...) entry,
-// resolveType says what supplies the type (an override, a provider on the include
+// ResolveType says what supplies the type (an override, a provider on the include
 // path, or the struct itself), and the supplier's own input struct is analysed in
 // turn.
 //
-// The graph of a route is compiled by App.compileGraph and is immutable. Build
+// The graph of a route is compiled by CompileGraph and is immutable. Build
 // compiles every route's graph to check it (the result is thrown away); the request
 // path compiles its own for the route plan, and again when the overrides change
-// (overrideStore.generation). The solver (P3-03) walks the graph: it never resolves
+// (OverrideStore.Generation). The solver (P3-03) walks the graph: it never resolves
 // a type, looks at a tag or reflects at request time. What the compile checks, in one pass:
 //
 //   - every dependency type has a supplier (the errors of P3-01);
@@ -45,39 +45,39 @@ import (
 // per-request cache a lookup by node. A `nocache` use is a node of its own that
 // has the same key.
 
-// nodeKind says what supplies the value of a node.
-type nodeKind uint8
+// NodeKind says what supplies the value of a node.
+type NodeKind uint8
 
 const (
-	// nodeRoot is the route itself: its input struct and its Dependencies.
-	nodeRoot nodeKind = iota + 1
-	// nodeFunc is a provider function (Provide, ProvideWithCleanup) or an override.
-	nodeFunc
-	// nodeValue is a fixed value (ProvideValue, OverrideValue).
-	nodeValue
-	// nodeSecurity is a security scheme (ProvideSecurity).
-	nodeSecurity
-	// nodeStruct is a struct dependency.
-	nodeStruct
+	// NodeRoot is the route itself: its input struct and its Dependencies.
+	NodeRoot NodeKind = iota + 1
+	// NodeFunc is a provider function (Provide, ProvideWithCleanup) or an override.
+	NodeFunc
+	// NodeValue is a fixed value (ProvideValue, OverrideValue).
+	NodeValue
+	// NodeSecurity is a security scheme (ProvideSecurity).
+	NodeSecurity
+	// NodeStruct is a struct dependency.
+	NodeStruct
 )
 
-func (k nodeKind) String() string {
+func (k NodeKind) String() string {
 	switch k {
-	case nodeRoot:
+	case NodeRoot:
 		return "root"
-	case nodeFunc:
+	case NodeFunc:
 		return "func"
-	case nodeValue:
+	case NodeValue:
 		return "value"
-	case nodeSecurity:
+	case NodeSecurity:
 		return "security"
-	case nodeStruct:
+	case NodeStruct:
 		return "struct"
 	}
 	return fmt.Sprintf("nodeKind(%d)", k)
 }
 
-// nodeKey is the cache key of a node (FastAPI: DependencyCacheKey, the tuple
+// NodeKey is the cache key of a node (FastAPI: DependencyCacheKey, the tuple
 // (call, scopes, computed scope)).
 //
 // FastAPI keys by the function, which is the provider; here the type stands for it
@@ -85,231 +85,231 @@ func (k nodeKind) String() string {
 // providers (one per router), so the key carries the provider record too. A
 // lifespan dependency is therefore shared across routes by key alone: the same
 // key is the same provider with the same scopes.
-type nodeKey struct {
-	// typ is the dependency type.
-	typ reflect.Type
-	// prov is the provider or override that supplies the type; nil for a struct
+type NodeKey struct {
+	// Typ is the dependency type.
+	Typ reflect.Type
+	// Prov is the provider or override that supplies the type; nil for a struct
 	// dependency and the root.
-	prov *provider
-	// scopes are the OAuth2 scopes, sorted and deduplicated, joined by a NUL byte;
+	Prov *Provider
+	// Scopes are the OAuth2 scopes, sorted and deduplicated, joined by a NUL byte;
 	// empty unless the node uses scopes.
-	scopes string
-	// scope is the computed scope.
-	scope di.Scope
+	Scopes string
+	// Scope is the computed scope.
+	Scope di.Scope
 }
 
-// fieldKey identifies the declaration of a depends or security field: the input
+// FieldKey identifies the declaration of a depends or security field: the input
 // struct and the Go field name. A `max_concurrency=N` tag limits per declaration.
-type fieldKey struct {
-	typ    reflect.Type
-	goName string
+type FieldKey struct {
+	Typ    reflect.Type
+	GoName string
 }
 
-// depNode is a dependency of a route (FastAPI: Dependant). It is immutable.
-type depNode struct {
-	kind nodeKind
-	// typ is the dependency type, the key a field asks for. For the root it is the
+// Node is a dependency of a route (FastAPI: Dependant). It is immutable.
+type Node struct {
+	Kind NodeKind
+	// Typ is the dependency type, the key a field asks for. For the root it is the
 	// input struct type, nil for a route without an analysable input.
-	typ reflect.Type
-	// prov is the provider or override of a nodeFunc, nodeValue or nodeSecurity
+	Typ reflect.Type
+	// Prov is the provider or override of a nodeFunc, nodeValue or nodeSecurity
 	// node; nil for a struct dependency and the root.
-	prov *provider
-	// override is true when prov is an override.
-	override bool
-	// dep is the analysis of the input struct: the provider's In, the struct
+	Prov *Provider
+	// Override is true when prov is an override.
+	Override bool
+	// Dep is the analysis of the input struct: the provider's In, the struct
 	// dependency itself or the handler's In. Nil for a value, a security scheme and
 	// a provider whose In failed analysis (reported separately).
-	dep *params.Dependant
-	// edges are the sub-dependencies in resolution order. For the root, the
+	Dep *params.Dependant
+	// Edges are the sub-dependencies in resolution order. For the root, the
 	// Dependencies(...) entries come first (outermost level first), then the fields
 	// of the input struct in declaration order.
-	edges []*depEdge
-	// index is the position of the node in depGraph.nodes (dependencies before the
+	Edges []*Edge
+	// Index is the position of the node in Graph.Nodes (dependencies before the
 	// nodes that need them); -1 for the root.
-	index int
+	Index int
 
-	// scope is the declared scope: the use site's (the tag or DepScope), else the
+	// Scope is the declared scope: the use site's (the tag or DepScope), else the
 	// provider's ProvideScope (an override inherits the one of the provider it
 	// replaces); empty if none was declared. computed is scope or, for a dependency
 	// with teardown, request (FastAPI: _get_computed_scope).
-	scope, computed di.Scope
-	// cleanup: the node has teardown (ProvideWithCleanup, a CleanupHook).
-	cleanup bool
-	// useCache is false for a `nocache` use (FastAPI: use_cache=False): the node runs
+	Scope, Computed di.Scope
+	// Cleanup: the node has teardown (ProvideWithCleanup, a CleanupHook).
+	Cleanup bool
+	// UseCache is false for a `nocache` use (FastAPI: use_cache=False): the node runs
 	// every time and keeps its value only if the key is free.
-	useCache bool
-	// scopes are the OAuth2 scopes the node was requested with, those of every
+	UseCache bool
+	// Scopes are the OAuth2 scopes the node was requested with, those of every
 	// dependant above it first (FastAPI: _get_oauth_scopes). It is the value of an
 	// injected SecurityScopes. usesScopes says whether they matter: the node, or
 	// something under it, reads them or is a security scheme (FastAPI: _uses_scopes).
-	scopes     []string
-	usesScopes bool
-	// key is the cache key.
-	key nodeKey
-	// cacheSlot is the dense index of key in the graph (0 .. depGraph.cacheSlots-1),
+	Scopes     []string
+	UsesScopes bool
+	// Key is the cache key.
+	Key NodeKey
+	// CacheSlot is the dense index of key in the graph (0 .. Graph.cacheSlots-1),
 	// the same for every node that has the same key (a cached node and the nocache
 	// nodes of the key), so that the solver keeps its per-request cache in a slice.
 	// -1 for the root.
-	cacheSlot int
-	// concurrent: the provider asked to be resolved in parallel with its siblings
+	CacheSlot int
+	// Concurrent: the provider asked to be resolved in parallel with its siblings
 	// (Concurrent); maxConcurrency is the provider's MaxConcurrency, 0 for none.
-	concurrent     bool
-	maxConcurrency int
-	// desc names the node in messages: `provider for *sql.DB (openDB)`.
-	desc string
+	Concurrent     bool
+	MaxConcurrency int
+	// Desc names the node in messages: `provider for *sql.DB (openDB)`.
+	Desc string
 }
 
-// depEdge is one use of a dependency: a depends or security field of an input
+// Edge is one use of a dependency: a depends or security field of an input
 // struct, or an entry of Dependencies(...).
-type depEdge struct {
-	to *depNode
-	// ref is the field the value goes to; nil for a Dependencies entry, whose value
+type Edge struct {
+	To *Node
+	// Ref is the field the value goes to; nil for a Dependencies entry, whose value
 	// is discarded (FastAPI: a parameterless dependency).
-	ref *params.DepRef
-	// desc names the use in messages: `GetItemIn.DB (depends "")` or
+	Ref *params.DepRef
+	// Desc names the use in messages: `GetItemIn.DB (depends "")` or
 	// `Dependencies(Dep[*sql.DB])`.
-	desc string
-	// noCache: the use is `nocache` / UseCache(false).
-	noCache bool
-	// scope is the scope given at this use, "" if none.
-	scope di.Scope
-	// scopes are the OAuth2 scopes of this use alone (a security tag or Security[T]).
-	scopes []string
-	// maxConcurrency is the `max_concurrency=N` of a tag, 0 if none; limit
+	Desc string
+	// NoCache: the use is `nocache` / UseCache(false).
+	NoCache bool
+	// Scope is the scope given at this use, "" if none.
+	Scope di.Scope
+	// Scopes are the OAuth2 scopes of this use alone (a security tag or Security[T]).
+	Scopes []string
+	// MaxConcurrency is the `max_concurrency=N` of a tag, 0 if none; limit
 	// identifies the declaration it belongs to (one semaphore per declaration).
-	maxConcurrency int
-	limit          fieldKey
+	MaxConcurrency int
+	Limit          FieldKey
 }
 
-// depGraph is the compiled dependency graph of one route.
+// Graph is the compiled dependency graph of one route.
 //
-// Solving (P3-03). The body is read once, with readBody(req, g.media, g.lenient),
+// Solving (P3-03). The body is read once, with readBody(req, g.Media, g.Lenient),
 // and passed to every dependant. FastAPI solves the dependencies per use: it
 // recurses into each sub-dependant, in declaration order (the Dependencies entries
 // first), and for a dependant whose cache key is already filled it still binds the
 // parameters of the dependant and reports their validation errors, once for every
 // use, before it takes the cached value (solve_dependencies, utils.py). So the
-// solver must walk the edges, depth first, once per use, and bind node.dep with
-// params.BindInputWith at every use; it must not run the nodes of g.nodes once each,
+// solver must walk the edges, depth first, once per use, and bind node.Dep with
+// params.BindInputWith at every use; it must not run the nodes of g.Nodes once each,
 // which would report a parameter error of a shared dependency only once and in a
 // different place of the 422 list.
 //
-// The cache is a slice of g.cacheSlots entries indexed by depNode.cacheSlot. A
+// The cache is a slice of g.CacheSlots entries indexed by Node.CacheSlot. A
 // cached node reads its slot and, if it is empty, runs and fills it. A nocache
 // node of the same key always runs, and fills the slot only if it is still empty
 // (FastAPI: "if use_cache and key not in cache"). Which node of a key meets the
 // empty slot first is decided by the order of the uses (the depth-first order of
-// the edges), not by the node's index in g.nodes, so a solver that resolves
+// the edges), not by the node's index in g.Nodes, so a solver that resolves
 // siblings concurrently (Concurrent) must treat the slot as one guarded cell and
 // take the order of the uses from the edges.
 //
 // The resolution of a type, the scopes and the cache keys are all decided here.
-type depGraph struct {
-	// root is the route's own node; its edges are what the handler needs.
-	root *depNode
-	// nodes are the other nodes, each once, dependencies before dependents. A
+type Graph struct {
+	// Root is the route's own node; its edges are what the handler needs.
+	Root *Node
+	// Nodes are the other nodes, each once, dependencies before dependents. A
 	// nocache use is a node of its own. nodes is a list for walking the whole graph
 	// (collecting lifespan nodes, the OpenAPI document, checks); it is not the
 	// execution plan, see "Solving" below.
-	nodes []*depNode
-	// cacheSlots is the number of distinct cache keys (the length of the solver's
-	// per-request cache); see depNode.cacheSlot.
-	cacheSlots int
-	// params are the path, query, header and cookie parameters of the whole route
+	Nodes []*Node
+	// CacheSlots is the number of distinct cache keys (the length of the solver's
+	// per-request cache); see Node.CacheSlot.
+	CacheSlots int
+	// Params are the path, query, header and cookie parameters of the whole route
 	// (FastAPI: get_flat_dependant), param models replaced by their members; the
 	// body list is the body, form and file parameters as the dependants declare them.
 	// A dependency that appears twice with the same key counts once.
-	params params.FlatParams
-	// embedBody is the route's embed_body_fields (FastAPI: _should_embed_body_fields
+	Params params.FlatParams
+	// EmbedBody is the route's embed_body_fields (FastAPI: _should_embed_body_fields
 	// over the body parameters of every dependant); pass it as params.BindOptions.EmbedBody.
-	embedBody bool
-	// media is the body the route reads (FastAPI: _get_body_field over every
+	EmbedBody bool
+	// Media is the body the route reads (FastAPI: _get_body_field over every
 	// dependant): the body is read once for the whole route.
-	media params.BodyMedia
-	// lenient is strict_content_type=False for the route.
-	lenient bool
-	// parallel is the effective ParallelDependencies option of the route.
-	parallel bool
+	Media params.BodyMedia
+	// Lenient is strict_content_type=False for the route.
+	Lenient bool
+	// Parallel is the effective ParallelDependencies option of the route.
+	Parallel bool
 }
 
-// bindOptions returns the route-level options of the request binder; the injected
+// BindOptions returns the route-level options of the request binder; the injected
 // values are the caller's.
-func (g *depGraph) bindOptions() params.BindOptions {
-	return params.BindOptions{LenientContentType: g.lenient, EmbedBody: g.embedBody}
+func (g *Graph) BindOptions() params.BindOptions {
+	return params.BindOptions{LenientContentType: g.Lenient, EmbedBody: g.EmbedBody}
 }
 
-// walk visits the root and then every node once, depth first, in the order of the
+// Walk visits the root and then every node once, depth first, in the order of the
 // edges, a node before what it depends on (the order FastAPI's get_flat_dependant
 // visits the dependants).
-func (g *depGraph) walk(visit func(n *depNode)) {
-	seen := make(map[*depNode]bool, len(g.nodes)+1)
-	var rec func(n *depNode)
-	rec = func(n *depNode) {
+func (g *Graph) Walk(visit func(n *Node)) {
+	seen := make(map[*Node]bool, len(g.Nodes)+1)
+	var rec func(n *Node)
+	rec = func(n *Node) {
 		if seen[n] {
 			return
 		}
 		seen[n] = true
 		visit(n)
-		for _, e := range n.edges {
-			rec(e.to)
+		for _, e := range n.Edges {
+			rec(e.To)
 		}
 	}
-	rec(g.root)
+	rec(g.Root)
 }
 
 // ---- problems --------------------------------------------------------------
 
-// probKind classifies the problems the compile finds.
-type probKind uint8
+// ProbKind classifies the problems the compile finds.
+type ProbKind uint8
 
 const (
-	// probMissing: nothing supplies a dependency type.
-	probMissing probKind = iota + 1
-	// probStruct: a struct dependency whose own definition is wrong.
-	probStruct
-	// probCycle: the dependencies depend on themselves.
-	probCycle
-	// probScope: a DependencyScopeError.
-	probScope
-	// probInput: the input struct of a dependency cannot be compiled by the binder.
-	probInput
-	// probUse: an invalid use of a dependency (a zero Dependency, a bad scope).
-	probUse
+	// ProbMissing: nothing supplies a dependency type.
+	ProbMissing ProbKind = iota + 1
+	// ProbStruct: a struct dependency whose own definition is wrong.
+	ProbStruct
+	// ProbCycle: the dependencies depend on themselves.
+	ProbCycle
+	// ProbScope: a DependencyScopeError.
+	ProbScope
+	// ProbInput: the input struct of a dependency cannot be compiled by the binder.
+	ProbInput
+	// ProbUse: an invalid use of a dependency (a zero Dependency, a bad scope).
+	ProbUse
 )
 
-// depProblem is one definition error of a dependency graph. The same problem is
+// Problem is one definition error of a dependency graph. The same problem is
 // found by every route that reaches it; the checker reports each once with the
 // routes that need it (finding).
-type depProblem struct {
-	kind probKind
-	// typ is the dependency type of probMissing and probStruct.
-	typ reflect.Type
-	// err is the analysis error of probStruct.
-	err error
-	// msg is the text of the other kinds, without the "fastapi: " prefix.
-	msg string
-	req requirer
-	// hints are the registered types that look like a missing one.
-	hints []reflect.Type
+type Problem struct {
+	Kind ProbKind
+	// Typ is the dependency type of probMissing and probStruct.
+	Typ reflect.Type
+	// Err is the analysis error of probStruct.
+	Err error
+	// Msg is the text of the other kinds, without the "fastapi: " prefix.
+	Msg string
+	Req Requirer
+	// Hints are the registered types that look like a missing one.
+	Hints []reflect.Type
 }
 
 // ---- the compile -------------------------------------------------------------
 
 // graphCompiler compiles the graph of one route.
 type graphCompiler struct {
-	ov    *overrideStore
-	chain providerChain
+	ov    *OverrideStore
+	chain ProviderChain
 	label string
 
-	probs []depProblem
-	cache map[nodeKey]*depNode
-	slots map[nodeKey]int
-	nodes []*depNode
+	probs []Problem
+	cache map[NodeKey]*Node
+	slots map[NodeKey]int
+	nodes []*Node
 	// stack holds the dependency types of the path being expanded, to find cycles.
 	stack []reflect.Type
 	// entry is the use at the root that is being expanded, the requirer of a cycle.
 	entry string
-	res   map[reflect.Type]resolution
+	res   map[reflect.Type]Resolution
 	uses  map[reflect.Type]usesState
 }
 
@@ -322,18 +322,38 @@ const (
 	usesYes
 )
 
-// chainOfRoute returns the registries that rr sees, innermost first.
-func (a *App) chainOfRoute(rr *resolvedRoute) providerChain {
-	if rr.routers != nil {
-		return a.providerChainOfStack(rr.routers)
-	}
-	return a.providerChainOf(rr.entry)
+// Route is what the compile reads of a route (docs/design/layout.md §3.5 T3):
+// the route as package core knows it, packed in plain values so that this
+// package does not depend on the App, the routers or the route entries.
+type Route struct {
+	// Label names the route in messages ("GET /items/{item_id}").
+	Label string
+	// Raw is a route that serves a bare http.Handler (AddRoute): it has no
+	// dependency graph. A nil route entry is Raw too.
+	Raw bool
+	// InType is the input struct type of the handler; nil when the route has none.
+	InType reflect.Type
+	// Dependant is the analysis of InType; nil when the analysis failed (the
+	// errors were reported by the route's resolve step).
+	Dependant *params.Dependant
+	// Dependencies are the Dependencies(...) entries of every level, outermost
+	// first.
+	Dependencies []di.Dependency
+	// StrictContentType is the route's StrictContentType option, nil when not set.
+	StrictContentType *bool
+	// ParallelDependencies is the route's ParallelDependencies option, nil when
+	// not set.
+	ParallelDependencies *bool
+	// Chain are the provider registries the route sees, innermost first.
+	Chain ProviderChain
+	// Overrides are the overrides of the App as they are now; nil for none.
+	Overrides *OverrideStore
 }
 
-// compileGraph compiles the dependency graph of rr against the overrides of the
+// CompileGraph compiles the dependency graph of r against the overrides of the
 // App as they are now. The Build check calls it for every route to report the
-// definition errors; the request path calls it for its own resolvedRoute when it
-// plans the route, and again when overrideStore.generation has changed.
+// definition errors; the request path calls it for its own route when it plans
+// the route, and again when OverrideStore.Generation has changed.
 //
 // The contract:
 //
@@ -348,56 +368,56 @@ func (a *App) chainOfRoute(rr *resolvedRoute) providerChain {
 //     compiles again and works.
 //   - (nil, nil): the route has no dependency graph at all, which is only a raw
 //     http.Handler route (AddRoute) or a route whose input struct failed its own
-//     analysis (resolveAs reported that; Build fails).
-func (a *App) compileGraph(rr *resolvedRoute) (*depGraph, []depProblem) {
-	e := rr.entry
-	if e == nil || e.kind == routeRaw {
+//     analysis (the resolve step reported that; Build fails).
+func CompileGraph(r *Route) (*Graph, []Problem) {
+	if r.Raw {
 		return nil, nil
 	}
 	c := &graphCompiler{
-		ov:    &a.overrides,
-		chain: a.chainOfRoute(rr),
-		label: e.label(),
-		cache: map[nodeKey]*depNode{},
-		slots: map[nodeKey]int{},
-		res:   map[reflect.Type]resolution{},
+		ov:    r.Overrides,
+		chain: r.Chain,
+		label: r.Label,
+		cache: map[NodeKey]*Node{},
+		slots: map[NodeKey]int{},
+		res:   map[reflect.Type]Resolution{},
 		uses:  map[reflect.Type]usesState{},
 	}
-	root := &depNode{
-		kind: nodeRoot, dep: rr.dep, index: -1, cacheSlot: -1, useCache: true,
+	rdep := r.Dependant
+	root := &Node{
+		Kind: NodeRoot, Dep: rdep, Index: -1, CacheSlot: -1, UseCache: true,
 		// The handler is function scoped (FastAPI: get_dependant(scope="function")).
-		scope: di.ScopeFunction, computed: di.ScopeFunction,
-		desc: "the handler of " + c.label,
+		Scope: di.ScopeFunction, Computed: di.ScopeFunction,
+		Desc: "the handler of " + c.label,
 	}
-	if rr.dep != nil {
-		root.typ = rr.dep.Typ
+	if rdep != nil {
+		root.Typ = rdep.Typ
 	}
 	// Dependencies(...) of every level, outermost first, before the parameters
 	// (FastAPI: get_parameterless_sub_dependant inserted at index 0).
-	for _, d := range rr.common.dependencies {
+	for _, d := range r.Dependencies {
 		c.entry = depDesc(d)
 		if ed, ok := c.dependencySpec(d); ok {
 			c.addEdge(root, ed, "")
 		}
 	}
-	if rr.dep != nil {
-		for _, ref := range rr.dep.Deps {
+	if rdep != nil {
+		for _, ref := range rdep.Deps {
 			c.entry = ref.Desc
-			c.addEdge(root, refSpec(ref, rr.dep), "")
+			c.addEdge(root, refSpec(ref, rdep), "")
 		}
 	}
 	if len(c.probs) > 0 {
 		return nil, c.probs
 	}
-	if e.inType != nil && rr.dep == nil {
+	if r.InType != nil && rdep == nil {
 		return nil, nil
 	}
-	g := &depGraph{
-		root:       root,
-		nodes:      c.nodes,
-		cacheSlots: len(c.slots),
-		lenient:    rr.common.strictContentType != nil && !*rr.common.strictContentType,
-		parallel:   rr.common.parallelDependencies != nil && *rr.common.parallelDependencies,
+	g := &Graph{
+		Root:       root,
+		Nodes:      c.nodes,
+		CacheSlots: len(c.slots),
+		Lenient:    r.StrictContentType != nil && !*r.StrictContentType,
+		Parallel:   r.ParallelDependencies != nil && *r.ParallelDependencies,
 	}
 	g.flatten()
 	return g, nil
@@ -405,39 +425,39 @@ func (a *App) compileGraph(rr *resolvedRoute) (*depGraph, []depProblem) {
 
 // flatten computes the parameters of the whole route (get_flat_dependant,
 // _get_flat_body_params and the embed decision).
-func (g *depGraph) flatten() {
+func (g *Graph) flatten() {
 	var body []*params.Param
-	seenNode := make(map[*depNode]bool, len(g.nodes)+1)
-	seenKey := make(map[nodeKey]bool, len(g.nodes)+1)
-	var rec func(n *depNode)
-	rec = func(n *depNode) {
+	seenNode := make(map[*Node]bool, len(g.Nodes)+1)
+	seenKey := make(map[NodeKey]bool, len(g.Nodes)+1)
+	var rec func(n *Node)
+	rec = func(n *Node) {
 		if seenNode[n] {
 			return
 		}
 		seenNode[n] = true
-		if n.dep != nil {
-			body = append(body, n.dep.Body...)
+		if n.Dep != nil {
+			body = append(body, n.Dep.Body...)
 			// FastAPI's get_flat_params skips a dependant whose cache key it has
 			// already taken the parameters of, and what it depends on.
-			if n.kind == nodeRoot || !seenKey[n.key] {
-				if n.kind != nodeRoot {
-					seenKey[n.key] = true
+			if n.Kind == NodeRoot || !seenKey[n.Key] {
+				if n.Kind != NodeRoot {
+					seenKey[n.Key] = true
 				}
-				f := n.dep.Flat()
-				g.params.Path = append(g.params.Path, f.Path...)
-				g.params.Query = append(g.params.Query, f.Query...)
-				g.params.Header = append(g.params.Header, f.Header...)
-				g.params.Cookie = append(g.params.Cookie, f.Cookie...)
+				f := n.Dep.Flat()
+				g.Params.Path = append(g.Params.Path, f.Path...)
+				g.Params.Query = append(g.Params.Query, f.Query...)
+				g.Params.Header = append(g.Params.Header, f.Header...)
+				g.Params.Cookie = append(g.Params.Cookie, f.Cookie...)
 			}
 		}
-		for _, e := range n.edges {
-			rec(e.to)
+		for _, e := range n.Edges {
+			rec(e.To)
 		}
 	}
-	rec(g.root)
-	g.params.Body = body
-	g.media = params.BodyMediaOf(body)
-	g.embedBody = params.ShouldEmbedBody(body)
+	rec(g.Root)
+	g.Params.Body = body
+	g.Media = params.BodyMediaOf(body)
+	g.EmbedBody = params.ShouldEmbedBody(body)
 }
 
 // edgeSpec is a use of a dependency, before it is resolved.
@@ -449,14 +469,14 @@ type edgeSpec struct {
 	scope          di.Scope
 	scopes         []string
 	maxConcurrency int
-	limit          fieldKey
+	limit          FieldKey
 }
 
 func refSpec(ref *params.DepRef, owner *params.Dependant) edgeSpec {
 	return edgeSpec{
 		typ: ref.Typ, ref: ref, desc: ref.Desc, noCache: ref.Opts.NoCache,
 		scope: di.Scope(ref.Opts.Scope.String()), scopes: ref.Scopes,
-		maxConcurrency: ref.Opts.MaxConcurrency, limit: fieldKey{owner.Typ, ref.GoName},
+		maxConcurrency: ref.Opts.MaxConcurrency, limit: FieldKey{owner.Typ, ref.GoName},
 	}
 }
 
@@ -476,9 +496,9 @@ func depDesc(d di.Dependency) string {
 func (c *graphCompiler) dependencySpec(d di.Dependency) (edgeSpec, bool) {
 	spec := di.SpecOf(d)
 	if spec.Type == nil {
-		c.problem(depProblem{
-			kind: probUse, msg: "Dependencies got a zero Dependency: create it with Dep[T]() or Security[T](scopes...)",
-			req: requirer{route: c.label, field: depDesc(d)},
+		c.problem(Problem{
+			Kind: ProbUse, Msg: "Dependencies got a zero Dependency: create it with Dep[T]() or Security[T](scopes...)",
+			Req: Requirer{Route: c.label, Field: depDesc(d)},
 		})
 		return edgeSpec{}, false
 	}
@@ -488,14 +508,14 @@ func (c *graphCompiler) dependencySpec(d di.Dependency) (edgeSpec, bool) {
 	}, true
 }
 
-func (c *graphCompiler) problem(p depProblem) { c.probs = append(c.probs, p) }
+func (c *graphCompiler) problem(p Problem) { c.probs = append(c.probs, p) }
 
-// resolve is resolveType, once per type for the route.
-func (c *graphCompiler) resolve(t reflect.Type) resolution {
+// resolve is ResolveType, once per type for the route.
+func (c *graphCompiler) resolve(t reflect.Type) Resolution {
 	if r, ok := c.res[t]; ok {
 		return r
 	}
-	r := resolveType(c.ov, c.chain, t)
+	r := ResolveType(c.ov, c.chain, t)
 	c.res[t] = r
 	return r
 }
@@ -503,12 +523,12 @@ func (c *graphCompiler) resolve(t reflect.Type) resolution {
 // providerScope is the scope a provider declares. An override that declares none
 // takes the one of the provider it replaces, so that overriding a lifespan
 // dependency in a test keeps it a lifespan dependency.
-func (c *graphCompiler) providerScope(p *provider, t reflect.Type) di.Scope {
-	if p.cfg.Scope != "" || !p.override {
-		return p.cfg.Scope
+func (c *graphCompiler) providerScope(p *Provider, t reflect.Type) di.Scope {
+	if p.Cfg.Scope != "" || !p.Override {
+		return p.Cfg.Scope
 	}
-	if orig := c.chain.lookup(t); orig != nil {
-		return orig.cfg.Scope
+	if orig := c.chain.Lookup(t); orig != nil {
+		return orig.Cfg.Scope
 	}
 	return ""
 }
@@ -538,14 +558,14 @@ func (c *graphCompiler) typeUses(t reflect.Type) bool {
 func (c *graphCompiler) computeUses(t reflect.Type) bool {
 	res := c.resolve(t)
 	var dep *params.Dependant
-	switch res.kind {
-	case resOverride, resProvider:
-		if res.prov.kind == provSecurity {
+	switch res.Kind {
+	case ResOverride, ResProvider:
+		if res.Prov.Kind == ProvSecurity {
 			return true
 		}
-		dep = res.prov.dep
-	case resStruct:
-		dep = res.dep
+		dep = res.Prov.Dep
+	case ResStruct:
+		dep = res.Dep
 	}
 	if dep == nil {
 		return false
@@ -600,60 +620,60 @@ func validScope(s di.Scope) bool {
 }
 
 // describeDep names a dependency in messages.
-func describeDep(kind nodeKind, t reflect.Type, p *provider) string {
+func describeDep(kind NodeKind, t reflect.Type, p *Provider) string {
 	switch {
-	case kind == nodeStruct:
+	case kind == NodeStruct:
 		return fmt.Sprintf("struct dependency %s", reflectx.TypeString(t))
-	case p.override:
-		return fmt.Sprintf("override for %s (%s)", reflectx.TypeString(t), p.name)
-	case kind == nodeValue:
+	case p.Override:
+		return fmt.Sprintf("override for %s (%s)", reflectx.TypeString(t), p.Name)
+	case kind == NodeValue:
 		return fmt.Sprintf("value for %s", reflectx.TypeString(t))
 	}
-	return p.describe()
+	return p.Describe()
 }
 
 // addEdge resolves the use s of a dependency below parent and appends the edge to
 // the parent. A use that cannot be resolved adds a problem instead. via names the
 // provider whose input holds the field, for messages.
-func (c *graphCompiler) addEdge(parent *depNode, s edgeSpec, via string) {
+func (c *graphCompiler) addEdge(parent *Node, s edgeSpec, via string) {
 	if e := c.edge(parent, s, via); e != nil {
-		parent.edges = append(parent.edges, e)
+		parent.Edges = append(parent.Edges, e)
 	}
 }
 
-func (c *graphCompiler) edge(parent *depNode, s edgeSpec, via string) *depEdge {
-	req := requirer{route: c.label, field: s.desc, via: via}
+func (c *graphCompiler) edge(parent *Node, s edgeSpec, via string) *Edge {
+	req := Requirer{Route: c.label, Field: s.desc, Via: via}
 	t := s.typ
 	res := c.resolve(t)
 	switch {
-	case res.kind == resNone:
-		c.problem(depProblem{kind: probMissing, typ: t, req: req, hints: nearTypes(c.chain, t)})
+	case res.Kind == ResNone:
+		c.problem(Problem{Kind: ProbMissing, Typ: t, Req: req, Hints: nearTypes(c.chain, t)})
 		return nil
-	case res.err != nil:
-		c.problem(depProblem{kind: probStruct, typ: t, err: res.err, req: req})
+	case res.Err != nil:
+		c.problem(Problem{Kind: ProbStruct, Typ: t, Err: res.Err, Req: req})
 		return nil
 	}
 	if i := slices.Index(c.stack, t); i >= 0 {
-		c.problem(depProblem{
-			kind: probCycle, msg: cycleMessage(c.stack[i:]),
-			req: requirer{route: c.label, field: c.entry},
+		c.problem(Problem{
+			Kind: ProbCycle, Msg: cycleMessage(c.stack[i:]),
+			Req: Requirer{Route: c.label, Field: c.entry},
 		})
 		return nil
 	}
 
 	// What the node is.
-	p := res.prov
-	dep := res.dep
-	kind := nodeStruct
+	p := res.Prov
+	dep := res.Dep
+	kind := NodeStruct
 	if p != nil {
-		dep = p.dep
-		switch p.kind {
-		case provValue:
-			kind = nodeValue
-		case provSecurity:
-			kind = nodeSecurity
+		dep = p.Dep
+		switch p.Kind {
+		case ProvValue:
+			kind = NodeValue
+		case ProvSecurity:
+			kind = NodeSecurity
 		default:
-			kind = nodeFunc
+			kind = NodeFunc
 		}
 	}
 	desc := describeDep(kind, t, p)
@@ -661,55 +681,55 @@ func (c *graphCompiler) edge(parent *depNode, s edgeSpec, via string) *depEdge {
 	// The scope: the use site's, then the provider's.
 	scope := s.scope
 	if !validScope(scope) {
-		c.problem(depProblem{
-			kind: probUse, req: req,
-			msg: fmt.Sprintf("invalid scope %q for %s (want %q, %q or %q)", scope, reflectx.TypeString(t), di.ScopeFunction, di.ScopeRequest, di.ScopeLifespan),
+		c.problem(Problem{
+			Kind: ProbUse, Req: req,
+			Msg: fmt.Sprintf("invalid scope %q for %s (want %q, %q or %q)", scope, reflectx.TypeString(t), di.ScopeFunction, di.ScopeRequest, di.ScopeLifespan),
 		})
 		scope = ""
 	}
 	if scope == "" && p != nil {
 		scope = c.providerScope(p, t)
 	}
-	cleanup := (p != nil && p.cleanup) || (p == nil && dep != nil && dep.HasCleanup)
+	cleanup := (p != nil && p.Cleanup) || (p == nil && dep != nil && dep.HasCleanup)
 	computed := scope
 	if computed == "" && cleanup {
 		computed = di.ScopeRequest
 	}
 
 	// DependencyScopeError (get_dependant).
-	if parent.kind != nodeRoot {
-		if parent.scope == di.ScopeLifespan && scope != di.ScopeLifespan && kind != nodeValue {
-			c.problem(depProblem{kind: probScope, req: req, msg: lifespanRequires(parent, s.desc)})
+	if parent.Kind != NodeRoot {
+		if parent.Scope == di.ScopeLifespan && scope != di.ScopeLifespan && kind != NodeValue {
+			c.problem(Problem{Kind: ProbScope, Req: req, Msg: lifespanRequires(parent, s.desc)})
 		}
-		if parent.cleanup && parent.computed == di.ScopeRequest && scope == di.ScopeFunction {
-			c.problem(depProblem{kind: probScope, req: req, msg: fmt.Sprintf(
+		if parent.Cleanup && parent.Computed == di.ScopeRequest && scope == di.ScopeFunction {
+			c.problem(Problem{Kind: ProbScope, Req: req, Msg: fmt.Sprintf(
 				"the dependency %s has a scope of \"request\", it cannot depend on %s, which has scope \"function\" (FastAPI: DependencyScopeError)",
-				parent.desc, desc)})
+				parent.Desc, desc)})
 		}
 	}
 	if scope == di.ScopeLifespan && s.noCache {
-		c.problem(depProblem{kind: probScope, req: req, msg: fmt.Sprintf(
+		c.problem(Problem{Kind: ProbScope, Req: req, Msg: fmt.Sprintf(
 			"%s has scope \"lifespan\" and cannot disable the cache (nocache, UseCache(false)) (FastAPI: Depends(scope=\"lifespan\") requires use_cache=True)", desc)})
 	}
-	if scope == di.ScopeLifespan && kind == nodeSecurity {
-		c.problem(depProblem{kind: probScope, req: req, msg: fmt.Sprintf(
+	if scope == di.ScopeLifespan && kind == NodeSecurity {
+		c.problem(Problem{Kind: ProbScope, Req: req, Msg: fmt.Sprintf(
 			"%s reads the request, so a security scheme cannot have scope \"lifespan\" (FastAPI: DependencyScopeError)", desc)})
 	}
 
 	// The OAuth2 scopes and the cache key.
-	scopes := mergeScopes(parent.scopes, s.scopes)
+	scopes := mergeScopes(parent.Scopes, s.scopes)
 	uses := len(s.scopes) > 0 || c.typeUses(t)
-	key := nodeKey{typ: t, prov: p, scope: computed}
+	key := NodeKey{Typ: t, Prov: p, Scope: computed}
 	if uses {
-		key.scopes = scopesKey(scopes)
+		key.Scopes = scopesKey(scopes)
 	}
-	edge := &depEdge{
-		ref: s.ref, desc: s.desc, noCache: s.noCache, scope: s.scope, scopes: s.scopes,
-		maxConcurrency: s.maxConcurrency, limit: s.limit,
+	edge := &Edge{
+		Ref: s.ref, Desc: s.desc, NoCache: s.noCache, Scope: s.scope, Scopes: s.scopes,
+		MaxConcurrency: s.maxConcurrency, Limit: s.limit,
 	}
 	if !s.noCache {
 		if n := c.cache[key]; n != nil {
-			edge.to = n
+			edge.To = n
 			return edge
 		}
 	}
@@ -719,46 +739,46 @@ func (c *graphCompiler) edge(parent *depNode, s edgeSpec, via string) *depEdge {
 		slot = len(c.slots)
 		c.slots[key] = slot
 	}
-	n := &depNode{
-		cacheSlot: slot,
-		kind:      kind, typ: t, prov: p, override: p != nil && p.override, dep: dep,
-		scope: scope, computed: computed, cleanup: cleanup, useCache: !s.noCache,
-		scopes: scopes, usesScopes: uses, key: key, desc: desc,
+	n := &Node{
+		CacheSlot: slot,
+		Kind:      kind, Typ: t, Prov: p, Override: p != nil && p.Override, Dep: dep,
+		Scope: scope, Computed: computed, Cleanup: cleanup, UseCache: !s.noCache,
+		Scopes: scopes, UsesScopes: uses, Key: key, Desc: desc,
 	}
 	if p != nil {
-		n.concurrent, n.maxConcurrency = p.cfg.Concurrent, p.cfg.MaxConcurrency
+		n.Concurrent, n.MaxConcurrency = p.Cfg.Concurrent, p.Cfg.MaxConcurrency
 	}
 	if dep != nil {
 		c.expand(n, via)
 	}
-	n.index = len(c.nodes)
+	n.Index = len(c.nodes)
 	c.nodes = append(c.nodes, n)
 	if !s.noCache {
 		c.cache[key] = n
 	}
-	edge.to = n
+	edge.To = n
 	return edge
 }
 
 // expand compiles the sub-dependencies of n, whose input struct is n.dep.
-func (c *graphCompiler) expand(n *depNode, via string) {
-	d := n.dep
+func (c *graphCompiler) expand(n *Node, via string) {
+	d := n.Dep
 	if err := d.Prepare(); err != nil {
 		for _, sub := range params.FlattenErrors(nil, err) {
-			c.problem(depProblem{
-				kind: probInput,
-				msg:  fmt.Sprintf("the input type %s of %s is not valid: %v", params.TypeLabel(d.Typ), n.desc, sub),
-				req:  requirer{route: c.label, field: c.entry},
+			c.problem(Problem{
+				Kind: ProbInput,
+				Msg:  fmt.Sprintf("the input type %s of %s is not valid: %v", params.TypeLabel(d.Typ), n.Desc, sub),
+				Req:  Requirer{Route: c.label, Field: c.entry},
 			})
 		}
 	}
-	if n.scope == di.ScopeLifespan {
+	if n.Scope == di.ScopeLifespan {
 		c.lifespanParams(n)
 	}
-	if n.kind == nodeFunc || n.kind == nodeSecurity {
-		via = n.desc
+	if n.Kind == NodeFunc || n.Kind == NodeSecurity {
+		via = n.Desc
 	}
-	c.stack = append(c.stack, n.typ)
+	c.stack = append(c.stack, n.Typ)
 	for _, ref := range d.Deps {
 		c.addEdge(n, refSpec(ref, d), via)
 	}
@@ -768,21 +788,21 @@ func (c *graphCompiler) expand(n *depNode, via string) {
 // lifespanParams reports the parameters of a lifespan dependency that are not
 // dependencies: nothing of the request exists at startup (FastAPI: get_dependant
 // requires every parameter of a lifespan dependency to be a lifespan dependency).
-func (c *graphCompiler) lifespanParams(n *depNode) {
-	d := n.dep
-	req := requirer{route: c.label, field: c.entry}
+func (c *graphCompiler) lifespanParams(n *Node) {
+	d := n.Dep
+	req := Requirer{Route: c.label, Field: c.entry}
 	for _, list := range [][]*params.Param{d.Path, d.Query, d.Header, d.Cookie, d.Body} {
 		for _, p := range list {
-			c.problem(depProblem{kind: probScope, req: req, msg: lifespanRequires(n, p.Desc)})
+			c.problem(Problem{Kind: ProbScope, Req: req, Msg: lifespanRequires(n, p.Desc)})
 		}
 	}
 	for _, in := range d.Injects {
-		c.problem(depProblem{kind: probScope, req: req, msg: lifespanRequires(n, injectDesc(d, in))})
+		c.problem(Problem{Kind: ProbScope, Req: req, Msg: lifespanRequires(n, params.InjectDesc(d, in))})
 	}
 }
 
-func lifespanRequires(n *depNode, field string) string {
-	return fmt.Sprintf("lifespan dependency %s requires %s to be a dependency with scope \"lifespan\" (FastAPI: DependencyScopeError)", n.desc, field)
+func lifespanRequires(n *Node, field string) string {
+	return fmt.Sprintf("lifespan dependency %s requires %s to be a dependency with scope \"lifespan\" (FastAPI: DependencyScopeError)", n.Desc, field)
 }
 
 // cycleMessage describes the cycle formed by types, the path from the first

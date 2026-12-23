@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
@@ -159,10 +160,10 @@ type resolvedRoute struct {
 	// graph is the dependency graph that the Build check compiled for this
 	// resolvedRoute, for the check only. Dispatch resolves its own resolvedRoutes,
 	// so the request path must not rely on it (it is nil there): it calls
-	// App.compileGraph(rr) itself, again when the overrides change (see
-	// compileGraph for the contract). Nil for a raw route and when the route has a
+	// depgraph.CompileGraph (App.depRoute(rr)) itself, again when the overrides change (see
+	// depgraph.CompileGraph for the contract). Nil for a raw route and when the route has a
 	// definition error.
-	graph *depGraph
+	graph *depgraph.Graph
 }
 
 func (rr *resolvedRoute) deprecated() bool {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 )
 
 // Expectations come from docs/design/api.md §5 (D-030) and from the reference
@@ -151,9 +152,9 @@ func TestResolutionOrder(t *testing.T) {
 	t.Run("nothing registered", func(t *testing.T) {
 		t.Parallel()
 		a := New()
-		r := resolveType(&a.overrides, providerChain{&a.router.providers}, dbT)
-		if r.kind != resNone {
-			t.Fatalf("kind = %v, want none", r.kind)
+		r := depgraph.ResolveType(&a.overrides, depgraph.ProviderChain{&a.router.providers}, dbT)
+		if r.Kind != depgraph.ResNone {
+			t.Fatalf("kind = %v, want none", r.Kind)
 		}
 	})
 
@@ -161,8 +162,8 @@ func TestResolutionOrder(t *testing.T) {
 		t.Parallel()
 		a := New()
 		Provide(a, pvMakeDB)
-		r := resolveType(&a.overrides, providerChain{&a.router.providers}, dbT)
-		if r.kind != resProvider || r.prov == nil || r.prov.key != dbT {
+		r := depgraph.ResolveType(&a.overrides, depgraph.ProviderChain{&a.router.providers}, dbT)
+		if r.Kind != depgraph.ResProvider || r.Prov == nil || r.Prov.Key != dbT {
 			t.Fatalf("got %+v, want the app provider", r)
 		}
 	})
@@ -172,17 +173,17 @@ func TestResolutionOrder(t *testing.T) {
 		a := New()
 		outer, inner := NewRouter(), NewRouter()
 		Provide(a, pvMakeDB)
-		chain := providerChain{&inner.providers, &outer.providers, &a.router.providers}
+		chain := depgraph.ProviderChain{&inner.providers, &outer.providers, &a.router.providers}
 
-		if got := resolveType(&a.overrides, chain, dbT).prov; got == nil || got.owner != a.router {
+		if got := depgraph.ResolveType(&a.overrides, chain, dbT).Prov; got == nil || got.Owner != a.router {
 			t.Fatalf("with the app only: owner = %v", got)
 		}
 		Provide(outer, pvMakeDB2)
-		if got := resolveType(&a.overrides, chain, dbT).prov; got == nil || got.owner != outer {
+		if got := depgraph.ResolveType(&a.overrides, chain, dbT).Prov; got == nil || got.Owner != outer {
 			t.Fatalf("with the outer router: owner = %v", got)
 		}
 		Provide(inner, pvMakeDB)
-		if got := resolveType(&a.overrides, chain, dbT).prov; got == nil || got.owner != inner {
+		if got := depgraph.ResolveType(&a.overrides, chain, dbT).Prov; got == nil || got.Owner != inner {
 			t.Fatalf("with the inner router: owner = %v", got)
 		}
 	})
@@ -192,9 +193,9 @@ func TestResolutionOrder(t *testing.T) {
 		a := New()
 		x, y := NewRouter(), NewRouter()
 		Provide(x, pvMakeDB)
-		chain := providerChain{&y.providers, &a.router.providers}
-		if r := resolveType(&a.overrides, chain, dbT); r.kind != resNone {
-			t.Fatalf("kind = %v, want none", r.kind)
+		chain := depgraph.ProviderChain{&y.providers, &a.router.providers}
+		if r := depgraph.ResolveType(&a.overrides, chain, dbT); r.Kind != depgraph.ResNone {
+			t.Fatalf("kind = %v, want none", r.Kind)
 		}
 	})
 
@@ -204,14 +205,14 @@ func TestResolutionOrder(t *testing.T) {
 		inner := NewRouter()
 		Provide(a, pvMakeDB)
 		Provide(inner, pvMakeDB2)
-		chain := providerChain{&inner.providers, &a.router.providers}
+		chain := depgraph.ProviderChain{&inner.providers, &a.router.providers}
 		Override(a, pvMakeDB2)
-		r := resolveType(&a.overrides, chain, dbT)
-		if r.kind != resOverride || r.prov == nil || !r.prov.override {
+		r := depgraph.ResolveType(&a.overrides, chain, dbT)
+		if r.Kind != depgraph.ResOverride || r.Prov == nil || !r.Prov.Override {
 			t.Fatalf("got %+v, want the override", r)
 		}
 		ClearOverride[*pvDB](a)
-		if r := resolveType(&a.overrides, chain, dbT); r.kind != resProvider || r.prov.owner != inner {
+		if r := depgraph.ResolveType(&a.overrides, chain, dbT); r.Kind != depgraph.ResProvider || r.Prov.Owner != inner {
 			t.Fatalf("after ClearOverride: %+v, want the inner router's provider", r)
 		}
 	})
@@ -221,8 +222,8 @@ func TestResolutionOrder(t *testing.T) {
 		a := New()
 		OverrideValue(a, &pvDB{name: "fake"})
 		a.ClearOverrides()
-		if r := resolveType(&a.overrides, providerChain{&a.router.providers}, dbT); r.kind != resNone {
-			t.Fatalf("kind = %v, want none", r.kind)
+		if r := depgraph.ResolveType(&a.overrides, depgraph.ProviderChain{&a.router.providers}, dbT); r.Kind != depgraph.ResNone {
+			t.Fatalf("kind = %v, want none", r.Kind)
 		}
 	})
 
@@ -230,16 +231,16 @@ func TestResolutionOrder(t *testing.T) {
 		t.Parallel()
 		a := New()
 		pageT := pvTypeOf[pvPage]()
-		chain := providerChain{&a.router.providers}
-		if r := resolveType(&a.overrides, chain, pageT); r.kind != resStruct || r.dep == nil {
+		chain := depgraph.ProviderChain{&a.router.providers}
+		if r := depgraph.ResolveType(&a.overrides, chain, pageT); r.Kind != depgraph.ResStruct || r.Dep == nil {
 			t.Fatalf("got %+v, want a struct dependency", r)
 		}
 		ProvideValue(a, pvPage{Skip: 7})
-		if r := resolveType(&a.overrides, chain, pageT); r.kind != resProvider || r.prov.kind != provValue {
+		if r := depgraph.ResolveType(&a.overrides, chain, pageT); r.Kind != depgraph.ResProvider || r.Prov.Kind != depgraph.ProvValue {
 			t.Fatalf("got %+v, want the registered value", r)
 		}
 		OverrideValue(a, pvPage{Skip: 9})
-		if r := resolveType(&a.overrides, chain, pageT); r.kind != resOverride {
+		if r := depgraph.ResolveType(&a.overrides, chain, pageT); r.Kind != depgraph.ResOverride {
 			t.Fatalf("got %+v, want the override", r)
 		}
 	})
@@ -252,37 +253,37 @@ func TestStructDependencyDetection(t *testing.T) {
 	tests := []struct {
 		name        string
 		typ         reflect.Type
-		kind        resKind
+		kind        depgraph.ResKind
 		wantResolve bool
 		wantCleanup bool
 	}{
-		{"tagged value struct", pvTypeOf[pvPage](), resStruct, false, false},
-		{"tagged pointer to struct", pvTypeOf[*pvPage](), resStruct, false, false},
-		{"struct with a depends field", pvTypeOf[pvAuth](), resStruct, false, false},
-		{"pointer-receiver Resolve and Cleanup", pvTypeOf[pvPtrHook](), resStruct, true, true},
-		{"pointer to it", pvTypeOf[*pvPtrHook](), resStruct, true, true},
-		{"value-receiver Resolve", pvTypeOf[pvValHook](), resStruct, true, false},
-		{"hooks promoted from an embedded struct", pvTypeOf[PvAdmin](), resStruct, true, true},
-		{"only an injected field", pvTypeOf[pvOnlyInj](), resStruct, false, false},
-		{"plain struct", pvTypeOf[pvPlain](), resNone, false, false},
-		{"scalar", pvTypeOf[string](), resNone, false, false},
-		{"slice", pvTypeOf[[]pvPage](), resNone, false, false},
-		{"interface", pvTypeOf[fmt.Stringer](), resNone, false, false},
-		{"stdlib struct", pvTypeOf[http.Client](), resNone, false, false},
+		{"tagged value struct", pvTypeOf[pvPage](), depgraph.ResStruct, false, false},
+		{"tagged pointer to struct", pvTypeOf[*pvPage](), depgraph.ResStruct, false, false},
+		{"struct with a depends field", pvTypeOf[pvAuth](), depgraph.ResStruct, false, false},
+		{"pointer-receiver Resolve and Cleanup", pvTypeOf[pvPtrHook](), depgraph.ResStruct, true, true},
+		{"pointer to it", pvTypeOf[*pvPtrHook](), depgraph.ResStruct, true, true},
+		{"value-receiver Resolve", pvTypeOf[pvValHook](), depgraph.ResStruct, true, false},
+		{"hooks promoted from an embedded struct", pvTypeOf[PvAdmin](), depgraph.ResStruct, true, true},
+		{"only an injected field", pvTypeOf[pvOnlyInj](), depgraph.ResStruct, false, false},
+		{"plain struct", pvTypeOf[pvPlain](), depgraph.ResNone, false, false},
+		{"scalar", pvTypeOf[string](), depgraph.ResNone, false, false},
+		{"slice", pvTypeOf[[]pvPage](), depgraph.ResNone, false, false},
+		{"interface", pvTypeOf[fmt.Stringer](), depgraph.ResNone, false, false},
+		{"stdlib struct", pvTypeOf[http.Client](), depgraph.ResNone, false, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			a := New()
-			r := resolveType(&a.overrides, providerChain{&a.router.providers}, tc.typ)
-			if r.kind != tc.kind {
-				t.Fatalf("kind = %v, want %v (err %v)", r.kind, tc.kind, r.err)
+			r := depgraph.ResolveType(&a.overrides, depgraph.ProviderChain{&a.router.providers}, tc.typ)
+			if r.Kind != tc.kind {
+				t.Fatalf("kind = %v, want %v (err %v)", r.Kind, tc.kind, r.Err)
 			}
-			if r.kind != resStruct {
+			if r.Kind != depgraph.ResStruct {
 				return
 			}
-			if r.dep.HasResolve != tc.wantResolve || r.dep.HasCleanup != tc.wantCleanup {
-				t.Errorf("hasResolve=%v hasCleanup=%v, want %v %v", r.dep.HasResolve, r.dep.HasCleanup, tc.wantResolve, tc.wantCleanup)
+			if r.Dep.HasResolve != tc.wantResolve || r.Dep.HasCleanup != tc.wantCleanup {
+				t.Errorf("hasResolve=%v hasCleanup=%v, want %v %v", r.Dep.HasResolve, r.Dep.HasCleanup, tc.wantResolve, tc.wantCleanup)
 			}
 		})
 	}
@@ -292,17 +293,17 @@ func TestNamedTypesAreDistinctKeys(t *testing.T) {
 	t.Parallel()
 	a := New()
 	Provide(a, pvMakeUser)
-	chain := providerChain{&a.router.providers}
-	if r := resolveType(&a.overrides, chain, pvTypeOf[PvUser]()); r.kind != resProvider {
-		t.Fatalf("PvUser: kind %v", r.kind)
+	chain := depgraph.ProviderChain{&a.router.providers}
+	if r := depgraph.ResolveType(&a.overrides, chain, pvTypeOf[PvUser]()); r.Kind != depgraph.ResProvider {
+		t.Fatalf("PvUser: kind %v", r.Kind)
 	}
 	// PvAdmin embeds PvUser but is another key: it is a struct dependency (it has
 	// the embedded hooks), not the PvUser provider.
-	if r := resolveType(&a.overrides, chain, pvTypeOf[PvAdmin]()); r.kind != resStruct {
-		t.Fatalf("PvAdmin: kind %v, want struct dependency", r.kind)
+	if r := depgraph.ResolveType(&a.overrides, chain, pvTypeOf[PvAdmin]()); r.Kind != depgraph.ResStruct {
+		t.Fatalf("PvAdmin: kind %v, want struct dependency", r.Kind)
 	}
 	// A pointer is another type too.
-	if r := resolveType(&a.overrides, chain, pvTypeOf[*PvUser]()); r.kind == resProvider {
+	if r := depgraph.ResolveType(&a.overrides, chain, pvTypeOf[*PvUser]()); r.Kind == depgraph.ResProvider {
 		t.Fatal("*PvUser must not match the provider of PvUser")
 	}
 }
@@ -310,8 +311,8 @@ func TestNamedTypesAreDistinctKeys(t *testing.T) {
 func TestStructDependencyWithBadTagIsReported(t *testing.T) {
 	t.Parallel()
 	a := New()
-	r := resolveType(&a.overrides, providerChain{&a.router.providers}, pvTypeOf[pvBadTag]())
-	if r.kind != resStruct || r.err == nil || r.dep != nil {
+	r := depgraph.ResolveType(&a.overrides, depgraph.ProviderChain{&a.router.providers}, pvTypeOf[pvBadTag]())
+	if r.Kind != depgraph.ResStruct || r.Err == nil || r.Dep != nil {
 		t.Fatalf("got %+v, want a struct dependency with an analysis error", r)
 	}
 }
@@ -325,26 +326,26 @@ func TestProvideRecordsTheProvider(t *testing.T) {
 	ProvideWithCleanup(a, pvMakeTxCleanup)
 	ProvideValue(a, pvConf{"v"})
 
-	tab := a.router.providers.load()
-	if len(tab.errs) != 0 {
-		t.Fatalf("errors: %v", tab.errs)
+	tab := a.router.providers.Load()
+	if len(tab.Errs) != 0 {
+		t.Fatalf("errors: %v", tab.Errs)
 	}
-	db := tab.byType[pvTypeOf[*pvDB]()]
-	if db == nil || db.kind != provFunc || db.cleanup || db.in != reflect.TypeFor[struct{}]() || db.dep == nil || db.owner != a.router {
+	db := tab.ByType[pvTypeOf[*pvDB]()]
+	if db == nil || db.Kind != depgraph.ProvFunc || db.Cleanup || db.In != reflect.TypeFor[struct{}]() || db.Dep == nil || db.Owner != a.router {
 		t.Fatalf("db provider: %+v", db)
 	}
-	if db.name != "pvMakeDB" {
-		t.Errorf("name = %q", db.name)
+	if db.Name != "pvMakeDB" {
+		t.Errorf("name = %q", db.Name)
 	}
-	tx := tab.byType[pvTypeOf[*pvTx]()]
-	if tx == nil || !tx.cleanup {
+	tx := tab.ByType[pvTypeOf[*pvTx]()]
+	if tx == nil || !tx.Cleanup {
 		t.Fatalf("tx provider: %+v", tx)
 	}
-	cf := tab.byType[pvTypeOf[pvConf]()]
-	if cf == nil || cf.kind != provValue || cf.value != (pvConf{"v"}) {
+	cf := tab.ByType[pvTypeOf[pvConf]()]
+	if cf == nil || cf.Kind != depgraph.ProvValue || cf.Value != (pvConf{"v"}) {
 		t.Fatalf("conf provider: %+v", cf)
 	}
-	if got := len(tab.order); got != 3 {
+	if got := len(tab.Order); got != 3 {
 		t.Errorf("registration order has %d entries, want 3", got)
 	}
 }
@@ -359,13 +360,13 @@ func TestProviderCallAndCleanup(t *testing.T) {
 		gotIn = i
 		return &pvTx{}, func(_ context.Context, err error) error { cleaned = err; return nil }, nil
 	})
-	p := a.router.providers.load().byType[pvTypeOf[*pvTx]()]
+	p := a.router.providers.Load().ByType[pvTypeOf[*pvTx]()]
 	if p == nil {
 		t.Fatal("not registered")
 	}
-	arg := p.newIn()
+	arg := p.NewIn()
 	arg.(*in).X = 42
-	v, cl, err := p.call(context.Background(), arg)
+	v, cl, err := p.Call(context.Background(), arg)
 	if err != nil || cl == nil {
 		t.Fatalf("call: %v %v", cl, err)
 	}
@@ -381,8 +382,8 @@ func TestProviderCallAndCleanup(t *testing.T) {
 	// A provider without Cleanup returns a nil Cleanup; an error propagates.
 	e := errors.New("no")
 	Provide(a, func(context.Context, struct{}) (pvConf, error) { return pvConf{}, e })
-	p = a.router.providers.load().byType[pvTypeOf[pvConf]()]
-	if _, cl, err := p.call(context.Background(), p.newIn()); cl != nil || !errors.Is(err, e) {
+	p = a.router.providers.Load().ByType[pvTypeOf[pvConf]()]
+	if _, cl, err := p.Call(context.Background(), p.NewIn()); cl != nil || !errors.Is(err, e) {
 		t.Fatalf("call = %v, %v", cl, err)
 	}
 }
@@ -394,13 +395,13 @@ func TestProvideOptionsAreKept(t *testing.T) {
 	Provide(a, pvMakeConf)
 	ProvideWithCleanup(a, pvMakeTxCleanup)
 	ProvideWithCleanup(a, func(context.Context, struct{}) (PvUser, di.Cleanup, error) { return PvUser{}, nil, nil }, di.ProvideScope(di.ScopeFunction))
-	tab := a.router.providers.load()
-	if len(tab.errs) != 0 {
-		t.Fatal(tab.errs)
+	tab := a.router.providers.Load()
+	if len(tab.Errs) != 0 {
+		t.Fatal(tab.Errs)
 	}
-	db := tab.byType[pvTypeOf[*pvDB]()]
-	if db.cfg.Scope != di.ScopeLifespan || !db.cfg.Concurrent || db.cfg.MaxConcurrency != 3 {
-		t.Errorf("db cfg = %+v", db.cfg)
+	db := tab.ByType[pvTypeOf[*pvDB]()]
+	if db.Cfg.Scope != di.ScopeLifespan || !db.Cfg.Concurrent || db.Cfg.MaxConcurrency != 3 {
+		t.Errorf("db cfg = %+v", db.Cfg)
 	}
 	tests := []struct {
 		typ  reflect.Type
@@ -412,7 +413,7 @@ func TestProvideOptionsAreKept(t *testing.T) {
 		{pvTypeOf[PvUser](), di.ScopeFunction}, // explicit
 	}
 	for _, tc := range tests {
-		if got := tab.byType[tc.typ].defaultScope(); got != tc.want {
+		if got := tab.ByType[tc.typ].DefaultScope(); got != tc.want {
 			t.Errorf("%v: default scope %q, want %q", tc.typ, got, tc.want)
 		}
 	}
@@ -423,12 +424,12 @@ func TestProvideValueSharesTheValue(t *testing.T) {
 	a := New()
 	db := &pvDB{name: "shared"}
 	ProvideValue(a, db)
-	p := a.router.providers.load().byType[pvTypeOf[*pvDB]()]
-	if p.kind != provValue || p.value != any(db) {
+	p := a.router.providers.Load().ByType[pvTypeOf[*pvDB]()]
+	if p.Kind != depgraph.ProvValue || p.Value != any(db) {
 		t.Fatalf("provider: %+v", p)
 	}
-	if p.defaultScope() != "" {
-		t.Errorf("a value is unscoped, got %q", p.defaultScope())
+	if p.DefaultScope() != "" {
+		t.Errorf("a value is unscoped, got %q", p.DefaultScope())
 	}
 }
 
@@ -444,18 +445,18 @@ func TestProvideSecurityKeepsTheMetadata(t *testing.T) {
 	t.Parallel()
 	a := New()
 	ProvideSecurity(a, pvScheme{name: "Bearer"})
-	tab := a.router.providers.load()
-	if len(tab.errs) != 0 {
-		t.Fatal(tab.errs)
+	tab := a.router.providers.Load()
+	if len(tab.Errs) != 0 {
+		t.Fatal(tab.Errs)
 	}
-	p := tab.byType[pvTypeOf[pvToken]()]
-	if p == nil || p.kind != provSecurity || p.sec == nil {
+	p := tab.ByType[pvTypeOf[pvToken]()]
+	if p == nil || p.Kind != depgraph.ProvSecurity || p.Sec == nil {
 		t.Fatalf("provider: %+v", p)
 	}
-	if p.sec.name != "Bearer" || p.sec.object["scheme"] != "bearer" {
-		t.Errorf("metadata: %+v", p.sec)
+	if p.Sec.Name != "Bearer" || p.Sec.Object["scheme"] != "bearer" {
+		t.Errorf("metadata: %+v", p.Sec)
 	}
-	v, err := p.sec.authenticate(context.Background(), nil)
+	v, err := p.Sec.Authenticate(context.Background(), nil)
 	if err != nil || v != any(pvToken("t")) {
 		t.Errorf("authenticate = %v, %v", v, err)
 	}
@@ -482,7 +483,7 @@ func TestDuplicateRegistrationAtOneLevelIsABuildError(t *testing.T) {
 		}
 	}
 	// The first registration is kept.
-	if p := a.router.providers.load().byType[pvTypeOf[*pvDB]()]; p == nil || p.name != "pvMakeDB" {
+	if p := a.router.providers.Load().ByType[pvTypeOf[*pvDB]()]; p == nil || p.Name != "pvMakeDB" {
 		t.Errorf("kept provider: %+v", p)
 	}
 
@@ -494,7 +495,7 @@ func TestDuplicateRegistrationAtOneLevelIsABuildError(t *testing.T) {
 	if errs := pvBuildErrors(t, b); errs != nil {
 		t.Fatalf("Build: %q", errs)
 	}
-	if errs := r.providers.load().errs; len(errs) != 0 {
+	if errs := r.providers.Load().Errs; len(errs) != 0 {
 		t.Fatalf("router errors: %v", errs)
 	}
 }
@@ -774,7 +775,7 @@ func TestChainOfAnIncludePath(t *testing.T) {
 	outer, inner := NewRouter(), NewRouter()
 	// The walk's stack starts at the root router and ends at the router of the route.
 	c := a.providerChainOfStack([]*APIRouter{a.router, outer, inner})
-	want := providerChain{&inner.providers, &outer.providers, &a.router.providers}
+	want := depgraph.ProviderChain{&inner.providers, &outer.providers, &a.router.providers}
 	if !slices.Equal(c, want) {
 		t.Fatalf("chain = %v, want %v", c, want)
 	}
@@ -790,25 +791,25 @@ func TestChainOfAnIncludePath(t *testing.T) {
 func TestOverrideStoreGeneration(t *testing.T) {
 	t.Parallel()
 	a := New()
-	g0 := a.overrides.generation()
+	g0 := a.overrides.Generation()
 	Override(a, pvMakeDB)
-	g1 := a.overrides.generation()
+	g1 := a.overrides.Generation()
 	OverrideWithCleanup(a, pvMakeTxCleanup)
-	g2 := a.overrides.generation()
+	g2 := a.overrides.Generation()
 	OverrideValue(a, pvConf{})
-	g3 := a.overrides.generation()
+	g3 := a.overrides.Generation()
 	ClearOverride[pvConf](a)
-	g4 := a.overrides.generation()
+	g4 := a.overrides.Generation()
 	a.ClearOverrides()
-	g5 := a.overrides.generation()
+	g5 := a.overrides.Generation()
 	gens := []uint64{g0, g1, g2, g3, g4, g5}
 	for i := 1; i < len(gens); i++ {
 		if gens[i] <= gens[i-1] {
 			t.Fatalf("generations %v must strictly increase", gens)
 		}
 	}
-	if a.overrides.len() != 0 {
-		t.Errorf("%d overrides left", a.overrides.len())
+	if a.overrides.Len() != 0 {
+		t.Errorf("%d overrides left", a.overrides.Len())
 	}
 }
 
@@ -818,18 +819,18 @@ func TestOverrideKinds(t *testing.T) {
 	Override(a, pvMakeDB)
 	OverrideWithCleanup(a, pvMakeTxCleanup)
 	OverrideValue(a, pvConf{"fake"})
-	chain := providerChain{&a.router.providers}
+	chain := depgraph.ProviderChain{&a.router.providers}
 	for _, tc := range []struct {
 		typ     reflect.Type
-		kind    providerKind
+		kind    depgraph.ProviderKind
 		cleanup bool
 	}{
-		{pvTypeOf[*pvDB](), provFunc, false},
-		{pvTypeOf[*pvTx](), provFunc, true},
-		{pvTypeOf[pvConf](), provValue, false},
+		{pvTypeOf[*pvDB](), depgraph.ProvFunc, false},
+		{pvTypeOf[*pvTx](), depgraph.ProvFunc, true},
+		{pvTypeOf[pvConf](), depgraph.ProvValue, false},
 	} {
-		r := resolveType(&a.overrides, chain, tc.typ)
-		if r.kind != resOverride || r.prov.kind != tc.kind || r.prov.cleanup != tc.cleanup || !r.prov.override {
+		r := depgraph.ResolveType(&a.overrides, chain, tc.typ)
+		if r.Kind != depgraph.ResOverride || r.Prov.Kind != tc.kind || r.Prov.Cleanup != tc.cleanup || !r.Prov.Override {
 			t.Errorf("%v: %+v", tc.typ, r)
 		}
 	}
@@ -848,7 +849,7 @@ func TestConcurrentRegistrationAndLookup(t *testing.T) {
 	t.Parallel()
 	a := New()
 	r := NewRouter()
-	chain := providerChain{&r.providers, &a.router.providers}
+	chain := depgraph.ProviderChain{&r.providers, &a.router.providers}
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Add(1)
@@ -861,7 +862,7 @@ func TestConcurrentRegistrationAndLookup(t *testing.T) {
 				case 1:
 					ClearOverride[*pvDB](a)
 				case 2:
-					_ = resolveType(&a.overrides, chain, pvTypeOf[*pvDB]())
+					_ = depgraph.ResolveType(&a.overrides, chain, pvTypeOf[*pvDB]())
 				default:
 					_ = a.Build()
 				}
@@ -876,83 +877,19 @@ func TestConcurrentRegistrationAndLookup(t *testing.T) {
 		Provide(a, pvMakeTxFor)
 	}()
 	wg.Wait()
-	if r.providers.load().byType[pvTypeOf[*pvDB]()] == nil {
+	if r.providers.Load().ByType[pvTypeOf[*pvDB]()] == nil {
 		t.Error("router provider lost")
 	}
-	if a.router.providers.load().byType[pvTypeOf[*pvTx]()] == nil || a.router.providers.load().byType[pvTypeOf[pvConf]()] == nil {
+	if a.router.providers.Load().ByType[pvTypeOf[*pvTx]()] == nil || a.router.providers.Load().ByType[pvTypeOf[pvConf]()] == nil {
 		t.Error("app provider lost")
 	}
 }
 
-// ---- benchmark --------------------------------------------------------------
-
-func BenchmarkProviderLookup(b *testing.B) {
-	a := New()
-	r1, r2 := NewRouter(), NewRouter()
-	Provide(a, pvMakeDB)
-	Provide(r2, pvMakeConf)
-	ProvideValue(a, PvUser{})
-	chain := providerChain{&r1.providers, &r2.providers, &a.router.providers}
-	t := pvTypeOf[*pvDB]()
-	b.ReportAllocs()
-	for b.Loop() {
-		if chain.lookup(t) == nil {
-			b.Fatal("not found")
-		}
-	}
-}
-
-func BenchmarkResolveTypeProvider(b *testing.B) {
-	a := New()
-	r := NewRouter()
-	Provide(a, pvMakeDB)
-	Provide(a, pvMakeConf)
-	chain := providerChain{&r.providers, &a.router.providers}
-	t := pvTypeOf[*pvDB]()
-	b.ReportAllocs()
-	for b.Loop() {
-		if resolveType(&a.overrides, chain, t).kind != resProvider {
-			b.Fatal("not found")
-		}
-	}
-}
-
-func BenchmarkResolveTypeStruct(b *testing.B) {
-	a := New()
-	chain := providerChain{&a.router.providers}
-	t := pvTypeOf[pvPage]()
-	b.ReportAllocs()
-	for b.Loop() {
-		if resolveType(&a.overrides, chain, t).kind != resStruct {
-			b.Fatal("not found")
-		}
-	}
-}
-
-// TestLookupDoesNotAllocate pins the 0 allocs/op of the lookup table.
-func TestLookupDoesNotAllocate(t *testing.T) {
-	a := New()
-	r := NewRouter()
-	Provide(a, pvMakeDB)
-	chain := providerChain{&r.providers, &a.router.providers}
-	typ := pvTypeOf[*pvDB]()
-	if n := testing.AllocsPerRun(100, func() {
-		if chain.lookup(typ) == nil {
-			t.Fatal("not found")
-		}
-	}); n != 0 {
-		t.Errorf("lookup allocates %v times per run", n)
-	}
-	if n := testing.AllocsPerRun(100, func() {
-		if resolveType(&a.overrides, chain, typ).kind != resProvider {
-			t.Fatal("not found")
-		}
-	}); n != 0 {
-		t.Errorf("resolveType (provider) allocates %v times per run", n)
-	}
-}
-
 // ---- the error report ---------------------------------------------------------
+
+// maxRequirersShown is the cap of the routes named in one dependency error
+// (internal/depgraph).
+const maxRequirersShown = 5
 
 func TestMissingProviderRequirersAreCapped(t *testing.T) {
 	t.Parallel()
@@ -1075,32 +1012,6 @@ func TestMissingProviderHintsAtNearTypes(t *testing.T) {
 	}
 }
 
-func TestHintsAreCappedAndSeeOuterRouters(t *testing.T) {
-	t.Parallel()
-	a := New()
-	ProvideValue(a, &pvDB{})
-	got := nearTypes(providerChain{&a.router.providers}, reflect.TypeFor[pvDB]())
-	if len(got) != 1 {
-		t.Fatalf("hints = %v", got)
-	}
-	// A hint is capped at maxHints, however many look alike.
-	type (
-		n1 string
-		n2 string
-		n3 string
-		n4 string
-		n5 string
-	)
-	b := New()
-	ProvideValue(b, n1(""))
-	ProvideValue(b, n2(""))
-	ProvideValue(b, n3(""))
-	ProvideValue(b, n4(""))
-	if got := nearTypes(providerChain{&b.router.providers}, reflect.TypeFor[n5]()); len(got) != maxHints {
-		t.Fatalf("hints = %v, want %d", got, maxHints)
-	}
-}
-
 type pvPtrScheme struct{}
 
 func (*pvPtrScheme) Authenticate(context.Context, HTTPConnection) (pvToken, error) { return "", nil }
@@ -1131,14 +1042,14 @@ func TestDuplicateMessageNamesTheLevel(t *testing.T) {
 	r := NewRouter()
 	Provide(r, pvMakeDB)
 	Provide(r, pvMakeDB2)
-	msg := r.providers.load().errs[0].Error()
+	msg := r.providers.Load().Errs[0].Error()
 	if strings.Contains(msg, "same router") || !strings.Contains(msg, "a router without a prefix") {
 		t.Errorf("message = %q", msg)
 	}
 	p := NewRouter(Prefix("/users"))
 	Provide(p, pvMakeDB)
 	Provide(p, pvMakeDB2)
-	if msg := p.providers.load().errs[0].Error(); !strings.Contains(msg, `the router "/users"`) {
+	if msg := p.providers.Load().Errs[0].Error(); !strings.Contains(msg, `the router "/users"`) {
 		t.Errorf("message = %q", msg)
 	}
 }

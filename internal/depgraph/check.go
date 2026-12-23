@@ -1,4 +1,4 @@
-package core
+package depgraph
 
 import (
 	"errors"
@@ -14,60 +14,37 @@ import (
 // registrations, and every problem of the dependency graph of every route (a type
 // that nothing provides, a cycle, a scope violation), reported together.
 //
-// The graph itself is compiled in graph.go (App.compileGraph); this file collects
+// The graph itself is compiled in graph.go (CompileGraph); this file collects
 // its problems across routes, so that a problem that many routes meet is one error
-// that names them, and finds the registries a route sees.
-
-// providerChainOf returns the registries that a route sees, innermost first.
-//
-// A route registered on the App's own router sees the App's providers. A route of
-// another router (the webhooks router) sees its own router's providers and the
-// App's. A route reached through include_router sees every router on the include
-// path: chainOfRoute passes the walk's stack of routers to providerChainOfStack.
-func (a *App) providerChainOf(e *routeEntry) providerChain {
-	if e == nil || e.router == nil {
-		return providerChain{&a.router.providers}
-	}
-	return a.providerChainOfStack([]*APIRouter{e.router})
-}
-
-// providerChainOfStack returns the chain for a route whose routers, outermost
-// first, are stack: the routers from the one the walk started at (usually the App's
-// root router) down to the router that owns the route. The App's root router is
-// always the last element of the chain.
-func (a *App) providerChainOfStack(stack []*APIRouter) providerChain {
-	chain := make(providerChain, 0, len(stack)+1)
-	for i := len(stack) - 1; i >= 0; i-- {
-		if stack[i] != a.router {
-			chain = append(chain, &stack[i].providers)
-		}
-	}
-	return append(chain, &a.router.providers)
-}
+// that names them. The registries a route sees (its chain) are assembled by
+// package core, which knows the routers.
 
 // maxRequirersShown limits the routes named in a dependency error.
 const maxRequirersShown = 5
 
-// requirer is who needs a dependency: the field of an input struct, or an option,
-// of a route; via names the provider whose In holds the field.
-type requirer struct {
-	route string
-	// field is the field ("pvListIn.DB") or the option ("Dependencies(...)").
-	field string
-	via   string
+// Requirer is who needs a dependency: the field of an input struct, or an option,
+// of a route; Via names the provider whose In holds the field.
+type Requirer struct {
+	// Route is the label of the route.
+	Route string
+	// Field is the field ("pvListIn.DB") or the option ("Dependencies(...)").
+	Field string
+	// Via names the provider whose In holds the field, "" for a field of the
+	// route's own input.
+	Via string
 }
 
-func (r requirer) String() string {
-	if r.via != "" {
-		return fmt.Sprintf("%s (%s, in %s)", r.route, r.field, r.via)
+func (r Requirer) String() string {
+	if r.Via != "" {
+		return fmt.Sprintf("%s (%s, in %s)", r.Route, r.Field, r.Via)
 	}
-	return fmt.Sprintf("%s (%s)", r.route, r.field)
+	return fmt.Sprintf("%s (%s)", r.Route, r.Field)
 }
 
 // findingKey identifies one distinct problem: a missing type, an invalid struct
 // dependency, or a message (a cycle, a scope error), whichever routes meet it.
 type findingKey struct {
-	kind probKind
+	kind ProbKind
 	typ  reflect.Type
 	msg  string
 }
@@ -77,8 +54,8 @@ type finding struct {
 	key findingKey
 	// err is the analysis error of a struct dependency.
 	err       error
-	requirers []requirer
-	seen      map[requirer]bool
+	requirers []Requirer
+	seen      map[Requirer]bool
 	// hints are registered types that look like what the requirers meant.
 	hints []reflect.Type
 }
@@ -86,71 +63,73 @@ type finding struct {
 // depChecker compiles the dependency graphs of the routes of one App and
 // collects their problems.
 type depChecker struct {
-	a        *App
-	seenSet  map[*providerSet]bool
+	seenSet  map[*ProviderSet]bool
 	found    map[findingKey]*finding
 	order    []*finding
 	registry []error
 }
 
-// checkDependencies returns the definition errors of the providers and of the
-// dependency graphs of routes: types nothing provides, cycles, scope violations.
-// It is run by checkRoutes. The graphs are compiled to be checked; they are kept
-// in the resolvedRoutes of this check only (resolvedRoute.graph), and the request
-// path compiles its own (compileGraph). entered are the routers reached through IncludeRouter:
-// their registrations are checked even if no route needs them.
-func (a *App) checkDependencies(routes []*resolvedRoute, entered []*APIRouter) []error {
-	c := &depChecker{a: a, seenSet: map[*providerSet]bool{}, found: map[findingKey]*finding{}}
-	c.addSet(&a.router.providers)
-	if a.webhooks != nil {
-		c.addSet(&a.webhooks.providers)
+// Check returns the definition errors of the providers and of the dependency
+// graphs of routes: types nothing provides, cycles, scope violations (FastAPI has
+// no counterpart; it fails while it solves the request). It is run by the Build
+// check of core.
+//
+// registries are the provider registries to check even if no route needs them:
+// the App's own, the webhooks router's and those of the routers reached through
+// IncludeRouter. The registries of each route's own chain are checked too, since
+// the same router included under different parents has different chains. The
+// graphs are compiled to be checked: graphs[i] is the graph of routes[i] (nil
+// where CompileGraph returns none) and is for that check only; the request path
+// compiles its own.
+func Check(registries []*ProviderSet, routes []*Route) (graphs []*Graph, errs []error) {
+	c := &depChecker{seenSet: map[*ProviderSet]bool{}, found: map[findingKey]*finding{}}
+	for _, s := range registries {
+		c.addSet(s)
 	}
-	for _, r := range entered {
-		c.addSet(&r.providers)
-	}
-	for _, rr := range routes {
+	graphs = make([]*Graph, len(routes))
+	for i, r := range routes {
 		// The route sees the routers of its include path, which differs for the
 		// same router included under different parents.
-		for _, s := range a.chainOfRoute(rr) {
+		for _, s := range r.Chain {
 			c.addSet(s)
 		}
-		g, probs := a.compileGraph(rr)
-		rr.graph = g
+		g, probs := CompileGraph(r)
+		graphs[i] = g
 		for _, p := range probs {
 			c.add(p)
 		}
 	}
 
-	errs := c.registry
+	errs = c.registry
 	for _, f := range c.order {
 		errs = append(errs, f.report())
 	}
-	return errs
+	return graphs, errs
 }
 
 // addSet collects the registration errors of s, once.
-func (c *depChecker) addSet(s *providerSet) {
+func (c *depChecker) addSet(s *ProviderSet) {
 	if c.seenSet[s] {
 		return
 	}
 	c.seenSet[s] = true
-	c.registry = append(c.registry, s.load().errs...)
+	c.registry = append(c.registry, s.Load().Errs...)
 }
 
 // add records a problem of a route.
-func (c *depChecker) add(p depProblem) {
-	k := findingKey{kind: p.kind, typ: p.typ, msg: p.msg}
+func (c *depChecker) add(p Problem) {
+	k := findingKey{kind: p.Kind, typ: p.Typ, msg: p.Msg}
 	f := c.found[k]
 	if f == nil {
-		f = &finding{key: k, err: p.err, seen: map[requirer]bool{}}
+		f = &finding{key: k, err: p.Err, seen: map[Requirer]bool{}}
 		c.found[k] = f
 		c.order = append(c.order, f)
 	}
-	if !f.seen[p.req] {
-		f.seen[p.req] = true
-		f.requirers = append(f.requirers, p.req)
+	if !f.seen[p.Req] {
+		f.seen[p.Req] = true
+		f.requirers = append(f.requirers, p.Req)
 	}
-	for _, h := range p.hints {
+	for _, h := range p.Hints {
 		if !slices.Contains(f.hints, h) {
 			f.hints = append(f.hints, h)
 		}
@@ -165,10 +144,10 @@ const maxHints = 3
 // exactly, so these are the usual slips: T for *T (or the reverse), a registered
 // implementation for the interface a field asks for (or the reverse), and a
 // distinct named type with the same underlying type.
-func nearTypes(chain providerChain, t reflect.Type) (out []reflect.Type) {
+func nearTypes(chain ProviderChain, t reflect.Type) (out []reflect.Type) {
 	for _, set := range chain {
-		for _, p := range set.load().order {
-			k := p.key
+		for _, p := range set.Load().Order {
+			k := p.Key
 			if k != t && !slices.Contains(out, k) && looksLike(t, k) {
 				out = append(out, k)
 				if len(out) == maxHints {
@@ -205,9 +184,9 @@ func (f *finding) report() error {
 	}
 	var b strings.Builder
 	switch f.key.kind {
-	case probStruct:
+	case ProbStruct:
 		fmt.Fprintf(&b, "fastapi: struct dependency %s is not valid: %v", reflectx.TypeString(f.key.typ), f.err)
-	case probMissing:
+	case ProbMissing:
 		fmt.Fprintf(&b, "fastapi: no provider for type %s: register one with fastapi.Provide, ProvideWithCleanup or ProvideValue (on the App or a router), or make it a struct dependency", reflectx.TypeString(f.key.typ))
 	default:
 		fmt.Fprintf(&b, "fastapi: %s", f.key.msg)

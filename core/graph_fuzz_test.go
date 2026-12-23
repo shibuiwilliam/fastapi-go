@@ -10,6 +10,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 )
 
@@ -104,11 +105,11 @@ func fzBuild(seed uint64, tags bool) (*App, *fzModel) {
 		if err != nil {
 			panic(err)
 		}
-		p := &provider{key: fzKeys[i], kind: provFunc, name: "fz", in: in, dep: d, cleanup: rng.IntN(3) == 0}
+		p := &depgraph.Provider{Key: fzKeys[i], Kind: depgraph.ProvFunc, Name: "fz", In: in, Dep: d, Cleanup: rng.IntN(3) == 0}
 		if tags {
-			p.cfg.Scope = di.Scope(scopes[rng.IntN(len(scopes))])
+			p.Cfg.Scope = di.Scope(scopes[rng.IntN(len(scopes))])
 		}
-		m.cleanup[i], m.provScope[i] = p.cleanup, p.cfg.Scope
+		m.cleanup[i], m.provScope[i] = p.Cleanup, p.Cfg.Scope
 		addProvider(a, p)
 	}
 	for r := 0; r < 1+rng.IntN(3); r++ {
@@ -234,12 +235,12 @@ func fzCheck(t *testing.T, seed uint64, tags bool) {
 			rrs, _, _ := a.resolveAll()
 			have := map[[2]string]bool{}
 			for _, rr := range rrs {
-				g, _ := a.compileGraph(rr)
+				g, _ := depgraph.CompileGraph(a.depRoute(rr))
 				if g == nil {
 					t.Fatalf("seed %d: no graph", seed)
 				}
-				for _, n := range g.nodes {
-					have[[2]string{n.typ.String(), string(n.computed)}] = true
+				for _, n := range g.Nodes {
+					have[[2]string{n.Typ.String(), string(n.Computed)}] = true
 				}
 			}
 			if !reflect.DeepEqual(have, pairs) {
@@ -252,7 +253,7 @@ func fzCheck(t *testing.T, seed uint64, tags bool) {
 	}
 	rrs, _, _ := a.resolveAll()
 	for _, rr := range rrs {
-		g, probs := a.compileGraph(rr)
+		g, probs := depgraph.CompileGraph(a.depRoute(rr))
 		if len(probs) > 0 || g == nil {
 			t.Fatalf("seed %d: Build passed but compile found %v", seed, probs)
 		}
@@ -261,41 +262,41 @@ func fzCheck(t *testing.T, seed uint64, tags bool) {
 }
 
 // fzWellFormed checks the invariants the solver relies on.
-func fzWellFormed(t *testing.T, seed uint64, g *depGraph) {
+func fzWellFormed(t *testing.T, seed uint64, g *depgraph.Graph) {
 	t.Helper()
-	pos := map[*depNode]int{}
-	keys := map[nodeKey]int{}
-	for i, n := range g.nodes {
-		if n.index != i {
-			t.Fatalf("seed %d: node %d has index %d", seed, i, n.index)
+	pos := map[*depgraph.Node]int{}
+	keys := map[depgraph.NodeKey]int{}
+	for i, n := range g.Nodes {
+		if n.Index != i {
+			t.Fatalf("seed %d: node %d has index %d", seed, i, n.Index)
 		}
 		pos[n] = i
-		if n.useCache {
-			keys[n.key]++
-			if keys[n.key] > 1 {
-				t.Fatalf("seed %d: two cached nodes with the key %+v", seed, n.key)
+		if n.UseCache {
+			keys[n.Key]++
+			if keys[n.Key] > 1 {
+				t.Fatalf("seed %d: two cached nodes with the key %+v", seed, n.Key)
 			}
 		}
 	}
-	for i, n := range g.nodes {
-		for _, e := range n.edges {
-			j, ok := pos[e.to]
+	for i, n := range g.Nodes {
+		for _, e := range n.Edges {
+			j, ok := pos[e.To]
 			if !ok || j >= i {
-				t.Fatalf("seed %d: node %d (%v) depends on node %d, which does not come before it", seed, i, n.typ, j)
+				t.Fatalf("seed %d: node %d (%v) depends on node %d, which does not come before it", seed, i, n.Typ, j)
 			}
 		}
 	}
-	for _, e := range g.root.edges {
-		if _, ok := pos[e.to]; !ok {
+	for _, e := range g.Root.Edges {
+		if _, ok := pos[e.To]; !ok {
 			t.Fatalf("seed %d: a root edge ends outside the graph", seed)
 		}
 	}
 	// Reachability: every node is used.
-	used := map[*depNode]bool{}
-	g.walk(func(n *depNode) { used[n] = true })
-	for _, n := range g.nodes {
+	used := map[*depgraph.Node]bool{}
+	g.Walk(func(n *depgraph.Node) { used[n] = true })
+	for _, n := range g.Nodes {
 		if !used[n] {
-			t.Fatalf("seed %d: node %v is not reachable", seed, n.typ)
+			t.Fatalf("seed %d: node %v is not reachable", seed, n.Typ)
 		}
 	}
 }

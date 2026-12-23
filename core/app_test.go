@@ -267,21 +267,21 @@ func TestOverrideStore(t *testing.T) {
 	t.Parallel()
 	a := New()
 	ti := reflect.TypeFor[int]()
-	if _, ok := a.overrides.get(ti); ok {
+	if _, ok := a.overrides.Get(ti); ok {
 		t.Fatal("unexpected override")
 	}
-	a.overrides.set(ti, "provider")
-	if v, ok := a.overrides.get(ti); !ok || v != "provider" {
+	a.overrides.Set(ti, "provider")
+	if v, ok := a.overrides.Get(ti); !ok || v != "provider" {
 		t.Fatalf("get = %v, %v", v, ok)
 	}
-	a.overrides.delete(ti)
-	if _, ok := a.overrides.get(ti); ok {
+	a.overrides.Delete(ti)
+	if _, ok := a.overrides.Get(ti); ok {
 		t.Fatal("override not deleted")
 	}
-	a.overrides.set(ti, "x")
-	a.overrides.set(reflect.TypeFor[string](), "y")
+	a.overrides.Set(ti, "x")
+	a.overrides.Set(reflect.TypeFor[string](), "y")
 	a.ClearOverrides()
-	if a.overrides.len() != 0 {
+	if a.overrides.Len() != 0 {
 		t.Fatal("ClearOverrides did not clear")
 	}
 }

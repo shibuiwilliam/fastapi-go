@@ -8,6 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"weak"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 )
 
 // Registrar is implemented by *App and *APIRouter. The package-level
@@ -36,7 +38,7 @@ type APIRouter struct {
 
 	// providers are the dependency providers registered on this router (P3-01).
 	// The root router of an App holds the App's own.
-	providers providerSet
+	providers depgraph.ProviderSet
 
 	// mu serialises registrations and guards subs and wired.
 	mu sync.Mutex

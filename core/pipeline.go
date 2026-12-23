@@ -10,6 +10,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
@@ -87,8 +88,8 @@ type routePlan struct {
 // the overrides as they are now.
 type planGraph struct {
 	gen   uint64
-	g     *depGraph
-	probs []depProblem
+	g     *depgraph.Graph
+	probs []depgraph.Problem
 }
 
 // newRoutePlan compiles rr. An error is a definition error that Build reports.
@@ -113,7 +114,7 @@ func (a *App) newRoutePlan(rr *resolvedRoute) (*routePlan, error) {
 	// copy of the route that the Build check made, not on the one the router serves.
 	p.bind = params.BindOptions{LenientContentType: rr.common.strictContentType != nil && !*rr.common.strictContentType}
 	if pg := p.graphFor(); pg.g != nil {
-		p.bind = pg.g.bindOptions()
+		p.bind = pg.g.BindOptions()
 	}
 	for _, in := range p.dep.Injects {
 		switch in.Kind {
@@ -192,11 +193,11 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // graph is compiled (which reads the overrides): a change in between leaves the
 // cached entry stamped with the older generation, so it is rebuilt, never trusted.
 func (p *routePlan) graphFor() *planGraph {
-	gen := p.app.overrides.generation()
+	gen := p.app.overrides.Generation()
 	if pg := p.graph.Load(); pg != nil && pg.gen == gen {
 		return pg
 	}
-	g, probs := p.app.compileGraph(p.rr)
+	g, probs := depgraph.CompileGraph(p.app.depRoute(p.rr))
 	pg := &planGraph{gen: gen, g: g, probs: probs}
 	p.graph.Store(pg)
 	return pg
@@ -208,14 +209,14 @@ func (pg *planGraph) problemsError(label string) error {
 	var parts []string
 	for _, pr := range pg.probs {
 		switch {
-		case pr.err != nil:
-			parts = append(parts, pr.err.Error())
-		case pr.msg != "":
-			parts = append(parts, pr.msg)
-		case pr.typ != nil:
-			parts = append(parts, "problem with type "+reflectx.TypeString(pr.typ))
+		case pr.Err != nil:
+			parts = append(parts, pr.Err.Error())
+		case pr.Msg != "":
+			parts = append(parts, pr.Msg)
+		case pr.Typ != nil:
+			parts = append(parts, "problem with type "+reflectx.TypeString(pr.Typ))
 		default:
-			parts = append(parts, fmt.Sprintf("dependency problem (kind %d)", pr.kind))
+			parts = append(parts, fmt.Sprintf("dependency problem (kind %d)", pr.Kind))
 		}
 	}
 	return errors.New("fastapi: " + label + ": the dependencies cannot be resolved with the current overrides: " + strings.Join(parts, "; "))
@@ -250,7 +251,7 @@ func (p *routePlan) buildInput(req *Request, iv *injectValues) (params.BindResul
 	}
 	o := p.bind
 	if pg.g != nil {
-		o = pg.g.bindOptions()
+		o = pg.g.BindOptions()
 	}
 	// params takes the injected values as any: a nil pointer must stay a nil
 	// interface so that the field keeps its zero value.

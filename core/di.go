@@ -5,6 +5,7 @@ import (
 	"reflect"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 )
 
 // Dependency injection.
@@ -23,7 +24,7 @@ import (
 // give them distinct named types (type AdminUser User); this replaces
 // Annotated aliases.
 //
-// Build compiles the dependencies of every route into a graph (graph.go) and
+// Build compiles the dependencies of every route into a graph (internal/depgraph/graph.go) and
 // reports, together with the other definition errors: a type that nothing
 // provides, a cycle (A depends on B depends on A), and a violation of the scope
 // rules of FastAPI's DependencyScopeError (see Scope).
@@ -43,7 +44,7 @@ func Provide[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, err
 	if fn == nil {
 		panic("fastapi: Provide: nil provider function")
 	}
-	addProvider(r, newFuncProvider(fn, false, func(ctx context.Context, in In) (T, di.Cleanup, error) {
+	addProvider(r, depgraph.NewFuncProvider(fn, false, func(ctx context.Context, in In) (T, di.Cleanup, error) {
 		v, err := fn(ctx, in)
 		return v, nil, err
 	}, opts))
@@ -56,13 +57,13 @@ func ProvideWithCleanup[In, T any](r Registrar, fn func(ctx context.Context, in 
 	if fn == nil {
 		panic("fastapi: ProvideWithCleanup: nil provider function")
 	}
-	addProvider(r, newFuncProvider(fn, true, fn, opts))
+	addProvider(r, depgraph.NewFuncProvider(fn, true, fn, opts))
 }
 
 // ProvideValue registers a fixed value of T (for singletons built in main, such
 // as a *sql.DB). The value is shared by all requests and is never cleaned up.
 func ProvideValue[T any](r Registrar, v T) {
-	addProvider(r, newValueProvider(v))
+	addProvider(r, depgraph.NewValueProvider(v))
 }
 
 // ProvideSecurity registers a security scheme as the provider of T (FastAPI:
@@ -74,7 +75,18 @@ func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...di.Provide
 	if s == nil {
 		panic("fastapi: ProvideSecurity: nil security scheme")
 	}
-	addProvider(r, newSecurityProvider(s, opts))
+	addProvider(r, depgraph.NewSecurityProvider(reflect.TypeFor[T](), depgraph.SecurityScheme{
+		Value: s,
+		// Describe is not called for a nil scheme (typed nil included).
+		Describe: func() (string, map[string]any) {
+			return s.SecuritySchemeName(), s.OpenAPISecurityScheme()
+		},
+		Authenticate: func(ctx context.Context, conn any) (any, error) {
+			c, _ := conn.(HTTPConnection) // a nil conn stays a nil HTTPConnection
+			v, err := s.Authenticate(ctx, c)
+			return v, err
+		},
+	}, opts))
 }
 
 // Override replaces the provider of T app-wide (FastAPI:
@@ -98,7 +110,7 @@ func Override[T, In any](app *App, fn func(ctx context.Context, in In) (T, error
 	if fn == nil {
 		panic("fastapi: Override: nil override function")
 	}
-	app.setOverride(newFuncProvider(fn, false, func(ctx context.Context, in In) (T, di.Cleanup, error) {
+	app.setOverride(depgraph.NewFuncProvider(fn, false, func(ctx context.Context, in In) (T, di.Cleanup, error) {
 		v, err := fn(ctx, in)
 		return v, nil, err
 	}, nil))
@@ -109,12 +121,12 @@ func OverrideWithCleanup[T, In any](app *App, fn func(ctx context.Context, in In
 	if fn == nil {
 		panic("fastapi: OverrideWithCleanup: nil override function")
 	}
-	app.setOverride(newFuncProvider(fn, true, fn, nil))
+	app.setOverride(depgraph.NewFuncProvider(fn, true, fn, nil))
 }
 
 // OverrideValue replaces the provider of T with a fixed value.
 func OverrideValue[T any](app *App, v T) {
-	app.setOverride(newValueProvider(v))
+	app.setOverride(depgraph.NewValueProvider(v))
 }
 
 // ClearOverride removes the override of T (FastAPI: del
@@ -123,7 +135,7 @@ func ClearOverride[T any](app *App) {
 	if app == nil {
 		panic("fastapi: ClearOverride: nil App")
 	}
-	app.overrides.delete(reflect.TypeFor[T]())
+	app.overrides.Delete(reflect.TypeFor[T]())
 }
 
 // SecurityScheme is implemented by security schemes (FastAPI: SecurityBase).

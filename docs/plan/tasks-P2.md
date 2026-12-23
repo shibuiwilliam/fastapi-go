@@ -135,7 +135,7 @@
 - [x] **P2-23** ルートの整理 S4: `internal/params` を切り出す — deps: P2-22 — agent: `impl`（2026-12-23 完了。internal/params。束縛の golden/fuzz/bench は実 Request が要るので core に残した（layout §5.3）。公開化 約 68 個。テスト 1824→1825）
   - 内容: `params*.go`・`bind*.go` を移す。`params.Request` interface、注入値の `any` 化、`FlattenErrors` を入れる。P5-01（form と file）より前。**排他**。
   - DoD: P2-20 と同じ。
-- [ ] **P2-24** ルートの整理 S5: `internal/depgraph` を切り出す — deps: P2-23 — agent: `impl`
+- [x] **P2-24** ルートの整理 S5: `internal/depgraph` を切り出す — deps: P2-23 — agent: `impl`（2026-12-23 完了。internal/depgraph。depgraph.Route（T3）、CompileGraph/Check は関数。公開化 約 44（見積 20 より多い）。テスト 1825→1830）
   - 内容: `provider*.go`・`graph.go`・`app_overrides.go` を移す。`depgraph.Route` を入れる。P3-03（ソルバ）より前。**排他**。
   - DoD: P2-20 と同じ。
 - [ ] **P2-25** ルートの整理 S6（任意）: `internal/dispatch` を切り出す — deps: P2-22 — agent: `impl`

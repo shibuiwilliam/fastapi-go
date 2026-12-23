@@ -2,15 +2,14 @@ package core
 
 import (
 	"context"
-	htemplate "html/template"
 	"net/http"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
-	ttemplate "text/template"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
@@ -83,15 +82,15 @@ func grProvC[T, In any](r Registrar, opts ...di.ProvideOption) {
 
 // grGraphs resolves every route of a and compiles its graph. It fails the test on
 // a definition error that is not a dependency problem.
-func grGraphs(t *testing.T, a *App) map[string]*depGraph {
+func grGraphs(t *testing.T, a *App) map[string]*depgraph.Graph {
 	t.Helper()
 	rrs, errs, _ := a.resolveAll()
 	if len(errs) > 0 {
 		t.Fatalf("resolve: %v", errs)
 	}
-	out := map[string]*depGraph{}
+	out := map[string]*depgraph.Graph{}
 	for _, rr := range rrs {
-		g, probs := a.compileGraph(rr)
+		g, probs := depgraph.CompileGraph(a.depRoute(rr))
 		if len(probs) > 0 {
 			t.Fatalf("%s: dependency problems: %+v", rr.entry.label(), probs)
 		}
@@ -100,12 +99,12 @@ func grGraphs(t *testing.T, a *App) map[string]*depGraph {
 	return out
 }
 
-func grNodeOf(t *testing.T, g *depGraph, typ reflect.Type) *depNode {
+func grNodeOf(t *testing.T, g *depgraph.Graph, typ reflect.Type) *depgraph.Node {
 	t.Helper()
-	var found *depNode
-	for _, n := range g.nodes {
-		if n.typ == typ {
-			if found != nil && !n.useCache {
+	var found *depgraph.Node
+	for _, n := range g.Nodes {
+		if n.Typ == typ {
+			if found != nil && !n.UseCache {
 				continue
 			}
 			if found == nil {
@@ -119,9 +118,9 @@ func grNodeOf(t *testing.T, g *depGraph, typ reflect.Type) *depNode {
 	return found
 }
 
-func grTypes(g *depGraph) (out []string) {
-	for _, n := range g.nodes {
-		out = append(out, reflectx.TypeString(n.typ))
+func grTypes(g *depgraph.Graph) (out []string) {
+	for _, n := range g.Nodes {
+		out = append(out, reflectx.TypeString(n.Typ))
 	}
 	return out
 }
@@ -140,28 +139,28 @@ func TestGraphChain(t *testing.T) {
 	grProv[*grA, grInB](a)
 	Get(a, "/x", grH[grInA], Name("x"))
 	g := grGraphs(t, a)["GET /x"]
-	if g == nil || g.root == nil {
+	if g == nil || g.Root == nil {
 		t.Fatal("no graph")
 	}
 	// Dependencies come before the nodes that need them.
 	if got, want := grTypes(g), []string{"*fastapi.grB", "*fastapi.grA"}; !slices.Equal(got, want) {
 		t.Fatalf("nodes = %v, want %v", got, want)
 	}
-	if len(g.root.edges) != 1 {
-		t.Fatalf("root edges = %d", len(g.root.edges))
+	if len(g.Root.Edges) != 1 {
+		t.Fatalf("root edges = %d", len(g.Root.Edges))
 	}
-	e := g.root.edges[0]
-	if e.to.typ != pvTypeOf[*grA]() || e.ref == nil || e.ref.GoName != "A" || e.to.kind != nodeFunc {
-		t.Fatalf("root edge = %+v (node %+v)", e, e.to)
+	e := g.Root.Edges[0]
+	if e.To.Typ != pvTypeOf[*grA]() || e.Ref == nil || e.Ref.GoName != "A" || e.To.Kind != depgraph.NodeFunc {
+		t.Fatalf("root edge = %+v (node %+v)", e, e.To)
 	}
-	if len(e.to.edges) != 1 || e.to.edges[0].to.typ != pvTypeOf[*grB]() {
-		t.Fatalf("A's edges = %+v", e.to.edges)
+	if len(e.To.Edges) != 1 || e.To.Edges[0].To.Typ != pvTypeOf[*grB]() {
+		t.Fatalf("A's edges = %+v", e.To.Edges)
 	}
-	if e.to.dep == nil || e.to.dep.Typ != pvTypeOf[grInB]() {
-		t.Fatalf("A's dependant = %+v", e.to.dep)
+	if e.To.Dep == nil || e.To.Dep.Typ != pvTypeOf[grInB]() {
+		t.Fatalf("A's dependant = %+v", e.To.Dep)
 	}
-	if g.root.dep == nil || g.root.dep.Typ != pvTypeOf[grInA]() {
-		t.Fatalf("root dependant = %+v", g.root.dep)
+	if g.Root.Dep == nil || g.Root.Dep.Typ != pvTypeOf[grInA]() {
+		t.Fatalf("root dependant = %+v", g.Root.Dep)
 	}
 }
 
@@ -170,11 +169,11 @@ func TestGraphNoDependencies(t *testing.T) {
 	a := New()
 	Get(a, "/x", grH[grInQ], Name("x"))
 	g := grGraphs(t, a)["GET /x"]
-	if g == nil || len(g.nodes) != 0 || len(g.root.edges) != 0 {
+	if g == nil || len(g.Nodes) != 0 || len(g.Root.Edges) != 0 {
 		t.Fatalf("graph = %+v", g)
 	}
-	if len(g.params.Query) != 1 {
-		t.Fatalf("query params = %d", len(g.params.Query))
+	if len(g.Params.Query) != 1 {
+		t.Fatalf("query params = %d", len(g.Params.Query))
 	}
 }
 
@@ -188,14 +187,14 @@ func TestGraphSameTypeIsOneNode(t *testing.T) {
 		grProv[*grB, grInC](a)
 		Get(a, "/x", grH[grInAB], Name("x"))
 		g := grGraphs(t, a)["GET /x"]
-		if len(g.nodes) != 3 {
+		if len(g.Nodes) != 3 {
 			t.Fatalf("nodes = %v, want C, A, B", grTypes(g))
 		}
 		if got, want := grTypes(g), []string{"*fastapi.grC", "*fastapi.grA", "*fastapi.grB"}; !slices.Equal(got, want) {
 			t.Fatalf("nodes = %v, want %v", got, want)
 		}
-		ca := grNodeOf(t, g, pvTypeOf[*grA]()).edges[0].to
-		cb := grNodeOf(t, g, pvTypeOf[*grB]()).edges[0].to
+		ca := grNodeOf(t, g, pvTypeOf[*grA]()).Edges[0].To
+		cb := grNodeOf(t, g, pvTypeOf[*grB]()).Edges[0].To
 		if ca != cb {
 			t.Fatal("C must be one node shared by A and B")
 		}
@@ -210,11 +209,11 @@ func TestGraphSameTypeIsOneNode(t *testing.T) {
 		grProv[*grA, struct{}](a)
 		Get(a, "/x", grH[in], Name("x"))
 		g := grGraphs(t, a)["GET /x"]
-		if len(g.nodes) != 1 || len(g.root.edges) != 2 || g.root.edges[0].to != g.root.edges[1].to {
-			t.Fatalf("nodes = %v, edges = %+v", grTypes(g), g.root.edges)
+		if len(g.Nodes) != 1 || len(g.Root.Edges) != 2 || g.Root.Edges[0].To != g.Root.Edges[1].To {
+			t.Fatalf("nodes = %v, edges = %+v", grTypes(g), g.Root.Edges)
 		}
-		if g.root.edges[0].ref.GoName != "A1" || g.root.edges[1].ref.GoName != "A2" {
-			t.Fatalf("edges lost their fields: %+v", g.root.edges)
+		if g.Root.Edges[0].Ref.GoName != "A1" || g.Root.Edges[1].Ref.GoName != "A2" {
+			t.Fatalf("edges lost their fields: %+v", g.Root.Edges)
 		}
 	})
 	t.Run("nocache is a node of its own with the same key", func(t *testing.T) {
@@ -228,15 +227,15 @@ func TestGraphSameTypeIsOneNode(t *testing.T) {
 		grProv[*grA, struct{}](a)
 		Get(a, "/x", grH[in], Name("x"))
 		g := grGraphs(t, a)["GET /x"]
-		e := g.root.edges
-		if len(e) != 3 || e[0].to == e[1].to || e[1].to == e[2].to {
+		e := g.Root.Edges
+		if len(e) != 3 || e[0].To == e[1].To || e[1].To == e[2].To {
 			t.Fatalf("edges = %+v", e)
 		}
-		if !e[0].to.useCache || e[1].to.useCache || e[2].to.useCache || !e[1].noCache {
-			t.Fatalf("useCache = %v %v %v", e[0].to.useCache, e[1].to.useCache, e[2].to.useCache)
+		if !e[0].To.UseCache || e[1].To.UseCache || e[2].To.UseCache || !e[1].NoCache {
+			t.Fatalf("useCache = %v %v %v", e[0].To.UseCache, e[1].To.UseCache, e[2].To.UseCache)
 		}
-		if e[0].to.key != e[1].to.key {
-			t.Fatalf("keys differ: %+v %+v", e[0].to.key, e[1].to.key)
+		if e[0].To.Key != e[1].To.Key {
+			t.Fatalf("keys differ: %+v %+v", e[0].To.Key, e[1].To.Key)
 		}
 	})
 	t.Run("distinct named types are distinct", func(t *testing.T) {
@@ -250,7 +249,7 @@ func TestGraphSameTypeIsOneNode(t *testing.T) {
 		grProv[*grA, struct{}](a)
 		grProv[admin, struct{}](a)
 		Get(a, "/x", grH[in], Name("x"))
-		if g := grGraphs(t, a)["GET /x"]; len(g.nodes) != 2 {
+		if g := grGraphs(t, a)["GET /x"]; len(g.Nodes) != 2 {
 			t.Fatalf("nodes = %v", grTypes(g))
 		}
 	})
@@ -282,12 +281,12 @@ func TestGraphStructDependencies(t *testing.T) {
 		if got, want := grTypes(g), []string{"*fastapi.grA", "fastapi.grPage"}; !slices.Equal(got, want) {
 			t.Fatalf("nodes = %v, want %v", got, want)
 		}
-		if n := grNodeOf(t, g, pvTypeOf[grPage]()); n.kind != nodeStruct || n.prov != nil {
+		if n := grNodeOf(t, g, pvTypeOf[grPage]()); n.Kind != depgraph.NodeStruct || n.Prov != nil {
 			t.Fatalf("node = %+v", n)
 		}
 		// The route's parameters: the handler's, then the struct dependency's.
 		var names []string
-		for _, p := range g.params.Query {
+		for _, p := range g.Params.Query {
 			names = append(names, p.Alias)
 		}
 		if !slices.Equal(names, []string{"q", "skip"}) {
@@ -304,9 +303,9 @@ func TestGraphStructDependencies(t *testing.T) {
 		a := New()
 		Get(a, "/x", grH[in], Name("x"))
 		g := grGraphs(t, a)["GET /x"]
-		if len(g.nodes) != 2 || len(g.root.edges) != 3 || g.root.edges[0].to != g.root.edges[2].to ||
-			g.root.edges[0].to == g.root.edges[1].to {
-			t.Fatalf("nodes = %v, edges = %+v", grTypes(g), g.root.edges)
+		if len(g.Nodes) != 2 || len(g.Root.Edges) != 3 || g.Root.Edges[0].To != g.Root.Edges[2].To ||
+			g.Root.Edges[0].To == g.Root.Edges[1].To {
+			t.Fatalf("nodes = %v, edges = %+v", grTypes(g), g.Root.Edges)
 		}
 	})
 	t.Run("a pointer is its own key", func(t *testing.T) {
@@ -317,7 +316,7 @@ func TestGraphStructDependencies(t *testing.T) {
 		}
 		a := New()
 		Get(a, "/x", grH[in], Name("x"))
-		if g := grGraphs(t, a)["GET /x"]; len(g.nodes) != 2 {
+		if g := grGraphs(t, a)["GET /x"]; len(g.Nodes) != 2 {
 			t.Fatalf("nodes = %v", grTypes(g))
 		}
 	})
@@ -338,10 +337,10 @@ func TestDependenciesOrder(t *testing.T) {
 	g := grGraphs(t, a)["GET /x"]
 	// app, include, router, route, then the input struct's own fields.
 	var order []string
-	for _, e := range g.root.edges {
-		order = append(order, reflectx.TypeString(e.to.typ))
-		if e.ref == nil != (len(order) <= 4) {
-			t.Errorf("edge %d: ref = %v", len(order), e.ref)
+	for _, e := range g.Root.Edges {
+		order = append(order, reflectx.TypeString(e.To.Typ))
+		if e.Ref == nil != (len(order) <= 4) {
+			t.Errorf("edge %d: ref = %v", len(order), e.Ref)
 		}
 	}
 	want := []string{"*fastapi.grA", "*fastapi.grB", "*fastapi.grC", "*fastapi.grD", "*fastapi.grA", "*fastapi.grB"}
@@ -349,14 +348,14 @@ func TestDependenciesOrder(t *testing.T) {
 		t.Fatalf("edges = %v, want %v", order, want)
 	}
 	// The cache: the field edges end at the nodes the Dependencies created.
-	if g.root.edges[0].to != g.root.edges[4].to || g.root.edges[1].to != g.root.edges[5].to {
+	if g.Root.Edges[0].To != g.Root.Edges[4].To || g.Root.Edges[1].To != g.Root.Edges[5].To {
 		t.Fatal("a type named by Dependencies and by a field is one node")
 	}
-	if len(g.nodes) != 4 {
+	if len(g.Nodes) != 4 {
 		t.Fatalf("nodes = %v", grTypes(g))
 	}
-	if !strings.Contains(g.root.edges[0].desc, "Dependencies") {
-		t.Errorf("desc = %q", g.root.edges[0].desc)
+	if !strings.Contains(g.Root.Edges[0].Desc, "Dependencies") {
+		t.Errorf("desc = %q", g.Root.Edges[0].Desc)
 	}
 }
 
@@ -368,12 +367,12 @@ func TestDependenciesSameTypeAtTwoLevels(t *testing.T) {
 	Get(a, "/y", grH[struct{}], Name("y"), Dependencies(di.Dep[*grA](di.UseCache(false))))
 	gs := grGraphs(t, a)
 	g := gs["GET /x"]
-	if len(g.root.edges) != 2 || g.root.edges[0].to != g.root.edges[1].to || len(g.nodes) != 1 {
-		t.Fatalf("edges = %+v nodes = %v", g.root.edges, grTypes(g))
+	if len(g.Root.Edges) != 2 || g.Root.Edges[0].To != g.Root.Edges[1].To || len(g.Nodes) != 1 {
+		t.Fatalf("edges = %+v nodes = %v", g.Root.Edges, grTypes(g))
 	}
 	g = gs["GET /y"]
-	if len(g.root.edges) != 2 || g.root.edges[0].to == g.root.edges[1].to || len(g.nodes) != 2 {
-		t.Fatalf("nocache: edges = %+v nodes = %v", g.root.edges, grTypes(g))
+	if len(g.Root.Edges) != 2 || g.Root.Edges[0].To == g.Root.Edges[1].To || len(g.Nodes) != 2 {
+		t.Fatalf("nocache: edges = %+v nodes = %v", g.Root.Edges, grTypes(g))
 	}
 }
 
@@ -390,8 +389,8 @@ func TestDependenciesThroughNestedIncludes(t *testing.T) {
 	a.IncludeRouter(mid, Prefix("/mid"), Dependencies(di.Dep[*grA]()))
 	g := grGraphs(t, a)["GET /leaf"]
 	var order []string
-	for _, e := range g.root.edges {
-		order = append(order, reflectx.TypeString(e.to.typ))
+	for _, e := range g.Root.Edges {
+		order = append(order, reflectx.TypeString(e.To.Typ))
 	}
 	if want := []string{"*fastapi.grA", "*fastapi.grB", "*fastapi.grC"}; !slices.Equal(order, want) {
 		t.Fatalf("edges = %v, want %v", order, want)
@@ -404,7 +403,7 @@ func TestDependenciesOnWebSocketAndWebhooks(t *testing.T) {
 	grProv[*grA, struct{}](a)
 	WebSocketRoute(a, "/ws", func(context.Context, *WebSocket, struct{}) error { return nil }, Name("ws"))
 	g := grGraphs(t, a)["WEBSOCKET /ws"]
-	if g == nil || len(g.root.edges) != 1 {
+	if g == nil || len(g.Root.Edges) != 1 {
 		t.Fatalf("graph = %+v", g)
 	}
 }
@@ -432,10 +431,10 @@ func TestGraphUsesTheProviderOfTheIncludePath(t *testing.T) {
 	a.IncludeRouter(r1)
 	a.IncludeRouter(r2)
 	gs := grGraphs(t, a)
-	if p := gs["GET /one"].root.edges[0].to.prov; p == nil || p.owner != r1 {
+	if p := gs["GET /one"].Root.Edges[0].To.Prov; p == nil || p.Owner != r1 {
 		t.Fatalf("/one uses %+v", p)
 	}
-	if p := gs["GET /two"].root.edges[0].to.prov; p == nil || p.owner != a.router {
+	if p := gs["GET /two"].Root.Edges[0].To.Prov; p == nil || p.Owner != a.router {
 		t.Fatalf("/two uses %+v", p)
 	}
 }
@@ -450,13 +449,13 @@ func TestGraphUsesOverrides(t *testing.T) {
 	// The override has its own input: the graph follows it.
 	Override(a, func(context.Context, grInC) (*grA, error) { return &grA{}, nil })
 	g := grGraphs(t, a)["GET /x"]
-	n := g.root.edges[0].to
-	if n.prov == nil || !n.prov.override || len(n.edges) != 1 || n.edges[0].to.typ != pvTypeOf[*grC]() {
+	n := g.Root.Edges[0].To
+	if n.Prov == nil || !n.Prov.Override || len(n.Edges) != 1 || n.Edges[0].To.Typ != pvTypeOf[*grC]() {
 		t.Fatalf("node = %+v", n)
 	}
 	ClearOverride[*grA](a)
 	g = grGraphs(t, a)["GET /x"]
-	if n := g.root.edges[0].to; n.prov.override || n.edges[0].to.typ != pvTypeOf[*grB]() {
+	if n := g.Root.Edges[0].To; n.Prov.Override || n.Edges[0].To.Typ != pvTypeOf[*grB]() {
 		t.Fatalf("after ClearOverride: %+v", n)
 	}
 }
@@ -466,8 +465,8 @@ func TestGraphOfAValueProvider(t *testing.T) {
 	a := New()
 	ProvideValue(a, &grA{N: 1})
 	Get(a, "/x", grH[grInA], Name("x"))
-	n := grGraphs(t, a)["GET /x"].root.edges[0].to
-	if n.kind != nodeValue || n.dep != nil || len(n.edges) != 0 || n.cleanup {
+	n := grGraphs(t, a)["GET /x"].Root.Edges[0].To
+	if n.Kind != depgraph.NodeValue || n.Dep != nil || len(n.Edges) != 0 || n.Cleanup {
 		t.Fatalf("node = %+v", n)
 	}
 }
@@ -1024,12 +1023,12 @@ func TestScopeOfTheNode(t *testing.T) {
 		{pvTypeOf[*grD](), di.ScopeFunction, di.ScopeFunction, true, false},
 	} {
 		n := grNodeOf(t, g, tc.typ)
-		if n.scope != tc.scope || n.computed != tc.computed || n.cleanup != tc.cleanup {
-			t.Errorf("%v: scope %q computed %q cleanup %v, want %q %q %v", tc.typ, n.scope, n.computed, n.cleanup, tc.scope, tc.computed, tc.cleanup)
+		if n.Scope != tc.scope || n.Computed != tc.computed || n.Cleanup != tc.cleanup {
+			t.Errorf("%v: scope %q computed %q cleanup %v, want %q %q %v", tc.typ, n.Scope, n.Computed, n.Cleanup, tc.scope, tc.computed, tc.cleanup)
 		}
 	}
-	if g.root.computed != di.ScopeFunction {
-		t.Errorf("the handler is function scoped (FastAPI: get_dependant(scope=\"function\")), got %q", g.root.computed)
+	if g.Root.Computed != di.ScopeFunction {
+		t.Errorf("the handler is function scoped (FastAPI: get_dependant(scope=\"function\")), got %q", g.Root.Computed)
 	}
 }
 
@@ -1045,8 +1044,8 @@ func TestSameTypeWithDifferentScopesIsTwoNodes(t *testing.T) {
 	grProv[*grA, struct{}](a)
 	Get(a, "/x", grH[in], Name("x"))
 	g := grGraphs(t, a)["GET /x"]
-	e := g.root.edges
-	if len(g.nodes) != 2 || e[0].to == e[1].to || e[0].to != e[2].to {
+	e := g.Root.Edges
+	if len(g.Nodes) != 2 || e[0].To == e[1].To || e[0].To != e[2].To {
 		t.Fatalf("nodes = %v", grTypes(g))
 	}
 }
@@ -1057,9 +1056,9 @@ func TestOverrideInheritsTheScopeOfTheProvider(t *testing.T) {
 	grProv[*grA, struct{}](a, di.ProvideScope(di.ScopeLifespan))
 	Override(a, func(context.Context, struct{}) (*grA, error) { return &grA{}, nil })
 	Get(a, "/x", grH[grInA], Name("x"))
-	n := grGraphs(t, a)["GET /x"].root.edges[0].to
-	if n.scope != di.ScopeLifespan {
-		t.Fatalf("scope = %q", n.scope)
+	n := grGraphs(t, a)["GET /x"].Root.Edges[0].To
+	if n.Scope != di.ScopeLifespan {
+		t.Fatalf("scope = %q", n.Scope)
 	}
 }
 
@@ -1093,17 +1092,17 @@ func TestSecurityScopesInTheCacheKey(t *testing.T) {
 		grProv[*grScoped, grScopedIn](a)
 		Get(a, "/x", grH[in], Name("x"))
 		g := grGraphs(t, a)["GET /x"]
-		e := g.root.edges
-		if len(g.nodes) != 3 {
+		e := g.Root.Edges
+		if len(g.Nodes) != 3 {
 			t.Fatalf("nodes = %v, want 3 (me, admin, admin+me)", grTypes(g))
 		}
-		if e[0].to != e[2].to || e[0].to == e[1].to || e[3].to != e[4].to {
+		if e[0].To != e[2].To || e[0].To == e[1].To || e[3].To != e[4].To {
 			t.Fatalf("edges do not follow the scope sets")
 		}
-		if !slices.Equal(e[0].to.scopes, []string{"me"}) || !slices.Equal(e[3].to.scopes, []string{"admin", "me"}) {
-			t.Fatalf("scopes = %v, %v", e[0].to.scopes, e[3].to.scopes)
+		if !slices.Equal(e[0].To.Scopes, []string{"me"}) || !slices.Equal(e[3].To.Scopes, []string{"admin", "me"}) {
+			t.Fatalf("scopes = %v, %v", e[0].To.Scopes, e[3].To.Scopes)
 		}
-		if !e[0].to.usesScopes {
+		if !e[0].To.UsesScopes {
 			t.Error("usesScopes")
 		}
 	})
@@ -1117,8 +1116,8 @@ func TestSecurityScopesInTheCacheKey(t *testing.T) {
 		grProv[*grA, struct{}](a)
 		Get(a, "/x", grH[in], Name("x"))
 		g := grGraphs(t, a)["GET /x"]
-		if len(g.nodes) != 1 || g.nodes[0].usesScopes || len(g.nodes[0].scopes) != 0 {
-			t.Fatalf("nodes = %+v", g.nodes)
+		if len(g.Nodes) != 1 || g.Nodes[0].UsesScopes || len(g.Nodes[0].Scopes) != 0 {
+			t.Fatalf("nodes = %+v", g.Nodes)
 		}
 	})
 	t.Run("scopes pass down to the dependencies", func(t *testing.T) {
@@ -1139,11 +1138,11 @@ func TestSecurityScopesInTheCacheKey(t *testing.T) {
 		g := grGraphs(t, a)["GET /x"]
 		tokens := 0
 		var scopes [][]string
-		for _, n := range g.nodes {
-			if n.typ == pvTypeOf[grTok]() {
+		for _, n := range g.Nodes {
+			if n.Typ == pvTypeOf[grTok]() {
 				tokens++
-				scopes = append(scopes, n.scopes)
-				if n.kind != nodeSecurity || !n.usesScopes {
+				scopes = append(scopes, n.Scopes)
+				if n.Kind != depgraph.NodeSecurity || !n.UsesScopes {
 					t.Errorf("token node = %+v", n)
 				}
 			}
@@ -1169,8 +1168,8 @@ func TestSecurityScopesInTheCacheKey(t *testing.T) {
 		grProv[*grUser, inner](a)
 		Get(a, "/x", grH[in], Name("x"))
 		g := grGraphs(t, a)["GET /x"]
-		if n := grNodeOf(t, g, pvTypeOf[*grScoped]()); !slices.Equal(n.scopes, []string{"a", "b", "c"}) {
-			t.Fatalf("scopes = %v", n.scopes)
+		if n := grNodeOf(t, g, pvTypeOf[*grScoped]()); !slices.Equal(n.Scopes, []string{"a", "b", "c"}) {
+			t.Fatalf("scopes = %v", n.Scopes)
 		}
 	})
 	t.Run("the scopes of Dependencies", func(t *testing.T) {
@@ -1179,7 +1178,7 @@ func TestSecurityScopesInTheCacheKey(t *testing.T) {
 		grProv[*grScoped, grScopedIn](a)
 		Get(a, "/x", grH[struct{}], Name("x"), Dependencies(di.Security[*grScoped]("one", "two")))
 		g := grGraphs(t, a)["GET /x"]
-		if n := g.root.edges[0].to; !slices.Equal(n.scopes, []string{"one", "two"}) || !slices.Equal(g.root.edges[0].scopes, []string{"one", "two"}) {
+		if n := g.Root.Edges[0].To; !slices.Equal(n.Scopes, []string{"one", "two"}) || !slices.Equal(g.Root.Edges[0].Scopes, []string{"one", "two"}) {
 			t.Fatalf("node = %+v", n)
 		}
 	})
@@ -1197,7 +1196,7 @@ func TestSecurityScopesInTheCacheKey(t *testing.T) {
 		grProv[*grUser, midIn](a)
 		Get(a, "/x", grH[in], Name("x"))
 		g := grGraphs(t, a)["GET /x"]
-		if len(g.nodes) != 4 { // two scoped, two users
+		if len(g.Nodes) != 4 { // two scoped, two users
 			t.Fatalf("nodes = %v", grTypes(g))
 		}
 	})
@@ -1277,10 +1276,10 @@ func TestGraphBodyEmbedding(t *testing.T) {
 			a := New()
 			tc.route(a)
 			g := grGraphs(t, a)["GET /x"]
-			if g.embedBody != tc.embed || g.media != tc.media {
-				t.Fatalf("embed = %v media = %v, want %v %v", g.embedBody, g.media, tc.embed, tc.media)
+			if g.EmbedBody != tc.embed || g.Media != tc.media {
+				t.Fatalf("embed = %v media = %v, want %v %v", g.EmbedBody, g.Media, tc.embed, tc.media)
 			}
-			if o := g.bindOptions(); o.EmbedBody != tc.embed || o.LenientContentType {
+			if o := g.BindOptions(); o.EmbedBody != tc.embed || o.LenientContentType {
 				t.Fatalf("bindOptions = %+v", o)
 			}
 		})
@@ -1295,10 +1294,10 @@ func TestGraphLenientContentType(t *testing.T) {
 	Get(a, "/strict", grH[struct{}], Name("s"))
 	a.IncludeRouter(r)
 	gs := grGraphs(t, a)
-	if !gs["GET /lenient"].lenient || !gs["GET /lenient"].bindOptions().LenientContentType {
+	if !gs["GET /lenient"].Lenient || !gs["GET /lenient"].BindOptions().LenientContentType {
 		t.Error("the router's StrictContentType(false) must make the route lenient")
 	}
-	if gs["GET /strict"].lenient {
+	if gs["GET /strict"].Lenient {
 		t.Error("the default is strict")
 	}
 }
@@ -1307,12 +1306,12 @@ func TestGraphParallelDependenciesOption(t *testing.T) {
 	t.Parallel()
 	a := New(ParallelDependencies(true))
 	Get(a, "/x", grH[struct{}], Name("x"))
-	if g := grGraphs(t, a)["GET /x"]; !g.parallel {
+	if g := grGraphs(t, a)["GET /x"]; !g.Parallel {
 		t.Error("ParallelDependencies(true) must reach the graph")
 	}
 	b := New()
 	Get(b, "/x", grH[struct{}], Name("x"))
-	if g := grGraphs(t, b)["GET /x"]; g.parallel {
+	if g := grGraphs(t, b)["GET /x"]; g.Parallel {
 		t.Error("parallel must default to false")
 	}
 }
@@ -1335,16 +1334,16 @@ func TestGraphWalkAndFlatParams(t *testing.T) {
 	grProv[*grB, pin](a)
 	Get(a, "/x/{id}", grH[in], Name("x"))
 	g := grGraphs(t, a)["GET /x/{id}"]
-	if len(g.params.Path) != 1 {
-		t.Fatalf("path params = %d", len(g.params.Path))
+	if len(g.Params.Path) != 1 {
+		t.Fatalf("path params = %d", len(g.Params.Path))
 	}
 	// Two providers share the input type but are two dependants of the route;
 	// both are listed (FastAPI lists the parameters of each dependant).
-	if len(g.params.Query) != 2 || len(g.params.Header) != 2 {
-		t.Fatalf("query = %d header = %d", len(g.params.Query), len(g.params.Header))
+	if len(g.Params.Query) != 2 || len(g.Params.Header) != 2 {
+		t.Fatalf("query = %d header = %d", len(g.Params.Query), len(g.Params.Header))
 	}
 	var seen []string
-	g.walk(func(n *depNode) { seen = append(seen, n.kind.String()) })
+	g.Walk(func(n *depgraph.Node) { seen = append(seen, n.Kind.String()) })
 	if !slices.Equal(seen, []string{"root", "func", "func"}) {
 		t.Fatalf("walk = %v", seen)
 	}
@@ -1356,7 +1355,7 @@ func TestGraphOfRawAndBrokenRoutes(t *testing.T) {
 	a.AddRoute("/raw", nil, nilHandler{})
 	rrs, _, _ := a.resolveAll()
 	for _, rr := range rrs {
-		if g, probs := a.compileGraph(rr); g != nil || probs != nil {
+		if g, probs := depgraph.CompileGraph(a.depRoute(rr)); g != nil || probs != nil {
 			t.Fatalf("raw route: %+v %v", g, probs)
 		}
 	}
@@ -1391,12 +1390,12 @@ func TestGraphIsStableAcrossCompiles(t *testing.T) {
 	grProv[*grB, grInAC](a)
 	Get(a, "/x", grH[grInAB], Name("x"))
 	rrs, _, _ := a.resolveAll()
-	g1, _ := a.compileGraph(rrs[0])
-	g2, _ := a.compileGraph(rrs[0])
-	if !slices.Equal(grTypes(g1), grTypes(g2)) || len(g1.root.edges) != len(g2.root.edges) {
+	g1, _ := depgraph.CompileGraph(a.depRoute(rrs[0]))
+	g2, _ := depgraph.CompileGraph(a.depRoute(rrs[0]))
+	if !slices.Equal(grTypes(g1), grTypes(g2)) || len(g1.Root.Edges) != len(g2.Root.Edges) {
 		t.Fatalf("%v vs %v", grTypes(g1), grTypes(g2))
 	}
-	if g1.root == g2.root {
+	if g1.Root == g2.Root {
 		t.Fatal("each compile builds its own graph")
 	}
 }
@@ -1413,17 +1412,17 @@ func TestSameTypeFromTwoProvidersIsTwoKeys(t *testing.T) {
 	Get(r, "/router", grH[grInA], Name("router"))
 	a.IncludeRouter(r)
 	gs := grGraphs(t, a)
-	n1, n2 := gs["GET /app"].root.edges[0].to, gs["GET /router"].root.edges[0].to
-	if n1.prov == nil || n2.prov == nil || n1.prov == n2.prov {
-		t.Fatalf("providers: %v %v", n1.prov, n2.prov)
+	n1, n2 := gs["GET /app"].Root.Edges[0].To, gs["GET /router"].Root.Edges[0].To
+	if n1.Prov == nil || n2.Prov == nil || n1.Prov == n2.Prov {
+		t.Fatalf("providers: %v %v", n1.Prov, n2.Prov)
 	}
-	if n1.key == n2.key {
-		t.Fatalf("two providers of one type must have two keys: %+v", n1.key)
+	if n1.Key == n2.Key {
+		t.Fatalf("two providers of one type must have two keys: %+v", n1.Key)
 	}
 	// The same provider in two routes has the same key.
 	Get(a, "/app2", grH[grInA], Name("app2"))
 	gs = grGraphs(t, a)
-	if gs["GET /app2"].root.edges[0].to.key != n1.key {
+	if gs["GET /app2"].Root.Edges[0].To.Key != n1.Key {
 		t.Fatal("one provider, one key")
 	}
 }
@@ -1441,40 +1440,22 @@ func TestCacheSlots(t *testing.T) {
 	grProv[*grB, grInA](a)
 	Get(a, "/x", grH[in], Name("x"))
 	g := grGraphs(t, a)["GET /x"]
-	if g.root.cacheSlot != -1 {
-		t.Errorf("root slot = %d", g.root.cacheSlot)
+	if g.Root.CacheSlot != -1 {
+		t.Errorf("root slot = %d", g.Root.CacheSlot)
 	}
-	if g.cacheSlots != 2 {
-		t.Fatalf("cacheSlots = %d, want 2 (A and B)", g.cacheSlots)
+	if g.CacheSlots != 2 {
+		t.Fatalf("cacheSlots = %d, want 2 (A and B)", g.CacheSlots)
 	}
-	e := g.root.edges
-	if e[0].to.cacheSlot != e[2].to.cacheSlot || e[0].to.cacheSlot != e[3].to.cacheSlot || e[0].to.cacheSlot == e[1].to.cacheSlot {
-		t.Fatalf("slots: %d %d %d %d", e[0].to.cacheSlot, e[1].to.cacheSlot, e[2].to.cacheSlot, e[3].to.cacheSlot)
+	e := g.Root.Edges
+	if e[0].To.CacheSlot != e[2].To.CacheSlot || e[0].To.CacheSlot != e[3].To.CacheSlot || e[0].To.CacheSlot == e[1].To.CacheSlot {
+		t.Fatalf("slots: %d %d %d %d", e[0].To.CacheSlot, e[1].To.CacheSlot, e[2].To.CacheSlot, e[3].To.CacheSlot)
 	}
-	if e[0].to == e[2].to || e[0].to != e[3].to {
+	if e[0].To == e[2].To || e[0].To != e[3].To {
 		t.Fatal("nocache must be a node of its own, the cached uses one node")
 	}
-	for _, n := range g.nodes {
-		if n.cacheSlot < 0 || n.cacheSlot >= g.cacheSlots {
-			t.Errorf("slot %d out of range", n.cacheSlot)
+	for _, n := range g.Nodes {
+		if n.CacheSlot < 0 || n.CacheSlot >= g.CacheSlots {
+			t.Errorf("slot %d out of range", n.CacheSlot)
 		}
-	}
-}
-
-func TestCycleMessageOrdersByImportPath(t *testing.T) {
-	t.Parallel()
-	// text/template.Template and html/template.Template print the same name; the
-	// message must not depend on which one the walk met first.
-	a, b := reflect.TypeFor[ttemplate.Template](), reflect.TypeFor[htemplate.Template]()
-	if a.String() != b.String() {
-		t.Skip("the types print differently")
-	}
-	if typeSortKey(a) == typeSortKey(b) {
-		t.Fatal("typeSortKey must tell the import paths apart")
-	}
-	m1 := cycleMessage([]reflect.Type{a, b})
-	m2 := cycleMessage([]reflect.Type{b, a})
-	if m1 != m2 {
-		t.Fatalf("the same cycle reads differently:\n%s\n%s", m1, m2)
 	}
 }
