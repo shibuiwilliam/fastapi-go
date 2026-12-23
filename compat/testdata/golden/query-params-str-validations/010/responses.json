@@ -1,0 +1,140 @@
+[
+  {
+    "name": "no-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "47"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "alias",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "64"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ],
+        "q": "fixedquery"
+      }
+    }
+  },
+  {
+    "name": "name-not-alias",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "47"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "mismatch",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "184"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_pattern_mismatch",
+            "loc": [
+              "query",
+              "item-query"
+            ],
+            "msg": "String should match pattern '^fixedquery$'",
+            "input": "nonregexquery",
+            "ctx": {
+              "pattern": "^fixedquery$"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "too-short",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "154"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_too_short",
+            "loc": [
+              "query",
+              "item-query"
+            ],
+            "msg": "String should have at least 3 characters",
+            "input": "fa",
+            "ctx": {
+              "min_length": 3
+            }
+          }
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,1293 @@
+{
+ "fastapi": "0.168.4",
+ "scenarios": [
+  {
+   "name": "lifespan_nested",
+   "steps": [
+    {
+     "op": "startup",
+     "events": [
+      "open db"
+     ]
+    },
+    {
+     "op": "get",
+     "url": "/api/v1/a/2",
+     "overrides": null,
+     "status": 200,
+     "body": 2,
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/api/v1/b/3",
+     "overrides": null,
+     "status": 200,
+     "body": 5,
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/api/v1/a/1",
+     "overrides": null,
+     "status": 200,
+     "body": 6,
+     "events": []
+    },
+    {
+     "op": "shutdown",
+     "events": [
+      "close db"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "lifespan_router",
+   "steps": [
+    {
+     "op": "startup",
+     "events": [
+      "open",
+      "child startup"
+     ]
+    },
+    {
+     "op": "get",
+     "url": "/",
+     "overrides": null,
+     "status": 200,
+     "body": "ready",
+     "events": []
+    },
+    {
+     "op": "shutdown",
+     "events": [
+      "child shutdown",
+      "close"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "lifespan_failure_order",
+   "steps": [
+    {
+     "op": "startup",
+     "error": "RuntimeError: startup failed",
+     "events": [
+      "open",
+      "include",
+      "closed"
+     ]
+    },
+    {
+     "op": "shutdown",
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "lifespan_failure_chain",
+   "steps": [
+    {
+     "op": "startup",
+     "error": "RuntimeError: startup failed",
+     "events": [
+      "open",
+      "fail",
+      "closed"
+     ]
+    },
+    {
+     "op": "shutdown",
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "lifespan_overrides",
+   "steps": [
+    {
+     "op": "startup",
+     "events": [
+      "override"
+     ]
+    },
+    {
+     "op": "get",
+     "url": "/",
+     "overrides": null,
+     "status": 200,
+     "body": "value",
+     "events": []
+    },
+    {
+     "op": "shutdown",
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "lifespan_requires",
+   "steps": [
+    {
+     "op": "get",
+     "url": "/",
+     "overrides": null,
+     "status": 500,
+     "body": "Internal Server Error",
+     "events": []
+    },
+    {
+     "op": "startup",
+     "events": [
+      "build"
+     ]
+    },
+    {
+     "op": "get",
+     "url": "/",
+     "overrides": null,
+     "status": 200,
+     "body": "value",
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/child/",
+     "overrides": null,
+     "status": 500,
+     "body": "Internal Server Error",
+     "events": []
+    },
+    {
+     "op": "shutdown",
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/",
+     "overrides": null,
+     "status": 500,
+     "body": "Internal Server Error",
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "lifespan_order",
+   "steps": [
+    {
+     "op": "startup",
+     "events": [
+      "open C",
+      "open A",
+      "open B",
+      "open D"
+     ]
+    },
+    {
+     "op": "get",
+     "url": "/x",
+     "overrides": null,
+     "status": 200,
+     "body": "D",
+     "events": []
+    },
+    {
+     "op": "shutdown",
+     "events": [
+      "close D",
+      "close B",
+      "close A",
+      "close C"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "dep_overrides",
+   "steps": [
+    {
+     "op": "get",
+     "url": "/main-depends/",
+     "overrides": null,
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "q"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/?q=foo",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "in": "main-depends",
+      "params": {
+       "q": "foo",
+       "skip": 0,
+       "limit": 100
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/?q=foo&skip=100&limit=200",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "in": "main-depends",
+      "params": {
+       "q": "foo",
+       "skip": 100,
+       "limit": 200
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/?k=bar",
+     "overrides": null,
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "q"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/",
+     "overrides": null,
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "q"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/?q=foo",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "in": "decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/?q=foo&skip=100&limit=200",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "in": "decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/?k=bar",
+     "overrides": null,
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "q"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/",
+     "overrides": null,
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "q"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/?q=foo",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "in": "router-depends",
+      "params": {
+       "q": "foo",
+       "skip": 0,
+       "limit": 100
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/?q=foo&skip=100&limit=200",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "in": "router-depends",
+      "params": {
+       "q": "foo",
+       "skip": 100,
+       "limit": 200
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/?k=bar",
+     "overrides": null,
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "q"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/",
+     "overrides": null,
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "q"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/?q=foo",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "in": "router-decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/?q=foo&skip=100&limit=200",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "in": "router-decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/?k=bar",
+     "overrides": null,
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "q"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "main-depends",
+      "params": {
+       "q": null,
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/?q=foo",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "main-depends",
+      "params": {
+       "q": "foo",
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/?q=foo&skip=100&limit=200",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "main-depends",
+      "params": {
+       "q": "foo",
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/?k=bar",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "main-depends",
+      "params": {
+       "q": null,
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/?q=foo",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/?q=foo&skip=100&limit=200",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/?k=bar",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "router-depends",
+      "params": {
+       "q": null,
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/?q=foo",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "router-depends",
+      "params": {
+       "q": "foo",
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/?q=foo&skip=100&limit=200",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "router-depends",
+      "params": {
+       "q": "foo",
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/?k=bar",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "router-depends",
+      "params": {
+       "q": null,
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "router-decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/?q=foo",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "router-decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/?q=foo&skip=100&limit=200",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "router-decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/?k=bar",
+     "overrides": "simple",
+     "status": 200,
+     "body": {
+      "in": "router-decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/?q=foo",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/?q=foo&skip=100&limit=200",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/main-depends/?k=bar",
+     "overrides": "with_sub",
+     "status": 200,
+     "body": {
+      "in": "main-depends",
+      "params": {
+       "k": "bar"
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/?q=foo",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/?q=foo&skip=100&limit=200",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/decorator-depends/?k=bar",
+     "overrides": "with_sub",
+     "status": 200,
+     "body": {
+      "in": "decorator-depends"
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/?q=foo",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/?q=foo&skip=100&limit=200",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-depends/?k=bar",
+     "overrides": "with_sub",
+     "status": 200,
+     "body": {
+      "in": "router-depends",
+      "params": {
+       "k": "bar"
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/?q=foo",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/?q=foo&skip=100&limit=200",
+     "overrides": "with_sub",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "query",
+         "k"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/router-decorator-depends/?k=bar",
+     "overrides": "with_sub",
+     "status": 200,
+     "body": {
+      "in": "router-decorator-depends"
+     },
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "sec_overrides",
+   "steps": [
+    {
+     "op": "get",
+     "url": "/user",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "user": "john",
+      "scopes": [
+       "foo",
+       "bar"
+      ],
+      "data": [
+       1,
+       2,
+       3
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/user",
+     "overrides": "data",
+     "status": 200,
+     "body": {
+      "user": "john",
+      "scopes": [
+       "foo",
+       "bar"
+      ],
+      "data": [
+       3,
+       4,
+       5
+      ]
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/user",
+     "overrides": "security",
+     "status": 200,
+     "body": {
+      "user": "alice",
+      "scopes": [
+       "foo",
+       "bar"
+      ],
+      "data": [
+       1,
+       2,
+       3
+      ]
+     },
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "testing_dependencies",
+   "steps": [
+    {
+     "op": "get",
+     "url": "/items/",
+     "overrides": "override",
+     "status": 200,
+     "body": {
+      "message": "Hello Items!",
+      "params": {
+       "q": null,
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/items/?q=foo",
+     "overrides": "override",
+     "status": 200,
+     "body": {
+      "message": "Hello Items!",
+      "params": {
+       "q": "foo",
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/items/?q=foo&skip=100&limit=200",
+     "overrides": "override",
+     "status": 200,
+     "body": {
+      "message": "Hello Items!",
+      "params": {
+       "q": "foo",
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/users/",
+     "overrides": "override",
+     "status": 200,
+     "body": {
+      "message": "Hello Users!",
+      "params": {
+       "q": null,
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/users/?q=foo",
+     "overrides": "override",
+     "status": 200,
+     "body": {
+      "message": "Hello Users!",
+      "params": {
+       "q": "foo",
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/users/?q=foo&skip=100&limit=200",
+     "overrides": "override",
+     "status": 200,
+     "body": {
+      "message": "Hello Users!",
+      "params": {
+       "q": "foo",
+       "skip": 5,
+       "limit": 10
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/items/",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "message": "Hello Items!",
+      "params": {
+       "q": null,
+       "skip": 0,
+       "limit": 100
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/items/?q=foo",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "message": "Hello Items!",
+      "params": {
+       "q": "foo",
+       "skip": 0,
+       "limit": 100
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/items/?q=foo&skip=100&limit=200",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "message": "Hello Items!",
+      "params": {
+       "q": "foo",
+       "skip": 100,
+       "limit": 200
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/users/",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "message": "Hello Users!",
+      "params": {
+       "q": null,
+       "skip": 0,
+       "limit": 100
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/users/?q=foo",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "message": "Hello Users!",
+      "params": {
+       "q": "foo",
+       "skip": 0,
+       "limit": 100
+      }
+     },
+     "events": []
+    },
+    {
+     "op": "get",
+     "url": "/users/?q=foo&skip=100&limit=200",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "message": "Hello Users!",
+      "params": {
+       "q": "foo",
+       "skip": 100,
+       "limit": 200
+      }
+     },
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "scopes_once",
+   "steps": [
+    {
+     "op": "get",
+     "url": "/",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "db": "db"
+     },
+     "events": [
+      "get_db",
+      "get_user"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "scopes_sub",
+   "steps": [
+    {
+     "op": "get",
+     "url": "/",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "user_me": {
+       "user_me": "user_me_1",
+       "current_user": {
+        "user": "user_1",
+        "scopes": [
+         "me"
+        ],
+        "db_session": "db_session_1"
+       }
+      },
+      "user_items": {
+       "user_items": "user_items_1",
+       "user_me": {
+        "user_me": "user_me_2",
+        "current_user": {
+         "user": "user_2",
+         "scopes": [
+          "items",
+          "me"
+         ],
+         "db_session": "db_session_1"
+        }
+       }
+      }
+     },
+     "events": [
+      "get_db_session",
+      "get_current_user",
+      "get_user_me",
+      "get_current_user",
+      "get_user_me",
+      "get_user_items"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "scopes_dont_propagate",
+   "steps": [
+    {
+     "op": "get",
+     "url": "/scopes",
+     "overrides": null,
+     "status": 200,
+     "body": {
+      "dep1": [
+       "scope3",
+       "scope1"
+      ],
+      "dep2": [
+       "scope3",
+       "scope2"
+      ]
+     },
+     "events": []
+    }
+   ]
+  }
+ ]
+}

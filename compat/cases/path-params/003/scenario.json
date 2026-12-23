@@ -1,0 +1,10 @@
+{
+  "source": "path_params/tutorial003",
+  "description": "order matters: /users/me before /users/{user_id}",
+  "requests": [
+    {"name": "me", "method": "GET", "path": "/users/me"},
+    {"name": "other", "method": "GET", "path": "/users/rick"},
+    {"name": "empty", "method": "GET", "path": "/users/"},
+    {"name": "me-trailing-slash", "method": "GET", "path": "/users/me/"}
+  ]
+}

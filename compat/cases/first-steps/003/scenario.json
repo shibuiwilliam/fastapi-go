@@ -1,0 +1,9 @@
+{
+  "source": "first_steps/tutorial003",
+  "description": "First Steps with a sync (def) endpoint",
+  "requests": [
+    {"name": "root", "method": "GET", "path": "/"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/", "json": {"a":1}}
+  ]
+}

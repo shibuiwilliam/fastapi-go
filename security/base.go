@@ -2,7 +2,6 @@ package security
 
 import (
 	"net/http"
-	"reflect"
 	"strings"
 	"unicode"
 
@@ -135,11 +134,18 @@ func asciiLowerEqual(s, lower string) bool {
 	return true
 }
 
-// isNilConn reports whether conn is nil or holds a nil pointer.
+// isNilConn reports whether conn is nil or holds a nil *Request or *WebSocket, the two
+// implementations of the package fastapi. A type switch instead of reflection: this runs for
+// every request. A nil pointer of another implementation is not detected and panics at the
+// first method call, which the ServerError layer answers with 500: it fails closed.
 func isNilConn(conn fastapi.HTTPConnection) bool {
-	if conn == nil {
+	switch c := conn.(type) {
+	case nil:
 		return true
+	case *fastapi.Request:
+		return c == nil
+	case *fastapi.WebSocket:
+		return c == nil
 	}
-	rv := reflect.ValueOf(conn)
-	return rv.Kind() == reflect.Pointer && rv.IsNil()
+	return false
 }

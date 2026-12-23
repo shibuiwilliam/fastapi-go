@@ -17,7 +17,7 @@ import (
 // core/testdata/openapi_golden.json.gz (core/openapi_golden_test.go).
 func TestOpenAPIAgainstGolden(t *testing.T) {
 	ports := map[string]func() *fastapi.App{
-		"first-steps": func() *fastapi.App {
+		"first-steps/001": func() *fastapi.App {
 			app := fastapi.New()
 			fastapi.Get(app, "/", func(context.Context, struct{}) (any, error) {
 				return map[string]string{"message": "Hello World"}, nil

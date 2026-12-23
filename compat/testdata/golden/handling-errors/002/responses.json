@@ -1,0 +1,59 @@
+[
+  {
+    "name": "found",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "28"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item": "The Foo Wrestlers"
+      }
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "x-error": [
+        "There goes my error"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Item not found"
+      }
+    }
+  },
+  {
+    "name": "other-route-404",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  }
+]

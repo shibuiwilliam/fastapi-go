@@ -1,0 +1,10 @@
+{
+  "source": "query_params/tutorial005",
+  "description": "required query parameter needy",
+  "requests": [
+    {"name": "ok", "method": "GET", "path": "/items/foo?needy=very"},
+    {"name": "missing", "method": "GET", "path": "/items/foo"},
+    {"name": "empty", "method": "GET", "path": "/items/foo?needy="},
+    {"name": "wrong-name", "method": "GET", "path": "/items/foo?need=very"}
+  ]
+}

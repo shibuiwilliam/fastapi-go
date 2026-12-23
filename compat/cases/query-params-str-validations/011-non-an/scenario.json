@@ -1,0 +1,12 @@
+{
+  "source": "query_params_str_validations/tutorial011_non_an",
+  "description": "list[str] | None (without Annotated)",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/items/"},
+    {"name": "two", "method": "GET", "path": "/items/?q=foo&q=bar"},
+    {"name": "one", "method": "GET", "path": "/items/?q=foo"},
+    {"name": "empty-value", "method": "GET", "path": "/items/?q="},
+    {"name": "empty-and-value", "method": "GET", "path": "/items/?q=&q=a"},
+    {"name": "encoded", "method": "GET", "path": "/items/?q=a%20b&q=%2B"}
+  ]
+}

@@ -1,0 +1,4042 @@
+{
+ "python": "3.13.6",
+ "phrases": {
+  "100": "Continue",
+  "101": "Switching Protocols",
+  "102": "Processing",
+  "103": "Early Hints",
+  "200": "OK",
+  "201": "Created",
+  "202": "Accepted",
+  "203": "Non-Authoritative Information",
+  "204": "No Content",
+  "205": "Reset Content",
+  "206": "Partial Content",
+  "207": "Multi-Status",
+  "208": "Already Reported",
+  "226": "IM Used",
+  "300": "Multiple Choices",
+  "301": "Moved Permanently",
+  "302": "Found",
+  "303": "See Other",
+  "304": "Not Modified",
+  "305": "Use Proxy",
+  "307": "Temporary Redirect",
+  "308": "Permanent Redirect",
+  "400": "Bad Request",
+  "401": "Unauthorized",
+  "402": "Payment Required",
+  "403": "Forbidden",
+  "404": "Not Found",
+  "405": "Method Not Allowed",
+  "406": "Not Acceptable",
+  "407": "Proxy Authentication Required",
+  "408": "Request Timeout",
+  "409": "Conflict",
+  "410": "Gone",
+  "411": "Length Required",
+  "412": "Precondition Failed",
+  "413": "Content Too Large",
+  "414": "URI Too Long",
+  "415": "Unsupported Media Type",
+  "416": "Range Not Satisfiable",
+  "417": "Expectation Failed",
+  "418": "I'm a Teapot",
+  "421": "Misdirected Request",
+  "422": "Unprocessable Content",
+  "423": "Locked",
+  "424": "Failed Dependency",
+  "425": "Too Early",
+  "426": "Upgrade Required",
+  "428": "Precondition Required",
+  "429": "Too Many Requests",
+  "431": "Request Header Fields Too Large",
+  "451": "Unavailable For Legal Reasons",
+  "500": "Internal Server Error",
+  "501": "Not Implemented",
+  "502": "Bad Gateway",
+  "503": "Service Unavailable",
+  "504": "Gateway Timeout",
+  "505": "HTTP Version Not Supported",
+  "506": "Variant Also Negotiates",
+  "507": "Insufficient Storage",
+  "508": "Loop Detected",
+  "510": "Not Extended",
+  "511": "Network Authentication Required"
+ },
+ "cases": [
+  {
+   "name": "default plain",
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Started server process [%d]",
+     "args": [
+      4242
+     ],
+     "color_message": "Started server process [\u001b[36m%d\u001b[0m]"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Uvicorn running on %s://%s:%d (Press CTRL+C to quit)",
+     "args": [
+      "http",
+      "127.0.0.1",
+      8000
+     ],
+     "color_message": "Uvicorn running on \u001b[1m%s://%s:%d\u001b[0m (Press CTRL+C to quit)"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "Exceeded concurrency limit.",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "Exception in ASGI application\nboom",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "INFO:     127.0.0.1:5000 - \"GET / HTTP/1.1\" 200 OK\nINFO:     127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201 Created\nINFO:     [::1]:5002 - \"GET /old HTTP/1.0\" 301 Moved Permanently\nINFO:      - \"GET /missing HTTP/1.1\" 404 Not Found\nINFO:     10.0.0.1:80 - \"GET /boom HTTP/2\" 500 Internal Server Error\nINFO:     10.0.0.1:80 - \"GET /early HTTP/1.1\" 103 Early Hints\nINFO:     10.0.0.1:80 - \"GET /odd HTTP/1.1\" 599 \nINFO:     10.0.0.1:80 - \"GET /teapot HTTP/1.1\" 418 I'm a Teapot\nINFO:     10.0.0.1:80 - \"GET /big HTTP/1.1\" 413 Content Too Large\nINFO:     10.0.0.1:80 - \"GET /unp HTTP/1.1\" 422 Unprocessable Content\n",
+   "stderr": "INFO:     info i\nWARNING:  warning w\nERROR:    error e\nCRITICAL: critical c\nINFO:     Started server process [4242]\nINFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)\nWARNING:  Exceeded concurrency limit.\nERROR:    Exception in ASGI application\nboom\n"
+  },
+  {
+   "name": "default colors on",
+   "use_colors": true,
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Started server process [%d]",
+     "args": [
+      4242
+     ],
+     "color_message": "Started server process [\u001b[36m%d\u001b[0m]"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Uvicorn running on %s://%s:%d (Press CTRL+C to quit)",
+     "args": [
+      "http",
+      "127.0.0.1",
+      8000
+     ],
+     "color_message": "Uvicorn running on \u001b[1m%s://%s:%d\u001b[0m (Press CTRL+C to quit)"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "Exceeded concurrency limit.",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "Exception in ASGI application\nboom",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "\u001b[32mINFO\u001b[0m:     127.0.0.1:5000 - \"\u001b[1mGET / HTTP/1.1\u001b[0m\" \u001b[32m200 OK\u001b[0m\n\u001b[32mINFO\u001b[0m:     127.0.0.1:5001 - \"\u001b[1mPOST /items?q=1&r=%22x HTTP/1.1\u001b[0m\" \u001b[32m201 Created\u001b[0m\n\u001b[32mINFO\u001b[0m:     [::1]:5002 - \"\u001b[1mGET /old HTTP/1.0\u001b[0m\" \u001b[33m301 Moved Permanently\u001b[0m\n\u001b[32mINFO\u001b[0m:      - \"\u001b[1mGET /missing HTTP/1.1\u001b[0m\" \u001b[31m404 Not Found\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /boom HTTP/2\u001b[0m\" \u001b[91m500 Internal Server Error\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /early HTTP/1.1\u001b[0m\" \u001b[97m103 Early Hints\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /odd HTTP/1.1\u001b[0m\" \u001b[91m599 \u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /teapot HTTP/1.1\u001b[0m\" \u001b[31m418 I'm a Teapot\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /big HTTP/1.1\u001b[0m\" \u001b[31m413 Content Too Large\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /unp HTTP/1.1\u001b[0m\" \u001b[31m422 Unprocessable Content\u001b[0m\n",
+   "stderr": "\u001b[32mINFO\u001b[0m:     info i\n\u001b[33mWARNING\u001b[0m:  warning w\n\u001b[31mERROR\u001b[0m:    error e\n\u001b[91mCRITICAL\u001b[0m: critical c\n\u001b[32mINFO\u001b[0m:     Started server process [\u001b[36m4242\u001b[0m]\n\u001b[32mINFO\u001b[0m:     Uvicorn running on \u001b[1mhttp://127.0.0.1:8000\u001b[0m (Press CTRL+C to quit)\n\u001b[33mWARNING\u001b[0m:  Exceeded concurrency limit.\n\u001b[31mERROR\u001b[0m:    Exception in ASGI application\nboom\n"
+  },
+  {
+   "name": "default colors off explicit",
+   "use_colors": false,
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Started server process [%d]",
+     "args": [
+      4242
+     ],
+     "color_message": "Started server process [\u001b[36m%d\u001b[0m]"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Uvicorn running on %s://%s:%d (Press CTRL+C to quit)",
+     "args": [
+      "http",
+      "127.0.0.1",
+      8000
+     ],
+     "color_message": "Uvicorn running on \u001b[1m%s://%s:%d\u001b[0m (Press CTRL+C to quit)"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "Exceeded concurrency limit.",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "Exception in ASGI application\nboom",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "INFO:     127.0.0.1:5000 - \"GET / HTTP/1.1\" 200 OK\nINFO:     127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201 Created\nINFO:     [::1]:5002 - \"GET /old HTTP/1.0\" 301 Moved Permanently\nINFO:      - \"GET /missing HTTP/1.1\" 404 Not Found\nINFO:     10.0.0.1:80 - \"GET /boom HTTP/2\" 500 Internal Server Error\nINFO:     10.0.0.1:80 - \"GET /early HTTP/1.1\" 103 Early Hints\nINFO:     10.0.0.1:80 - \"GET /odd HTTP/1.1\" 599 \nINFO:     10.0.0.1:80 - \"GET /teapot HTTP/1.1\" 418 I'm a Teapot\nINFO:     10.0.0.1:80 - \"GET /big HTTP/1.1\" 413 Content Too Large\nINFO:     10.0.0.1:80 - \"GET /unp HTTP/1.1\" 422 Unprocessable Content\n",
+   "stderr": "INFO:     info i\nWARNING:  warning w\nERROR:    error e\nCRITICAL: critical c\nINFO:     Started server process [4242]\nINFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)\nWARNING:  Exceeded concurrency limit.\nERROR:    Exception in ASGI application\nboom\n"
+  },
+  {
+   "name": "default auto on a tty",
+   "tty": true,
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Started server process [%d]",
+     "args": [
+      4242
+     ],
+     "color_message": "Started server process [\u001b[36m%d\u001b[0m]"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Uvicorn running on %s://%s:%d (Press CTRL+C to quit)",
+     "args": [
+      "http",
+      "127.0.0.1",
+      8000
+     ],
+     "color_message": "Uvicorn running on \u001b[1m%s://%s:%d\u001b[0m (Press CTRL+C to quit)"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "Exceeded concurrency limit.",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "Exception in ASGI application\nboom",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "\u001b[32mINFO\u001b[0m:     127.0.0.1:5000 - \"\u001b[1mGET / HTTP/1.1\u001b[0m\" \u001b[32m200 OK\u001b[0m\n\u001b[32mINFO\u001b[0m:     127.0.0.1:5001 - \"\u001b[1mPOST /items?q=1&r=%22x HTTP/1.1\u001b[0m\" \u001b[32m201 Created\u001b[0m\n\u001b[32mINFO\u001b[0m:     [::1]:5002 - \"\u001b[1mGET /old HTTP/1.0\u001b[0m\" \u001b[33m301 Moved Permanently\u001b[0m\n\u001b[32mINFO\u001b[0m:      - \"\u001b[1mGET /missing HTTP/1.1\u001b[0m\" \u001b[31m404 Not Found\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /boom HTTP/2\u001b[0m\" \u001b[91m500 Internal Server Error\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /early HTTP/1.1\u001b[0m\" \u001b[97m103 Early Hints\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /odd HTTP/1.1\u001b[0m\" \u001b[91m599 \u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /teapot HTTP/1.1\u001b[0m\" \u001b[31m418 I'm a Teapot\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /big HTTP/1.1\u001b[0m\" \u001b[31m413 Content Too Large\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /unp HTTP/1.1\u001b[0m\" \u001b[31m422 Unprocessable Content\u001b[0m\n",
+   "stderr": "\u001b[32mINFO\u001b[0m:     info i\n\u001b[33mWARNING\u001b[0m:  warning w\n\u001b[31mERROR\u001b[0m:    error e\n\u001b[91mCRITICAL\u001b[0m: critical c\n\u001b[32mINFO\u001b[0m:     Started server process [\u001b[36m4242\u001b[0m]\n\u001b[32mINFO\u001b[0m:     Uvicorn running on \u001b[1mhttp://127.0.0.1:8000\u001b[0m (Press CTRL+C to quit)\n\u001b[33mWARNING\u001b[0m:  Exceeded concurrency limit.\n\u001b[31mERROR\u001b[0m:    Exception in ASGI application\nboom\n"
+  },
+  {
+   "name": "default auto not a tty",
+   "tty": false,
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Started server process [%d]",
+     "args": [
+      4242
+     ],
+     "color_message": "Started server process [\u001b[36m%d\u001b[0m]"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Uvicorn running on %s://%s:%d (Press CTRL+C to quit)",
+     "args": [
+      "http",
+      "127.0.0.1",
+      8000
+     ],
+     "color_message": "Uvicorn running on \u001b[1m%s://%s:%d\u001b[0m (Press CTRL+C to quit)"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "Exceeded concurrency limit.",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "Exception in ASGI application\nboom",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "INFO:     127.0.0.1:5000 - \"GET / HTTP/1.1\" 200 OK\nINFO:     127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201 Created\nINFO:     [::1]:5002 - \"GET /old HTTP/1.0\" 301 Moved Permanently\nINFO:      - \"GET /missing HTTP/1.1\" 404 Not Found\nINFO:     10.0.0.1:80 - \"GET /boom HTTP/2\" 500 Internal Server Error\nINFO:     10.0.0.1:80 - \"GET /early HTTP/1.1\" 103 Early Hints\nINFO:     10.0.0.1:80 - \"GET /odd HTTP/1.1\" 599 \nINFO:     10.0.0.1:80 - \"GET /teapot HTTP/1.1\" 418 I'm a Teapot\nINFO:     10.0.0.1:80 - \"GET /big HTTP/1.1\" 413 Content Too Large\nINFO:     10.0.0.1:80 - \"GET /unp HTTP/1.1\" 422 Unprocessable Content\n",
+   "stderr": "INFO:     info i\nWARNING:  warning w\nERROR:    error e\nCRITICAL: critical c\nINFO:     Started server process [4242]\nINFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)\nWARNING:  Exceeded concurrency limit.\nERROR:    Exception in ASGI application\nboom\n"
+  },
+  {
+   "name": "level trace",
+   "log_level": "trace",
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "INFO:     127.0.0.1:5000 - \"GET / HTTP/1.1\" 200 OK\nINFO:     127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201 Created\nINFO:     [::1]:5002 - \"GET /old HTTP/1.0\" 301 Moved Permanently\nINFO:      - \"GET /missing HTTP/1.1\" 404 Not Found\nINFO:     10.0.0.1:80 - \"GET /boom HTTP/2\" 500 Internal Server Error\nINFO:     10.0.0.1:80 - \"GET /early HTTP/1.1\" 103 Early Hints\nINFO:     10.0.0.1:80 - \"GET /odd HTTP/1.1\" 599 \nINFO:     10.0.0.1:80 - \"GET /teapot HTTP/1.1\" 418 I'm a Teapot\nINFO:     10.0.0.1:80 - \"GET /big HTTP/1.1\" 413 Content Too Large\nINFO:     10.0.0.1:80 - \"GET /unp HTTP/1.1\" 422 Unprocessable Content\n",
+   "stderr": "TRACE:    trace t\nDEBUG:    debug d\nINFO:     info i\nWARNING:  warning w\nERROR:    error e\nCRITICAL: critical c\n"
+  },
+  {
+   "name": "level debug",
+   "log_level": "debug",
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "INFO:     127.0.0.1:5000 - \"GET / HTTP/1.1\" 200 OK\nINFO:     127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201 Created\nINFO:     [::1]:5002 - \"GET /old HTTP/1.0\" 301 Moved Permanently\nINFO:      - \"GET /missing HTTP/1.1\" 404 Not Found\nINFO:     10.0.0.1:80 - \"GET /boom HTTP/2\" 500 Internal Server Error\nINFO:     10.0.0.1:80 - \"GET /early HTTP/1.1\" 103 Early Hints\nINFO:     10.0.0.1:80 - \"GET /odd HTTP/1.1\" 599 \nINFO:     10.0.0.1:80 - \"GET /teapot HTTP/1.1\" 418 I'm a Teapot\nINFO:     10.0.0.1:80 - \"GET /big HTTP/1.1\" 413 Content Too Large\nINFO:     10.0.0.1:80 - \"GET /unp HTTP/1.1\" 422 Unprocessable Content\n",
+   "stderr": "DEBUG:    debug d\nINFO:     info i\nWARNING:  warning w\nERROR:    error e\nCRITICAL: critical c\n"
+  },
+  {
+   "name": "level warning",
+   "log_level": "warning",
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "WARNING:  warning w\nERROR:    error e\nCRITICAL: critical c\n"
+  },
+  {
+   "name": "level error",
+   "log_level": "error",
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "ERROR:    error e\nCRITICAL: critical c\n"
+  },
+  {
+   "name": "level critical",
+   "log_level": "critical",
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "CRITICAL: critical c\n"
+  },
+  {
+   "name": "no access log",
+   "access_log": false,
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "INFO:     info i\nWARNING:  warning w\n"
+  },
+  {
+   "name": "no access log colors",
+   "access_log": false,
+   "use_colors": true,
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "\u001b[32mINFO\u001b[0m:     info i\n\u001b[33mWARNING\u001b[0m:  warning w\n"
+  },
+  {
+   "name": "json: the default config as a file ignores --use-colors",
+   "use_colors": true,
+   "log_config": {
+    "version": 1,
+    "disable_existing_loggers": false,
+    "formatters": {
+     "default": {
+      "()": "uvicorn.logging.DefaultFormatter",
+      "fmt": "%(levelprefix)s %(message)s",
+      "use_colors": null
+     },
+     "access": {
+      "()": "uvicorn.logging.AccessFormatter",
+      "fmt": "%(levelprefix)s %(client_addr)s - \"%(request_line)s\" %(status_code)s"
+     }
+    },
+    "handlers": {
+     "default": {
+      "formatter": "default",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     },
+     "access": {
+      "formatter": "access",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stdout"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "default"
+      ],
+      "level": "INFO",
+      "propagate": false
+     },
+     "uvicorn.error": {
+      "level": "INFO"
+     },
+     "uvicorn.access": {
+      "handlers": [
+       "access"
+      ],
+      "level": "INFO",
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Started server process [%d]",
+     "args": [
+      4242
+     ],
+     "color_message": "Started server process [\u001b[36m%d\u001b[0m]"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Uvicorn running on %s://%s:%d (Press CTRL+C to quit)",
+     "args": [
+      "http",
+      "127.0.0.1",
+      8000
+     ],
+     "color_message": "Uvicorn running on \u001b[1m%s://%s:%d\u001b[0m (Press CTRL+C to quit)"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "Exceeded concurrency limit.",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "Exception in ASGI application\nboom",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "INFO:     127.0.0.1:5000 - \"GET / HTTP/1.1\" 200 OK\nINFO:     127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201 Created\nINFO:     [::1]:5002 - \"GET /old HTTP/1.0\" 301 Moved Permanently\nINFO:      - \"GET /missing HTTP/1.1\" 404 Not Found\nINFO:     10.0.0.1:80 - \"GET /boom HTTP/2\" 500 Internal Server Error\nINFO:     10.0.0.1:80 - \"GET /early HTTP/1.1\" 103 Early Hints\nINFO:     10.0.0.1:80 - \"GET /odd HTTP/1.1\" 599 \nINFO:     10.0.0.1:80 - \"GET /teapot HTTP/1.1\" 418 I'm a Teapot\nINFO:     10.0.0.1:80 - \"GET /big HTTP/1.1\" 413 Content Too Large\nINFO:     10.0.0.1:80 - \"GET /unp HTTP/1.1\" 422 Unprocessable Content\n",
+   "stderr": "INFO:     info i\nWARNING:  warning w\nERROR:    error e\nCRITICAL: critical c\nINFO:     Started server process [4242]\nINFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)\nWARNING:  Exceeded concurrency limit.\nERROR:    Exception in ASGI application\nboom\n"
+  },
+  {
+   "name": "json: file with use_colors true in the formatters",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "default": {
+      "()": "uvicorn.logging.DefaultFormatter",
+      "fmt": "%(levelprefix)s %(message)s",
+      "use_colors": true
+     },
+     "access": {
+      "()": "uvicorn.logging.AccessFormatter",
+      "use_colors": true,
+      "fmt": "%(levelprefix)s %(client_addr)s - \"%(request_line)s\" %(status_code)s"
+     }
+    },
+    "handlers": {
+     "default": {
+      "formatter": "default",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     },
+     "access": {
+      "formatter": "access",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stdout"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "default"
+      ],
+      "level": "DEBUG",
+      "propagate": false
+     },
+     "uvicorn.access": {
+      "handlers": [
+       "access"
+      ],
+      "level": "INFO",
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Started server process [%d]",
+     "args": [
+      4242
+     ],
+     "color_message": "Started server process [\u001b[36m%d\u001b[0m]"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Uvicorn running on %s://%s:%d (Press CTRL+C to quit)",
+     "args": [
+      "http",
+      "127.0.0.1",
+      8000
+     ],
+     "color_message": "Uvicorn running on \u001b[1m%s://%s:%d\u001b[0m (Press CTRL+C to quit)"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "Exceeded concurrency limit.",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "Exception in ASGI application\nboom",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "\u001b[32mINFO\u001b[0m:     127.0.0.1:5000 - \"\u001b[1mGET / HTTP/1.1\u001b[0m\" \u001b[32m200 OK\u001b[0m\n\u001b[32mINFO\u001b[0m:     127.0.0.1:5001 - \"\u001b[1mPOST /items?q=1&r=%22x HTTP/1.1\u001b[0m\" \u001b[32m201 Created\u001b[0m\n\u001b[32mINFO\u001b[0m:     [::1]:5002 - \"\u001b[1mGET /old HTTP/1.0\u001b[0m\" \u001b[33m301 Moved Permanently\u001b[0m\n\u001b[32mINFO\u001b[0m:      - \"\u001b[1mGET /missing HTTP/1.1\u001b[0m\" \u001b[31m404 Not Found\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /boom HTTP/2\u001b[0m\" \u001b[91m500 Internal Server Error\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /early HTTP/1.1\u001b[0m\" \u001b[97m103 Early Hints\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /odd HTTP/1.1\u001b[0m\" \u001b[91m599 \u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /teapot HTTP/1.1\u001b[0m\" \u001b[31m418 I'm a Teapot\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /big HTTP/1.1\u001b[0m\" \u001b[31m413 Content Too Large\u001b[0m\n\u001b[32mINFO\u001b[0m:     10.0.0.1:80 - \"\u001b[1mGET /unp HTTP/1.1\u001b[0m\" \u001b[31m422 Unprocessable Content\u001b[0m\n",
+   "stderr": "\u001b[36mDEBUG\u001b[0m:    debug d\n\u001b[32mINFO\u001b[0m:     info i\n\u001b[33mWARNING\u001b[0m:  warning w\n\u001b[31mERROR\u001b[0m:    error e\n\u001b[91mCRITICAL\u001b[0m: critical c\n\u001b[32mINFO\u001b[0m:     Started server process [\u001b[36m4242\u001b[0m]\n\u001b[32mINFO\u001b[0m:     Uvicorn running on \u001b[1mhttp://127.0.0.1:8000\u001b[0m (Press CTRL+C to quit)\n\u001b[33mWARNING\u001b[0m:  Exceeded concurrency limit.\n\u001b[31mERROR\u001b[0m:    Exception in ASGI application\nboom\n"
+  },
+  {
+   "name": "json: plain Formatter with asctime on one stream",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(asctime)s %(levelname)-8s %(name)s: %(message)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "console"
+      ],
+      "level": "DEBUG",
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Started server process [%d]",
+     "args": [
+      4242
+     ],
+     "color_message": "Started server process [\u001b[36m%d\u001b[0m]"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "Uvicorn running on %s://%s:%d (Press CTRL+C to quit)",
+     "args": [
+      "http",
+      "127.0.0.1",
+      8000
+     ],
+     "color_message": "Uvicorn running on \u001b[1m%s://%s:%d\u001b[0m (Press CTRL+C to quit)"
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "Exceeded concurrency limit.",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "Exception in ASGI application\nboom",
+     "args": []
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/boom",
+      "2",
+      500
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/early",
+      "1.1",
+      103
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/odd",
+      "1.1",
+      599
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/teapot",
+      "1.1",
+      418
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/big",
+      "1.1",
+      413
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "10.0.0.1:80",
+      "GET",
+      "/unp",
+      "1.1",
+      422
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "2026-12-23 10:11:12,345 DEBUG    uvicorn.error: debug d\n2026-12-23 10:11:12,345 INFO     uvicorn.error: info i\n2026-12-23 10:11:12,345 WARNING  uvicorn.error: warning w\n2026-12-23 10:11:12,345 ERROR    uvicorn.error: error e\n2026-12-23 10:11:12,345 CRITICAL uvicorn.error: critical c\n2026-12-23 10:11:12,345 INFO     uvicorn.error: Started server process [4242]\n2026-12-23 10:11:12,345 INFO     uvicorn.error: Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)\n2026-12-23 10:11:12,345 WARNING  uvicorn.error: Exceeded concurrency limit.\n2026-12-23 10:11:12,345 ERROR    uvicorn.error: Exception in ASGI application\nboom\n2026-12-23 10:11:12,345 INFO     uvicorn.access: 127.0.0.1:5000 - \"GET / HTTP/1.1\" 200\n2026-12-23 10:11:12,345 INFO     uvicorn.access: 127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201\n2026-12-23 10:11:12,345 INFO     uvicorn.access: [::1]:5002 - \"GET /old HTTP/1.0\" 301\n2026-12-23 10:11:12,345 INFO     uvicorn.access:  - \"GET /missing HTTP/1.1\" 404\n2026-12-23 10:11:12,345 INFO     uvicorn.access: 10.0.0.1:80 - \"GET /boom HTTP/2\" 500\n2026-12-23 10:11:12,345 INFO     uvicorn.access: 10.0.0.1:80 - \"GET /early HTTP/1.1\" 103\n2026-12-23 10:11:12,345 INFO     uvicorn.access: 10.0.0.1:80 - \"GET /odd HTTP/1.1\" 599\n2026-12-23 10:11:12,345 INFO     uvicorn.access: 10.0.0.1:80 - \"GET /teapot HTTP/1.1\" 418\n2026-12-23 10:11:12,345 INFO     uvicorn.access: 10.0.0.1:80 - \"GET /big HTTP/1.1\" 413\n2026-12-23 10:11:12,345 INFO     uvicorn.access: 10.0.0.1:80 - \"GET /unp HTTP/1.1\" 422\n"
+  },
+  {
+   "name": "json: datefmt",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "[%(asctime)s] %(levelno)d %(message)s",
+      "datefmt": "%d/%b/%Y:%H:%M:%S"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "console"
+      ],
+      "level": "INFO",
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "[23/Dec/2026:10:11:12] 20 info i\n[23/Dec/2026:10:11:12] 30 warning w\n[23/Dec/2026:10:11:12] 40 error e\n[23/Dec/2026:10:11:12] 50 critical c\n[23/Dec/2026:10:11:12] 20 127.0.0.1:5000 - \"GET / HTTP/1.1\" 200\n[23/Dec/2026:10:11:12] 20 127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201\n"
+  },
+  {
+   "name": "json: root handler only, uvicorn.error is disabled by default",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(name)s|%(levelname)s|%(message)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stdout"
+     }
+    },
+    "loggers": {},
+    "root": {
+     "level": "INFO",
+     "handlers": [
+      "console"
+     ]
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    }
+   ],
+   "stdout": "uvicorn.access|INFO|127.0.0.1:5000 - \"GET / HTTP/1.1\" 200\nuvicorn.access|INFO|127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201\n",
+   "stderr": ""
+  },
+  {
+   "name": "json: root handler only, existing loggers kept, uvicorn loggers inherit",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(name)s|%(levelname)s|%(message)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stdout"
+     }
+    },
+    "loggers": {},
+    "root": {
+     "level": "INFO",
+     "handlers": [
+      "console"
+     ]
+    },
+    "disable_existing_loggers": false
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    }
+   ],
+   "stdout": "uvicorn.error|INFO|info i\nuvicorn.error|WARNING|warning w\nuvicorn.error|ERROR|error e\nuvicorn.error|CRITICAL|critical c\nuvicorn.access|INFO|127.0.0.1:5000 - \"GET / HTTP/1.1\" 200\nuvicorn.access|INFO|127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201\n",
+   "stderr": ""
+  },
+  {
+   "name": "json: root without a level is WARNING",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(levelname)s|%(message)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stdout"
+     }
+    },
+    "loggers": {},
+    "root": {
+     "handlers": [
+      "console"
+     ]
+    },
+    "disable_existing_loggers": false
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    }
+   ],
+   "stdout": "WARNING|warning w\nERROR|error e\nCRITICAL|critical c\n",
+   "stderr": ""
+  },
+  {
+   "name": "json: no handler anywhere uses the last resort",
+   "log_config": {
+    "version": 1,
+    "disable_existing_loggers": false
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "warning w\nerror e\ncritical c\n"
+  },
+  {
+   "name": "json: naming uvicorn keeps uvicorn.error enabled",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(name)s|%(message)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "console"
+      ],
+      "level": "INFO"
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "uvicorn.error|info i\nuvicorn.error|warning w\nuvicorn.access|127.0.0.1:5000 - \"GET / HTTP/1.1\" 200\n"
+  },
+  {
+   "name": "json: naming only uvicorn.access disables uvicorn.error",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(name)s|%(message)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     }
+    },
+    "loggers": {
+     "uvicorn.access": {
+      "handlers": [
+       "console"
+      ],
+      "level": "INFO",
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "uvicorn.access|127.0.0.1:5000 - \"GET / HTTP/1.1\" 200\n"
+  },
+  {
+   "name": "json: handler level filters",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(levelname)s %(message)s"
+     }
+    },
+    "handlers": {
+     "quiet": {
+      "formatter": "std",
+      "level": "ERROR",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     },
+     "loud": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stdout"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "quiet",
+       "loud"
+      ],
+      "level": "DEBUG",
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    }
+   ],
+   "stdout": "DEBUG debug d\nINFO info i\nWARNING warning w\nERROR error e\nCRITICAL critical c\n",
+   "stderr": "ERROR error e\nCRITICAL critical c\n"
+  },
+  {
+   "name": "json: propagate to uvicorn from the access logger",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(name)s %(message)s"
+     }
+    },
+    "handlers": {
+     "a": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     },
+     "b": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stdout"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "a"
+      ],
+      "level": "INFO",
+      "propagate": false
+     },
+     "uvicorn.access": {
+      "handlers": [
+       "b"
+      ],
+      "level": "INFO",
+      "propagate": true
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    }
+   ],
+   "stdout": "uvicorn.access 127.0.0.1:5000 - \"GET / HTTP/1.1\" 200\nuvicorn.access 127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201\n",
+   "stderr": "uvicorn.error info i\nuvicorn.access 127.0.0.1:5000 - \"GET / HTTP/1.1\" 200\nuvicorn.access 127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201\n"
+  },
+  {
+   "name": "json: access formatter on a propagated access record",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "acc": {
+      "()": "uvicorn.logging.AccessFormatter",
+      "use_colors": false,
+      "fmt": "%(levelprefix)s %(client_addr)s - \"%(request_line)s\" %(status_code)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "acc",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "console"
+      ],
+      "level": "INFO",
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "INFO:     127.0.0.1:5000 - \"GET / HTTP/1.1\" 200 OK\nINFO:     127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201 Created\n"
+  },
+  {
+   "name": "json: plain formatter sees the access message",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(levelname)s %(message)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stdout"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "console"
+      ],
+      "level": "INFO",
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "[::1]:5002",
+      "GET",
+      "/old",
+      "1.0",
+      301
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "",
+      "GET",
+      "/missing",
+      "1.1",
+      404
+     ]
+    }
+   ],
+   "stdout": "INFO 127.0.0.1:5000 - \"GET / HTTP/1.1\" 200\nINFO 127.0.0.1:5001 - \"POST /items?q=1&r=%22x HTTP/1.1\" 201\nINFO [::1]:5002 - \"GET /old HTTP/1.0\" 301\nINFO  - \"GET /missing HTTP/1.1\" 404\n",
+   "stderr": ""
+  },
+  {
+   "name": "json: log level flag overrides the file and no-access-log empties the access handlers",
+   "log_level": "error",
+   "access_log": false,
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(levelname)s %(message)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "console"
+      ],
+      "level": "DEBUG",
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5000",
+      "GET",
+      "/",
+      "1.1",
+      200
+     ]
+    },
+    {
+     "logger": "uvicorn.access",
+     "level": 20,
+     "access": [
+      "127.0.0.1:5001",
+      "POST",
+      "/items?q=1&r=%22x",
+      "1.1",
+      201
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "ERROR error e\nCRITICAL critical c\n"
+  },
+  {
+   "name": "json: format width flags",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(levelname)-10s|%(levelname)10s|%(levelno)03d|%(name)-15s|%% %(message)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "console"
+      ],
+      "level": "DEBUG",
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "DEBUG     |     DEBUG|010|uvicorn.error  |% debug d\nINFO      |      INFO|020|uvicorn.error  |% info i\nWARNING   |   WARNING|030|uvicorn.error  |% warning w\n"
+  },
+  {
+   "name": "json: level given as a number",
+   "log_config": {
+    "version": 1,
+    "formatters": {
+     "std": {
+      "format": "%(levelname)s %(message)s"
+     }
+    },
+    "handlers": {
+     "console": {
+      "formatter": "std",
+      "level": 30,
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stderr"
+     }
+    },
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "console"
+      ],
+      "level": 10,
+      "propagate": false
+     }
+    }
+   },
+   "calls": [
+    {
+     "logger": "uvicorn.error",
+     "level": 5,
+     "msg": "trace %s",
+     "args": [
+      "t"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 10,
+     "msg": "debug %s",
+     "args": [
+      "d"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 20,
+     "msg": "info %s",
+     "args": [
+      "i"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 30,
+     "msg": "warning %s",
+     "args": [
+      "w"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 40,
+     "msg": "error %s",
+     "args": [
+      "e"
+     ]
+    },
+    {
+     "logger": "uvicorn.error",
+     "level": 50,
+     "msg": "critical %s",
+     "args": [
+      "c"
+     ]
+    }
+   ],
+   "stdout": "",
+   "stderr": "WARNING warning w\nERROR error e\nCRITICAL critical c\n"
+  }
+ ],
+ "bad": [
+  {
+   "name": "missing version",
+   "log_config": {
+    "handlers": {}
+   },
+   "python_error": "ValueError"
+  },
+  {
+   "name": "version 2",
+   "log_config": {
+    "version": 2
+   },
+   "python_error": "ValueError"
+  },
+  {
+   "name": "unknown handler in a logger",
+   "log_config": {
+    "version": 1,
+    "loggers": {
+     "uvicorn": {
+      "handlers": [
+       "nope"
+      ]
+     }
+    }
+   },
+   "python_error": "ValueError"
+  },
+  {
+   "name": "unknown formatter in a handler",
+   "log_config": {
+    "version": 1,
+    "handlers": {
+     "h": {
+      "class": "logging.StreamHandler",
+      "formatter": "nope"
+     }
+    }
+   },
+   "python_error": "ValueError"
+  },
+  {
+   "name": "bad level name",
+   "log_config": {
+    "version": 1,
+    "loggers": {
+     "uvicorn": {
+      "level": "LOUD"
+     }
+    }
+   },
+   "python_error": "ValueError"
+  },
+  {
+   "name": "handler without a class",
+   "log_config": {
+    "version": 1,
+    "handlers": {
+     "h": {}
+    }
+   },
+   "python_error": "ValueError"
+  },
+  {
+   "name": "not an object",
+   "log_config": [
+    1,
+    2
+   ],
+   "python_error": "TypeError"
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+{
+  "source": "header_params/tutorial003",
+  "description": "list header (X-Token)",
+  "requests": [
+    {"name": "none", "method": "GET", "path": "/items/"},
+    {"name": "one", "method": "GET", "path": "/items/", "headers": {"X-Token": "foo"}},
+    {"name": "two", "method": "GET", "path": "/items/", "headers": {"X-Token": ["foo", "bar"]}},
+    {"name": "comma", "method": "GET", "path": "/items/", "headers": {"X-Token": "foo, bar"}},
+    {"name": "three", "method": "GET", "path": "/items/", "headers": {"x-token": ["a", "b", "c"]}},
+    {"name": "empty", "method": "GET", "path": "/items/", "headers": {"X-Token": ""}}
+  ]
+}

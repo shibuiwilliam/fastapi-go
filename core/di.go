@@ -100,6 +100,14 @@ func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...di.Provide
 // override (In is not a struct, T cannot be provided) panics, because an
 // override is set by test code, after the definitions were checked.
 //
+// A lifespan-scoped dependency (ScopeLifespan) is resolved once, by Startup, with the
+// overrides of that moment: set its Override before Startup (fastapitest.New starts the
+// app, so override before creating the client). An override that is set or cleared after
+// Startup, for a dependency that Startup resolved, makes the requests that use it fail
+// with a server error; FastAPI keeps serving the value resolved at startup. An override
+// of a lifespan dependency that has no scope of its own takes the scope of the provider it
+// replaces. A change made while a request runs applies from the next request.
+//
 // Overrides are for tests: they replace a provider (or a struct dependency) that
 // the app registers for real. Do not rely on an override to satisfy a type that
 // has no provider: Build accepts it, since it sees the override, but the type is

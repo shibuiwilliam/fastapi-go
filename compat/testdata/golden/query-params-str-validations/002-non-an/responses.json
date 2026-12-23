@@ -1,0 +1,218 @@
+[
+  {
+    "name": "no-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "47"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "59"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ],
+        "q": "query"
+      }
+    }
+  },
+  {
+    "name": "empty-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "47"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "q-unicode",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "60"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ],
+        "q": "ééé"
+      }
+    }
+  },
+  {
+    "name": "q-50",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ],
+        "q": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+      }
+    }
+  },
+  {
+    "name": "q-51",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "194"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_too_long",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "String should have at most 50 characters",
+            "input": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+            "ctx": {
+              "max_length": 50
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "q-50-multibyte",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "154"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ],
+        "q": "éééééééééééééééééééééééééééééééééééééééééééééééééé"
+      }
+    }
+  },
+  {
+    "name": "q-51-multibyte",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "245"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_too_long",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "String should have at most 50 characters",
+            "input": "ééééééééééééééééééééééééééééééééééééééééééééééééééé",
+            "ctx": {
+              "max_length": 50
+            }
+          }
+        ]
+      }
+    }
+  }
+]

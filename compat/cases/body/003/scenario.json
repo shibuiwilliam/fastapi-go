@@ -1,0 +1,12 @@
+{
+  "source": "body/tutorial003",
+  "description": "path parameter and request body",
+  "requests": [
+    {"name": "all", "method": "PUT", "path": "/items/123", "json": {"name":"Foo","price":50.1,"description":"Some Foo","tax":0.3}},
+    {"name": "only-required", "method": "PUT", "path": "/items/123", "json": {"name":"Foo","price":50.1}},
+    {"name": "empty-body", "method": "PUT", "path": "/items/123", "json": {}},
+    {"name": "no-body", "method": "PUT", "path": "/items/123"},
+    {"name": "bad-id", "method": "PUT", "path": "/items/abc", "json": {"name":"Foo","price":50.1}},
+    {"name": "bad-id-and-body", "method": "PUT", "path": "/items/abc", "json": {}}
+  ]
+}

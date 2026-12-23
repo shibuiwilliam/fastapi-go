@@ -1,0 +1,10 @@
+{
+  "source": "query_params/tutorial002",
+  "description": "optional q",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/items/foo"},
+    {"name": "q", "method": "GET", "path": "/items/foo?q=bar"},
+    {"name": "empty-q", "method": "GET", "path": "/items/foo?q="},
+    {"name": "q-unicode", "method": "GET", "path": "/items/foo?q=%C3%A9"}
+  ]
+}

@@ -22,6 +22,12 @@ type DependencySpec struct {
 	Scope Scope
 	// UseCache is the value set with [UseCache]; nil when not set.
 	UseCache *bool
+	// MaxConcurrency is the limit set with [DepMaxConcurrency]; MaxConcurrencySet
+	// tells 0 (an error) from no option. Limit identifies the declaration (the same
+	// for every copy of the Dependency), nil when there is no limit.
+	MaxConcurrency    int
+	MaxConcurrencySet bool
+	Limit             any
 }
 
 // SpecOf returns what d was created with ([Dep], [Security] and their
@@ -31,7 +37,14 @@ type DependencySpec struct {
 //
 //fastapi:internal
 func SpecOf(d Dependency) DependencySpec {
-	return DependencySpec{Type: d.typ, Scopes: d.scopes, Scope: d.cfg.scope, UseCache: d.cfg.useCache}
+	spec := DependencySpec{
+		Type: d.typ, Scopes: d.scopes, Scope: d.cfg.scope, UseCache: d.cfg.useCache,
+		MaxConcurrency: d.cfg.maxConc, MaxConcurrencySet: d.cfg.maxConcSet,
+	}
+	if d.cfg.limit != nil {
+		spec.Limit = d.cfg.limit
+	}
+	return spec
 }
 
 // ProvideConfig is the result of applying [ProvideOption] values, as

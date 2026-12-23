@@ -1,0 +1,116 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "13"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 1
+      }
+    }
+  },
+  {
+    "name": "418",
+    "status": 418,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Nope! I don't like 3."
+    }
+  },
+  {
+    "name": "not-int",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "123"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Validation errors:\nField: ('path', 'item_id'), Error: Input should be a valid integer, unable to parse string as an integer"
+    }
+  },
+  {
+    "name": "float",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "123"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Validation errors:\nField: ('path', 'item_id'), Error: Input should be a valid integer, unable to parse string as an integer"
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "9"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Not Found"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "content-length": [
+        "18"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Method Not Allowed"
+    }
+  },
+  {
+    "name": "not-found-trailing",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "9"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Not Found"
+    }
+  }
+]

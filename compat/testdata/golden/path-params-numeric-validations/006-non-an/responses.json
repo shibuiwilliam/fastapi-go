@@ -1,0 +1,400 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "34"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "q": "foo",
+        "size": 5.0
+      }
+    }
+  },
+  {
+    "name": "size-float",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "34"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "q": "foo",
+        "size": 0.5
+      }
+    }
+  },
+  {
+    "name": "zero-id",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "34"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 0,
+        "q": "foo",
+        "size": 1.0
+      }
+    }
+  },
+  {
+    "name": "negative-id",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "146"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "greater_than_equal",
+            "loc": [
+              "path",
+              "item_id"
+            ],
+            "msg": "Input should be greater than or equal to 0",
+            "input": "-1",
+            "ctx": {
+              "ge": 0
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "id-1001",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "148"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "less_than_equal",
+            "loc": [
+              "path",
+              "item_id"
+            ],
+            "msg": "Input should be less than or equal to 1000",
+            "input": "1001",
+            "ctx": {
+              "le": 1000
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "size-0",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "129"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "greater_than",
+            "loc": [
+              "query",
+              "size"
+            ],
+            "msg": "Input should be greater than 0",
+            "input": "0.0",
+            "ctx": {
+              "gt": 0.0
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "size-too-large",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "128"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "less_than",
+            "loc": [
+              "query",
+              "size"
+            ],
+            "msg": "Input should be less than 10.5",
+            "input": "10.5",
+            "ctx": {
+              "lt": 10.5
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "size-edge",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "44"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 1,
+        "q": "somequery",
+        "size": 10.4999
+      }
+    }
+  },
+  {
+    "name": "size-missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "90"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "size"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "size-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "149"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "float_parsing",
+            "loc": [
+              "query",
+              "size"
+            ],
+            "msg": "Input should be a valid number, unable to parse string as a number",
+            "input": "big"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing-all",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "165"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "size"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "size-int",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "32"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 1,
+        "q": "a",
+        "size": 3.0
+      }
+    }
+  },
+  {
+    "name": "size-nan",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "127"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "less_than",
+            "loc": [
+              "query",
+              "size"
+            ],
+            "msg": "Input should be less than 10.5",
+            "input": "nan",
+            "ctx": {
+              "lt": 10.5
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "size-inf",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "127"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "less_than",
+            "loc": [
+              "query",
+              "size"
+            ],
+            "msg": "Input should be less than 10.5",
+            "input": "inf",
+            "ctx": {
+              "lt": 10.5
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "24"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 1,
+        "size": 3.0
+      }
+    }
+  }
+]

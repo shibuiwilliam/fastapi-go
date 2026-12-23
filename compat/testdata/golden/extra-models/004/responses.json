@@ -1,0 +1,63 @@
+[
+  {
+    "name": "items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "101"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "name": "Foo",
+          "description": "There comes my hero"
+        },
+        {
+          "name": "Red",
+          "description": "It's my aeroplane"
+        }
+      ]
+    }
+  },
+  {
+    "name": "redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/items/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

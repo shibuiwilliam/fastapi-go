@@ -88,6 +88,17 @@ func DepScope(s Scope) DepOption {
 	return di.DepScope(s)
 }
 
+// DepMaxConcurrency limits the concurrent executions of the dependency through this
+// declaration (FastAPI: Depends(f, max_concurrency=n) in dependencies=[...]). Every
+// request that uses this Dependency value, in any route it is given to, shares one limit;
+// another Dep[T](DepMaxConcurrency(n)) call is another declaration with a limit of its
+// own, as another Depends() is in FastAPI. The struct tag equivalent is
+// `depends:"max_concurrency=N"`. n must be at least 1. A declaration limit cannot be
+// combined with ScopeLifespan: give the provider MaxConcurrency instead.
+func DepMaxConcurrency(n int) DepOption {
+	return di.DepMaxConcurrency(n)
+}
+
 // SecurityScopes is injected into fields of this type (FastAPI:
 // fastapi.security.SecurityScopes). Scopes holds the scopes required by every
 // dependant up the chain, deduplicated in order. Each dependency gets its own copy
@@ -133,9 +144,13 @@ func ProvideScope(s Scope) ProvideOption {
 }
 
 // MaxConcurrency limits concurrent executions of the provider across all
-// requests (FastAPI: Depends(max_concurrency=n)). A provider that returns a
-// Cleanup holds its slot until the cleanup has run. Cache hits do not take a
-// slot.
+// requests and routes (FastAPI: Depends(max_concurrency=n)): at most n run at once and
+// the others wait their turn, in the order they came, until a slot is free or their
+// context is done. A provider that returns a Cleanup holds its slot until the
+// cleanup has run. Cache hits do not take a slot; a nocache use does, each time. An
+// Override of the provider keeps the limit unless it sets its own. The
+// `max_concurrency=N` tag of a field limits that declaration instead (all routes that use
+// the struct share it); both apply to one use. n must be at least 1.
 func MaxConcurrency(n int) ProvideOption {
 	return di.MaxConcurrency(n)
 }
@@ -192,6 +207,14 @@ func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...ProvideOpt
 // type. Its own In is resolved like a provider's. A definition error in the
 // override (In is not a struct, T cannot be provided) panics, because an
 // override is set by test code, after the definitions were checked.
+//
+// A lifespan-scoped dependency (ScopeLifespan) is resolved once, by Startup, with the
+// overrides of that moment: set its Override before Startup (fastapitest.New starts the
+// app, so override before creating the client). An override that is set or cleared after
+// Startup, for a dependency that Startup resolved, makes the requests that use it fail
+// with a server error; FastAPI keeps serving the value resolved at startup. An override
+// of a lifespan dependency that has no scope of its own takes the scope of the provider it
+// replaces. A change made while a request runs applies from the next request.
 //
 // Overrides are for tests: they replace a provider (or a struct dependency) that
 // the app registers for real. Do not rely on an override to satisfy a type that

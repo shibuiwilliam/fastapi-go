@@ -4,8 +4,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
+
+// TestGolden replays compat/cases/handling-errors/* against the real FastAPI's
+// answers (status, headers, body and /openapi.json).
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "handling-errors", tutorials, nil)
+}
 
 func call(t *testing.T, tutorial, method, target, body string) *fastapitest.Response {
 	t.Helper()
@@ -18,6 +26,7 @@ func call(t *testing.T, tutorial, method, target, body string) *fastapitest.Resp
 
 // test_tutorial/test_handling_errors/test_tutorial001 of FastAPI.
 func TestTutorial001(t *testing.T) {
+	t.Parallel()
 	rec := call(t, "001", "GET", "/items/foo", "")
 	if rec.StatusCode != 200 || rec.Text() != `{"item":"The Foo Wrestlers"}` {
 		t.Errorf("foo = %d %q", rec.StatusCode, rec.Body)
@@ -30,6 +39,7 @@ func TestTutorial001(t *testing.T) {
 
 // test_tutorial002: the custom header.
 func TestTutorial002(t *testing.T) {
+	t.Parallel()
 	rec := call(t, "002", "GET", "/items-header/foo", "")
 	if rec.StatusCode != 200 || rec.Text() != `{"item":"The Foo Wrestlers"}` {
 		t.Errorf("foo = %d %q", rec.StatusCode, rec.Body)
@@ -42,6 +52,7 @@ func TestTutorial002(t *testing.T) {
 
 // test_tutorial003: the unicorn handler.
 func TestTutorial003(t *testing.T) {
+	t.Parallel()
 	rec := call(t, "003", "GET", "/unicorns/yolo", "")
 	want := `{"message":"Oops! yolo did something. There goes a rainbow..."}`
 	if rec.StatusCode != 418 || rec.Text() != want {
@@ -54,6 +65,7 @@ func TestTutorial003(t *testing.T) {
 
 // test_tutorial004: plain text errors, also for the 404 of the router.
 func TestTutorial004(t *testing.T) {
+	t.Parallel()
 	rec := call(t, "004", "GET", "/items/foo", "")
 	want := "Validation errors:\nField: ('path', 'item_id'), Error: Input should be a valid integer, unable to parse string as an integer"
 	if rec.StatusCode != 400 || rec.Text() != want {
@@ -73,6 +85,7 @@ func TestTutorial004(t *testing.T) {
 
 // test_tutorial005: the body is part of the error.
 func TestTutorial005(t *testing.T) {
+	t.Parallel()
 	rec := call(t, "005", "POST", "/items/", `{"title": "towel", "size": "XL"}`)
 	want := `{"detail":[{"type":"int_parsing","loc":["body","size"],"msg":"Input should be a valid integer, unable to parse string as an integer","input":"XL"}],"body":{"title":"towel","size":"XL"}}`
 	if rec.StatusCode != 422 || rec.Text() != want {
@@ -85,6 +98,7 @@ func TestTutorial005(t *testing.T) {
 
 // test_tutorial006: the default handlers still answer.
 func TestTutorial006(t *testing.T) {
+	t.Parallel()
 	rec := call(t, "006", "GET", "/items/3", "")
 	if rec.StatusCode != 418 || rec.Text() != `{"detail":"Nope! I don't like 3."}` {
 		t.Errorf("3 = %d %q", rec.StatusCode, rec.Body)
@@ -96,6 +110,7 @@ func TestTutorial006(t *testing.T) {
 }
 
 func TestSelectTutorial(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args []string
 		name string

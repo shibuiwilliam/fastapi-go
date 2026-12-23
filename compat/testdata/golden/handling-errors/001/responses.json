@@ -1,0 +1,77 @@
+[
+  {
+    "name": "found",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "28"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item": "The Foo Wrestlers"
+      }
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Item not found"
+      }
+    }
+  },
+  {
+    "name": "not-found-path",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

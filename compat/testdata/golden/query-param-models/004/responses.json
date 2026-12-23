@@ -1,0 +1,207 @@
+[
+  {
+    "name": "none",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "limit": 10,
+        "date_range": null
+      }
+    }
+  },
+  {
+    "name": "limit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "29"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "limit": 5,
+        "date_range": null
+      }
+    }
+  },
+  {
+    "name": "range",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "limit": 10,
+        "date_range": {
+          "start": "2020-01-01",
+          "end": "2020-12-31"
+        }
+      }
+    }
+  },
+  {
+    "name": "range-limit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "66"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "limit": 3,
+        "date_range": {
+          "start": "2020-01-01",
+          "end": "2020-12-31"
+        }
+      }
+    }
+  },
+  {
+    "name": "only-start",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "107"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "end"
+            ],
+            "msg": "Field required",
+            "input": {
+              "start": "2020-01-01"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bad-date",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "433"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "date_from_datetime_parsing",
+            "loc": [
+              "query",
+              "start"
+            ],
+            "msg": "Input should be a valid date or datetime, input is too short",
+            "input": "x",
+            "ctx": {
+              "error": "input is too short"
+            }
+          },
+          {
+            "type": "date_from_datetime_parsing",
+            "loc": [
+              "query",
+              "end"
+            ],
+            "msg": "Input should be a valid date or datetime, month value is outside expected range of 1-12",
+            "input": "2020-13-01",
+            "ctx": {
+              "error": "month value is outside expected range of 1-12"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "datetime-as-date",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "limit": 10,
+        "date_range": {
+          "start": "2020-01-01",
+          "end": "2020-01-02"
+        }
+      }
+    }
+  },
+  {
+    "name": "bad-limit",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "149"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "a"
+          }
+        ]
+      }
+    }
+  }
+]

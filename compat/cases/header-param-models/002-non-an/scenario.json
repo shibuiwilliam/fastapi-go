@@ -1,0 +1,11 @@
+{
+  "source": "header_param_models/tutorial002_non_an",
+  "description": "extra=forbid (without Annotated)",
+  "requests": [
+    {"name": "all", "method": "GET", "path": "/items/", "headers": {"save-data": "true", "if-modified-since": "yesterday", "traceparent": "123", "x-tag": ["one", "two"]}},
+    {"name": "defaults", "method": "GET", "path": "/items/", "headers": {"save-data": "true"}},
+    {"name": "extra-header", "method": "GET", "path": "/items/", "headers": {"save-data": "true", "tool": "plumbus"}, "skip": "the order of the extra_forbidden errors of header models: Python keeps the arrival order of the headers, net/http does not (docs/compat.md)"},
+    {"name": "missing-required", "method": "GET", "path": "/items/", "unordered_paths": ["$.detail[*].input"]},
+    {"name": "invalid-and-extra", "method": "GET", "path": "/items/", "headers": {"save-data": "x", "tool": "plumbus"}, "skip": "the order of the extra_forbidden errors of header models: Python keeps the arrival order of the headers, net/http does not (docs/compat.md)"}
+  ]
+}

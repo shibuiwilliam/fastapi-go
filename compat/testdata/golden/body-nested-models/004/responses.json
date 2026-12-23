@@ -1,0 +1,318 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [
+            "a"
+          ],
+          "image": null
+        }
+      }
+    }
+  },
+  {
+    "name": "duplicates",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [
+            "a"
+          ],
+          "image": null
+        }
+      }
+    }
+  },
+  {
+    "name": "default",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "101"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "image": null
+        }
+      }
+    }
+  },
+  {
+    "name": "empty-list",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "101"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "image": null
+        }
+      }
+    }
+  },
+  {
+    "name": "wrong-element",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "108"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "tags",
+              0
+            ],
+            "msg": "Input should be a valid string",
+            "input": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "tags-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "set_type",
+            "loc": [
+              "body",
+              "tags"
+            ],
+            "msg": "Input should be a valid set",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "163"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "image",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "132"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "image": {
+            "url": "http://x/y.jpg",
+            "name": "n"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "image-null",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "101"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "image": null
+        }
+      }
+    }
+  },
+  {
+    "name": "image-incomplete",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "image",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "url": "u"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "image-wrong",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "156"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body",
+              "image"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  }
+]

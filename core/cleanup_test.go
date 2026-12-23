@@ -356,8 +356,9 @@ func TestRequestCleanupWaitsForBackgroundTasksAndIsTracked(t *testing.T) {
 	}
 }
 
-// OverrideWithCleanup, the struct dependency with a Cleanup method and a lifespan
-// dependency (resolved per request until P3-05) are cleaned up too.
+// OverrideWithCleanup and the struct dependency with a Cleanup method are cleaned up too;
+// a lifespan dependency is not part of the request's cleanups: Shutdown cleans it up
+// (P3-05).
 func TestOtherKindsOfCleanup(t *testing.T) {
 	t.Parallel()
 	log := &diLog{}
@@ -379,12 +380,19 @@ func TestOtherKindsOfCleanup(t *testing.T) {
 		return "ok", nil
 	}, Name("x"))
 	cuHookLog = log
+	ldStartup(t, a)
 	rec := cuServe(a, &collector{}, "/x")
 	if rec.Code != 200 {
 		t.Fatalf("status = %d %s", rec.Code, rec.Body)
 	}
-	if got := strings.Join(log.all(), ","); got != "hook,lifespan,override" {
+	if got := strings.Join(log.all(), ","); got != "hook,override" {
 		t.Fatalf("log = %s", got)
+	}
+	if err := a.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(log.all(), ","); got != "hook,override,lifespan" {
+		t.Fatalf("log after Shutdown = %s", got)
 	}
 }
 

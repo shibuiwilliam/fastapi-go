@@ -1,0 +1,110 @@
+[
+  {
+    "name": "file",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_path": "home/johndoe/myfile.txt"
+      }
+    }
+  },
+  {
+    "name": "absolute",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "40"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_path": "/home/johndoe/myfile.txt"
+      }
+    }
+  },
+  {
+    "name": "single",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_path": "a"
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_path": ""
+      }
+    }
+  },
+  {
+    "name": "trailing-slash",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "18"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_path": "a/"
+      }
+    }
+  },
+  {
+    "name": "encoded",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "file_path": "a/b c"
+      }
+    }
+  }
+]

@@ -1,0 +1,36 @@
+[
+  {
+    "name": "users",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        "Rick",
+        "Morty"
+      ]
+    }
+  },
+  {
+    "name": "trailing-slash",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/users"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "source": "query_params_str_validations/tutorial002",
+  "description": "max_length=50",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/items/"},
+    {"name": "q", "method": "GET", "path": "/items/?q=query"},
+    {"name": "empty-q", "method": "GET", "path": "/items/?q="},
+    {"name": "q-unicode", "method": "GET", "path": "/items/?q=%C3%A9%C3%A9%C3%A9"},
+    {"name": "q-50", "method": "GET", "path": "/items/?q=qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"},
+    {"name": "q-51", "method": "GET", "path": "/items/?q=qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"},
+    {"name": "q-50-multibyte", "method": "GET", "path": "/items/?q=%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9"},
+    {"name": "q-51-multibyte", "method": "GET", "path": "/items/?q=%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9"}
+  ]
+}

@@ -43,6 +43,9 @@ func newApp() *fastapi.App {
 	return app
 }
 
+// tutorials maps the case name under compat/cases/bigger-applications to its app.
+var tutorials = map[string]func() *fastapi.App{"001": newApp}
+
 func main() {
 	uvicorn.Main(newApp())
 }

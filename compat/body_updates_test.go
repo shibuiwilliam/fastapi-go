@@ -9,7 +9,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
-// The Go port of cases/body-updates/app.py (examples/body-updates is a package
+// The Go port of cases/body-updates-spec/app.py (examples/body-updates is a package
 // main, so the compat test carries its own copy of the port).
 
 type Item struct {
@@ -68,4 +68,4 @@ func bodyUpdatesApp() http.Handler {
 	return app
 }
 
-func init() { apps["body-updates"] = bodyUpdatesApp }
+func init() { apps["body-updates-spec"] = bodyUpdatesApp }

@@ -50,16 +50,25 @@ type Username string
 func getCurrentUsername(ctx context.Context, in struct {
 	Credentials *security.HTTPBasicCredentials `depends:""`
 }) (Username, error) {
+	// An empty user name or password is never right; refuse it before comparing (and never
+	// let an unset expected value, which would compare equal to an empty one, in).
+	if in.Credentials.Username == "" || in.Credentials.Password == "" {
+		return "", incorrectCredentials()
+	}
 	isCorrectUsername := subtle.ConstantTimeCompare([]byte(in.Credentials.Username), []byte("stanleyjobson"))
 	isCorrectPassword := subtle.ConstantTimeCompare([]byte(in.Credentials.Password), []byte("swordfish"))
 	if isCorrectUsername&isCorrectPassword != 1 {
-		return "", &fastapi.HTTPException{
-			StatusCode: http.StatusUnauthorized,
-			Detail:     "Incorrect username or password",
-			Headers:    map[string]string{"WWW-Authenticate": "Basic"},
-		}
+		return "", incorrectCredentials()
 	}
 	return Username(in.Credentials.Username), nil
+}
+
+func incorrectCredentials() *fastapi.HTTPException {
+	return &fastapi.HTTPException{
+		StatusCode: http.StatusUnauthorized,
+		Detail:     "Incorrect username or password",
+		Headers:    map[string]string{"WWW-Authenticate": "Basic"},
+	}
 }
 
 // readCurrentUser is tutorial007's

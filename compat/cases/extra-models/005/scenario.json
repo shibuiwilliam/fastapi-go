@@ -1,0 +1,9 @@
+{
+  "source": "extra_models/tutorial005",
+  "description": "response_model=dict[str, float] (the weights request is compared without key order: a Go map response model has no insertion order, and a *schema.Object result would change the response model)",
+  "requests": [
+    {"name": "weights", "method": "GET", "path": "/keyword-weights/", "unordered": true},
+    {"name": "redirect", "method": "GET", "path": "/keyword-weights"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/keyword-weights/"}
+  ]
+}

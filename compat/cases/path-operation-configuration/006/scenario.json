@@ -1,0 +1,10 @@
+{
+  "source": "path_operation_configuration/tutorial006",
+  "description": "deprecated",
+  "requests": [
+    {"name": "items", "method": "GET", "path": "/items/"},
+    {"name": "users", "method": "GET", "path": "/users/"},
+    {"name": "elements", "method": "GET", "path": "/elements/"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/elements/"}
+  ]
+}

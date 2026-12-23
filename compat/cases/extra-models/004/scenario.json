@@ -1,0 +1,9 @@
+{
+  "source": "extra_models/tutorial004",
+  "description": "response_model=list[Item]",
+  "requests": [
+    {"name": "items", "method": "GET", "path": "/items/"},
+    {"name": "redirect", "method": "GET", "path": "/items"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/"}
+  ]
+}

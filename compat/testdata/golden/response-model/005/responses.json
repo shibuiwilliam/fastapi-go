@@ -1,0 +1,151 @@
+[
+  {
+    "name": "foo-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "33"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null
+      }
+    }
+  },
+  {
+    "name": "bar-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "47"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Bar",
+        "description": "The Bar fighters"
+      }
+    }
+  },
+  {
+    "name": "baz-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "48"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Baz",
+        "description": "There goes my baz"
+      }
+    }
+  },
+  {
+    "name": "foo-public",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "46"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.2
+      }
+    }
+  },
+  {
+    "name": "bar-public",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "60"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Bar",
+        "description": "The Bar fighters",
+        "price": 62.0
+      }
+    }
+  },
+  {
+    "name": "baz-public",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "61"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Baz",
+        "description": "There goes my baz",
+        "price": 50.2
+      }
+    }
+  },
+  {
+    "name": "missing-name",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "missing-public",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  }
+]

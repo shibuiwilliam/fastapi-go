@@ -1,0 +1,11 @@
+{
+  "source": "query_params/tutorial004",
+  "description": "multiple path and query parameters",
+  "requests": [
+    {"name": "ok", "method": "GET", "path": "/users/1/items/foo"},
+    {"name": "with-q", "method": "GET", "path": "/users/1/items/foo?q=bar"},
+    {"name": "short", "method": "GET", "path": "/users/1/items/foo?short=1"},
+    {"name": "bad-user", "method": "GET", "path": "/users/x/items/foo"},
+    {"name": "bad-user-and-short", "method": "GET", "path": "/users/x/items/foo?short=z"}
+  ]
+}

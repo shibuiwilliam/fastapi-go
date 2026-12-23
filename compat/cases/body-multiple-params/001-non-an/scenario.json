@@ -1,0 +1,21 @@
+{
+  "source": "body_multiple_params/tutorial001_non_an",
+  "description": "Path + Query + optional Item body (without Annotated)",
+  "requests": [
+    {"name": "item-q", "method": "PUT", "path": "/items/5?q=bar", "json": {"name":"Foo","price":50.5}},
+    {"name": "item-full", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","description":"The Foo","price":50.5,"tax":3.2}},
+    {"name": "no-body", "method": "PUT", "path": "/items/5"},
+    {"name": "no-body-q", "method": "PUT", "path": "/items/5?q=bar"},
+    {"name": "null-body", "method": "PUT", "path": "/items/5", "text": "null", "headers": {"Content-Type": "application/json"}},
+    {"name": "empty-q", "method": "PUT", "path": "/items/5?q=", "json": {"name":"Foo","price":50.5}},
+    {"name": "id-0", "method": "PUT", "path": "/items/0", "json": {"name":"Foo","price":50.5}},
+    {"name": "id-1000", "method": "PUT", "path": "/items/1000", "json": {"name":"Foo","price":50.5}},
+    {"name": "id-1001", "method": "PUT", "path": "/items/1001", "json": {"name":"Foo","price":50.5}},
+    {"name": "id-negative", "method": "PUT", "path": "/items/-1"},
+    {"name": "id-text", "method": "PUT", "path": "/items/foo"},
+    {"name": "id-text-bad-body", "method": "PUT", "path": "/items/foo", "json": {"name":"Foo"}},
+    {"name": "item-missing-price", "method": "PUT", "path": "/items/5", "json": {"name":"Foo"}},
+    {"name": "empty-item", "method": "PUT", "path": "/items/5", "json": {}},
+    {"name": "array-body", "method": "PUT", "path": "/items/5", "json": []}
+  ]
+}

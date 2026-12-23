@@ -1,0 +1,183 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "54"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "needy": "very",
+        "skip": 0,
+        "limit": null
+      }
+    }
+  },
+  {
+    "name": "all",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "51"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "needy": "very",
+        "skip": 1,
+        "limit": 5
+      }
+    }
+  },
+  {
+    "name": "missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "91"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "needy"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bad-ints",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "364"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "needy"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "skip"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "a"
+          },
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "b"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bad-ints-no-needy",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "227"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "needy"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "skip"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "a"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-limit",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "148"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": ""
+          }
+        ]
+      }
+    }
+  }
+]

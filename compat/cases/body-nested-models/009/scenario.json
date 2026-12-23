@@ -1,0 +1,15 @@
+{
+  "source": "body_nested_models/tutorial009",
+  "description": "body that is a dict[int, float]",
+  "requests": [
+    {"name": "ok", "method": "POST", "path": "/index-weights/", "json": {"1":2.5,"2":3}},
+    {"name": "empty", "method": "POST", "path": "/index-weights/", "json": {}},
+    {"name": "key-not-int", "method": "POST", "path": "/index-weights/", "json": {"x":1.5,"1":"y"}},
+    {"name": "value-str", "method": "POST", "path": "/index-weights/", "json": {"1":"2.5"}},
+    {"name": "key-float", "method": "POST", "path": "/index-weights/", "json": {"1.5":1}},
+    {"name": "key-negative", "method": "POST", "path": "/index-weights/", "json": {"-1":1,"007":2}},
+    {"name": "array-body", "method": "POST", "path": "/index-weights/", "json": [1,2]},
+    {"name": "no-body", "method": "POST", "path": "/index-weights/"},
+    {"name": "null-value", "method": "POST", "path": "/index-weights/", "json": {"1":null}}
+  ]
+}

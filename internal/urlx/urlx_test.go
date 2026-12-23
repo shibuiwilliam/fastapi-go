@@ -202,6 +202,9 @@ func TestParseHostHeader(t *testing.T) {
 	invalid := []string{
 		"foo/?x=", "foo/#", "foo/bar", "user@foo", "foo\\bar", "foo bar",
 		"foo:65536", "foo:100000", "[:::]", "[::ffff:999.999.999.999]", "[V1.foo]", "", "foo\n",
+		// ASGI headers are Latin-1: no byte above 0x7f is part of a host. The expression's
+		// case-insensitivity would take the Kelvin sign and the long s for "k" and "s".
+		"\u212a.example.com", "example.\u212aom", "\u017f.example.com", "ex\xe4mple.com", "caf\xc3\xa9", "[::1]\xc2\xa0",
 	}
 	for _, in := range invalid {
 		if got, ok := ParseHostHeader(in); ok {

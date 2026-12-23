@@ -2,6 +2,7 @@ package security_test
 
 import (
 	"context"
+	"crypto/subtle"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,8 +15,9 @@ import (
 type exampleKey string
 
 // With DisableAutoError the empty string means "not authenticated" (FastAPI: None), so
-// test for non-empty before comparing: an unset configured key must not match a request
-// that sent no header.
+// test for non-empty before comparing: crypto/subtle.ConstantTimeCompare returns 1 for two
+// empty values, so an unset configured key would match a request that sent no header. A real
+// program also refuses to start when the configured key is empty.
 func ExampleAPIKeyHeader_optional() {
 	configured := "" // an unset configuration
 	app := fastapi.New()
@@ -24,10 +26,10 @@ func ExampleAPIKeyHeader_optional() {
 		Key exampleKey `security:""`
 	}) (string, error) {
 		switch {
+		case in.Key != "" && subtle.ConstantTimeCompare([]byte(in.Key), []byte(configured)) == 1:
+			return "admin", nil
 		case in.Key == "":
 			return "anonymous", nil
-		case string(in.Key) == configured:
-			return "admin", nil
 		}
 		return "unknown key", nil
 	}, fastapi.Name("root"))

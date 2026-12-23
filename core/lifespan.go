@@ -54,6 +54,11 @@ func (o lifespanOption) applyRouter(c *routerConfig) { c.lifespan = o.fn }
 //     the errors of those shutdowns, if any).
 //   - A router included twice runs its lifespan twice, as in FastAPI.
 //
+// Lifespan-scoped dependencies (ProvideScope(ScopeLifespan), Depends(scope="lifespan")
+// in FastAPI) are resolved by Startup before the first function of the chain runs and
+// cleaned up by Shutdown after the last shutdown function, so every function of the chain
+// finds them started (see App.Startup).
+//
 // Differences from FastAPI, which merges when include_router is called: the
 // chain is read at Startup, so a router included into a child after the child was
 // included is part of it (inclusion is live, see IncludeRouter), and the shutdown

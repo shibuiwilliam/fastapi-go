@@ -1,0 +1,13 @@
+{
+  "source": "body/tutorial004",
+  "description": "path, query and body",
+  "requests": [
+    {"name": "all", "method": "PUT", "path": "/items/123?q=somequery", "json": {"name":"Foo","price":50.1,"description":"Some Foo","tax":0.3}},
+    {"name": "only-required", "method": "PUT", "path": "/items/123", "json": {"name":"Foo","price":50.1}},
+    {"name": "empty-q", "method": "PUT", "path": "/items/123?q=", "json": {"name":"Foo","price":50.1}},
+    {"name": "empty-body", "method": "PUT", "path": "/items/123", "json": {}},
+    {"name": "no-body", "method": "PUT", "path": "/items/123"},
+    {"name": "bad-id", "method": "PUT", "path": "/items/x?q=a", "json": {}},
+    {"name": "price-str", "method": "PUT", "path": "/items/1", "json": {"name":"Foo","price":"1.5"}}
+  ]
+}

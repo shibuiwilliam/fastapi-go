@@ -1,0 +1,116 @@
+[
+  {
+    "name": "no-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "64"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ],
+        "q": "fixedquery"
+      }
+    }
+  },
+  {
+    "name": "q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "59"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ],
+        "q": "query"
+      }
+    }
+  },
+  {
+    "name": "too-short",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "145"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_too_short",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "String should have at least 3 characters",
+            "input": "fa",
+            "ctx": {
+              "min_length": 3
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "143"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_too_short",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "String should have at least 3 characters",
+            "input": "",
+            "ctx": {
+              "min_length": 3
+            }
+          }
+        ]
+      }
+    }
+  }
+]

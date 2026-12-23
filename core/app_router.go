@@ -61,6 +61,9 @@ func (a *App) routeItems() ([]dispatchItem, error) {
 	w := routerWalk{enter: a.watch, visit: func(v routeVisit) {
 		// The definition errors were reported by the build check.
 		if rr, _ := v.entry.resolveAs(v.mode, v.prefix, v.parent); rr != nil {
+			// The routers of the include path: the dependency graph of the route looks
+			// its providers up along them (the Build check does the same).
+			rr.routers = v.routers
 			it, ierr := a.itemOf(rr)
 			err = errors.Join(err, ierr)
 			a.limitItem(&it, itemLimit(v, rr))

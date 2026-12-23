@@ -1,0 +1,13 @@
+{
+  "source": "query_params_str_validations/tutorial004",
+  "description": "min_length, max_length and pattern",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/items/"},
+    {"name": "fixedquery", "method": "GET", "path": "/items/?q=fixedquery"},
+    {"name": "nonregexquery", "method": "GET", "path": "/items/?q=nonregexquery"},
+    {"name": "too-short", "method": "GET", "path": "/items/?q=fa"},
+    {"name": "empty", "method": "GET", "path": "/items/?q="},
+    {"name": "fixedquery-newline", "method": "GET", "path": "/items/?q=fixedquery%0A"},
+    {"name": "too-long-and-mismatch", "method": "GET", "path": "/items/?q=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+  ]
+}

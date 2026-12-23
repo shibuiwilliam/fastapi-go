@@ -1,0 +1,131 @@
+[
+  {
+    "name": "default",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "User-Agent": "testclient"
+      }
+    }
+  },
+  {
+    "name": "custom",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "29"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "User-Agent": "my-agent/1.0"
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "User-Agent": ""
+      }
+    }
+  },
+  {
+    "name": "underscore-name-ignored",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "User-Agent": "testclient"
+      }
+    }
+  },
+  {
+    "name": "lower-case",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "User-Agent": "lower"
+      }
+    }
+  },
+  {
+    "name": "x-token-ignored",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "User-Agent": "testclient"
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

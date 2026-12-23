@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -9,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	fastapi "github.com/shibuiwilliam/fastapi-go"
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
@@ -16,8 +20,8 @@ import (
 // (tests/test_tutorial/test_dependencies/test_tutorial008b.py, ...): the values of the
 // dependencies reach the handler, the cleanups run in reverse order of resolution
 // (function scope before the response is sent, request scope after), and the error of
-// the request reaches them. The lifespan dependency of tutorial010b needs P3-05 and the
-// network.
+// the request reaches them. The lifespan dependency of tutorial010b is created once, by
+// Startup, and its client is replaced by one that does not use the network.
 
 // get serves GET target with the tutorial app. A handler error that nobody handles is
 // a 500 here instead of a failed test: tutorial008d raises one on purpose.
@@ -149,6 +153,45 @@ func TestChainedCleanupOrder(t *testing.T) {
 	}
 }
 
+// roundTripFunc stands in for the network.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestTutorial010bLifespanDependency: the GitHub client is created at startup, shared by
+// every request, and closed at shutdown. The test swaps it for a client with a fake
+// transport with OverrideWithCleanup before the app starts: an override of a lifespan
+// dependency takes its scope and is resolved at Startup (set it before the client is
+// created, as the page's tests do with dependency_overrides).
 func TestTutorial010bLifespanDependency(t *testing.T) {
-	t.Skip("TODO(P3-05): lifespan-scoped dependencies (and the network for api.github.com)")
+	var created, closed, calls int
+	app := tutorials["010b"]()
+	fastapi.OverrideWithCleanup(app, func(ctx context.Context, _ struct{}) (*GitHubClient, fastapi.Cleanup, error) {
+		created++
+		c := &GitHubClient{Client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if r.URL.Path != "/repos/fastapi/fastapi/releases/latest" {
+				return nil, fmt.Errorf("unexpected request %s", r.URL)
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK, Status: "200 OK", Header: http.Header{"Content-Type": {"application/json"}},
+				Body: io.NopCloser(strings.NewReader(`{"tag_name":"0.1.2"}`)), Request: r,
+			}, nil
+		})}}
+		return c, func(context.Context, error) error { closed++; return nil }, nil
+	})
+	c := fastapitest.New(t, app)
+	if created != 1 {
+		t.Fatalf("created = %d after startup, want 1", created)
+	}
+	for range 3 {
+		c.Get("/release").AssertStatus(http.StatusOK).AssertJSON(`"0.1.2"`)
+	}
+	if created != 1 || calls != 3 || closed != 0 {
+		t.Fatalf("created %d, calls %d, closed %d: one client for all requests, closed at shutdown", created, calls, closed)
+	}
+	c.Close()
+	if closed != 1 {
+		t.Fatalf("closed = %d after shutdown", closed)
+	}
 }

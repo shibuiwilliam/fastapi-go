@@ -1,0 +1,10 @@
+{
+  "source": "query_params_str_validations/tutorial006_non_an",
+  "description": "required q with min_length (without Annotated)",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/items/"},
+    {"name": "q", "method": "GET", "path": "/items/?q=query"},
+    {"name": "too-short", "method": "GET", "path": "/items/?q=fa"},
+    {"name": "empty", "method": "GET", "path": "/items/?q="}
+  ]
+}

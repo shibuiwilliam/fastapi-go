@@ -1,0 +1,19 @@
+{
+  "source": "body_multiple_params/tutorial004_non_an",
+  "description": "Body(gt=0) and a query parameter (without Annotated)",
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","description":"The Foo","price":50.5,"tax":3.2},"user":{"username":"johndoe","full_name":"John Doe"},"importance":5}},
+    {"name": "missing-importance", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"}}},
+    {"name": "no-body", "method": "PUT", "path": "/items/5"},
+    {"name": "importance-str", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":"7"}},
+    {"name": "importance-text", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":"x"}},
+    {"name": "importance-float", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":1.5}},
+    {"name": "importance-null", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":null}},
+    {"name": "only-importance", "method": "PUT", "path": "/items/5", "json": {"importance":1}},
+    {"name": "empty-object", "method": "PUT", "path": "/items/5", "json": {}},
+    {"name": "with-q", "method": "PUT", "path": "/items/5?q=hello", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":3}},
+    {"name": "importance-0", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":0}},
+    {"name": "importance-negative", "method": "PUT", "path": "/items/5?q=x", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":-2}},
+    {"name": "empty-q", "method": "PUT", "path": "/items/5?q=", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":3}}
+  ]
+}

@@ -8,7 +8,7 @@ UVICORN_SHA   := 2a9369d442e16d565f51f70d3520dfd7cfcbc87b
 # pydantic v2.14.4 (bundles pydantic-core 2.50.5 under pydantic-core/).
 PYDANTIC_SHA  := 1642a816171707dd8c58da6fff8061a59348402c
 
-.PHONY: help test lint bench bench-quick bench-median cover fmt ref compat generate facade-check fmt-check verify verify-quick harness
+.PHONY: help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick harness
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -55,6 +55,10 @@ compat: ## Regenerate goldens with Python FastAPI (needs uv), then go test ./com
 	@command -v uv >/dev/null || { echo "uv is required for 'make compat' (https://docs.astral.sh/uv/)" >&2; exit 1; }
 	cd compat/python && uv run --frozen python -I gen.py
 	go test -race -count=1 ./compat/...
+
+compat-ref: ## Run FastAPI's own tests/test_tutorial (from .ref) for the pages in compat/cases against the FastAPI that makes the goldens (needs uv and make ref)
+	@command -v uv >/dev/null || { echo "uv is required for 'make compat-ref' (https://docs.astral.sh/uv/)" >&2; exit 1; }
+	cd compat/python && uv run --frozen --group ref-tests python -I check_ref_tests.py
 
 generate: ## Regenerate generated sources (schema's UnionN first, then the root facade and tools/facadegen/surface.txt)
 	go generate ./schema

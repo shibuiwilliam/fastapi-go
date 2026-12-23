@@ -1,0 +1,9 @@
+{
+  "source": "query_params_str_validations/tutorial009_non_an",
+  "description": "alias item-query (without Annotated)",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/items/"},
+    {"name": "alias", "method": "GET", "path": "/items/?item-query=fixedquery"},
+    {"name": "name-not-alias", "method": "GET", "path": "/items/?q=fixedquery"}
+  ]
+}

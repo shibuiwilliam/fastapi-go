@@ -81,22 +81,23 @@ func TestPatternMatchHostFoldsLiterals(t *testing.T) {
 
 func TestMatchHostNonASCII(t *testing.T) {
 	t.Parallel()
-	// The Host header check lets through characters that fold to ASCII letters
-	// under a case-insensitive match: U+212A KELVIN SIGN lower-cases to "k", so
-	// it matches like Python does.
+	// A Host header with a byte above 0x7f is not valid: Starlette reads the header as
+	// Latin-1, where UTF-8 "K" (U+212A, which lower-cases to "k") or "ſ" (U+017F, which
+	// folds to "s") are several characters outside the host syntax. So neither folds to an
+	// ASCII letter, as they would if the UTF-8 bytes were read as Unicode (the check of
+	// urlx.ParseHostHeader refuses them before any matching).
 	p := mustCompile(t, "{a}.kelvin.example.org")
-	if !p.MatchHost("x.Kelvin.example.org", new(Params)) {
-		t.Error("U+212A must match as k")
+	if p.MatchHost("x.\u212aelvin.example.org", new(Params)) {
+		t.Error("U+212A must not match as k: the header is Latin-1")
 	}
-	// U+017F LATIN SMALL LETTER LONG S folds to "s" under Python's
-	// re.IGNORECASE but is already lower-case, so it does not match here. The
-	// difference is documented in compat notes; no real host name has it.
+	if !p.MatchHost("x.Kelvin.example.org", new(Params)) {
+		t.Error("ASCII case folding of a valid host is lost")
+	}
 	q := mustCompile(t, "s.example.org")
-	if q.MatchHost("ſ.example.org", new(Params)) {
-		t.Error("long s is not folded (documented difference)")
+	if q.MatchHost("\u017f.example.org", new(Params)) {
+		t.Error("long s must not match as s")
 	}
-	// Other non-ASCII is rejected by the Host header validation.
-	if q.MatchHost("é.example.org", new(Params)) {
+	if q.MatchHost("\u00e9.example.org", new(Params)) {
 		t.Error("non-ASCII host accepted")
 	}
 }

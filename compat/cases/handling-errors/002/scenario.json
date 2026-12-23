@@ -1,0 +1,9 @@
+{
+  "source": "handling_errors/tutorial002",
+  "description": "HTTPException with headers",
+  "requests": [
+    {"name": "found", "method": "GET", "path": "/items-header/foo"},
+    {"name": "not-found", "method": "GET", "path": "/items-header/bar"},
+    {"name": "other-route-404", "method": "GET", "path": "/items/foo"}
+  ]
+}

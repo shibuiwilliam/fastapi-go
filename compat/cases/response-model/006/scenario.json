@@ -1,0 +1,14 @@
+{
+  "source": "response_model/tutorial006",
+  "description": "response_model_include / response_model_exclude",
+  "requests": [
+    {"name": "foo-name", "method": "GET", "path": "/items/foo/name"},
+    {"name": "bar-name", "method": "GET", "path": "/items/bar/name"},
+    {"name": "baz-name", "method": "GET", "path": "/items/baz/name"},
+    {"name": "foo-public", "method": "GET", "path": "/items/foo/public"},
+    {"name": "bar-public", "method": "GET", "path": "/items/bar/public"},
+    {"name": "baz-public", "method": "GET", "path": "/items/baz/public"},
+    {"name": "missing-name", "method": "GET", "path": "/items/qux/name"},
+    {"name": "missing-public", "method": "GET", "path": "/items/qux/public"}
+  ]
+}

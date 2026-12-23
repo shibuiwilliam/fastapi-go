@@ -40,6 +40,9 @@ type App struct {
 	// overrides is the dependency override registry (FastAPI:
 	// app.dependency_overrides).
 	overrides depgraph.OverrideStore
+	// limits are the semaphores of the max_concurrency tags (P3-08); they outlive
+	// the dependency graphs, which are compiled again when the overrides change.
+	limits depgraph.LimitStore
 
 	// lifespan is the runtime of the lifespan function (see Startup).
 	lifespan lifespanRuntime
@@ -196,7 +199,14 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // function does not run. A second Startup without a Shutdown in between is an
 // error. The lifespans of the App and of the routers it includes run as one
 // chain (see Lifespan); a lifespan that fails stops the ones that started.
-// Lifespan-scoped dependencies are not resolved yet (P3-05).
+//
+// Startup also resolves the lifespan-scoped dependencies of the routes (FastAPI:
+// Depends(scope="lifespan")) before the lifespan functions run: each one once, the
+// independent ones at the same time, and with the overrides as they are now, so set
+// Override before Startup. Shutdown cleans them up after the shutdown functions. Without
+// Startup a request that needs one fails with a server error. If one fails, Startup
+// returns its error (the errors of all that failed, joined) and the ones that did resolve are
+// cleaned up.
 //
 // There is no readiness gate: a request that reaches ServeHTTP before Startup has
 // finished is served without the lifespan state. uvicorn and fastapitest start the

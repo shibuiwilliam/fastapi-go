@@ -1,0 +1,13 @@
+{
+  "source": "header_params/tutorial001_non_an",
+  "description": "Header(): user_agent (without Annotated)",
+  "requests": [
+    {"name": "default", "method": "GET", "path": "/items/"},
+    {"name": "custom", "method": "GET", "path": "/items/", "headers": {"User-Agent": "my-agent/1.0"}},
+    {"name": "empty", "method": "GET", "path": "/items/", "headers": {"User-Agent": ""}},
+    {"name": "underscore-name-ignored", "method": "GET", "path": "/items/", "headers": {"user_agent": "x"}},
+    {"name": "lower-case", "method": "GET", "path": "/items/", "headers": {"user-agent": "lower"}},
+    {"name": "x-token-ignored", "method": "GET", "path": "/items/", "headers": {"X-Token": "x"}},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/"}
+  ]
+}

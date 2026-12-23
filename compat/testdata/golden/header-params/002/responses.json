@@ -1,0 +1,74 @@
+[
+  {
+    "name": "none",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "23"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "strange_header": null
+      }
+    }
+  },
+  {
+    "name": "underscore",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "strange_header": "value"
+      }
+    }
+  },
+  {
+    "name": "hyphen",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "23"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "strange_header": null
+      }
+    }
+  },
+  {
+    "name": "upper",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "strange_header": "v"
+      }
+    }
+  }
+]

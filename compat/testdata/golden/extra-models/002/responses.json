@@ -1,0 +1,213 @@
+[
+  {
+    "name": "create",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "75"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "johndoe@example.com",
+        "full_name": "John Doe"
+      }
+    }
+  },
+  {
+    "name": "create-minimal",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "50"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "u",
+        "email": "a@b.co",
+        "full_name": null
+      }
+    }
+  },
+  {
+    "name": "create-null-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "69"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "username": "johndoe",
+        "email": "johndoe@example.com",
+        "full_name": null
+      }
+    }
+  },
+  {
+    "name": "missing-fields",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "195"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "email"
+            ],
+            "msg": "Field required",
+            "input": {
+              "username": "u"
+            }
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "password"
+            ],
+            "msg": "Field required",
+            "input": {
+              "username": "u"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "email-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "220"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "email"
+            ],
+            "msg": "value is not a valid email address: An email address must have an @-sign.",
+            "input": "not-an-email",
+            "ctx": {
+              "reason": "An email address must have an @-sign."
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "email-empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "208"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "email"
+            ],
+            "msg": "value is not a valid email address: An email address must have an @-sign.",
+            "input": "",
+            "ctx": {
+              "reason": "An email address must have an @-sign."
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

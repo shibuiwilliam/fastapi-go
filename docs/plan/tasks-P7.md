@@ -8,19 +8,19 @@
     - スタックの構成順は CLAUDE.md §4.3 のとおり。
     - `HTTPMiddleware`（BaseHTTPMiddleware 相当）: call_next、body キャッシュの意味論、レスポンスが無いときのエラー。
   - DoD: tutorial/middleware と advanced/middleware が一致する。
-- [ ] **P7-02** CORS — deps: P7-01 — agent: `impl`
+- [x] **P7-02** CORS — deps: P7-01 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正中）
   - 内容:
     - preflight の判定と、失敗理由を集めて返す 400。
     - `Vary` の規則。credentials が有効なときはオリジンを明示的に返す。
     - `allow_origin_regex`（完全一致）、`allow_private_network`、`*` の展開（QUERY メソッドを含む）。
   - DoD: Starlette の CORS テスト相当が通る。
-- [ ] **P7-03** GZip — deps: P7-01 — agent: `impl`
+- [x] **P7-03** GZip — deps: P7-01 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正中）
   - 内容:
     - minimum_size、圧縮レベル、除外する Content-Type の既定リスト。
     - 206 と既存の Content-Encoding は素通しする。
     - ストリーミングではチャンクごとに sync flush し、`Vary` を付ける。
   - DoD: Starlette の GZip テスト相当が通る。
-- [ ] **P7-04** TrustedHost / HTTPSRedirect — deps: P7-01 — agent: `impl`
+- [x] **P7-04** TrustedHost / HTTPSRedirect — deps: P7-01 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正中）
   - 内容: 厳密な Host パース、www へのリダイレクト、307 の規則。
   - DoD: テストが通る。
 - [ ] **P7-05** Sessions / Authentication — deps: P7-01 — agent: `impl`

@@ -1,0 +1,136 @@
+[
+  {
+    "name": "item",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "73"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "id": "isbn-9781529046137",
+        "name": "The Hitchhiker's Guide to the Galaxy"
+      }
+    }
+  },
+  {
+    "name": "item-imdb",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "69"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "id": "imdb-tt0371724",
+        "name": "The Hitchhiker's Guide to the Galaxy"
+      }
+    }
+  },
+  {
+    "name": "does-not-exist",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "id": "isbn-nope",
+        "name": null
+      }
+    }
+  },
+  {
+    "name": "invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "175"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "query",
+              "id"
+            ],
+            "msg": "Value error, Invalid ID format, it must start with \"isbn-\" or \"imdb-\"",
+            "input": "wtf-yes",
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-id",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "168"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "query",
+              "id"
+            ],
+            "msg": "Value error, Invalid ID format, it must start with \"isbn-\" or \"imdb-\"",
+            "input": "",
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/items/?id=isbn-9781529046137"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  }
+]

@@ -10,17 +10,21 @@ import (
 
 // HTTPBasicCredentials are HTTP Basic credentials (FastAPI: HTTPBasicCredentials).
 //
-// They are what the client sent and nothing more: compare them with
-// crypto/subtle.ConstantTimeCompare, never with ==, and compare both fields before
+// They are what the client sent and nothing more, and an empty user name or password is
+// possible (the header "Basic Og==" is ":"). Reject empty credentials first, then compare
+// with crypto/subtle.ConstantTimeCompare (never ==), and evaluate both comparisons before
 // answering, so that neither the time of the check nor the order of the failures tells which
-// of the two was wrong:
+// of the two was wrong. ConstantTimeCompare returns 1 for two empty values, so an unset
+// expected password must be refused at start-up, not compared:
 //
-//	okUser := subtle.ConstantTimeCompare([]byte(creds.Username), []byte("stanleyjobson"))
-//	okPass := subtle.ConstantTimeCompare([]byte(creds.Password), []byte("swordfish"))
+//	if creds.Username == "" || creds.Password == "" { /* 401 with WWW-Authenticate: Basic */ }
+//	okUser := subtle.ConstantTimeCompare([]byte(creds.Username), []byte(wantUser))
+//	okPass := subtle.ConstantTimeCompare([]byte(creds.Password), []byte(wantPass))
 //	if okUser&okPass != 1 { /* 401 with WWW-Authenticate: Basic */ }
 //
 // ConstantTimeCompare returns at once for values of different lengths; if the length is a
-// secret too, compare fixed-length digests (sha256.Sum256) instead.
+// secret too, compare fixed-length digests (sha256.Sum256) instead. The password is shown as
+// [REDACTED] by slog and fmt (not by encoding/json, which is not a log).
 type HTTPBasicCredentials struct {
 	Username string `json:"username"`
 	Password string `json:"password"`

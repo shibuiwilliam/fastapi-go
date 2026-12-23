@@ -1,0 +1,195 @@
+[
+  {
+    "name": "create",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.5,
+        "tax": null,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "create-full",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "72"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": "d",
+        "price": 50.5,
+        "tax": 1.5,
+        "tags": [
+          "a",
+          "b"
+        ]
+      }
+    }
+  },
+  {
+    "name": "create-price-int",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "66"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 3.0,
+        "tax": null,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "create-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "100"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": "Foo"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "create-no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "read",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "148"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "name": "Portal Gun",
+          "description": null,
+          "price": 42.0,
+          "tax": null,
+          "tags": []
+        },
+        {
+          "name": "Plumbus",
+          "description": null,
+          "price": 32.0,
+          "tax": null,
+          "tags": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/items/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

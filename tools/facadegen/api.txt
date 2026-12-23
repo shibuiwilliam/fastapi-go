@@ -38,7 +38,7 @@ schema Union2 Union3 Union4 Union5 Union6 Union7 Union8
 
 [di.go]
 # Declarations of the dependency injection.
-core/di Scope Cleanup ResolveHook CleanupHook Dependency Dep Security DepOption UseCache DepScope
+core/di Scope Cleanup ResolveHook CleanupHook Dependency Dep Security DepOption UseCache DepScope DepMaxConcurrency
 core/di SecurityScopes ProvideOption ProvideScope MaxConcurrency Concurrent
 # Providers, overrides and security schemes.
 core Provide ProvideWithCleanup ProvideValue ProvideSecurity

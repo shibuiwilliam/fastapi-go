@@ -1,0 +1,14 @@
+{
+  "source": "body/tutorial002",
+  "description": "model_dump() plus a computed field",
+  "requests": [
+    {"name": "with-tax", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":50.5,"tax":0.3}},
+    {"name": "without-tax", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":50.5}},
+    {"name": "tax-zero", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":50.5,"tax":0}},
+    {"name": "tax-null", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":50.5,"tax":null}},
+    {"name": "description", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":10,"description":"Some Foo","tax":1}},
+    {"name": "missing-price", "method": "POST", "path": "/items/", "json": {"name":"Foo"}},
+    {"name": "empty", "method": "POST", "path": "/items/", "json": {}},
+    {"name": "no-body", "method": "POST", "path": "/items/"}
+  ]
+}

@@ -1,0 +1,127 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "98"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "owner_id": 1,
+        "description": "This is an amazing item that has a long description"
+      }
+    }
+  },
+  {
+    "name": "with-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "108"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "owner_id": 1,
+        "q": "bar",
+        "description": "This is an amazing item that has a long description"
+      }
+    }
+  },
+  {
+    "name": "short",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "30"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "owner_id": 1
+      }
+    }
+  },
+  {
+    "name": "bad-user",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "150"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "path",
+              "user_id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bad-user-and-short",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "277"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "path",
+              "user_id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          },
+          {
+            "type": "bool_parsing",
+            "loc": [
+              "query",
+              "short"
+            ],
+            "msg": "Input should be a valid boolean, unable to interpret input",
+            "input": "z"
+          }
+        ]
+      }
+    }
+  }
+]

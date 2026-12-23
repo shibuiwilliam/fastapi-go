@@ -1,0 +1,9 @@
+{
+  "source": "path_operation_configuration/tutorial002b",
+  "description": "tags as an Enum",
+  "requests": [
+    {"name": "items", "method": "GET", "path": "/items/"},
+    {"name": "users", "method": "GET", "path": "/users/"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/"}
+  ]
+}

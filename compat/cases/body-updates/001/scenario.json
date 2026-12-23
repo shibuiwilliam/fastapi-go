@@ -1,0 +1,22 @@
+{
+  "source": "body_updates/tutorial001",
+  "description": "PUT replaces the stored item (response_model=Item)",
+  "requests": [
+    {"name": "get-foo", "method": "GET", "path": "/items/foo"},
+    {"name": "get-bar", "method": "GET", "path": "/items/bar"},
+    {"name": "get-baz", "method": "GET", "path": "/items/baz"},
+    {"name": "get-missing-key-error", "method": "GET", "path": "/items/qux"},
+    {"name": "put-foo", "method": "PUT", "path": "/items/foo", "json": {"name":"Fooz","price":3}},
+    {"name": "get-foo-after-put", "method": "GET", "path": "/items/foo"},
+    {"name": "put-new-item", "method": "PUT", "path": "/items/qux", "json": {"name":"Qux","tags":["a"]}},
+    {"name": "get-qux", "method": "GET", "path": "/items/qux"},
+    {"name": "put-empty", "method": "PUT", "path": "/items/bar", "json": {}},
+    {"name": "get-bar-after-put-empty", "method": "GET", "path": "/items/bar"},
+    {"name": "put-tax-null", "method": "PUT", "path": "/items/bar", "json": {"tax":null}},
+    {"name": "put-bad-types", "method": "PUT", "path": "/items/bar", "json": {"name":5,"price":"abc","tags":[1,"x",null]}},
+    {"name": "put-no-body", "method": "PUT", "path": "/items/bar"},
+    {"name": "put-array", "method": "PUT", "path": "/items/bar", "json": [1]},
+    {"name": "patch-not-allowed", "method": "PATCH", "path": "/items/bar", "json": {"name":"x"}},
+    {"name": "delete-not-allowed", "method": "DELETE", "path": "/items/bar"}
+  ]
+}

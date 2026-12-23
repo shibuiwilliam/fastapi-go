@@ -1,0 +1,505 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [
+            "a"
+          ],
+          "image": null
+        }
+      }
+    }
+  },
+  {
+    "name": "duplicates",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [
+            "a"
+          ],
+          "image": null
+        }
+      }
+    }
+  },
+  {
+    "name": "default",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "101"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "image": null
+        }
+      }
+    }
+  },
+  {
+    "name": "empty-list",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "101"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "image": null
+        }
+      }
+    }
+  },
+  {
+    "name": "wrong-element",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "108"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "tags",
+              0
+            ],
+            "msg": "Input should be a valid string",
+            "input": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "tags-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "set_type",
+            "loc": [
+              "body",
+              "tags"
+            ],
+            "msg": "Input should be a valid set",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "163"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "image",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "155"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "image": {
+            "url": "http://example.com/baz.jpg",
+            "name": "The Foo live"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "image-no-path",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "137"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "image": {
+            "url": "http://example.com/",
+            "name": "n"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "image-https-port",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "154"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "image": {
+            "url": "https://example.com:8443/a%20b?q=1#f",
+            "name": "n"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "image-null",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "101"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "image": null
+        }
+      }
+    }
+  },
+  {
+    "name": "image-bad-url",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "195"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "url_parsing",
+            "loc": [
+              "body",
+              "image",
+              "url"
+            ],
+            "msg": "Input should be a valid URL, relative URL without a base",
+            "input": "not a url",
+            "ctx": {
+              "error": "relative URL without a base"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "image-ftp",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "187"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "url_scheme",
+            "loc": [
+              "body",
+              "image",
+              "url"
+            ],
+            "msg": "URL scheme should be 'http' or 'https'",
+            "input": "ftp://example.com/x",
+            "ctx": {
+              "expected_schemes": "'http' or 'https'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "image-empty-url",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "160"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "url_parsing",
+            "loc": [
+              "body",
+              "image",
+              "url"
+            ],
+            "msg": "Input should be a valid URL, input is empty",
+            "input": "",
+            "ctx": {
+              "error": "input is empty"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "image-url-int",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "115"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "url_type",
+            "loc": [
+              "body",
+              "image",
+              "url"
+            ],
+            "msg": "URL input should be a string or URL",
+            "input": 5
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "image-long-url",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "2269"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "url_too_long",
+            "loc": [
+              "body",
+              "image",
+              "url"
+            ],
+            "msg": "URL should have at most 2083 characters",
+            "input": "http://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ctx": {
+              "max_length": 2083
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "image-incomplete",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "115"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "image",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "url": "http://x.com"
+            }
+          }
+        ]
+      }
+    }
+  }
+]

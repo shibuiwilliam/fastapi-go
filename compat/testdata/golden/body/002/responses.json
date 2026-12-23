@@ -1,0 +1,204 @@
+[
+  {
+    "name": "with-tax",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "78"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.5,
+        "tax": 0.3,
+        "price_with_tax": 50.8
+      }
+    }
+  },
+  {
+    "name": "without-tax",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "57"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.5,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "tax-zero",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "78"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.5,
+        "tax": 0.0,
+        "price_with_tax": 50.5
+      }
+    }
+  },
+  {
+    "name": "tax-null",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "57"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.5,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "description",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "84"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": "Some Foo",
+        "price": 10.0,
+        "tax": 1.0,
+        "price_with_tax": 11.0
+      }
+    }
+  },
+  {
+    "name": "missing-price",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "100"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": "Foo"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "163"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,76 @@
+[
+  {
+    "name": "no-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo"
+      }
+    }
+  },
+  {
+    "name": "q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "q": "bar"
+      }
+    }
+  },
+  {
+    "name": "empty-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo"
+      }
+    }
+  },
+  {
+    "name": "q-unicode",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "q": "é"
+      }
+    }
+  }
+]

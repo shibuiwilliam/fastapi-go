@@ -20,6 +20,13 @@ import (
 // Started / Addr / ForceExit API, the lame duck, the shutdown notification of
 // hijacked connections and the order of the shutdown steps (uvicorn:
 // Server.serve, startup, shutdown).
+//
+// These tests do not call t.Parallel: they are about the order of events and
+// about time (a lame duck of a fraction of a second, a graceful timeout, a
+// request that must still be running when a signal arrives), and they start
+// whole servers and processes. Run concurrently on a loaded machine the
+// margins that they assert (a server that must not have stopped after 100ms)
+// would turn into flakes, so they run one after the other.
 
 func TestServerStartedAndAddr(t *testing.T) {
 	logs := &syncBuf{}

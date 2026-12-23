@@ -1,0 +1,263 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "95"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [
+            "a",
+            "b"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "default",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "88"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": []
+        }
+      }
+    }
+  },
+  {
+    "name": "mixed",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "110"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [
+            1,
+            "a",
+            null,
+            2.5,
+            {
+              "x": 1
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "tags-null",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "105"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "list_type",
+            "loc": [
+              "body",
+              "tags"
+            ],
+            "msg": "Input should be a valid list",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "tags-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "106"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "list_type",
+            "loc": [
+              "body",
+              "tags"
+            ],
+            "msg": "Input should be a valid list",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "tags-object",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "108"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "list_type",
+            "loc": [
+              "body",
+              "tags"
+            ],
+            "msg": "Input should be a valid list",
+            "input": {
+              "a": 1
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "item-flat",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "88"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": []
+        }
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "163"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  }
+]

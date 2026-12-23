@@ -42,13 +42,64 @@ type Request struct {
 	Name   string `json:"name"`
 	Method string `json:"method"`
 	// Path is the request target including the query string.
-	Path    string            `json:"path"`
-	Headers map[string]string `json:"headers,omitempty"`
+	Path string `json:"path"`
+	// Headers are the request headers. A value is a string or, to send the
+	// header once per element, a list of strings.
+	Headers map[string]HeaderValue `json:"headers,omitempty"`
 	// JSON, if set, is sent as the body with Content-Type: application/json
 	// (unless Headers sets a Content-Type).
 	JSON json.RawMessage `json:"json,omitempty"`
 	// Text, if set, is sent verbatim as the body.
 	Text *string `json:"text,omitempty"`
+	// Skip, if not empty, marks a known difference between FastAPI Go and
+	// FastAPI: the request stays in the scenario (gen.py records FastAPI's
+	// answer), Check does not compare it, and RunPage logs the reason.
+	Skip string `json:"skip,omitempty"`
+	// Unordered, if set, compares the response body without the key order of
+	// its objects. It is for the one place where FastAPI's order is an accident
+	// of the server (a model that echoes the request headers: net/http does not
+	// keep their arrival order).
+	Unordered bool `json:"unordered,omitempty"`
+	// UnorderedPaths is the narrow form of Unordered: the key order of the
+	// objects at or below these paths of the body ("$.detail[*].input") is not
+	// compared, everything else is (the keys of an error object included).
+	UnorderedPaths []string `json:"unordered_paths,omitempty"`
+}
+
+// testClientHeaders are the default request headers of Starlette's TestClient
+// (the host header is r.Host: net/http does not keep it in the header map).
+var testClientHeaders = map[string]string{
+	"Accept":          "*/*",
+	"Accept-Encoding": "gzip, deflate",
+	"Connection":      "keep-alive",
+	"User-Agent":      "testclient",
+}
+
+// HeaderValue is the value of a request header in a scenario: a JSON string,
+// or a JSON array of strings for a repeated header.
+type HeaderValue []string
+
+// UnmarshalJSON accepts a string or an array of strings.
+func (v *HeaderValue) UnmarshalJSON(b []byte) error {
+	var one string
+	if err := json.Unmarshal(b, &one); err == nil {
+		*v = HeaderValue{one}
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(b, &many); err != nil {
+		return fmt.Errorf("a header value must be a string or a list of strings: %w", err)
+	}
+	*v = many
+	return nil
+}
+
+// MarshalJSON writes a single value as a string and several as an array.
+func (v HeaderValue) MarshalJSON() ([]byte, error) {
+	if len(v) == 1 {
+		return json.Marshal(v[0])
+	}
+	return json.Marshal([]string(v))
 }
 
 // volatileHeaders are dropped from both sides before comparison: they differ
@@ -64,6 +115,9 @@ func NormalizeHeaders(h map[string][]string, extraIgnored ...string) map[string]
 		name := strings.ToLower(k)
 		if slices.Contains(volatileHeaders, name) || slices.Contains(extraIgnored, name) {
 			continue
+		}
+		if len(v) == 0 {
+			continue // h["Content-Type"] = nil: net/http sends no header
 		}
 		out[name] = append(out[name], v...)
 	}
@@ -88,11 +142,24 @@ func Do(h http.Handler, req Request) (entry Entry, err error) {
 	}
 	r := httptest.NewRequest(req.Method, req.Path, bytes.NewReader(body))
 	r.Host = "testserver"
+	r.RemoteAddr = "testclient:50000"
+	// The headers Starlette's TestClient (httpx) adds to every request; a
+	// handler that reads user-agent or accept sees the same on both sides.
+	for k, v := range testClientHeaders {
+		r.Header.Set(k, v)
+	}
 	if len(req.JSON) > 0 && req.Text == nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
-	for k, v := range req.Headers {
-		r.Header.Set(k, v)
+	for k, vs := range req.Headers {
+		if strings.EqualFold(k, "Host") && len(vs) > 0 {
+			r.Host = vs[len(vs)-1] // net/http moves Host out of the header map
+			continue
+		}
+		r.Header.Del(k)
+		for _, v := range vs {
+			r.Header.Add(k, v)
+		}
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)
@@ -136,7 +203,19 @@ func ClassifyBody(contentType string, data []byte) Body {
 // CompareEntry returns one message per difference between the golden entry
 // want and the actual entry got (status, headers, body). Names are not
 // compared.
-func CompareEntry(want, got Entry) []string {
+func CompareEntry(want, got Entry) []string { return compareEntry(want, got, true, nil) }
+
+// CompareEntryUnordered is CompareEntry without the check of the key order of
+// a JSON body (Request.Unordered).
+func CompareEntryUnordered(want, got Entry) []string { return compareEntry(want, got, false, nil) }
+
+// CompareEntryUnorderedAt is CompareEntry without the check of the key order of
+// the objects at or below the paths (Request.UnorderedPaths).
+func CompareEntryUnorderedAt(want, got Entry, paths []string) []string {
+	return compareEntry(want, got, true, paths)
+}
+
+func compareEntry(want, got Entry, ordered bool, unorderedPaths []string) []string {
 	var diffs []string
 	if want.Status != got.Status {
 		diffs = append(diffs, fmt.Sprintf("status: want %d, got %d", want.Status, got.Status))
@@ -166,13 +245,23 @@ func CompareEntry(want, got Entry) []string {
 	}
 	switch want.Body.Type {
 	case BodyJSON:
-		for _, d := range CompareJSON(want.Body.Value, got.Body.Value) {
+		// Key order is compared too: FastAPI writes the keys of a response in
+		// the order the model (or the dict) declares them.
+		compare := CompareJSON
+		if ordered {
+			compare = func(w, g []byte) []string { return CompareOrderedExcept(w, g, unorderedPaths) }
+		}
+		for _, d := range compare(want.Body.Value, got.Body.Value) {
 			diffs = append(diffs, "body"+strings.TrimPrefix(d, "$"))
 		}
 	case BodyText, BodyBase64:
-		if !bytes.Equal(want.Body.Value, got.Body.Value) {
+		// The values are JSON strings; compare the decoded text, because the
+		// writers escape differently (Go writes \u003c for "<", Python does not).
+		var ws, gs string
+		werr, gerr := json.Unmarshal(want.Body.Value, &ws), json.Unmarshal(got.Body.Value, &gs)
+		if werr != nil || gerr != nil || ws != gs {
 			diffs = append(diffs, fmt.Sprintf("body: %s differs: want %s, got %s",
-				want.Body.Type, clip(want.Body.Value), clip(got.Body.Value)))
+				want.Body.Type, clip([]byte(strconv.Quote(ws))), clip([]byte(strconv.Quote(gs)))))
 		}
 	}
 	return diffs

@@ -1,0 +1,10 @@
+{
+  "source": "handling_errors/tutorial003",
+  "description": "custom exception and handler",
+  "requests": [
+    {"name": "yolo", "method": "GET", "path": "/unicorns/yolo"},
+    {"name": "other", "method": "GET", "path": "/unicorns/other"},
+    {"name": "not-found", "method": "GET", "path": "/unicorns/"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/unicorns/yolo"}
+  ]
+}

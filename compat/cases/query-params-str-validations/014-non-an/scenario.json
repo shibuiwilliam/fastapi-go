@@ -1,0 +1,10 @@
+{
+  "source": "query_params_str_validations/tutorial014_non_an",
+  "description": "include_in_schema=False (without Annotated)",
+  "requests": [
+    {"name": "hidden", "method": "GET", "path": "/items/?hidden_query=somevalue"},
+    {"name": "no-hidden", "method": "GET", "path": "/items/"},
+    {"name": "hidden-empty", "method": "GET", "path": "/items/?hidden_query="},
+    {"name": "redirect", "method": "GET", "path": "/items?hidden_query=x"}
+  ]
+}

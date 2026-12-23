@@ -29,8 +29,8 @@ import (
 //
 // Here the solver (pipeline_solve.go) keeps the cleanups of the dependencies that ran, in
 // the order they were resolved, in injectValues.cleanups; node.Computed says which stack
-// each belongs to (function, or request for everything else: a lifespan dependency is
-// resolved for the request until P3-05). They run LIFO per scope, through
+// each belongs to (function, or request for everything else; a lifespan dependency is not
+// held by a request: Shutdown cleans it up, lifespan_deps.go). They run LIFO per scope, through
 // exitstack.Unwind, which is what exitstack.Stack.Close does for a stack that was filled
 // one callback at a time, without the stack:
 //

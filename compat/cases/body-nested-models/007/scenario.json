@@ -1,0 +1,16 @@
+{
+  "source": "body_nested_models/tutorial007",
+  "description": "deeply nested models (Offer -> Item -> Image)",
+  "known_openapi_diffs": [
+    {"path": "$.components.schemas.Item.properties.tags.uniqueItems", "reason": "set[str] is a list with uniqueItems in the schema; Go has no set type, []string has no uniqueItems"}
+  ],
+  "requests": [
+    {"name": "ok", "method": "POST", "path": "/offers/", "json": {"name":"Offer","description":"d","price":100,"items":[{"name":"Foo","price":50.5,"tags":["x"],"images":[{"url":"http://example.com/baz.jpg","name":"The Foo live"}]},{"name":"Foo","price":50.5}]}},
+    {"name": "minimal", "method": "POST", "path": "/offers/", "json": {"name":"O","price":1,"items":[]}},
+    {"name": "items-missing", "method": "POST", "path": "/offers/", "json": {"name":"O","price":1}},
+    {"name": "item-bad", "method": "POST", "path": "/offers/", "json": {"name":"O","price":"x","items":[{"name":1},{"name":"a","price":1,"images":[{"url":"bad","name":"n"}]}]}},
+    {"name": "no-body", "method": "POST", "path": "/offers/"},
+    {"name": "empty", "method": "POST", "path": "/offers/", "json": {}},
+    {"name": "items-not-list", "method": "POST", "path": "/offers/", "json": {"name":"O","price":1,"items":{}}}
+  ]
+}

@@ -3,12 +3,12 @@ package uvicorn
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/textproto"
 	"runtime/debug"
-	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -132,6 +132,8 @@ type httpGuard struct {
 	defs *defaultHeaders
 	lg   *logger
 	lame *atomic.Bool // when set and true, every response closes its connection
+	lim  *limits      // nil: no limits
+	seq  atomic.Int64 // the request counter of the TRACE messages
 }
 
 // newHTTPGuard wraps h for the prepared Config c. lg may be nil.
@@ -145,6 +147,20 @@ const internalServerErrorBody = "Internal Server Error"
 func (g *httpGuard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	gw, st := newGuardWriter(w, r, g.defs, g.lg)
 	st.lame = g.lame
+	st.retire = g.lim.expired(r) // limit_connection_max_age
+	if g.lg.asgiOn() {
+		st.seq = g.seq.Add(1)
+		st.tracef("Started scope=%s", scopeRepr(r))
+	}
+	h := g.h
+	if g.lim.admit() {
+		defer g.lim.done()
+	} else {
+		// limit_concurrency: the application is replaced by the 503.
+		g.lg.warnf("Exceeded concurrency limit.")
+		h = http.HandlerFunc(serviceUnavailable)
+	}
+	counted := false
 	defer func() {
 		rec := recover()
 		if rec == nil {
@@ -153,7 +169,8 @@ func (g *httpGuard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if rec == http.ErrAbortHandler { //nolint:errorlint // net/http compares by identity
 			panic(rec) // the handler asked to abort the connection: not an error
 		}
-		st.logf("Exception in ASGI application\n%v\n\n%s", rec, debug.Stack())
+		st.tracef("Raised exception")
+		st.logf("Exception in ASGI application\n%s\n\n%s", safeText(safeSprint(rec)), debug.Stack())
 		switch {
 		case st.hijacked:
 			// The connection is the handler's.
@@ -163,10 +180,21 @@ func (g *httpGuard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			panic(http.ErrAbortHandler)
 		default:
 			st.send500(gw)
+			if !counted && r.Context().Err() == nil {
+				counted = true
+				g.lim.completed()
+			}
 		}
 	}()
-	g.h.ServeHTTP(gw, r)
+	h.ServeHTTP(gw, r)
 	st.finish(gw)
+	st.tracef("Completed")
+	// uvicorn: on_response_complete, which only a response that went out
+	// completes: not a hijack, and not one whose client was gone.
+	if !st.hijacked && r.Context().Err() == nil {
+		counted = true
+		g.lim.completed()
+	}
 }
 
 // guardRW is the ResponseWriter that httpGuard hands to the handler. The
@@ -178,6 +206,12 @@ type guardRW struct {
 	defs *defaultHeaders
 	lg   *logger
 	lame *atomic.Bool
+
+	client    string // the client address that replaces r.RemoteAddr (see setClientAddr)
+	clientSet bool
+
+	retire bool  // limit_connection_max_age: the connection is too old, close it
+	seq    int64 // the TRACE number of the request; 0 when not traced
 
 	wroteHeader bool
 	hijacked    bool
@@ -261,6 +295,15 @@ func newGuardWriter(w http.ResponseWriter, r *http.Request, defs *defaultHeaders
 	return g, g
 }
 
+// tracef logs a TRACE message about the request on uvicorn.asgi
+// (MessageLoggerMiddleware); it does nothing unless the request is traced.
+func (g *guardRW) tracef(format string, args ...any) {
+	if g.seq == 0 {
+		return
+	}
+	g.lg.asgiTracef("%s [%d] %s", asgiPrefix(g.clientAddr()), g.seq, fmt.Sprintf(format, args...))
+}
+
 func (g *guardRW) logf(format string, args ...any) {
 	if g.lg != nil {
 		g.lg.errorf(format, args...)
@@ -279,15 +322,23 @@ func (g *guardRW) start(code int) {
 	g.wroteHeader = true
 	h := g.w.Header()
 	g.defs.apply(h)
-	if g.lame != nil && g.lame.Load() && code != http.StatusSwitchingProtocols {
-		// Lame duck (uvicorn: connection.retire): the connection closes after
-		// this response. HTTP/2 turns it into a GOAWAY.
-		if !slices.ContainsFunc(h.Values("Connection"), func(v string) bool {
-			return strings.EqualFold(strings.TrimSpace(v), "close")
-		}) {
-			h.Add("Connection", "close")
+	if code != http.StatusSwitchingProtocols {
+		// Lame duck (uvicorn: connection.retire) and a connection past its
+		// limit_connection_max_age: the connection closes after this
+		// response. HTTP/2 turns it into a GOAWAY.
+		if (g.lame != nil && g.lame.Load()) || g.retire {
+			// Normalised to exactly "close": net/http's HTTP/2 server sends the
+			// GOAWAY only for that spelling, not for "Close" or "keep-alive, close".
+			h.Set("Connection", "close")
+		}
+		// The access log line is written when the response starts, as in
+		// uvicorn's send(); a WebSocket handshake (101) is logged by the
+		// WebSocket implementation.
+		if g.lg.accessOn() { // the client address is not worked out for nothing
+			g.lg.logAccessFrom(g.req, g.clientAddr(), code)
 		}
 	}
+	g.tracef("Send {'type': 'http.response.start', 'status': %d, 'headers': '<...>'}", code)
 	g.noBody = g.req.Method == http.MethodHead || code < 200 || code == http.StatusNoContent || code == http.StatusNotModified
 	// uvicorn: Transfer-Encoding wins over Content-Length.
 	if len(h["Transfer-Encoding"]) == 0 {
@@ -323,6 +374,9 @@ func (g *guardRW) Write(p []byte) (int, error) {
 	}
 	n, err := g.w.Write(p)
 	g.written += int64(n)
+	if n > 0 {
+		g.tracef("Send {'type': 'http.response.body', 'body': '<%d bytes>', 'more_body': True}", n)
+	}
 	if err != nil && errors.Is(err, http.ErrContentLength) {
 		g.longer()
 	}
@@ -380,6 +434,9 @@ func (g *guardRW) readFrom(r io.Reader) (int64, error) {
 		n, err = io.Copy(struct{ io.Writer }{g.w}, src)
 	}
 	g.written += n
+	if n > 0 {
+		g.tracef("Send {'type': 'http.response.body', 'body': '<%d bytes>', 'more_body': True}", n)
+	}
 	if err == nil && limit >= 0 && n == limit {
 		var one [1]byte
 		if m, _ := io.ReadFull(r, one[:]); m > 0 {
@@ -399,6 +456,9 @@ func (g *guardRW) finish(gw http.ResponseWriter) {
 		return
 	}
 	disconnected := g.req.Context().Err() != nil
+	if g.wroteHeader {
+		g.tracef("Send {'type': 'http.response.body', 'body': '<0 bytes>', 'more_body': False}")
+	}
 	if !g.wroteHeader {
 		if disconnected {
 			return // uvicorn: "and not self.disconnected"
@@ -422,12 +482,101 @@ func (g *guardRW) send500(gw http.ResponseWriter) {
 	clear(h)
 	h.Set("Content-Type", "text/plain; charset=utf-8")
 	if g.req.ProtoMajor < 2 {
-		// HTTP/2 has no Connection header (RFC 9113 section 8.2.2): net/http would
-		// drop it and close the connection, while uvicorn's HTTP/2 protocol answers
-		// the 500 and keeps the connection (the other streams are not affected).
+		// HTTP/2 has no Connection header (RFC 9113 section 8.2.2): net/http turns
+		// "close" into a graceful GOAWAY after the streams in progress, so every
+		// 500 would make the client reconnect, while uvicorn's HTTP/2 protocol
+		// strips the header, answers the 500 and keeps the connection. As for the
+		// 503 of the concurrency limit, a lame duck or a connection past its age
+		// still gets the header from start().
 		h.Set("Connection", "close")
 	}
 	h.Set("Content-Length", strconv.Itoa(len(internalServerErrorBody)))
 	gw.WriteHeader(http.StatusInternalServerError)
 	_, _ = io.WriteString(gw, internalServerErrorBody)
+}
+
+// asgiPrefix is the prefix of the uvicorn.asgi messages: "host:port - ASGI",
+// or "ASGI" without a client.
+func asgiPrefix(client string) string {
+	if client != "" {
+		return safeText(client) + " - ASGI"
+	}
+	return "ASGI"
+}
+
+// setClient replaces the client address that the access log and the TRACE
+// messages show (uvicorn: the "client" of the scope, which ProxyHeadersMiddleware
+// rewrites). The guard is the outermost layer and keeps the request that it
+// was given, so a layer inside it cannot change what it logs by changing the
+// request; it calls setClientAddr instead. Not a method of the exported API.
+func (g *guardRW) setClient(addr string) { g.client, g.clientSet = addr, true }
+
+// clientAddr is the client of the request: the replacement if there is one.
+func (g *guardRW) clientAddr() string {
+	if g.clientSet {
+		return g.client
+	}
+	return clientAddr(g.req)
+}
+
+// setClientAddr tells the guard that wraps w (found through Unwrap, at most
+// maxUnwrapDepth levels) the real client of the request, "host:port" or "" for
+// none, as a proxy-headers layer inside the server does (P8-09). It reports
+// whether a guard was found. It costs nothing when it is not called: no context
+// value and no request copy per request.
+func setClientAddr(w http.ResponseWriter, addr string) bool {
+	for range maxUnwrapDepth {
+		if c, ok := w.(interface{ setClient(string) }); ok {
+			c.setClient(addr)
+			return true
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return false
+		}
+		w = u.Unwrap()
+	}
+	return false
+}
+
+// scopeRepr is the scope of a request as the TRACE message shows it: the
+// fields of an ASGI HTTP scope that exist here, in Python's dict notation.
+func scopeRepr(r *http.Request) string {
+	q := func(s string) string {
+		s = strings.ReplaceAll(safeText(s), `\`, `\\`)
+		return "'" + strings.ReplaceAll(s, "'", `\'`) + "'"
+	}
+	uri := r.RequestURI
+	if uri == "" && r.URL != nil {
+		uri = r.URL.RequestURI()
+	}
+	rawPath, query, _ := strings.Cut(uri, "?")
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	var b strings.Builder
+	b.WriteString("{'type': 'http', 'http_version': " + q(httpVersion(r)))
+	if host, port, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		b.WriteString(", 'client': (" + q(host) + ", " + port + ")")
+	}
+	b.WriteString(", 'scheme': " + q(scheme) + ", 'method': " + q(r.Method))
+	path := ""
+	if r.URL != nil {
+		path = r.URL.Path
+	}
+	b.WriteString(", 'path': " + q(path) + ", 'raw_path': b" + q(rawPath))
+	b.WriteString(", 'query_string': b" + q(query) + ", 'headers': '<...>'}")
+	return b.String()
+}
+
+// safeSprint is fmt.Sprint(v) for a value that may be a panic from a String or
+// Error method: the logging of a failure must not fail.
+func safeSprint(v any) (s string) {
+	defer func() {
+		if r := recover(); r != nil {
+			s = "<panic while formatting the value>"
+		}
+	}()
+	return fmt.Sprint(v)
 }

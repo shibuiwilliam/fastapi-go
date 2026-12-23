@@ -1,0 +1,12 @@
+{
+  "source": "body_nested_models/tutorial008",
+  "description": "body that is a list of models",
+  "requests": [
+    {"name": "ok", "method": "POST", "path": "/images/multiple/", "json": [{"url":"http://example.com/baz.jpg","name":"The Foo live"},{"url":"https://example.com/foo.png","name":"The Foo Wrestlers"}]},
+    {"name": "empty-list", "method": "POST", "path": "/images/multiple/", "json": []},
+    {"name": "bad-item", "method": "POST", "path": "/images/multiple/", "json": [{"url":"http://example.com/baz.jpg","name":"The Foo live"},{"url":"nope"},3]},
+    {"name": "object-body", "method": "POST", "path": "/images/multiple/", "json": {"url":"http://example.com/baz.jpg","name":"The Foo live"}},
+    {"name": "no-body", "method": "POST", "path": "/images/multiple/"},
+    {"name": "null", "method": "POST", "path": "/images/multiple/", "text": "null", "headers": {"Content-Type": "application/json"}}
+  ]
+}

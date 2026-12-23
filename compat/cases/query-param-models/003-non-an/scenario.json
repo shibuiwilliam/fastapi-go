@@ -1,0 +1,11 @@
+{
+  "source": "query_param_models/tutorial003_non_an",
+  "description": "two query models and a plain parameter (without Annotated)",
+  "requests": [
+    {"name": "defaults", "method": "GET", "path": "/items/"},
+    {"name": "all", "method": "GET", "path": "/items/?limit=5&offset=1&tags=x&tags=y&search=foo"},
+    {"name": "limit-0", "method": "GET", "path": "/items/?limit=0"},
+    {"name": "search-only", "method": "GET", "path": "/items/?search=q"},
+    {"name": "bad-offset", "method": "GET", "path": "/items/?offset=-1&limit=z"}
+  ]
+}

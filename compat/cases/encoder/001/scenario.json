@@ -1,0 +1,17 @@
+{
+  "source": "encoder/tutorial001",
+  "description": "jsonable_encoder of a model with a datetime (the endpoint stores it and returns nothing)",
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/foo", "json": {"title":"t","timestamp":"2023-01-02T03:04:05"}},
+    {"name": "with-description", "method": "PUT", "path": "/items/foo", "json": {"title":"t","timestamp":"2023-01-02T03:04:05+00:00","description":"d"}},
+    {"name": "tz-offset", "method": "PUT", "path": "/items/foo", "json": {"title":"t","timestamp":"2023-01-02T03:04:05+09:00"}},
+    {"name": "zulu", "method": "PUT", "path": "/items/foo", "json": {"title":"t","timestamp":"2023-01-02T03:04:05Z"}},
+    {"name": "fractional", "method": "PUT", "path": "/items/foo", "json": {"title":"t","timestamp":"2023-01-02T03:04:05.123456"}},
+    {"name": "date-only", "method": "PUT", "path": "/items/foo", "json": {"title":"t","timestamp":"2023-01-02"}},
+    {"name": "unix-timestamp", "method": "PUT", "path": "/items/foo", "json": {"title":"t","timestamp":1700000000}},
+    {"name": "bad-timestamp", "method": "PUT", "path": "/items/foo", "json": {"title":"t","timestamp":"yesterday"}},
+    {"name": "missing", "method": "PUT", "path": "/items/foo", "json": {"title":"t"}},
+    {"name": "empty", "method": "PUT", "path": "/items/foo", "json": {}},
+    {"name": "method-not-allowed", "method": "GET", "path": "/items/foo"}
+  ]
+}

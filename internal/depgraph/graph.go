@@ -155,6 +155,11 @@ type Node struct {
 	// (Concurrent); maxConcurrency is the provider's MaxConcurrency, 0 for none.
 	Concurrent     bool
 	MaxConcurrency int
+	// Sem is the semaphore that limits the executions of the node: the provider's
+	// (MaxConcurrency), which an override that sets no limit of its own takes from the
+	// provider it replaces (FastAPI keeps the limit of the declaration when the
+	// dependency is overridden). Nil for no limit. The edge may carry one more (Edge.Sem).
+	Sem *Semaphore
 	// Desc names the node in messages: `provider for *sql.DB (openDB)`.
 	Desc string
 }
@@ -178,7 +183,11 @@ type Edge struct {
 	// MaxConcurrency is the `max_concurrency=N` of a tag, 0 if none; limit
 	// identifies the declaration it belongs to (one semaphore per declaration).
 	MaxConcurrency int
-	Limit          FieldKey
+	// Limit is FieldKey or the token of a Dep[T](DepMaxConcurrency(n)); nil for none.
+	Limit any
+	// Sem is the semaphore of the declaration (Limit), nil when it sets no limit.
+	// It is the App's (LimitStore), so it outlives the graph.
+	Sem *Semaphore
 }
 
 // Graph is the compiled dependency graph of one route.
@@ -297,9 +306,10 @@ type Problem struct {
 
 // graphCompiler compiles the graph of one route.
 type graphCompiler struct {
-	ov    *OverrideStore
-	chain ProviderChain
-	label string
+	ov     *OverrideStore
+	limits *LimitStore
+	chain  ProviderChain
+	label  string
 
 	probs []Problem
 	cache map[NodeKey]*Node
@@ -348,6 +358,9 @@ type Route struct {
 	Chain ProviderChain
 	// Overrides are the overrides of the App as they are now; nil for none.
 	Overrides *OverrideStore
+	// Limits holds the semaphores of the `max_concurrency=N` tags; nil means the tags
+	// give no limit (a graph compiled only to be checked or documented).
+	Limits *LimitStore
 }
 
 // CompileGraph compiles the dependency graph of r against the overrides of the
@@ -374,13 +387,14 @@ func CompileGraph(r *Route) (*Graph, []Problem) {
 		return nil, nil
 	}
 	c := &graphCompiler{
-		ov:    r.Overrides,
-		chain: r.Chain,
-		label: r.Label,
-		cache: map[NodeKey]*Node{},
-		slots: map[NodeKey]int{},
-		res:   map[reflect.Type]Resolution{},
-		uses:  map[reflect.Type]usesState{},
+		ov:     r.Overrides,
+		limits: r.Limits,
+		chain:  r.Chain,
+		label:  r.Label,
+		cache:  map[NodeKey]*Node{},
+		slots:  map[NodeKey]int{},
+		res:    map[reflect.Type]Resolution{},
+		uses:   map[reflect.Type]usesState{},
 	}
 	rdep := r.Dependant
 	root := &Node{
@@ -469,15 +483,23 @@ type edgeSpec struct {
 	scope          di.Scope
 	scopes         []string
 	maxConcurrency int
-	limit          FieldKey
+	limit          any
 }
 
 func refSpec(ref *params.DepRef, owner *params.Dependant) edgeSpec {
 	return edgeSpec{
 		typ: ref.Typ, ref: ref, desc: ref.Desc, noCache: ref.Opts.NoCache,
 		scope: di.Scope(ref.Opts.Scope.String()), scopes: ref.Scopes,
-		maxConcurrency: ref.Opts.MaxConcurrency, limit: FieldKey{owner.Typ, ref.GoName},
+		maxConcurrency: ref.Opts.MaxConcurrency, limit: limitOf(ref.Opts.MaxConcurrency, FieldKey{owner.Typ, ref.GoName}),
 	}
+}
+
+// limitOf returns k when n sets a limit, so that an edge without one has a nil Limit.
+func limitOf(n int, k any) any {
+	if n > 0 {
+		return k
+	}
+	return nil
 }
 
 func depDesc(d di.Dependency) string {
@@ -502,9 +524,17 @@ func (c *graphCompiler) dependencySpec(d di.Dependency) (edgeSpec, bool) {
 		})
 		return edgeSpec{}, false
 	}
+	if spec.MaxConcurrencySet && spec.MaxConcurrency < 1 {
+		c.problem(Problem{
+			Kind: ProbUse, Msg: fmt.Sprintf("DepMaxConcurrency must be at least 1, got %d", spec.MaxConcurrency),
+			Req: Requirer{Route: c.label, Field: depDesc(d)},
+		})
+		return edgeSpec{}, false
+	}
 	return edgeSpec{
 		typ: spec.Type, desc: depDesc(d), noCache: spec.UseCache != nil && !*spec.UseCache,
 		scope: spec.Scope, scopes: spec.Scopes,
+		maxConcurrency: spec.MaxConcurrency, limit: limitOf(spec.MaxConcurrency, spec.Limit),
 	}, true
 }
 
@@ -711,6 +741,11 @@ func (c *graphCompiler) edge(parent *Node, s edgeSpec, via string) *Edge {
 		c.problem(Problem{Kind: ProbScope, Req: req, Msg: fmt.Sprintf(
 			"%s has scope \"lifespan\" and cannot disable the cache (nocache, UseCache(false)) (FastAPI: Depends(scope=\"lifespan\") requires use_cache=True)", desc)})
 	}
+	if scope == di.ScopeLifespan && s.maxConcurrency > 0 {
+		c.problem(Problem{Kind: ProbScope, Req: req, Msg: fmt.Sprintf(
+			"%s has scope \"lifespan\" and a max_concurrency on its declaration (%s): a declaration limit of a lifespan dependency is not supported, "+
+				"because it is resolved once at Startup. Give the provider MaxConcurrency (ProvideOption) instead", desc, s.desc)})
+	}
 	if scope == di.ScopeLifespan && kind == NodeSecurity {
 		c.problem(Problem{Kind: ProbScope, Req: req, Msg: fmt.Sprintf(
 			"%s reads the request, so a security scheme cannot have scope \"lifespan\" (FastAPI: DependencyScopeError)", desc)})
@@ -726,6 +761,9 @@ func (c *graphCompiler) edge(parent *Node, s edgeSpec, via string) *Edge {
 	edge := &Edge{
 		Ref: s.ref, Desc: s.desc, NoCache: s.noCache, Scope: s.scope, Scopes: s.scopes,
 		MaxConcurrency: s.maxConcurrency, Limit: s.limit,
+	}
+	if s.maxConcurrency > 0 && c.limits != nil {
+		edge.Sem = c.limits.For(s.limit, s.maxConcurrency)
 	}
 	if !s.noCache {
 		if n := c.cache[key]; n != nil {
@@ -747,6 +785,18 @@ func (c *graphCompiler) edge(parent *Node, s edgeSpec, via string) *Edge {
 	}
 	if p != nil {
 		n.Concurrent, n.MaxConcurrency = p.Cfg.Concurrent, p.Cfg.MaxConcurrency
+		// The limit of the provider; an override that sets none takes the replaced
+		// provider's (Override has no options, so today it always does), sharing its
+		// semaphore.
+		lp, limit := p, p.Cfg.MaxConcurrency
+		if limit == 0 && p.Override {
+			if orig := c.chain.Lookup(t); orig != nil {
+				lp, limit = orig, orig.Cfg.MaxConcurrency
+			}
+		}
+		if limit > 0 && c.limits != nil {
+			n.Sem = c.limits.For(lp, limit)
+		}
 	}
 	if dep != nil {
 		c.expand(n, via)

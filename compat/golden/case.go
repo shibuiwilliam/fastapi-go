@@ -3,17 +3,39 @@ package golden
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 )
 
 // Scenario is compat/cases/<case>/scenario.json.
 type Scenario struct {
-	Description string    `json:"description,omitempty"`
+	Description string `json:"description,omitempty"`
+	// Source names the FastAPI tutorial file the case was generated from,
+	// relative to .ref/fastapi/docs_src and without ".py" (informational on
+	// the Go side; gen.py imports it instead of app.py).
+	Source string `json:"source,omitempty"`
+	// KnownOpenAPIDiffs lists differences between FastAPI Go's OpenAPI document
+	// and FastAPI's that are understood and accepted (a Go type that stands in
+	// for a Python one). Check ignores a difference whose JSON path is exactly
+	// one of the paths (a leaf, no prefix), and reports a known difference that
+	// no longer occurs; RunPage logs them.
+	KnownOpenAPIDiffs []KnownDiff `json:"known_openapi_diffs,omitempty"`
+	// OpenAPIPath is where the app serves its OpenAPI document when it is not
+	// the default OpenAPIPath (FastAPI(openapi_url=...)).
+	OpenAPIPath string    `json:"openapi_path,omitempty"`
 	Requests    []Request `json:"requests"`
+}
+
+// KnownDiff is an accepted difference: Path is the exact JSON path of the leaf ("$.components...")
+// of the OpenAPI node, Reason says why.
+type KnownDiff struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
 }
 
 // Case is one loaded differential-test case.
@@ -30,21 +52,29 @@ type Case struct {
 // (FastAPI's default openapi_url).
 const OpenAPIPath = "/openapi.json"
 
-// Cases lists the case names under root/cases (directories holding a
-// scenario.json), sorted.
+// Cases lists the case names under root/cases, sorted. A case is a directory
+// holding a scenario.json; cases may be nested (a tutorial page with several
+// variants is "<page>/<NNN>"), and the name is the slash-separated path below
+// root/cases.
 func Cases(root string) ([]string, error) {
-	ents, err := os.ReadDir(filepath.Join(root, "cases"))
+	base := filepath.Join(root, "cases")
+	var names []string
+	err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || d.Name() != "scenario.json" {
+			return nil
+		}
+		rel, err := filepath.Rel(base, filepath.Dir(path))
+		if err != nil {
+			return err
+		}
+		names = append(names, filepath.ToSlash(rel))
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	var names []string
-	for _, e := range ents {
-		if !e.IsDir() {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(root, "cases", e.Name(), "scenario.json")); err == nil {
-			names = append(names, e.Name())
-		}
 	}
 	sort.Strings(names)
 	return names, nil
@@ -54,10 +84,10 @@ func Cases(root string) ([]string, error) {
 // root/testdata/golden/<name>, and verifies that they correspond to each other.
 func LoadCase(root, name string) (*Case, error) {
 	c := &Case{Name: name}
-	if err := readJSON(filepath.Join(root, "cases", name, "scenario.json"), &c.Scenario); err != nil {
+	if err := readJSON(filepath.Join(root, "cases", filepath.FromSlash(name), "scenario.json"), &c.Scenario); err != nil {
 		return nil, err
 	}
-	gdir := filepath.Join(root, "testdata", "golden", name)
+	gdir := filepath.Join(root, "testdata", "golden", filepath.FromSlash(name))
 	if err := readJSON(filepath.Join(gdir, "responses.json"), &c.Entries); err != nil {
 		return nil, fmt.Errorf("%w (generate the golden files with `make compat`)", err)
 	}
@@ -97,6 +127,11 @@ func Check(c *Case, h http.Handler, extraIgnoredHeaders ...string) []string {
 	var diffs []string
 	for i, req := range c.Scenario.Requests {
 		got, err := Do(h, req)
+		if req.Skip != "" {
+			// FastAPI ran the request, so the app runs it too (state that later
+			// requests depend on); only the comparison is skipped.
+			continue
+		}
 		if err != nil {
 			diffs = append(diffs, req.Name+": "+err.Error())
 			continue
@@ -104,11 +139,22 @@ func Check(c *Case, h http.Handler, extraIgnoredHeaders ...string) []string {
 		want := c.Entries[i]
 		want.Headers = NormalizeHeaders(want.Headers, extraIgnoredHeaders...)
 		got.Headers = NormalizeHeaders(got.Headers, extraIgnoredHeaders...)
-		for _, d := range CompareEntry(want, got) {
+		compare := CompareEntry
+		switch {
+		case req.Unordered:
+			compare = CompareEntryUnordered
+		case len(req.UnorderedPaths) > 0:
+			compare = func(w, g Entry) []string { return CompareEntryUnorderedAt(w, g, req.UnorderedPaths) }
+		}
+		for _, d := range compare(want, got) {
 			diffs = append(diffs, req.Name+": "+d)
 		}
 	}
-	got, err := Do(h, Request{Name: "openapi", Method: http.MethodGet, Path: OpenAPIPath})
+	path := OpenAPIPath
+	if c.Scenario.OpenAPIPath != "" {
+		path = c.Scenario.OpenAPIPath
+	}
+	got, err := Do(h, Request{Name: "openapi", Method: http.MethodGet, Path: path})
 	switch {
 	case err != nil:
 		diffs = append(diffs, "openapi.json: "+err.Error())
@@ -117,8 +163,18 @@ func Check(c *Case, h http.Handler, extraIgnoredHeaders ...string) []string {
 	case got.Body.Type != BodyJSON:
 		diffs = append(diffs, fmt.Sprintf("openapi.json: body: want type %q, got %q", BodyJSON, got.Body.Type))
 	default:
+		used := make([]bool, len(c.Scenario.KnownOpenAPIDiffs))
 		for _, d := range CompareOpenAPI(c.OpenAPI, got.Body.Value) {
+			if i := c.knownOpenAPIDiff(d); i >= 0 {
+				used[i] = true
+				continue
+			}
 			diffs = append(diffs, "openapi.json: "+d)
+		}
+		for i, k := range c.Scenario.KnownOpenAPIDiffs {
+			if !used[i] {
+				diffs = append(diffs, fmt.Sprintf("openapi.json: known difference %s no longer occurs: remove it from known_openapi_diffs", k.Path))
+			}
 		}
 	}
 	return diffs
@@ -130,4 +186,17 @@ func Run(t testing.TB, c *Case, h http.Handler, extraIgnoredHeaders ...string) {
 	for _, d := range Check(c, h, extraIgnoredHeaders...) {
 		t.Error(d)
 	}
+}
+
+// knownOpenAPIDiff returns the index of the known difference that the
+// difference d ("$.path: message") is, or -1. A known difference names the exact
+// JSON path of one leaf: a path is not a prefix.
+func (c *Case) knownOpenAPIDiff(d string) int {
+	path, _, _ := strings.Cut(d, ": ")
+	for i, k := range c.Scenario.KnownOpenAPIDiffs {
+		if path == k.Path {
+			return i
+		}
+	}
+	return -1
 }

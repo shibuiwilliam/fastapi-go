@@ -1,0 +1,15 @@
+{
+  "source": "body_multiple_params/tutorial005",
+  "description": "Body(embed=True)",
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","description":"The Foo","price":50.5,"tax":3.2}}},
+    {"name": "minimal", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5}}},
+    {"name": "flat", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5}},
+    {"name": "no-body", "method": "PUT", "path": "/items/5"},
+    {"name": "empty-object", "method": "PUT", "path": "/items/5", "json": {}},
+    {"name": "incomplete", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo"}}},
+    {"name": "null-item", "method": "PUT", "path": "/items/5", "json": {"item":null}},
+    {"name": "array-body", "method": "PUT", "path": "/items/5", "json": [1]},
+    {"name": "bad-id", "method": "PUT", "path": "/items/foo", "json": {"item":{"name":"Foo","price":50.5}}}
+  ]
+}

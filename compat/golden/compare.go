@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -85,14 +86,40 @@ func parseValue(dec *json.Decoder) (any, error) {
 // ignored, numbers are compared by value) and returns one message per
 // difference. want is the golden document, got the actual one. A nil result
 // means they are equal.
-func CompareJSON(want, got []byte) []string { return compareJSON(want, got, false) }
+func CompareJSON(want, got []byte) []string { return compareJSON(want, got, false, nil) }
 
 // CompareOpenAPI is CompareJSON plus a check that every object has its keys in
 // the same order as in want. FastAPI emits OpenAPI keys in a fixed order
 // (CLAUDE.md section 10), so a different order is a difference.
-func CompareOpenAPI(want, got []byte) []string { return compareJSON(want, got, true) }
+func CompareOpenAPI(want, got []byte) []string { return compareJSON(want, got, true, nil) }
 
-func compareJSON(want, got []byte, ordered bool) []string {
+// CompareOrderedExcept is CompareOpenAPI, except that the key order of the
+// objects at (or below) the paths in unordered is not compared. A path is
+// written like the paths in the messages, with "[*]" for any array index:
+// "$.detail[*].input".
+func CompareOrderedExcept(want, got []byte, unordered []string) []string {
+	return compareJSON(want, got, true, unordered)
+}
+
+// indexRE matches an array index in a path of a message.
+var indexRE = regexp.MustCompile(`\[\d+\]`)
+
+// orderIgnored reports whether the key order of the object at path is not
+// compared because of one of the patterns.
+func orderIgnored(path string, patterns []string) bool {
+	if len(patterns) == 0 {
+		return false
+	}
+	norm := indexRE.ReplaceAllString(path, "[*]")
+	for _, p := range patterns {
+		if norm == p || strings.HasPrefix(norm, p+".") || strings.HasPrefix(norm, p+"[") {
+			return true
+		}
+	}
+	return false
+}
+
+func compareJSON(want, got []byte, ordered bool, unordered []string) []string {
 	w, err := parse(want)
 	if err != nil {
 		return []string{"want: invalid JSON: " + err.Error()}
@@ -102,11 +129,11 @@ func compareJSON(want, got []byte, ordered bool) []string {
 		return []string{"got: invalid JSON: " + err.Error()}
 	}
 	var diffs []string
-	diffValue("$", w, g, ordered, &diffs)
+	diffValue("$", w, g, ordered, unordered, &diffs)
 	return diffs
 }
 
-func diffValue(path string, w, g any, ordered bool, out *[]string) {
+func diffValue(path string, w, g any, ordered bool, unordered []string, out *[]string) {
 	add := func(format string, args ...any) { *out = append(*out, path+": "+fmt.Sprintf(format, args...)) }
 	switch wv := w.(type) {
 	case *object:
@@ -124,7 +151,7 @@ func diffValue(path string, w, g any, ordered bool, out *[]string) {
 				*out = append(*out, cp+": missing in got (want "+short(wv.vals[k])+")")
 				continue
 			}
-			diffValue(cp, wv.vals[k], child, ordered, out)
+			diffValue(cp, wv.vals[k], child, ordered, unordered, out)
 		}
 		for _, k := range gv.keys {
 			if _, present := wv.vals[k]; !present {
@@ -132,7 +159,7 @@ func diffValue(path string, w, g any, ordered bool, out *[]string) {
 				*out = append(*out, path+"."+k+": unexpected in got ("+short(gv.vals[k])+")")
 			}
 		}
-		if ordered && sameKeys && !slices.Equal(wv.keys, gv.keys) {
+		if ordered && sameKeys && !slices.Equal(wv.keys, gv.keys) && !orderIgnored(path, unordered) {
 			add("key order: want %v, got %v", wv.keys, gv.keys)
 		}
 	case []any:
@@ -145,7 +172,7 @@ func diffValue(path string, w, g any, ordered bool, out *[]string) {
 			add("array length: want %d, got %d", len(wv), len(gv))
 		}
 		for i := 0; i < min(len(wv), len(gv)); i++ {
-			diffValue(path+"["+strconv.Itoa(i)+"]", wv[i], gv[i], ordered, out)
+			diffValue(path+"["+strconv.Itoa(i)+"]", wv[i], gv[i], ordered, unordered, out)
 		}
 	case json.Number:
 		gv, ok := g.(json.Number)

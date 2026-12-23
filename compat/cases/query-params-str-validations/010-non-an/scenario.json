@@ -1,0 +1,11 @@
+{
+  "source": "query_params_str_validations/tutorial010_non_an",
+  "description": "alias, metadata, validation and deprecated (without Annotated)",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/items/"},
+    {"name": "alias", "method": "GET", "path": "/items/?item-query=fixedquery"},
+    {"name": "name-not-alias", "method": "GET", "path": "/items/?q=fixedquery"},
+    {"name": "mismatch", "method": "GET", "path": "/items/?item-query=nonregexquery"},
+    {"name": "too-short", "method": "GET", "path": "/items/?item-query=fa"}
+  ]
+}

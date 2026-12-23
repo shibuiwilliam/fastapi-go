@@ -1,0 +1,11 @@
+{
+  "source": "path_params_numeric_validations/tutorial001",
+  "description": "Path(title=...) and Query(alias=)",
+  "requests": [
+    {"name": "ok", "method": "GET", "path": "/items/5"},
+    {"name": "with-q", "method": "GET", "path": "/items/5?item-query=foo"},
+    {"name": "q-name-not-alias", "method": "GET", "path": "/items/5?q=foo"},
+    {"name": "not-int", "method": "GET", "path": "/items/invalid_id"},
+    {"name": "not-int-with-q", "method": "GET", "path": "/items/x?item-query=foo"}
+  ]
+}

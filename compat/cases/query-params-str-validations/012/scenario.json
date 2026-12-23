@@ -1,0 +1,10 @@
+{
+  "source": "query_params_str_validations/tutorial012",
+  "description": "list[str] with default",
+  "requests": [
+    {"name": "default", "method": "GET", "path": "/items/"},
+    {"name": "two", "method": "GET", "path": "/items/?q=foo&q=bar"},
+    {"name": "one", "method": "GET", "path": "/items/?q=foo"},
+    {"name": "empty-value", "method": "GET", "path": "/items/?q="}
+  ]
+}

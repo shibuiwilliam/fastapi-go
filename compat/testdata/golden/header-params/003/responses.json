@@ -1,0 +1,123 @@
+[
+  {
+    "name": "none",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "23"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "X-Token values": null
+      }
+    }
+  },
+  {
+    "name": "one",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "X-Token values": [
+          "foo"
+        ]
+      }
+    }
+  },
+  {
+    "name": "two",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "32"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "X-Token values": [
+          "foo",
+          "bar"
+        ]
+      }
+    }
+  },
+  {
+    "name": "comma",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "X-Token values": [
+          "foo, bar"
+        ]
+      }
+    }
+  },
+  {
+    "name": "three",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "32"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "X-Token values": [
+          "a",
+          "b",
+          "c"
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "23"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "X-Token values": [
+          ""
+        ]
+      }
+    }
+  }
+]

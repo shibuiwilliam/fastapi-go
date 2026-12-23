@@ -1,0 +1,329 @@
+[
+  {
+    "name": "all",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "112"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "host": "testserver",
+        "save_data": true,
+        "if_modified_since": "yesterday",
+        "traceparent": "123",
+        "x_tag": [
+          "one",
+          "two"
+        ]
+      }
+    }
+  },
+  {
+    "name": "defaults",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "93"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "host": "testserver",
+        "save_data": true,
+        "if_modified_since": null,
+        "traceparent": null,
+        "x_tag": []
+      }
+    }
+  },
+  {
+    "name": "missing-required",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "214"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "header",
+              "save-data"
+            ],
+            "msg": "Field required",
+            "input": {
+              "host": "testserver",
+              "accept": "*/*",
+              "accept-encoding": "gzip, deflate",
+              "connection": "keep-alive",
+              "user-agent": "testclient"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "extra-header",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "93"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "host": "testserver",
+        "save_data": true,
+        "if_modified_since": null,
+        "traceparent": null,
+        "x_tag": []
+      }
+    }
+  },
+  {
+    "name": "save-data-false",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "94"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "host": "testserver",
+        "save_data": false,
+        "if_modified_since": null,
+        "traceparent": null,
+        "x_tag": []
+      }
+    }
+  },
+  {
+    "name": "save-data-1",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "93"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "host": "testserver",
+        "save_data": true,
+        "if_modified_since": null,
+        "traceparent": null,
+        "x_tag": []
+      }
+    }
+  },
+  {
+    "name": "save-data-yes",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "93"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "host": "testserver",
+        "save_data": true,
+        "if_modified_since": null,
+        "traceparent": null,
+        "x_tag": []
+      }
+    }
+  },
+  {
+    "name": "save-data-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "148"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bool_parsing",
+            "loc": [
+              "header",
+              "save-data"
+            ],
+            "msg": "Input should be a valid boolean, unable to interpret input",
+            "input": "maybe"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "save-data-empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "143"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bool_parsing",
+            "loc": [
+              "header",
+              "save-data"
+            ],
+            "msg": "Input should be a valid boolean, unable to interpret input",
+            "input": ""
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "underscore-name",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "214"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "header",
+              "save-data"
+            ],
+            "msg": "Field required",
+            "input": {
+              "host": "testserver",
+              "accept": "*/*",
+              "accept-encoding": "gzip, deflate",
+              "connection": "keep-alive",
+              "user-agent": "testclient"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "upper-case-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "93"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "host": "testserver",
+        "save_data": true,
+        "if_modified_since": null,
+        "traceparent": null,
+        "x_tag": []
+      }
+    }
+  },
+  {
+    "name": "host-override",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "94"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "host": "example.org",
+        "save_data": true,
+        "if_modified_since": null,
+        "traceparent": null,
+        "x_tag": []
+      }
+    }
+  },
+  {
+    "name": "x-tag-one",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "99"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "host": "testserver",
+        "save_data": true,
+        "if_modified_since": null,
+        "traceparent": null,
+        "x_tag": [
+          "only"
+        ]
+      }
+    }
+  }
+]

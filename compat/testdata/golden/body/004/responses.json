@@ -1,0 +1,201 @@
+[
+  {
+    "name": "all",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "92"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 123,
+        "name": "Foo",
+        "description": "Some Foo",
+        "price": 50.1,
+        "tax": 0.3,
+        "q": "somequery"
+      }
+    }
+  },
+  {
+    "name": "only-required",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "71"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 123,
+        "name": "Foo",
+        "description": null,
+        "price": 50.1,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "empty-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "71"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 123,
+        "name": "Foo",
+        "description": null,
+        "price": 50.1,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "empty-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "163"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bad-id",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "301"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "path",
+              "item_id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "price-str",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "68"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 1,
+        "name": "Foo",
+        "description": null,
+        "price": 1.5,
+        "tax": null
+      }
+    }
+  }
+]

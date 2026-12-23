@@ -70,9 +70,13 @@ func ProvideScope(s Scope) ProvideOption {
 }
 
 // MaxConcurrency limits concurrent executions of the provider across all
-// requests (FastAPI: Depends(max_concurrency=n)). A provider that returns a
-// Cleanup holds its slot until the cleanup has run. Cache hits do not take a
-// slot.
+// requests and routes (FastAPI: Depends(max_concurrency=n)): at most n run at once and
+// the others wait their turn, in the order they came, until a slot is free or their
+// context is done. A provider that returns a Cleanup holds its slot until the
+// cleanup has run. Cache hits do not take a slot; a nocache use does, each time. An
+// Override of the provider keeps the limit unless it sets its own. The
+// `max_concurrency=N` tag of a field limits that declaration instead (all routes that use
+// the struct share it); both apply to one use. n must be at least 1.
 func MaxConcurrency(n int) ProvideOption {
 	return provideOption(func(c *ProvideConfig) { c.MaxConcurrency, c.MaxConcurrencySet = n, true })
 }
@@ -97,7 +101,15 @@ type DepOption interface{ applyDep(c *depConfig) }
 type depConfig struct {
 	scope    Scope
 	useCache *bool
+	// maxConc is the limit of DepMaxConcurrency (maxConcSet tells 0, an error, from no
+	// option). limit identifies the declaration: every copy of the Dependency shares it.
+	maxConc    int
+	maxConcSet bool
+	limit      *limitToken
 }
+
+// limitToken is the identity of one Dep declaration with a limit.
+type limitToken struct{ _ byte }
 
 type depOption func(c *depConfig)
 
@@ -115,12 +127,26 @@ func DepScope(s Scope) DepOption {
 	return depOption(func(c *depConfig) { c.scope = s })
 }
 
+// DepMaxConcurrency limits the concurrent executions of the dependency through this
+// declaration (FastAPI: Depends(f, max_concurrency=n) in dependencies=[...]). Every
+// request that uses this Dependency value, in any route it is given to, shares one limit;
+// another Dep[T](DepMaxConcurrency(n)) call is another declaration with a limit of its
+// own, as another Depends() is in FastAPI. The struct tag equivalent is
+// `depends:"max_concurrency=N"`. n must be at least 1. A declaration limit cannot be
+// combined with ScopeLifespan: give the provider MaxConcurrency instead.
+func DepMaxConcurrency(n int) DepOption {
+	return depOption(func(c *depConfig) { c.maxConc, c.maxConcSet = n, true })
+}
+
 // Dep declares a side-effect dependency on T (FastAPI: Depends(f) in
 // dependencies=[...]). Example: Dependencies(Dep[VerifyToken]()).
 func Dep[T any](opts ...DepOption) Dependency {
 	d := Dependency{typ: reflect.TypeFor[T]()}
 	for _, o := range opts {
 		o.applyDep(&d.cfg)
+	}
+	if d.cfg.maxConcSet {
+		d.cfg.limit = new(limitToken)
 	}
 	return d
 }

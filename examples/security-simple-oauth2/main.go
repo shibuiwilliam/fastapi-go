@@ -113,6 +113,10 @@ func getCurrentActiveUser(ctx context.Context, in struct {
 func login(ctx context.Context, in struct {
 	Form security.OAuth2PasswordRequestForm `depends:""`
 }) (any, error) {
+	// Returning here for an unknown user is the tutorial's code, and it is a user-enumeration
+	// hole: an unknown name is answered faster than a wrong password, which tells an attacker
+	// which names exist. Do not copy it; see examples/security-oauth2-jwt, which does the same
+	// password work for an unknown user as for a known one.
 	user, ok := getUser(fakeUsersDB, in.Form.Username)
 	if !ok {
 		return nil, fastapi.NewHTTPException(http.StatusBadRequest, "Incorrect username or password")

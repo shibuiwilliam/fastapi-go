@@ -1,0 +1,11 @@
+{
+  "source": "cookie_param_models/tutorial002",
+  "description": "extra=forbid",
+  "requests": [
+    {"name": "all", "method": "GET", "path": "/items/", "headers": {"Cookie": "session_id=abc; fatebook_tracker=f1; googall_tracker=g1"}},
+    {"name": "required-only", "method": "GET", "path": "/items/", "headers": {"Cookie": "session_id=abc"}},
+    {"name": "extra", "method": "GET", "path": "/items/", "headers": {"Cookie": "session_id=abc; tool=plumbus"}},
+    {"name": "extra-only", "method": "GET", "path": "/items/", "headers": {"Cookie": "tool=plumbus"}},
+    {"name": "missing", "method": "GET", "path": "/items/"}
+  ]
+}

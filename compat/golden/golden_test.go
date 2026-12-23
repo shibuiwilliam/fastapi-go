@@ -122,6 +122,9 @@ func TestCompareEntry(t *testing.T) {
 		{name: "text equal",
 			want: golden.Entry{Status: 200, Headers: ctText, Body: golden.Body{Type: golden.BodyText, Value: json.RawMessage(`"hi"`)}},
 			got:  golden.Entry{Status: 200, Headers: ctText, Body: golden.Body{Type: golden.BodyText, Value: json.RawMessage(`"hi"`)}}},
+		{name: "text equal with different JSON escaping",
+			want: golden.Entry{Status: 200, Headers: ctText, Body: golden.Body{Type: golden.BodyText, Value: json.RawMessage(`"<b>&"`)}},
+			got:  golden.Entry{Status: 200, Headers: ctText, Body: golden.Body{Type: golden.BodyText, Value: json.RawMessage(`"\u003cb\u003e\u0026"`)}}},
 		{name: "text differs",
 			want:  golden.Entry{Status: 200, Headers: ctText, Body: golden.Body{Type: golden.BodyText, Value: json.RawMessage(`"hi"`)}},
 			got:   golden.Entry{Status: 200, Headers: ctText, Body: golden.Body{Type: golden.BodyText, Value: json.RawMessage(`"ho"`)}},
@@ -130,6 +133,8 @@ func TestCompareEntry(t *testing.T) {
 			want:  jsonEntry(200, nil, `{}`),
 			got:   golden.Entry{Status: 200, Body: golden.Body{Type: golden.BodyEmpty}},
 			diffs: []string{`body: want type "json", got "empty"`}},
+		{name: "json body key order", want: jsonEntry(200, ct, `{"a":1,"b":2}`), got: jsonEntry(200, ct, `{"b":2,"a":1}`),
+			diffs: []string{"body: key order: want [a b], got [b a]"}},
 		{name: "multiple diffs aggregate", want: jsonEntry(200, ct, `{"a":1}`), got: jsonEntry(500, ct, `{"a":2}`),
 			diffs: []string{"status", "body.a"}},
 	}
@@ -215,7 +220,7 @@ func TestLoadCaseAndCases(t *testing.T) {
 	if len(c.Scenario.Requests) != 2 || len(c.Entries) != 2 || c.Entries[1].Status != 404 {
 		t.Errorf("unexpected case: %+v", c)
 	}
-	if c.Scenario.Requests[1].Headers["X-Test"] != "1" {
+	if h := c.Scenario.Requests[1].Headers["X-Test"]; len(h) != 1 || h[0] != "1" {
 		t.Errorf("request headers not loaded: %+v", c.Scenario.Requests[1])
 	}
 }
@@ -335,5 +340,188 @@ func TestDiffMessagesGolden(t *testing.T) {
 	}
 	if string(want) != got {
 		t.Errorf("diff messages changed:\n got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestHeaderValueJSON(t *testing.T) {
+	t.Parallel()
+	var req golden.Request
+	if err := json.Unmarshal([]byte(`{"name":"n","method":"GET","path":"/","headers":{"A":"1","X-Tag":["a","b"]}}`), &req); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(req.Headers["A"], golden.HeaderValue{"1"}) || !reflect.DeepEqual(req.Headers["X-Tag"], golden.HeaderValue{"a", "b"}) {
+		t.Errorf("headers = %v", req.Headers)
+	}
+	b, err := json.Marshal(req.Headers)
+	if err != nil || string(b) != `{"A":"1","X-Tag":["a","b"]}` {
+		t.Errorf("Marshal = %s, %v", b, err)
+	}
+	if err := json.Unmarshal([]byte(`{"headers":{"A":1}}`), &req); err == nil {
+		t.Error("a number is not a header value")
+	}
+}
+
+func TestDoSendsTestClientHeadersAndRepeatedHeaders(t *testing.T) {
+	t.Parallel()
+	var got http.Header
+	var host, remote string
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, host, remote = r.Header.Clone(), r.Host, r.RemoteAddr
+	})
+	_, err := golden.Do(h, golden.Request{Method: "GET", Path: "/", Headers: map[string]golden.HeaderValue{
+		"X-Tag": {"a", "b"}, "User-Agent": {"mine"}, "Host": {"example.org"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got["X-Tag"], []string{"a", "b"}) || got.Get("User-Agent") != "mine" ||
+		got.Get("Accept") != "*/*" || got.Get("Accept-Encoding") != "gzip, deflate" || got.Get("Connection") != "keep-alive" {
+		t.Errorf("headers = %v", got)
+	}
+	if host != "example.org" || remote != "testclient:50000" {
+		t.Errorf("host = %q, remote = %q", host, remote)
+	}
+}
+
+func TestCheckSkipUnorderedKnownDiffs(t *testing.T) {
+	t.Parallel()
+	root := writeCase(t, `{"openapi":"3.1.0","info":{"title":"FastAPI","version":"0.1.0"},"paths":{"/":{"get":{"summary":"A"}}}}`)
+	c, err := golden.LoadCase(root, "pseudo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := pseudoApp(`{"openapi":"3.1.0","info":{"title":"FastAPI","version":"0.1.0"},"paths":{"/":{"get":{"summary":"B"}}}}`)
+	if diffs := golden.Check(c, app); len(diffs) != 1 || !strings.Contains(diffs[0], "$.paths./.get.summary") {
+		t.Fatalf("diffs = %q", diffs)
+	}
+	// A known difference is the exact path of the leaf, not a prefix.
+	c.Scenario.KnownOpenAPIDiffs = []golden.KnownDiff{{Path: "$.paths./.get", Reason: "a prefix is not a match"}}
+	if diffs := golden.Check(c, app); len(diffs) != 2 {
+		t.Errorf("a prefix of the path must not match: %q", diffs)
+	}
+	c.Scenario.KnownOpenAPIDiffs = []golden.KnownDiff{{Path: "$.paths./.get.summary", Reason: "test"}}
+	if diffs := golden.Check(c, app); len(diffs) != 0 {
+		t.Errorf("a known difference is still reported: %q", diffs)
+	}
+	// A known difference that does not occur any more is an error.
+	if diffs := golden.Check(c, pseudoApp(`{"openapi":"3.1.0","info":{"title":"FastAPI","version":"0.1.0"},"paths":{"/":{"get":{"summary":"A"}}}}`)); len(diffs) != 1 || !strings.Contains(diffs[0], "no longer occurs") {
+		t.Errorf("a stale known difference: %q", diffs)
+	}
+
+	// A request marked skip is not replayed; one marked unordered ignores key order.
+	root = writeCase(t, pseudoOpenAPI)
+	c, _ = golden.LoadCase(root, "pseudo")
+	c.Entries[0].Body.Value = json.RawMessage(`{"a":1,"b":2}`)
+	c.Entries[0].Headers["content-length"] = []string{"13"}
+	reordered := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"b":2,"a":1}`))
+			return
+		}
+		pseudoApp(pseudoOpenAPI).ServeHTTP(w, r)
+	})
+	if diffs := golden.Check(c, reordered); len(diffs) != 1 || !strings.Contains(diffs[0], "key order") {
+		t.Fatalf("diffs = %q", diffs)
+	}
+	c.Scenario.Requests[0].Unordered = true
+	if diffs := golden.Check(c, reordered); len(diffs) != 0 {
+		t.Errorf("unordered: %q", diffs)
+	}
+	c.Scenario.Requests[0].Unordered = false
+	c.Scenario.Requests[0].UnorderedPaths = []string{"$"}
+	if diffs := golden.Check(c, reordered); len(diffs) != 0 {
+		t.Errorf("unordered_paths $: %q", diffs)
+	}
+	c.Scenario.Requests[0].UnorderedPaths = []string{"$.a"}
+	if diffs := golden.Check(c, reordered); len(diffs) != 1 {
+		t.Errorf("unordered_paths elsewhere must not hide the order: %q", diffs)
+	}
+	c.Scenario.Requests[0].UnorderedPaths = nil
+	c.Scenario.Requests[0].Unordered = false
+	c.Scenario.Requests[0].Skip = "known"
+	if diffs := golden.Check(c, http.NotFoundHandler()); len(diffs) == 0 || strings.HasPrefix(diffs[0], "root:") {
+		t.Errorf("a skipped request was compared: %q", diffs)
+	}
+}
+
+func TestNestedCases(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for _, d := range []string{"cases/page/001", "cases/page/002", "cases/plain"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, d, "scenario.json"), []byte(`{"requests":[]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names, err := golden.Cases(root)
+	if err != nil || !reflect.DeepEqual(names, []string{"page/001", "page/002", "plain"}) {
+		t.Errorf("Cases = %v, %v", names, err)
+	}
+}
+
+func TestRunPage(t *testing.T) {
+	t.Parallel()
+	root := writeCase(t, pseudoOpenAPI)
+	for _, d := range []string{"cases", filepath.Join("testdata", "golden")} {
+		if err := os.MkdirAll(filepath.Join(root, d, "page"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range []string{"001", "002"} {
+			// 001 is replayed, 002 is blocked; both need a case.
+			if err := copyDir(filepath.Join(root, d, "pseudo"), filepath.Join(root, d, "page", v)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	apps := map[string]func() http.Handler{"001": func() http.Handler { return pseudoApp(pseudoOpenAPI) }}
+	golden.RunPage(t, root, "page", apps, map[string]string{"002": "not ported"})
+}
+
+func copyDir(from, to string) error {
+	if err := os.MkdirAll(to, 0o755); err != nil {
+		return err
+	}
+	ents, err := os.ReadDir(from)
+	if err != nil {
+		return err
+	}
+	for _, e := range ents {
+		b, err := os.ReadFile(filepath.Join(from, e.Name()))
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(to, e.Name()), b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestCompareOrderedExcept(t *testing.T) {
+	t.Parallel()
+	want := `{"detail":[{"type":"missing","input":{"a":1,"b":2}},{"type":"x","input":{"c":1,"d":2}}]}`
+	tests := []struct {
+		name  string
+		got   string
+		paths []string
+		diffs int
+	}{
+		{name: "same", got: want, diffs: 0},
+		{name: "input reordered, not excused", got: `{"detail":[{"type":"missing","input":{"b":2,"a":1}},{"type":"x","input":{"c":1,"d":2}}]}`, diffs: 1},
+		{name: "input reordered, excused", got: `{"detail":[{"type":"missing","input":{"b":2,"a":1}},{"type":"x","input":{"d":2,"c":1}}]}`, paths: []string{"$.detail[*].input"}, diffs: 0},
+		{name: "error object order is still compared", got: `{"detail":[{"input":{"a":1,"b":2},"type":"missing"},{"type":"x","input":{"c":1,"d":2}}]}`, paths: []string{"$.detail[*].input"}, diffs: 1},
+		{name: "below the path", got: `{"detail":[{"type":"missing","input":{"a":1,"b":2}},{"type":"x","input":{"c":1,"d":2}}]}`, paths: []string{"$.detail"}, diffs: 0},
+		{name: "values are compared", got: `{"detail":[{"type":"missing","input":{"b":3,"a":1}},{"type":"x","input":{"c":1,"d":2}}]}`, paths: []string{"$.detail[*].input"}, diffs: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if diffs := golden.CompareOrderedExcept([]byte(want), []byte(tt.got), tt.paths); len(diffs) != tt.diffs {
+				t.Errorf("diffs = %q, want %d", diffs, tt.diffs)
+			}
+		})
 	}
 }

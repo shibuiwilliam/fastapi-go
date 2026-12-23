@@ -74,9 +74,10 @@
 // The int convertor yields an int64 or, beyond that, a *big.Int. Python 3.11+
 // refuses to convert an integer of more than 4300 digits (int() raises
 // ValueError and the request ends as a 500); here the handler runs with the
-// big number. Host matching folds ASCII case only: Python's re.IGNORECASE also
-// folds U+017F (long s) to "s", which the Host header check lets through; the
-// Kelvin sign U+212A lower-cases to "k" and so matches in both.
+// big number. Host matching folds ASCII case only, and a Host header with a byte
+// above 0x7f never matches: ASGI hands the header over as Latin-1, so a host name
+// that is UTF-8 (the Kelvin sign U+212A, the long s U+017F) is a few Latin-1
+// characters that are not in the host syntax, and Starlette refuses it too.
 //
 // Match returns the parameter values as raw substrings of the path. They are
 // not converted; use [Pattern.ConvertorAt] and [Convertor.Convert] when typed

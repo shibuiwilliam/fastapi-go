@@ -48,11 +48,11 @@ import (
 // The solver is sequential (D-030, Q-03). Seams for the tasks that build on it:
 //
 //   - pipeline_cleanup.go runs the cleanups that hold() collects (see pendingCleanup).
-//   - P3-05 gives lifespan-scoped nodes their startup value; until then they are
-//     solved per request like any other node (use is where a lifespan node would read
-//     the app's cache instead of running).
-//   - P3-08 (max_concurrency) takes the semaphore around the Prov.Call in run; P6
-//     replaces the call of Sec.Authenticate there as well.
+//   - lifespan-scoped nodes are not solved: they have the value that Startup resolved
+//     (lifespan_deps.go), which use reads (solver.lifespanValue).
+//   - max_concurrency (P3-08) takes the semaphores around the call in run (acquire) and
+//     keeps them until the cleanup of a dependency that has one; P6 replaces the call of
+//     Sec.Authenticate there.
 //   - P3-09 (parallel siblings) cannot share a solver between branches: errs, stack,
 //     cleanups and the injected-values scopes are per-branch state, merged in edge
 //     order afterwards, and the cache cell is one guarded cell whose first user is
@@ -92,6 +92,13 @@ type solver struct {
 	// node reserves one entry per edge. An invalid value is one that is not stored in
 	// a field (a Dependencies entry, a dependency that failed validation).
 	stack []reflect.Value
+	// life is what Startup resolved for the lifespan-scoped dependencies; nil when the
+	// lifespan is not running.
+	life *lifespanValues
+	// gen is the generation of the overrides the graph was compiled with.
+	gen uint64
+	// holds are the semaphores this request keeps until its cleanups ran (see acquire).
+	holds []*depgraph.Semaphore
 }
 
 // cacheCell is the cache entry of one key.
@@ -112,7 +119,7 @@ func (p *routePlan) solve(ctx context.Context, pg *planGraph, req *Request, iv *
 	if err != nil {
 		return params.BindResult{}, err
 	}
-	s := solver{ctx: ctx, req: req, body: body, opts: g.BindOptions()}
+	s := solver{ctx: ctx, req: req, body: body, opts: g.BindOptions(), life: p.app.lifespan.deps.Load(), gen: pg.gen}
 	// params takes the injected values as any: a nil pointer must stay a nil
 	// interface so that the field keeps its zero value.
 	s.inj.Request = req
@@ -189,6 +196,11 @@ func (s *solver) solveInput(n *depgraph.Node) (in reflect.Value, ok bool, err er
 // for a nil value.
 func (s *solver) use(e *depgraph.Edge) (reflect.Value, error) {
 	n := e.To
+	if n.Scope == di.ScopeLifespan {
+		// Resolved at Startup and shared by every request: nothing to bind (a lifespan
+		// dependency has no parameters) and nothing to run.
+		return s.lifespanValue(n)
+	}
 	var cell *cacheCell
 	if n.CacheSlot >= 0 {
 		cell = &s.cache[n.CacheSlot]
@@ -206,7 +218,7 @@ func (s *solver) use(e *depgraph.Edge) (reflect.Value, error) {
 	if err != nil || !ok {
 		return reflect.Value{}, err
 	}
-	v, err := s.run(n, in)
+	v, err := s.run(e, n, in)
 	if err != nil {
 		return reflect.Value{}, err
 	}
@@ -216,8 +228,21 @@ func (s *solver) use(e *depgraph.Edge) (reflect.Value, error) {
 	return v, nil
 }
 
-// run produces the value of the node n whose input struct is in.
-func (s *solver) run(n *depgraph.Node, in reflect.Value) (reflect.Value, error) {
+// run produces the value of the node n, used through the edge e (nil at startup), whose
+// input struct is in. A node with a max_concurrency limit runs under its semaphores.
+func (s *solver) run(e *depgraph.Edge, n *depgraph.Node, in reflect.Value) (reflect.Value, error) {
+	var edgeSem *depgraph.Semaphore
+	if e != nil {
+		edgeSem = e.Sem
+	}
+	if edgeSem == nil && n.Sem == nil {
+		return s.runNode(n, in)
+	}
+	return s.runLimited(edgeSem, n, in)
+}
+
+// runNode produces the value of the node n whose input struct is in.
+func (s *solver) runNode(n *depgraph.Node, in reflect.Value) (reflect.Value, error) {
 	switch n.Kind {
 	case depgraph.NodeValue:
 		return valueOf(n.Prov.Value), nil

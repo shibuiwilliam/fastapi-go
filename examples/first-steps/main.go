@@ -30,6 +30,14 @@ func newApp() *fastapi.App {
 	return app
 }
 
+// tutorial003 is docs_src/first_steps/tutorial003.py: the same endpoint as a
+// plain def. Go has no async/sync distinction, so the app is the same.
+func tutorial003() *fastapi.App { return newApp() }
+
+// tutorials maps the tutorial number to its app; compat/cases/first-steps/NNN
+// holds the golden files (see main_test.go).
+var tutorials = map[string]func() *fastapi.App{"001": newApp, "003": tutorial003}
+
 func main() {
 	uvicorn.Main(newApp())
 }

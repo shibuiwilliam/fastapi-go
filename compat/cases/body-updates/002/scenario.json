@@ -1,0 +1,23 @@
+{
+  "source": "body_updates/tutorial002",
+  "description": "PATCH with exclude_unset and model_copy(update=...)",
+  "requests": [
+    {"name": "get-foo", "method": "GET", "path": "/items/foo"},
+    {"name": "get-bar", "method": "GET", "path": "/items/bar"},
+    {"name": "get-baz", "method": "GET", "path": "/items/baz"},
+    {"name": "patch-name", "method": "PATCH", "path": "/items/bar", "json": {"name":"Barz"}},
+    {"name": "get-bar-after-patch", "method": "GET", "path": "/items/bar"},
+    {"name": "patch-null", "method": "PATCH", "path": "/items/bar", "json": {"description":null,"price":null}},
+    {"name": "get-bar-after-null", "method": "GET", "path": "/items/bar"},
+    {"name": "patch-empty", "method": "PATCH", "path": "/items/baz", "json": {}},
+    {"name": "patch-all", "method": "PATCH", "path": "/items/foo", "json": {"name":"Fooz","description":"Item description","price":3,"tax":10.5,"tags":["tag1","tag2"]}},
+    {"name": "patch-tags-empty", "method": "PATCH", "path": "/items/foo", "json": {"tags":[]}},
+    {"name": "patch-tax-null", "method": "PATCH", "path": "/items/bar", "json": {"tax":null}},
+    {"name": "patch-bad-types", "method": "PATCH", "path": "/items/bar", "json": {"name":5,"price":"abc","tags":[1,"x",null]}},
+    {"name": "patch-not-object", "method": "PATCH", "path": "/items/bar", "json": [1]},
+    {"name": "patch-no-body", "method": "PATCH", "path": "/items/bar"},
+    {"name": "patch-missing-item", "method": "PATCH", "path": "/items/qux", "json": {"name":"x"}},
+    {"name": "put-not-allowed", "method": "PUT", "path": "/items/bar", "json": {"name":"x"}},
+    {"name": "get-after-all", "method": "GET", "path": "/items/foo"}
+  ]
+}

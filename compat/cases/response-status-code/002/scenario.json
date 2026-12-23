@@ -1,0 +1,11 @@
+{
+  "source": "response_status_code/tutorial002",
+  "description": "status_code=201 on POST",
+  "requests": [
+    {"name": "create", "method": "POST", "path": "/items/?name=Foo"},
+    {"name": "missing-name", "method": "POST", "path": "/items/"},
+    {"name": "empty-name", "method": "POST", "path": "/items/?name="},
+    {"name": "method-not-allowed", "method": "GET", "path": "/items/"},
+    {"name": "with-body", "method": "POST", "path": "/items/?name=Foo", "json": {"a":1}}
+  ]
+}

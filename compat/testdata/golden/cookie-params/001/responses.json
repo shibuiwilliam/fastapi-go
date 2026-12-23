@@ -1,0 +1,200 @@
+[
+  {
+    "name": "none",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": null
+      }
+    }
+  },
+  {
+    "name": "one",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": "abc"
+      }
+    }
+  },
+  {
+    "name": "other-cookie",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": null
+      }
+    }
+  },
+  {
+    "name": "several",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": "xyz"
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "13"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": ""
+      }
+    }
+  },
+  {
+    "name": "quoted",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": "quoted value"
+      }
+    }
+  },
+  {
+    "name": "duplicate",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": "second"
+      }
+    }
+  },
+  {
+    "name": "spaces",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": "spaced"
+      }
+    }
+  },
+  {
+    "name": "encoded",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "18"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": "a%20b"
+      }
+    }
+  },
+  {
+    "name": "no-equals",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": null
+      }
+    }
+  },
+  {
+    "name": "semicolons-only",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ads_id": null
+      }
+    }
+  }
+]

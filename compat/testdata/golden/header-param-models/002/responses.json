@@ -1,0 +1,319 @@
+[
+  {
+    "name": "all",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "477"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "accept"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "*/*"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "accept-encoding"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "gzip, deflate"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "connection"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "keep-alive"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "user-agent"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "testclient"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "defaults",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "477"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "accept"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "*/*"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "accept-encoding"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "gzip, deflate"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "connection"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "keep-alive"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "user-agent"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "testclient"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "extra-header",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "585"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "accept"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "*/*"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "accept-encoding"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "gzip, deflate"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "connection"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "keep-alive"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "user-agent"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "testclient"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "tool"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "plumbus"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing-required",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "679"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "header",
+              "save-data"
+            ],
+            "msg": "Field required",
+            "input": {
+              "host": "testserver",
+              "accept": "*/*",
+              "accept-encoding": "gzip, deflate",
+              "connection": "keep-alive",
+              "user-agent": "testclient"
+            }
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "accept"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "*/*"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "accept-encoding"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "gzip, deflate"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "connection"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "keep-alive"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "user-agent"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "testclient"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "invalid-and-extra",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "717"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bool_parsing",
+            "loc": [
+              "header",
+              "save-data"
+            ],
+            "msg": "Input should be a valid boolean, unable to interpret input",
+            "input": "x"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "accept"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "*/*"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "accept-encoding"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "gzip, deflate"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "connection"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "keep-alive"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "user-agent"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "testclient"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "header",
+              "tool"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "plumbus"
+          }
+        ]
+      }
+    }
+  }
+]

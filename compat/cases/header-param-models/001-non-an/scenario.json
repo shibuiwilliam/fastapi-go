@@ -1,0 +1,19 @@
+{
+  "source": "header_param_models/tutorial001_non_an",
+  "description": "Header() with a Pydantic model (without Annotated)",
+  "requests": [
+    {"name": "all", "method": "GET", "path": "/items/", "headers": {"save-data": "true", "if-modified-since": "yesterday", "traceparent": "123", "x-tag": ["one", "two"]}},
+    {"name": "defaults", "method": "GET", "path": "/items/", "headers": {"save-data": "true"}},
+    {"name": "missing-required", "method": "GET", "path": "/items/", "unordered_paths": ["$.detail[*].input"]},
+    {"name": "extra-header", "method": "GET", "path": "/items/", "headers": {"save-data": "true", "tool": "plumbus"}},
+    {"name": "save-data-false", "method": "GET", "path": "/items/", "headers": {"save-data": "false"}},
+    {"name": "save-data-1", "method": "GET", "path": "/items/", "headers": {"save-data": "1"}},
+    {"name": "save-data-yes", "method": "GET", "path": "/items/", "headers": {"save-data": "yes"}},
+    {"name": "save-data-invalid", "method": "GET", "path": "/items/", "headers": {"save-data": "maybe"}},
+    {"name": "save-data-empty", "method": "GET", "path": "/items/", "headers": {"save-data": ""}},
+    {"name": "underscore-name", "method": "GET", "path": "/items/", "headers": {"save_data": "true"}, "unordered_paths": ["$.detail[*].input"]},
+    {"name": "upper-case-name", "method": "GET", "path": "/items/", "headers": {"SAVE-DATA": "true"}},
+    {"name": "host-override", "method": "GET", "path": "/items/", "headers": {"save-data": "true", "Host": "example.org"}},
+    {"name": "x-tag-one", "method": "GET", "path": "/items/", "headers": {"save-data": "true", "x-tag": "only"}}
+  ]
+}

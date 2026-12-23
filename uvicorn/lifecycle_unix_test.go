@@ -25,10 +25,10 @@ type outcome struct {
 
 func waitOutcome(t *testing.T, cmd *exec.Cmd, logs *syncBuf) outcome {
 	t.Helper()
-	errc := make(chan error, 1)
-	go func() { errc <- cmd.Wait() }()
+	w := waiterOf(cmd)
 	select {
-	case err := <-errc:
+	case <-w.done:
+		err := w.err
 		var ee *exec.ExitError
 		if err != nil && !errors.As(err, &ee) {
 			t.Fatal(err)
@@ -110,7 +110,7 @@ func TestMainProcessSecondSIGINTForcesExit(t *testing.T) {
 	}
 	logs.waitFor(t, "Waiting for connections to close. (CTRL+C to force quit)")
 	time.Sleep(200 * time.Millisecond)
-	if cmd.ProcessState != nil {
+	if hasExited(cmd) {
 		t.Fatalf("the process exited on the first SIGINT with a request in flight:\n%s", logs.String())
 	}
 	if err := cmd.Process.Signal(syscall.SIGINT); err != nil {
@@ -145,11 +145,18 @@ func TestMainProcessSIGTERMDoesNotForce(t *testing.T) {
 	logs.waitFor(t, "Waiting for connections to close.")
 	cmd.Process.Signal(syscall.SIGTERM) // uvicorn: only SIGINT forces
 	time.Sleep(300 * time.Millisecond)
-	if cmd.ProcessState != nil {
+	if hasExited(cmd) {
 		t.Fatalf("a second SIGTERM must not force the exit:\n%s", logs.String())
 	}
-	cmd.Process.Signal(syscall.SIGINT) // let the cleanup finish quickly
-	waitOutcome(t, cmd, logs)
+	if strings.Contains(logs.String(), "Cancel") {
+		t.Errorf("nothing was cancelled by the second SIGTERM:\n%s", logs.String())
+	}
+	cmd.Process.Signal(syscall.SIGINT) // the one that forces
+	// SIGTERM, SIGTERM, SIGINT: the last captured signal is SIGINT, which uvicorn
+	// raises first and Python turns into a swallowed KeyboardInterrupt (exit 0).
+	if got := waitOutcome(t, cmd, logs); got != (outcome{code: 0}) {
+		t.Errorf("outcome = %+v; log:\n%s", got, logs.String())
+	}
 }
 
 func TestMainProcessStartupFailureExitsWith3(t *testing.T) {

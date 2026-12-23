@@ -1,0 +1,10 @@
+{
+  "source": "query_params_str_validations/tutorial001",
+  "description": "optional q",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/items/"},
+    {"name": "q", "method": "GET", "path": "/items/?q=query"},
+    {"name": "empty-q", "method": "GET", "path": "/items/?q="},
+    {"name": "q-unicode", "method": "GET", "path": "/items/?q=%C3%A9%C3%A9%C3%A9"}
+  ]
+}

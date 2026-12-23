@@ -1,0 +1,61 @@
+[
+  {
+    "name": "default",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "8"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": []
+      }
+    }
+  },
+  {
+    "name": "two",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": [
+          "foo",
+          "bar"
+        ]
+      }
+    }
+  },
+  {
+    "name": "one",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "13"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": [
+          "foo"
+        ]
+      }
+    }
+  }
+]

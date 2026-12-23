@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -81,8 +83,41 @@ func startHelperProcess(t *testing.T, args ...string) (*exec.Cmd, *syncBuf) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	t.Cleanup(func() { cmd.Process.Kill(); <-waiterOf(cmd).done })
 	return cmd, logs
+}
+
+// waiter is a goroutine that waits for a process, so that a test can ask
+// whether it has exited (a process that is not waited for stays a zombie, which
+// answers signal 0 and has no ProcessState).
+type waiter struct {
+	done chan struct{}
+	err  error
+}
+
+var waiters sync.Map // *exec.Cmd -> *waiter
+
+// waiterOf returns the waiter of cmd, starting it on the first call. Do not
+// call cmd.Wait for a cmd that has one.
+func waiterOf(cmd *exec.Cmd) *waiter {
+	w := &waiter{done: make(chan struct{})}
+	if old, loaded := waiters.LoadOrStore(cmd, w); loaded {
+		return old.(*waiter)
+	}
+	go func() {
+		w.err = cmd.Wait()
+		close(w.done)
+	}()
+	return w
+}
+
+func hasExited(cmd *exec.Cmd) bool {
+	select {
+	case <-waiterOf(cmd).done:
+		return true
+	default:
+		return false
+	}
 }
 
 func freeAddr(t *testing.T) (host, port string) {
@@ -94,6 +129,9 @@ func freeAddr(t *testing.T) (host, port string) {
 }
 
 func TestMainProcessEnv(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a process cannot be sent SIGINT on Windows")
+	}
 	host, port := freeAddr(t)
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(), helperEnv+"=1", "UVICORN_HOST="+host, "UVICORN_PORT="+port)

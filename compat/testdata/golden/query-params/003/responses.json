@@ -1,0 +1,280 @@
+[
+  {
+    "name": "default",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "85"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "description": "This is an amazing item that has a long description"
+      }
+    }
+  },
+  {
+    "name": "short-1",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo"
+      }
+    }
+  },
+  {
+    "name": "short-true",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo"
+      }
+    }
+  },
+  {
+    "name": "short-on",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo"
+      }
+    }
+  },
+  {
+    "name": "short-yes",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo"
+      }
+    }
+  },
+  {
+    "name": "short-false",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "85"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "description": "This is an amazing item that has a long description"
+      }
+    }
+  },
+  {
+    "name": "short-0",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "85"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "description": "This is an amazing item that has a long description"
+      }
+    }
+  },
+  {
+    "name": "short-off",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "85"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "description": "This is an amazing item that has a long description"
+      }
+    }
+  },
+  {
+    "name": "short-no",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "85"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "description": "This is an amazing item that has a long description"
+      }
+    }
+  },
+  {
+    "name": "short-t",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo"
+      }
+    }
+  },
+  {
+    "name": "short-y",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo"
+      }
+    }
+  },
+  {
+    "name": "short-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "143"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bool_parsing",
+            "loc": [
+              "query",
+              "short"
+            ],
+            "msg": "Input should be a valid boolean, unable to interpret input",
+            "input": "maybe"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "short-empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "138"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bool_parsing",
+            "loc": [
+              "query",
+              "short"
+            ],
+            "msg": "Input should be a valid boolean, unable to interpret input",
+            "input": ""
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "short-and-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "foo",
+        "q": "bar"
+      }
+    }
+  }
+]

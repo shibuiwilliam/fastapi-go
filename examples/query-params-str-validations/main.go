@@ -12,6 +12,7 @@ package main
 import (
 	"context"
 	"errors"
+	"maps"
 	"math/rand/v2"
 	"strings"
 
@@ -32,6 +33,28 @@ func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
 		Q *string `query:"q"`
+	}) (any, error) {
+		return itemsResult(in.Q), nil
+	}, fastapi.Name("read_items"))
+	return app
+}
+
+// tutorial002: q: Annotated[str | None, Query(max_length=50)] = None
+func tutorial002() *fastapi.App {
+	app := fastapi.New()
+	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
+		Q *string `query:"q" max_length:"50"`
+	}) (any, error) {
+		return itemsResult(in.Q), nil
+	}, fastapi.Name("read_items"))
+	return app
+}
+
+// tutorial003: Query(min_length=3, max_length=50)
+func tutorial003() *fastapi.App {
+	app := fastapi.New()
+	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
+		Q *string `query:"q" min_length:"3" max_length:"50"`
 	}) (any, error) {
 		return itemsResult(in.Q), nil
 	}, fastapi.Name("read_items"))
@@ -85,6 +108,39 @@ func tutorial006c() *fastapi.App {
 	return app
 }
 
+// tutorial007: Query(title="Query string", min_length=3)
+func tutorial007() *fastapi.App {
+	app := fastapi.New()
+	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
+		Q *string `query:"q" title:"Query string" min_length:"3"`
+	}) (any, error) {
+		return itemsResult(in.Q), nil
+	}, fastapi.Name("read_items"))
+	return app
+}
+
+// tutorial008: title, description and min_length.
+func tutorial008() *fastapi.App {
+	app := fastapi.New()
+	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
+		Q *string `query:"q" title:"Query string" description:"Query string for the items to search in the database that have a good match" min_length:"3"`
+	}) (any, error) {
+		return itemsResult(in.Q), nil
+	}, fastapi.Name("read_items"))
+	return app
+}
+
+// tutorial009: Query(alias="item-query")
+func tutorial009() *fastapi.App {
+	app := fastapi.New()
+	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
+		Q *string `query:"item-query"`
+	}) (any, error) {
+		return itemsResult(in.Q), nil
+	}, fastapi.Name("read_items"))
+	return app
+}
+
 // tutorial010: alias, title, description, min/max length, pattern, deprecated.
 func tutorial010() *fastapi.App {
 	app := fastapi.New()
@@ -121,13 +177,25 @@ func tutorial012() *fastapi.App {
 	return app
 }
 
+// tutorial013: q: Annotated[list, Query()] = []. A bare list is a list of
+// anything, so []any.
+func tutorial013() *fastapi.App {
+	app := fastapi.New()
+	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
+		Q []any `query:"q" default:"[]"`
+	}) (any, error) {
+		return map[string]any{"q": in.Q}, nil
+	}, fastapi.Name("read_items"))
+	return app
+}
+
 // tutorial014: hidden_query: Annotated[str | None, Query(include_in_schema=False)] = None
 func tutorial014() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct {
 		HiddenQuery *string `query:"hidden_query" hidden:""`
 	}) (any, error) {
-		if in.HiddenQuery != nil {
+		if in.HiddenQuery != nil && *in.HiddenQuery != "" { // Python: if hidden_query:
 			return map[string]any{"hidden_query": *in.HiddenQuery}, nil
 		}
 		return map[string]any{"hidden_query": "Not found"}, nil
@@ -178,10 +246,26 @@ func tutorial015() *fastapi.App {
 	return app
 }
 
-var tutorials = map[string]func() *fastapi.App{
-	"001": tutorial001, "004": tutorial004, "005": tutorial005, "006": tutorial006,
-	"006c": tutorial006c, "010": tutorial010, "011": tutorial011, "012": tutorial012,
-	"014": tutorial014, "015": tutorial015,
+// tutorials maps the tutorial number to its app. A "-non-an" entry is the
+// same tutorial written without Annotated (docs_src/.../tutorialNNN_non_an.py),
+// which is the same app in Go. compat/cases/query-params-str-validations/<key>
+// holds the golden files (see main_test.go).
+var tutorials = withNonAnnotated(map[string]func() *fastapi.App{
+	"001": tutorial001, "002": tutorial002, "003": tutorial003, "004": tutorial004,
+	"005": tutorial005, "006": tutorial006, "006c": tutorial006c, "007": tutorial007,
+	"008": tutorial008, "009": tutorial009, "010": tutorial010, "011": tutorial011,
+	"012": tutorial012, "013": tutorial013, "014": tutorial014, "015": tutorial015,
+})
+
+// withNonAnnotated adds the "-non-an" twin of every tutorial except 001 and 015,
+// which have no twin.
+func withNonAnnotated(m map[string]func() *fastapi.App) map[string]func() *fastapi.App {
+	for k, v := range maps.Clone(m) {
+		if k != "001" && k != "015" {
+			m[k+"-non-an"] = v
+		}
+	}
+	return m
 }
 
 func main() {

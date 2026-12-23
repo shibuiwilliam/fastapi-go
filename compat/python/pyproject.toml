@@ -9,7 +9,18 @@ dependencies = [
     "pydantic==2.14.4",
     "httpx2==2.16.2",
     "python-multipart",
+    "email-validator",
 ]
 
 [tool.uv]
 package = false
+
+[dependency-groups]
+# What check_ref_tests.py needs to run FastAPI's own tests/test_tutorial.
+ref-tests = [
+    "pytest>=9.0.0,<9.2",
+    "pytest-timeout>=2.4.0",
+    "pytest-xdist>=3.0.2",
+    "inline-snapshot",
+    "dirty-equals",
+]

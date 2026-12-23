@@ -1,0 +1,743 @@
+[
+  {
+    "name": "only-required",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "57"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.5,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "all-fields",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "62"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": "Some Foo",
+        "price": 50.5,
+        "tax": 0.3
+      }
+    }
+  },
+  {
+    "name": "price-int",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "57"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.0,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "price-str",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "57"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.5,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "price-str-all",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "62"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": "Some Foo",
+        "price": 50.5,
+        "tax": 0.3
+      }
+    }
+  },
+  {
+    "name": "price-bool",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "56"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 1.0,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "null-optionals",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "56"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 1.5,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "extra-field-ignored",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "56"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 1.5,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "only-name",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "100"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": "Foo"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "price-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "152"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "float_parsing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Input should be a valid number, unable to parse string as a number",
+            "input": "twenty"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "wrong-types",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "442"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 5
+          },
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "description"
+            ],
+            "msg": "Input should be a valid string",
+            "input": {
+              "a": 1
+            }
+          },
+          {
+            "type": "float_type",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Input should be a valid number",
+            "input": [
+              1
+            ]
+          },
+          {
+            "type": "float_parsing",
+            "loc": [
+              "body",
+              "tax"
+            ],
+            "msg": "Input should be a valid number, unable to parse string as a number",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-object",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "163"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "null-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "149"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "array-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "150"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": [
+              1,
+              2
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "string-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "151"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": "text"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "broken-json",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "158"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "json_invalid",
+            "loc": [
+              "body",
+              1
+            ],
+            "msg": "JSON decode error",
+            "input": {},
+            "ctx": {
+              "error": "Expecting property name enclosed in double quotes"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-json-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "trailing-garbage",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "120"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "json_invalid",
+            "loc": [
+              "body",
+              25
+            ],
+            "msg": "JSON decode error",
+            "input": {},
+            "ctx": {
+              "error": "Extra data"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "form-for-json",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "166"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": "name=Foo&price=50.5"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "explicit-content-type",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "57"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.5,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "geo-json",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "57"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.5,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "json-charset",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "57"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.5,
+        "tax": null
+      }
+    }
+  },
+  {
+    "name": "no-content-type",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "183"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": "{\"name\": \"Foo\", \"price\": 50.5}"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "text-plain",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "183"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": "{\"name\": \"Foo\", \"price\": 50.5}"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "geo-json-seq",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "183"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": "{\"name\": \"Foo\", \"price\": 50.5}"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "not-really-json",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "183"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": "{\"name\": \"Foo\", \"price\": 50.5}"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

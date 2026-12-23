@@ -5,8 +5,17 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
+
+// TestGolden replays compat/cases/body-updates/{001,002} (the two tutorial files
+// from docs_src) against the real FastAPI's answers: status, headers, body and
+// /openapi.json.
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "body-updates", tutorials, nil)
+}
 
 func send(t *testing.T, c *fastapitest.Client, method, target, body string) (int, map[string]any) {
 	t.Helper()
@@ -44,6 +53,7 @@ func check(t *testing.T, code int, got map[string]any, wantCode int, want string
 
 // test_tutorial/test_body_updates/test_tutorial001.py of FastAPI.
 func TestTutorial001(t *testing.T) {
+	t.Parallel()
 	c := client(t, "001")
 	code, got := send(t, c, "GET", "/items/baz", "")
 	check(t, code, got, 200, `{"name":"Baz","description":null,"price":50.2,"tax":10.5,"tags":[]}`)
@@ -62,6 +72,7 @@ func TestTutorial001(t *testing.T) {
 
 // test_tutorial/test_body_updates/test_tutorial002.py of FastAPI.
 func TestTutorial002(t *testing.T) {
+	t.Parallel()
 	c := client(t, "002")
 	code, got := send(t, c, "GET", "/items/baz", "")
 	check(t, code, got, 200, `{"name":"Baz","description":null,"price":50.2,"tax":10.5,"tags":[]}`)
@@ -80,6 +91,7 @@ func TestTutorial002(t *testing.T) {
 
 // A key that is present with null is a change (to null); a missing key is not.
 func TestPatchNullIsNotUnset(t *testing.T) {
+	t.Parallel()
 	c := client(t, "002")
 	code, got := send(t, c, "PATCH", "/items/bar", `{"description":null,"price":null}`)
 	check(t, code, got, 200, `{"name":"Bar","description":null,"price":null,"tax":20.2,"tags":[]}`)
@@ -98,6 +110,7 @@ func TestPatchNullIsNotUnset(t *testing.T) {
 }
 
 func TestPatchValidation(t *testing.T) {
+	t.Parallel()
 	c := client(t, "002")
 	// tax: float = 10.5 does not accept null, name: str | None does
 	code, got := send(t, c, "PATCH", "/items/bar", `{"tax":null,"price":"abc","name":5}`)
@@ -119,12 +132,15 @@ func TestPatchValidation(t *testing.T) {
 	code, got = send(t, c, "GET", "/items/bar", "")
 	check(t, code, got, 200, `{"name":"Bar","description":"The bartenders","price":62,"tax":20.2,"tags":[]}`)
 
-	if code, _ := send(t, c, "PATCH", "/items/nope", `{}`); code != 404 {
-		t.Errorf("unknown item: %d", code)
+	// Python: KeyError, which TestClient(raise_server_exceptions=False) shows as a 500.
+	quiet := fastapitest.New(t, tutorials["002"](), fastapitest.RaiseServerExceptions(false))
+	if r := quiet.Patch("/items/nope", fastapitest.Body([]byte(`{}`), "application/json")); r.StatusCode != 500 {
+		t.Errorf("unknown item: %d", r.StatusCode)
 	}
 }
 
 func TestConcurrentPatches(t *testing.T) {
+	t.Parallel()
 	c := client(t, "002")
 	var wg sync.WaitGroup
 	for i := range 20 {
@@ -146,6 +162,7 @@ func TestConcurrentPatches(t *testing.T) {
 // The OpenAPI of both tutorials is the snapshot of FastAPI's tests: tax and tags
 // have a default and are not nullable, the others are anyOf [T, null].
 func TestOpenAPI(t *testing.T) {
+	t.Parallel()
 	var item map[string]any
 	if err := json.Unmarshal([]byte(`{
 		"type": "object", "title": "Item",

@@ -1,0 +1,11 @@
+{
+  "source": "handling_errors/tutorial006",
+  "description": "reuse the default handlers",
+  "requests": [
+    {"name": "ok", "method": "GET", "path": "/items/1"},
+    {"name": "418", "method": "GET", "path": "/items/3"},
+    {"name": "not-int", "method": "GET", "path": "/items/foo"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/1"}
+  ]
+}

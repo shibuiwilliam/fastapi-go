@@ -1,0 +1,15 @@
+{
+  "source": "body_multiple_params/tutorial003_non_an",
+  "description": "singular Body() value (without Annotated)",
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","description":"The Foo","price":50.5,"tax":3.2},"user":{"username":"johndoe","full_name":"John Doe"},"importance":5}},
+    {"name": "missing-importance", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"}}},
+    {"name": "no-body", "method": "PUT", "path": "/items/5"},
+    {"name": "importance-str", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":"7"}},
+    {"name": "importance-text", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":"x"}},
+    {"name": "importance-float", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":1.5}},
+    {"name": "importance-null", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"importance":null}},
+    {"name": "only-importance", "method": "PUT", "path": "/items/5", "json": {"importance":1}},
+    {"name": "empty-object", "method": "PUT", "path": "/items/5", "json": {}}
+  ]
+}

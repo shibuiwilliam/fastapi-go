@@ -1,0 +1,21 @@
+{
+  "source": "body_nested_models/tutorial006",
+  "description": "images: list[Image] | None",
+  "known_openapi_diffs": [
+    {"path": "$.components.schemas.Item.properties.tags.uniqueItems", "reason": "set[str] is a list with uniqueItems in the schema; Go has no set type, []string has no uniqueItems"}
+  ],
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":["a"]}},
+    {"name": "duplicates", "method": "PUT", "path": "/items/5", "skip": "tags: set[str] has no Go counterpart; the port uses []string, which neither deduplicates nor reports set_type", "json": {"name":"Foo","price":50.5,"tags":["a","a","a"]}},
+    {"name": "default", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5}},
+    {"name": "empty-list", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":[]}},
+    {"name": "wrong-element", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":[1]}},
+    {"name": "tags-text", "method": "PUT", "path": "/items/5", "skip": "tags: set[str] has no Go counterpart; the port uses []string, which neither deduplicates nor reports set_type", "json": {"name":"Foo","price":50.5,"tags":"abc"}},
+    {"name": "empty", "method": "PUT", "path": "/items/5", "json": {}},
+    {"name": "images", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"images":[{"url":"http://example.com/baz.jpg","name":"The Foo live"},{"url":"https://example.com/foo.png","name":"The Foo Wrestlers"}]}},
+    {"name": "images-empty", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"images":[]}},
+    {"name": "images-null", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"images":null}},
+    {"name": "images-bad", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"images":[{"url":"http://example.com/baz.jpg","name":"The Foo live"},{"url":"nope","name":1},5]}},
+    {"name": "images-object", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"images":{"a":1}}}
+  ]
+}

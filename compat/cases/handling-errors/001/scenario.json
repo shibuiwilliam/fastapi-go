@@ -1,0 +1,10 @@
+{
+  "source": "handling_errors/tutorial001",
+  "description": "HTTPException",
+  "requests": [
+    {"name": "found", "method": "GET", "path": "/items/foo"},
+    {"name": "not-found", "method": "GET", "path": "/items/bar"},
+    {"name": "not-found-path", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/foo"}
+  ]
+}

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // goldenFlagNames returns every long option name that `uvicorn --help` lists
@@ -488,13 +489,33 @@ func TestCLIMainFlow(t *testing.T) {
 	t.Run("an unimplemented option is an error, not a no-op", func(t *testing.T) {
 		for _, args := range [][]string{
 			{"--reload"}, {"--workers", "2"},
-			{"--limit-concurrency", "5"}, {"--limit-max-requests", "5"}, {"--limit-connection-max-age", "5"},
 		} {
 			var out, errOut bytes.Buffer
 			code := runMain(plainHandler(), append([]string{"--port", "0"}, args...), &out, &errOut)
 			if code == 0 || errOut.Len() == 0 {
 				t.Errorf("%v: code = %d, stderr = %q", args, code, errOut.String())
 			}
+		}
+	})
+	t.Run("the limits and the logging options reach the Config", func(t *testing.T) {
+		cfg, err := parseFlags([]string{"--limit-concurrency", "5", "--limit-max-requests", "7", "--limit-max-requests-jitter", "3",
+			"--limit-connection-max-age", "9", "--log-level", "trace", "--no-access-log", "--use-colors"}, func(string) string { return "" })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.LimitConcurrency != 5 || cfg.LimitMaxRequests != 7 || cfg.LimitMaxRequestsJitter != 3 ||
+			cfg.LimitConnectionMaxAge != 9*time.Second || cfg.LogLevel != "trace" || !cfg.NoAccessLog ||
+			cfg.UseColors == nil || !*cfg.UseColors {
+			t.Errorf("%+v", cfg)
+		}
+		cfg, err = parseFlags([]string{"--limit-connection-max-age", "0"}, func(string) string { return "" })
+		if err != nil || cfg.LimitConnectionMaxAge >= 0 {
+			t.Errorf("0 seconds is a negative Duration: %v %v", cfg.LimitConnectionMaxAge, err)
+		}
+		env := map[string]string{"UVICORN_LIMIT_CONCURRENCY": "4", "UVICORN_LIMIT_MAX_REQUESTS": "8", "UVICORN_LOG_CONFIG": ""}
+		cfg, err = parseFlags(nil, func(k string) string { return env[k] })
+		if err != nil || cfg.LimitConcurrency != 4 || cfg.LimitMaxRequests != 8 {
+			t.Errorf("env: %+v %v", cfg, err)
 		}
 	})
 	t.Run("a bad ssl option is a startup error naming the option", func(t *testing.T) {

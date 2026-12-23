@@ -48,7 +48,7 @@ func (a *App) setOverride(p *depgraph.Provider) {
 // overrides of the App.
 func (a *App) depRoute(rr *resolvedRoute) *depgraph.Route {
 	e := rr.entry
-	r := &depgraph.Route{Chain: a.chainOfRoute(rr), Overrides: &a.overrides}
+	r := &depgraph.Route{Chain: a.chainOfRoute(rr), Overrides: &a.overrides, Limits: &a.limits}
 	if e == nil || e.kind == routeRaw {
 		r.Raw = true
 		return r

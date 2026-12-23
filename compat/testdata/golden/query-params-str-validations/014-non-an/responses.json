@@ -1,0 +1,71 @@
+[
+  {
+    "name": "hidden",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "28"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "hidden_query": "somevalue"
+      }
+    }
+  },
+  {
+    "name": "no-hidden",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "28"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "hidden_query": "Not found"
+      }
+    }
+  },
+  {
+    "name": "hidden-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "28"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "hidden_query": "Not found"
+      }
+    }
+  },
+  {
+    "name": "redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/items/?hidden_query=x"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  }
+]

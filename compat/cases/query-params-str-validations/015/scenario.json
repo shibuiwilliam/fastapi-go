@@ -1,0 +1,12 @@
+{
+  "source": "query_params_str_validations/tutorial015",
+  "description": "AfterValidator on an optional id (the random choice without id is not replayed)",
+  "requests": [
+    {"name": "item", "method": "GET", "path": "/items/?id=isbn-9781529046137"},
+    {"name": "item-imdb", "method": "GET", "path": "/items/?id=imdb-tt0371724"},
+    {"name": "does-not-exist", "method": "GET", "path": "/items/?id=isbn-nope"},
+    {"name": "invalid", "method": "GET", "path": "/items/?id=wtf-yes"},
+    {"name": "empty-id", "method": "GET", "path": "/items/?id="},
+    {"name": "redirect", "method": "GET", "path": "/items?id=isbn-9781529046137"}
+  ]
+}

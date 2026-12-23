@@ -426,10 +426,13 @@ func FuzzOAuth2Authenticate(f *testing.F) {
 // would give 200 (username and password not empty, grant_type absent or exactly "password"),
 // and the form that arrived is the form that was sent.
 func FuzzOAuth2PasswordRequestFormBinding(f *testing.F) {
-	f.Add("johndoe", "secret", "password", "me items", false)
-	f.Add("", "secret", "", "", true)
-	f.Add("u", "p", "password\n", "a b", false)
-	f.Add("a b", "c=d&e", "Password", "\x1c", true)
+	f.Add("johndoe", "secret", "password", "me items", false, false)
+	f.Add("", "secret", "", "", true, false)
+	f.Add("u", "p", "password\n", "a b", false, false)
+	f.Add("a b", "c=d&e", "Password", "\x1c", true, false)
+	// "grant_type=" present and empty: None for the non-strict form, a pattern error for the strict one.
+	f.Add("u", "p", "", "", false, true)
+	f.Add("u", "p", "", "", true, true)
 	app := fastapi.New()
 	type out struct {
 		Strict       bool     `json:"strict"`
@@ -455,14 +458,14 @@ func FuzzOAuth2PasswordRequestFormBinding(f *testing.F) {
 	if err := app.Build(); err != nil {
 		f.Fatal(err)
 	}
-	f.Fuzz(func(t *testing.T, username, password, grantType, scope string, strict bool) {
+	f.Fuzz(func(t *testing.T, username, password, grantType, scope string, strict, sendEmptyGrant bool) {
 		for _, v := range []string{username, password, grantType, scope} {
 			if !utf8.ValidString(v) {
 				t.Skip() // a form field is UTF-8 text
 			}
 		}
 		form := url.Values{"username": {username}, "password": {password}, "scope": {scope}}
-		if grantType != "" || strict {
+		if grantType != "" || strict || sendEmptyGrant {
 			form.Set("grant_type", grantType)
 		}
 		path := "/login"

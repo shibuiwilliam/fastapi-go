@@ -1,0 +1,140 @@
+[
+  {
+    "name": "all",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "session_id": "abc",
+        "fatebook_tracker": "f1",
+        "googall_tracker": "g1"
+      }
+    }
+  },
+  {
+    "name": "required-only",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "session_id": "abc",
+        "fatebook_tracker": null,
+        "googall_tracker": null
+      }
+    }
+  },
+  {
+    "name": "missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "95"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "cookie",
+              "session_id"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "extra",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "session_id": "abc",
+        "fatebook_tracker": null,
+        "googall_tracker": null
+      }
+    }
+  },
+  {
+    "name": "wrong-name",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "110"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "cookie",
+              "session_id"
+            ],
+            "msg": "Field required",
+            "input": {
+              "session": "abc"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-session",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "64"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "session_id": "",
+        "fatebook_tracker": null,
+        "googall_tracker": null
+      }
+    }
+  }
+]

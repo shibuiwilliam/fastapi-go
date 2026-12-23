@@ -15,7 +15,7 @@
 - [x] **P8-03** Listener — deps: P8-01 — agent: `impl`（2026-12-23 完了。uds/fd/systemd/IPv6/backlog。レビューは P8 まとめて実施予定。レビュー済み）
   - 内容: host / port（IPv6、ポート 0）、uds（0666、終了時に削除）、fd、backlog（ListenConfig）、systemd のソケットアクティベーション（拡張機能）。
   - DoD: 各方式で起動と停止を確認するテストが通る。
-- [x] **P8-04** ライフサイクル — deps: P8-03, P7-10 — agent: `impl`（2026-12-23 完了。レビュー待ち）
+- [x] **P8-04** ライフサイクル — deps: P8-03, P7-10 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー済み（承認）。指摘を修正済み）
   - 内容:
     - lifespan は bind の前に実行する（auto / on / off）。
     - 起動ログを出す。起動に失敗したら終了コード 3。
@@ -35,7 +35,7 @@
     - 未処理の panic やレスポンスが無い場合の 500。
     - Content-Length の不一致を検出する。
   - DoD: 挙動のテストが通り、compat.md に記録している。
-- [ ] **P8-06** 制限 — deps: P8-04 — agent: `impl`
+- [x] **P8-06** 制限 — deps: P8-04 — agent: `impl`（2026-12-23 完了。レビュー済み。指摘（ロガーの競合ほか）を修正済み）
   - 内容:
     - limit_concurrency を超えたら 503（ボディ "Service Unavailable"、`connection: close`）。
     - limit_max_requests とジッター。
@@ -49,7 +49,7 @@
     - early hints（103）と trailers。
     - アプリが HTTP/2 を必要とする場合（gRPC）は自動で有効にする。
   - DoD: TLS と h2c の結合テストが通る。
-- [ ] **P8-08** ログ — deps: P8-01 — agent: `impl`
+- [x] **P8-08** ログ — deps: P8-01 — agent: `impl`（2026-12-23 完了。レビュー済み。指摘を修正済み。実物の uvicorn の golden 36 ケース）
   - 内容:
     - slog のハンドラで uvicorn の形式を再現する。
       - 9 文字のレベル接頭辞、色、TRACE レベル

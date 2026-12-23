@@ -1,0 +1,12 @@
+{
+  "source": "query_params/tutorial006",
+  "description": "required str, int with default and optional int",
+  "requests": [
+    {"name": "ok", "method": "GET", "path": "/items/foo?needy=very"},
+    {"name": "all", "method": "GET", "path": "/items/foo?needy=very&skip=1&limit=5"},
+    {"name": "missing", "method": "GET", "path": "/items/foo"},
+    {"name": "bad-ints", "method": "GET", "path": "/items/foo?skip=a&limit=b"},
+    {"name": "bad-ints-no-needy", "method": "GET", "path": "/items/foo?skip=a"},
+    {"name": "empty-limit", "method": "GET", "path": "/items/foo?needy=x&limit="}
+  ]
+}

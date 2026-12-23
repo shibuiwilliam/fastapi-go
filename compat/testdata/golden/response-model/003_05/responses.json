@@ -1,0 +1,63 @@
+[
+  {
+    "name": "portal",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "50"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Here's your interdimensional portal."
+      }
+    }
+  },
+  {
+    "name": "teleport",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "teleport-bad",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "142"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bool_parsing",
+            "loc": [
+              "query",
+              "teleport"
+            ],
+            "msg": "Input should be a valid boolean, unable to interpret input",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  }
+]

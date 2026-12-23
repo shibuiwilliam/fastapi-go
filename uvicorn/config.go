@@ -131,11 +131,23 @@ type Config struct {
 	// http.Server.MaxHeaderBytes, so a request line and headers that exceed it
 	// (plus net/http's 4 KiB of slack) are answered with 431 where h11 answers 400.
 	H11MaxIncompleteEventSize int
-	// LimitConcurrency answers 503 once this many connections or requests are
-	// open (uvicorn: --limit-concurrency; 0 is unlimited).
+	// LimitConcurrency answers 503 "Service Unavailable" (text/plain, and
+	// "Connection: close" over HTTP/1.1) to a request that arrives while this
+	// many requests are being handled (uvicorn: --limit-concurrency; 0 is
+	// unlimited). Requests are counted, an HTTP/1.1 request or an HTTP/2
+	// stream, until their handler returns (a hijacked connection's handler
+	// included). A request that asks for a WebSocket upgrade is counted and
+	// refused like any other; uvicorn lets it through, but two request headers
+	// would then be enough for any client to get round the limit (the WebSocket
+	// implementation, P9-04, may revisit this). uvicorn
+	// counts connections, idle keep-alive ones too, and refuses when the
+	// count reaches the limit including the request itself, so it serves
+	// at most N-1 connections; here N requests are served (docs/compat.md).
 	LimitConcurrency int
-	// LimitMaxRequests shuts the server down after this many requests
-	// (uvicorn: --limit-max-requests; 0 is unlimited).
+	// LimitMaxRequests shuts the server down gracefully after this many
+	// responses, logging "Maximum request limit of N exceeded. Terminating
+	// process." (uvicorn: --limit-max-requests; 0 is unlimited). Serve returns
+	// nil, so Main exits with 0 and a supervisor restarts the process.
 	LimitMaxRequests int
 	// LimitMaxRequestsJitter adds a random 0..jitter to LimitMaxRequests, once
 	// per server (uvicorn: --limit-max-requests-jitter; default 0).
@@ -143,7 +155,11 @@ type Config struct {
 	// LimitConnectionMaxAge closes a connection after the response to the
 	// first request that arrives once the connection is this old, minus up to
 	// 10% jitter (uvicorn: --limit-connection-max-age; 0 is unlimited, a
-	// negative value means 0 seconds).
+	// negative value means 0 seconds). An idle connection is not closed for
+	// its age. HTTP/1.1: that response carries "Connection: close". HTTP/2:
+	// the response carries it too, which net/http turns into a GOAWAY once
+	// the connection's streams have finished; uvicorn announces the GOAWAY
+	// before the response, with a final one after it (docs/compat.md).
 	LimitConnectionMaxAge time.Duration
 
 	// TimeoutKeepAlive closes idle keep-alive connections (uvicorn:
@@ -304,8 +320,24 @@ type Config struct {
 	// nothing). Intended for tests.
 	Signals <-chan os.Signal
 	// LogWriter receives the server log (default os.Stderr, where uvicorn
-	// writes its "uvicorn" and "uvicorn.error" loggers).
+	// writes its "uvicorn" and "uvicorn.error" loggers): what a --log-config
+	// file calls ext://sys.stderr.
 	LogWriter io.Writer
+	// AccessLogWriter receives the access log (default os.Stdout, where
+	// uvicorn's "uvicorn.access" handler writes): what a --log-config file
+	// calls ext://sys.stdout. Go addition: uvicorn has no such option because
+	// Python code can swap sys.stdout.
+	// Writes are synchronous and serialised per destination (a writer that
+	// LogWriter or a log configuration also uses shares one lock): the access
+	// log is written from the request's goroutine, so a slow writer slows the
+	// requests down. Give it a buffered or asynchronous writer if that matters,
+	// or turn the access log off (NoAccessLog).
+	AccessLogWriter io.Writer
+
+	// logLevelSet records that LogLevel was given (it is filled in with its
+	// default by prepare): only then does it override the levels of a
+	// --log-config file, as --log-level does in uvicorn.
+	logLevelSet bool
 }
 
 // Defaults of the options that are not zero (docs/reference/uvicorn.md section 1).
@@ -323,6 +355,7 @@ const (
 	defaultReadHeaderTimeout        = 10 * time.Second
 	defaultSSLVersion               = 17 // ssl.PROTOCOL_TLS_SERVER
 	exitStartupFailure              = 3  // uvicorn: STARTUP_FAILURE
+	exitListenerFailure             = 1  // the listener failed while serving
 	defaultForwardedAllowIPsLiteral = "127.0.0.1,::1"
 )
 
@@ -560,9 +593,6 @@ func (c Config) notImplemented() error {
 	}{
 		{c.Workers > 1, "workers > 1"},
 		{c.Reload, "reload (use fastapi-go dev)"},
-		{c.LimitConcurrency != 0, "limit-concurrency"},
-		{c.LimitMaxRequests != 0, "limit-max-requests"},
-		{c.LimitConnectionMaxAge != 0, "limit-connection-max-age"},
 	} {
 		if u.set {
 			return fmt.Errorf("uvicorn: %s is not implemented yet", u.name)
@@ -670,6 +700,7 @@ func (c Config) prepare(env envAccess) (Config, int, []logLine, error) {
 	if c.ReadHeaderTimeout == 0 {
 		c.ReadHeaderTimeout = d.ReadHeaderTimeout
 	}
+	c.logLevelSet = c.LogLevel != ""
 	if c.LogLevel == "" {
 		c.LogLevel = d.LogLevel
 	}

@@ -1,0 +1,337 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "77"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 3.0,
+          "tax": null
+        }
+      }
+    }
+  },
+  {
+    "name": "all",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "75"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": "d",
+          "price": 3.0,
+          "tax": 0.5
+        }
+      }
+    }
+  },
+  {
+    "name": "price-negative",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "135"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "greater_than",
+            "loc": [
+              "body",
+              "item",
+              "price"
+            ],
+            "msg": "Input should be greater than 0",
+            "input": -3.0,
+            "ctx": {
+              "gt": 0.0
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "price-zero",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "132"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "greater_than",
+            "loc": [
+              "body",
+              "item",
+              "price"
+            ],
+            "msg": "Input should be greater than 0",
+            "input": 0,
+            "ctx": {
+              "gt": 0.0
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "description-300",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "375"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "price": 1.0,
+          "tax": null
+        }
+      }
+    }
+  },
+  {
+    "name": "description-301",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "462"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_too_long",
+            "loc": [
+              "body",
+              "item",
+              "description"
+            ],
+            "msg": "String should have at most 300 characters",
+            "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "ctx": {
+              "max_length": 300
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "description-null",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "77"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 1.0,
+          "tax": null
+        }
+      }
+    }
+  },
+  {
+    "name": "missing-price",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "107"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "item",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": "Foo"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "flat",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "89"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "item"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "89"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "item"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "price-str",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "77"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 2.5,
+          "tax": null
+        }
+      }
+    }
+  },
+  {
+    "name": "price-nan-str",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "136"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "greater_than",
+            "loc": [
+              "body",
+              "item",
+              "price"
+            ],
+            "msg": "Input should be greater than 0",
+            "input": "nan",
+            "ctx": {
+              "gt": 0.0
+            }
+          }
+        ]
+      }
+    }
+  }
+]

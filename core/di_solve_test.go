@@ -837,7 +837,7 @@ func TestSolverDeepChain(t *testing.T) {
 	pg := &planGraph{g: g}
 	g.Walk(func(n *depgraph.Node) { pg.edges += len(n.Edges) })
 	r := httptest.NewRequest("GET", "/deep?q=x", nil)
-	res, err := (&routePlan{}).solve(r.Context(), pg, NewRequest(r), &injectValues{})
+	res, err := (&routePlan{app: a}).solve(r.Context(), pg, NewRequest(r), &injectValues{})
 	if err != nil || len(res.Errs) != 0 || !res.In.IsValid() {
 		t.Fatalf("solve: %v %v", res.Errs, err)
 	}

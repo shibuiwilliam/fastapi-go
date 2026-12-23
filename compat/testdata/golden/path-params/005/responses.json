@@ -1,0 +1,121 @@
+[
+  {
+    "name": "alexnet",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "55"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "model_name": "alexnet",
+        "message": "Deep Learning FTW!"
+      }
+    }
+  },
+  {
+    "name": "lenet",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "55"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "model_name": "lenet",
+        "message": "LeCNN all the images"
+      }
+    }
+  },
+  {
+    "name": "resnet",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "55"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "model_name": "resnet",
+        "message": "Have some residuals"
+      }
+    }
+  },
+  {
+    "name": "invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "177"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "enum",
+            "loc": [
+              "path",
+              "model_name"
+            ],
+            "msg": "Input should be 'alexnet', 'resnet' or 'lenet'",
+            "input": "foo",
+            "ctx": {
+              "expected": "'alexnet', 'resnet' or 'lenet'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "case-sensitive",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "181"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "enum",
+            "loc": [
+              "path",
+              "model_name"
+            ],
+            "msg": "Input should be 'alexnet', 'resnet' or 'lenet'",
+            "input": "AlexNet",
+            "ctx": {
+              "expected": "'alexnet', 'resnet' or 'lenet'"
+            }
+          }
+        ]
+      }
+    }
+  }
+]

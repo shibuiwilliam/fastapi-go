@@ -1,0 +1,290 @@
+[
+  {
+    "name": "defaults",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "61"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_name": "Foo"
+        },
+        {
+          "item_name": "Bar"
+        },
+        {
+          "item_name": "Baz"
+        }
+      ]
+    }
+  },
+  {
+    "name": "no-trailing-slash-redirect",
+    "status": 307,
+    "headers": {
+      "content-length": [
+        "0"
+      ],
+      "location": [
+        "http://testserver/items/"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "skip",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "41"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_name": "Bar"
+        },
+        {
+          "item_name": "Baz"
+        }
+      ]
+    }
+  },
+  {
+    "name": "limit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_name": "Foo"
+        }
+      ]
+    }
+  },
+  {
+    "name": "skip-limit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_name": "Bar"
+        }
+      ]
+    }
+  },
+  {
+    "name": "beyond",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "2"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": []
+    }
+  },
+  {
+    "name": "negative-skip",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_name": "Baz"
+        }
+      ]
+    }
+  },
+  {
+    "name": "not-int",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "285"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "skip"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "a"
+          },
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "b"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-values",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "283"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "skip"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": ""
+          },
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": ""
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "float",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "150"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "skip"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "1.5"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "repeated-last-wins",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_name": "Baz"
+        }
+      ]
+    }
+  },
+  {
+    "name": "unknown-ignored",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "61"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_name": "Foo"
+        },
+        {
+          "item_name": "Bar"
+        },
+        {
+          "item_name": "Baz"
+        }
+      ]
+    }
+  }
+]

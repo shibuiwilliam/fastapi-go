@@ -1,0 +1,10 @@
+{
+  "source": "extra_models/tutorial003",
+  "description": "response_model=PlaneItem | CarItem",
+  "requests": [
+    {"name": "item1", "method": "GET", "path": "/items/item1"},
+    {"name": "item2", "method": "GET", "path": "/items/item2"},
+    {"name": "missing", "method": "GET", "path": "/items/item3"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/item1"}
+  ]
+}

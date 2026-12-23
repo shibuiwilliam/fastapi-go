@@ -16,22 +16,27 @@ import (
 // DisableAutoError is set, provides the zero value of T (FastAPI: None).
 //
 // Beware: with DisableAutoError the empty string means "not authenticated", which
-// FastAPI says with None. Test the key for being non-empty before comparing it:
-//
-//	if in.Key != "" && in.Key == Key(cfg.APIKey) { /* authenticated */ }
-//
-// A bare in.Key == Key(cfg.APIKey) authenticates a request without the header when
-// cfg.APIKey is empty. A scheme without a Name never finds a key: every request is
-// unauthenticated.
-//
-// The scheme only reads the key; whether it is the right one is up to the dependant.
-// Compare secrets with crypto/subtle.ConstantTimeCompare, not ==, so that the time of the
+// FastAPI says with None. Test the key for being non-empty before comparing it, and
+// compare with crypto/subtle.ConstantTimeCompare (not ==), so that the time of the
 // comparison does not tell how many leading bytes of a guess were right:
 //
-//	subtle.ConstantTimeCompare([]byte(in.Key), []byte(cfg.APIKey)) == 1
+//	if in.Key != "" && subtle.ConstantTimeCompare([]byte(in.Key), []byte(cfg.APIKey)) == 1 {
+//		/* authenticated */
+//	}
 //
+// The non-empty test is not optional: ConstantTimeCompare returns 1 for two empty values, so
+// with DisableAutoError a request without the header would be authenticated whenever
+// cfg.APIKey is empty. Reject an unset cfg.APIKey at start-up as well (log.Fatal when it is
+// ""), so that a missing configuration is not a key that nobody can be refused with.
 // ConstantTimeCompare returns at once for keys of different lengths; if the length is a
 // secret too, compare fixed-length digests (sha256.Sum256) of both instead.
+//
+// A scheme without a Name never finds a key: every request is unauthenticated (see
+// [Validate], which reports the empty Name at start-up). Header values are decoded as
+// latin-1 (as Starlette does), so a key with non-ASCII characters sent as UTF-8 never
+// equals the configured text; FastAPI behaves the same, and it fails closed.
+//
+// The scheme only reads the key; whether it is the right one is up to the dependant.
 type APIKeyHeader[T ~string] struct {
 	Name        string // the header, for example "X-API-Key"
 	SchemeName  string // default "APIKeyHeader"

@@ -1,0 +1,208 @@
+[
+  {
+    "name": "no-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "47"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "fixedquery",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "64"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ],
+        "q": "fixedquery"
+      }
+    }
+  },
+  {
+    "name": "nonregexquery",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "175"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_pattern_mismatch",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "String should match pattern '^fixedquery$'",
+            "input": "nonregexquery",
+            "ctx": {
+              "pattern": "^fixedquery$"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "too-short",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "145"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_too_short",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "String should have at least 3 characters",
+            "input": "fa",
+            "ctx": {
+              "min_length": 3
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "143"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_too_short",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "String should have at least 3 characters",
+            "input": "",
+            "ctx": {
+              "min_length": 3
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "fixedquery-newline",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "174"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_pattern_mismatch",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "String should match pattern '^fixedquery$'",
+            "input": "fixedquery\n",
+            "ctx": {
+              "pattern": "^fixedquery$"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "too-long-and-mismatch",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "194"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_too_long",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "String should have at most 50 characters",
+            "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "ctx": {
+              "max_length": 50
+            }
+          }
+        ]
+      }
+    }
+  }
+]

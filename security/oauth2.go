@@ -8,25 +8,6 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
-// Usage
-//
-// A scheme is registered as the provider of a named credential type with
-// fastapi.ProvideSecurity, and consumed through `depends:""` or
-// `security:"scope ..."` fields:
-//
-//	type Token string
-//	fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{TokenURL: "token"})
-//
-//	func getCurrentUser(ctx context.Context, in struct {
-//		Token  Token `security:"me"`
-//		Scopes fastapi.SecurityScopes
-//	}) (CurrentUser, error)
-//
-// Every scheme reports a missing credential as 401 {"detail":"Not
-// authenticated"} with the WWW-Authenticate header FastAPI uses, unless
-// DisableAutoError is set; then the zero value (or nil) is provided instead
-// (FastAPI: auto_error=False returning None).
-
 // OAuth2Scope is one OAuth2 scope and its description. Scopes are a slice to keep
 // the order of the OpenAPI document. A name that is listed twice keeps its first position
 // and takes the last description (a Python dict cannot hold it twice).
@@ -339,9 +320,12 @@ func (s OpenIDConnect[T]) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
 // client_id and client_secret are optional. The client_secret and the password are
 // documented with format "password".
 //
-// Never log the form, and compare the password with crypto/subtle.ConstantTimeCompare or a
-// password hash function's own verifier (not ==), and do the same work for an unknown user
-// as for a wrong password so that the time does not tell which names exist.
+// The password and the client secret are shown as [REDACTED] by slog and fmt. Reject an
+// empty password before verifying it (the form refuses an empty one already, but a copy
+// of the struct may be built by hand), compare it with crypto/subtle.ConstantTimeCompare
+// or a password hash function's own verifier (not ==; ConstantTimeCompare returns 1 for two
+// empty values), and do the same work for an unknown user as for a wrong password, so that the
+// time does not tell which user names exist.
 type OAuth2PasswordRequestForm struct {
 	GrantType    *string `form:"grant_type" pattern:"^password$"`
 	Username     string  `form:"username"`

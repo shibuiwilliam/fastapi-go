@@ -1,7 +1,11 @@
 package compat_test
 
 import (
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -40,7 +44,7 @@ func TestCases(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			mk, ok := apps[c.Name]
 			if !ok {
-				t.Skipf("no Go app registered for %q yet (the examples/%s port is still an API stub)", c.Name, c.Name)
+				t.Skipf("no Go app registered for %q: the tutorial cases are replayed by the tests of examples/<page> (golden.RunPage)", c.Name)
 			}
 			golden.Run(t, c, mk())
 		})
@@ -90,12 +94,12 @@ func firstStepsReference(openapi []byte) http.Handler {
 func TestHarnessAgainstFirstStepsGolden(t *testing.T) {
 	var c *golden.Case
 	for _, cc := range loadAll(t) {
-		if cc.Name == "first-steps" {
+		if cc.Name == "first-steps/001" {
 			c = cc
 		}
 	}
 	if c == nil {
-		t.Fatal("first-steps case missing")
+		t.Fatal("first-steps/001 case missing")
 	}
 	// The OpenAPI document is served verbatim, so this passes only if the
 	// golden file round-trips through the comparison (including key order).
@@ -125,5 +129,110 @@ func TestHarnessAgainstFirstStepsGolden(t *testing.T) {
 	}
 	if !strings.Contains(string(c.OpenAPI), `"operationId": "root__get"`) {
 		t.Error("openapi.json lacks operationId root__get")
+	}
+}
+
+// TestNoOrphanGolden checks that every golden directory belongs to a case, and
+// has both of its files: a renamed or removed case must not leave its golden
+// files behind.
+func TestNoOrphanGolden(t *testing.T) {
+	known := map[string]bool{}
+	for _, c := range loadAll(t) {
+		known[c.Name] = true
+	}
+	root := filepath.Join("testdata", "golden")
+	dirs := map[string]bool{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if d.Name() != "responses.json" && d.Name() != "openapi.json" {
+			t.Errorf("%s: unexpected file in the golden directory", path)
+			return nil
+		}
+		rel, err := filepath.Rel(root, filepath.Dir(path))
+		if err != nil {
+			return err
+		}
+		name := filepath.ToSlash(rel)
+		dirs[name] = true
+		if !known[name] {
+			t.Errorf("%s: the golden files of %q have no case under compat/cases", path, name)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range dirs {
+		for _, f := range []string{"responses.json", "openapi.json"} {
+			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(name), f)); err != nil {
+				t.Errorf("golden of %q lacks %s", name, f)
+			}
+		}
+	}
+}
+
+var runPageRE = regexp.MustCompile(`golden\.RunPage\(\s*t,\s*"\.\./\.\./compat",\s*"([^"]+)"`)
+
+// TestEveryCaseIsReplayed checks that every case is replayed by some test: a
+// case "<page>/<variant>" needs examples/*/main_test.go to call
+// golden.RunPage for that page (RunPage itself fails for a variant without a Go
+// port or a blocked reason), and any other case needs an app registered in this
+// package.
+func TestEveryCaseIsReplayed(t *testing.T) {
+	pages := map[string]string{} // page -> test file
+	tests, err := filepath.Glob(filepath.Join("..", "examples", "*", "*_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range tests {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range runPageRE.FindAllSubmatch(b, -1) {
+			if prev, dup := pages[string(m[1])]; dup {
+				t.Errorf("page %q is replayed by both %s and %s", m[1], prev, f)
+			}
+			pages[string(m[1])] = f
+		}
+	}
+	used := map[string]bool{}
+	for _, c := range loadAll(t) {
+		page, _, nested := strings.Cut(c.Name, "/")
+		switch {
+		case nested:
+			if _, ok := pages[page]; !ok {
+				t.Errorf("case %s: no examples/*/*_test.go calls golden.RunPage for the page %q", c.Name, page)
+			}
+			used[page] = true
+		default:
+			if _, ok := apps[c.Name]; !ok {
+				t.Errorf("case %s is not replayed: register an app for it in compat's apps, or move it under a page", c.Name)
+			}
+		}
+	}
+	for page, f := range pages {
+		if !used[page] {
+			t.Errorf("%s replays page %q, which has no cases", f, page)
+		}
+	}
+}
+
+// TestSourcesExist checks that the tutorial file a case names exists in the
+// reference checkout. It is skipped without .ref (make ref).
+func TestSourcesExist(t *testing.T) {
+	docsSrc := filepath.Join("..", ".ref", "fastapi", "docs_src")
+	if _, err := os.Stat(docsSrc); err != nil {
+		t.Skip("no reference checkout (.ref/fastapi); run `make ref`")
+	}
+	for _, c := range loadAll(t) {
+		if c.Scenario.Source == "" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(docsSrc, filepath.FromSlash(c.Scenario.Source)+".py")); err != nil {
+			t.Errorf("case %s: source %q: %v", c.Name, c.Scenario.Source, err)
+		}
 	}
 }

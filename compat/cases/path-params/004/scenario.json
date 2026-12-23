@@ -1,0 +1,12 @@
+{
+  "source": "path_params/tutorial004",
+  "description": "path convertor {file_path:path}",
+  "requests": [
+    {"name": "file", "method": "GET", "path": "/files/home/johndoe/myfile.txt"},
+    {"name": "absolute", "method": "GET", "path": "/files//home/johndoe/myfile.txt"},
+    {"name": "single", "method": "GET", "path": "/files/a"},
+    {"name": "empty", "method": "GET", "path": "/files/"},
+    {"name": "trailing-slash", "method": "GET", "path": "/files/a/"},
+    {"name": "encoded", "method": "GET", "path": "/files/a%2Fb%20c"}
+  ]
+}

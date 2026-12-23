@@ -1,0 +1,11 @@
+{
+  "source": "query_param_models/tutorial002_non_an",
+  "description": "extra=forbid (without Annotated)",
+  "requests": [
+    {"name": "defaults", "method": "GET", "path": "/items/"},
+    {"name": "all", "method": "GET", "path": "/items/?limit=10&offset=5&order_by=updated_at&tags=a&tags=b"},
+    {"name": "extra", "method": "GET", "path": "/items/?tool=plumbus"},
+    {"name": "extra-and-invalid", "method": "GET", "path": "/items/?limit=0&tool=plumbus&other=1"},
+    {"name": "limit-101", "method": "GET", "path": "/items/?limit=101"}
+  ]
+}

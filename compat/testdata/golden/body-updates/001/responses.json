@@ -1,0 +1,403 @@
+[
+  {
+    "name": "get-foo",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 50.2,
+        "tax": 10.5,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "get-bar",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "79"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Bar",
+        "description": "The bartenders",
+        "price": 62.0,
+        "tax": 20.2,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "get-baz",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Baz",
+        "description": null,
+        "price": 50.2,
+        "tax": 10.5,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "get-missing-key-error",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "put-foo",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Fooz",
+        "description": null,
+        "price": 3.0,
+        "tax": 10.5,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "get-foo-after-put",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Fooz",
+        "description": null,
+        "price": 3.0,
+        "tax": 10.5,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "put-new-item",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "70"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Qux",
+        "description": null,
+        "price": null,
+        "tax": 10.5,
+        "tags": [
+          "a"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get-qux",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "70"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Qux",
+        "description": null,
+        "price": null,
+        "tax": 10.5,
+        "tags": [
+          "a"
+        ]
+      }
+    }
+  },
+  {
+    "name": "put-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "66"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": null,
+        "description": null,
+        "price": null,
+        "tax": 10.5,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "get-bar-after-put-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "66"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": null,
+        "description": null,
+        "price": null,
+        "tax": 10.5,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "put-tax-null",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "107"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "float_type",
+            "loc": [
+              "body",
+              "tax"
+            ],
+            "msg": "Input should be a valid number",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "put-bad-types",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "438"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 5
+          },
+          {
+            "type": "float_parsing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Input should be a valid number, unable to parse string as a number",
+            "input": "abc"
+          },
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "tags",
+              0
+            ],
+            "msg": "Input should be a valid string",
+            "input": 1
+          },
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "tags",
+              2
+            ],
+            "msg": "Input should be a valid string",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "put-no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "put-array",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "148"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": [
+              1
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "patch-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "delete-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

@@ -1,0 +1,737 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "247"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": "15:30:00",
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "no-repeat",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "241"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "repeat-null",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "241"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "process-after-iso",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "242"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 93784.0,
+        "repeat_at": null,
+        "start_process": "2018-12-23T16:03:04+00:00",
+        "duration": 82616.0
+      }
+    }
+  },
+  {
+    "name": "process-after-str",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "258"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "time_delta_parsing",
+            "loc": [
+              "body",
+              "process_after"
+            ],
+            "msg": "Input should be a valid timedelta, \"day\" identifier in duration not correctly formatted",
+            "input": "300",
+            "ctx": {
+              "error": "\"day\" identifier in duration not correctly formatted"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "process-after-float",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "246"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 1.5,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:00:01.500000+00:00",
+        "duration": 176398.5
+      }
+    }
+  },
+  {
+    "name": "process-after-negative",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "241"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": -90.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T13:58:30+00:00",
+        "duration": 176490.0
+      }
+    }
+  },
+  {
+    "name": "process-after-bad",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "201"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "time_delta_parsing",
+            "loc": [
+              "body",
+              "process_after"
+            ],
+            "msg": "Input should be a valid timedelta, invalid digit in duration",
+            "input": "soon",
+            "ctx": {
+              "error": "invalid digit in duration"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "naive-datetimes",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "223"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00",
+        "end_datetime": "2018-12-24T15:00:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "tz-offsets",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "241"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+09:00",
+        "end_datetime": "2018-12-24T15:00:00-05:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00+09:00",
+        "duration": 226500.0
+      }
+    }
+  },
+  {
+    "name": "fractional",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "267"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00.123456+00:00",
+        "end_datetime": "2018-12-24T15:00:00.500000+00:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00.123456+00:00",
+        "duration": 176100.376544
+      }
+    }
+  },
+  {
+    "name": "end-before-start",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "242"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-20T00:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": -223500.0
+      }
+    }
+  },
+  {
+    "name": "datetime-from-date",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "datetime-from-int",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "241"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "datetime-bad",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "312"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "datetime_from_date_parsing",
+            "loc": [
+              "body",
+              "start_datetime"
+            ],
+            "msg": "Input should be a valid datetime or date, input is too short",
+            "input": "nope",
+            "ctx": {
+              "error": "input is too short"
+            }
+          },
+          {
+            "type": "datetime_type",
+            "loc": [
+              "body",
+              "end_datetime"
+            ],
+            "msg": "Input should be a valid datetime",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "repeat-bad",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "238"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "time_parsing",
+            "loc": [
+              "body",
+              "repeat_at"
+            ],
+            "msg": "Input should be in a valid time format, hour value is outside expected range of 0-23",
+            "input": "25:00:00",
+            "ctx": {
+              "error": "hour value is outside expected range of 0-23"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "repeat-minutes",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "247"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": "15:30:00",
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "repeat-fractional",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "254"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": "15:30:00.500000",
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "uuid-bad",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "206"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "uuid_parsing",
+            "loc": [
+              "path",
+              "item_id"
+            ],
+            "msg": "Input should be a valid UUID, invalid character: found `n` at 0",
+            "input": "not-a-uuid",
+            "ctx": {
+              "error": "invalid character: found `n` at 0"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "uuid-hex",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "241"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "uuid-upper",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "241"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "uuid-braces",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "241"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "uuid-urn",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "241"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "start_datetime": "2018-12-22T14:00:00+00:00",
+        "end_datetime": "2018-12-24T15:00:00+00:00",
+        "process_after": 300.0,
+        "repeat_at": null,
+        "start_process": "2018-12-22T14:05:00+00:00",
+        "duration": 176100.0
+      }
+    }
+  },
+  {
+    "name": "missing-all",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "270"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "start_datetime"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "end_datetime"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "process_after"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "270"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "start_datetime"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "end_datetime"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "process_after"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "not-embedded-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "352"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "start_datetime"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "end_datetime"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "process_after"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "repeat_at"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  }
+]

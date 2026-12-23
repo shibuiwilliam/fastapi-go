@@ -1,0 +1,8 @@
+{
+  "source": "path_params/tutorial003b",
+  "description": "two operations on the same path: the first one wins",
+  "requests": [
+    {"name": "users", "method": "GET", "path": "/users"},
+    {"name": "trailing-slash", "method": "GET", "path": "/users/"}
+  ]
+}

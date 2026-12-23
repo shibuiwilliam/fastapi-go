@@ -127,6 +127,9 @@ func startRun(t *testing.T, h http.Handler, cfg Config) *running {
 	cfg.Listener = ln
 	cfg.Signals = r.sigs
 	cfg.LogWriter = r.logs
+	if cfg.AccessLogWriter == nil {
+		cfg.AccessLogWriter = io.Discard
+	}
 	go func() { r.done <- Run(h, cfg) }()
 	if cfg.LogLevel == "warning" || cfg.LogLevel == "error" || cfg.LogLevel == "critical" {
 		get(t, r.url+"/") // readiness probe: the info line is silenced

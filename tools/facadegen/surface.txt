@@ -413,6 +413,7 @@ type CleanupHook interface
 imethod CleanupHook.Cleanup(ctx context.Context, err error) error
 func Concurrent(enabled bool) ProvideOption
 func Dep[T any](opts ...DepOption) Dependency
+func DepMaxConcurrency(n int) DepOption
 type DepOption interface sealed
 func DepScope(s Scope) DepOption
 type Dependency struct
@@ -421,6 +422,9 @@ field DependencySpec.Type reflect.Type
 field DependencySpec.Scopes []string
 field DependencySpec.Scope Scope
 field DependencySpec.UseCache *bool
+field DependencySpec.MaxConcurrency int
+field DependencySpec.MaxConcurrencySet bool
+field DependencySpec.Limit any
 func MaxConcurrency(n int) ProvideOption
 type ProvideConfig struct [internal]
 field ProvideConfig.Scope Scope

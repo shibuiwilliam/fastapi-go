@@ -21,7 +21,9 @@ type Lifespan interface {
 // Run serves h until SIGINT or SIGTERM and performs uvicorn's graceful shutdown.
 // It calls h's Startup and Shutdown when h implements Lifespan, and h.Build()
 // first when h has a Build() error method (*fastapi.App). A startup failure is
-// returned as an *ExitError with Code 3.
+// returned as an *ExitError with Code 3, and a listener that fails while
+// serving (after a graceful shutdown of the requests in progress) as an
+// *ExitError with Code 1 that was already logged.
 //
 // A second SIGINT during the shutdown forces the exit (uvicorn: force_exit).
 // SIGINT and SIGTERM are the signals handled (on Windows the Go runtime turns
@@ -34,9 +36,14 @@ type Lifespan interface {
 // or TLSConfigFactory is set (a bad certificate, key, CA or cipher list is a
 // *ConfigError before the server listens); HTTP/2 is on with Config.HTTP2 or
 // when the handler implements HTTP2Requirer. Options of Config that are not
-// implemented yet (Workers > 1, LimitConcurrency, LimitMaxRequests, ...) make
-// Run return an error; the others that are not implemented (NoAccessLog, proxy
-// options, WS*) are ignored until they land.
+// implemented yet (Workers > 1, Reload) make Run return an error; the others
+// that are not implemented (proxy options, WS*) are ignored until they land.
+//
+// The limits are enforced: LimitConcurrency (503), LimitMaxRequests (Run
+// returns nil once the limit is reached, after the graceful shutdown) and
+// LimitConnectionMaxAge. The server log goes to Config.LogWriter, the access
+// log to Config.AccessLogWriter, in uvicorn's formats (LogLevel, NoAccessLog,
+// UseColors, LogConfig).
 //
 // Every response gets the default headers (Server, Date, Config.Headers). A
 // handler that panics gets a 500 "Internal Server Error" (text/plain) when it
@@ -61,6 +68,10 @@ type Server struct {
 	h    http.Handler
 	cfg  Config
 	lenv *listenEnv // socket activation environment; nil is the process's (tests set it)
+	// rt and logEnv replace the clock, the random numbers and the log
+	// destinations (tests set them).
+	rt     limitRuntime
+	logEnv *logEnv
 
 	served    atomic.Bool
 	started   chan struct{}
@@ -68,13 +79,15 @@ type Server struct {
 	force     chan struct{}
 	forceOnce sync.Once
 
-	mu   sync.Mutex
-	addr net.Addr
+	finished chan struct{} // closed when Serve returns
+	mu       sync.Mutex
+	addr     net.Addr
+	result   error // what Serve returned
 }
 
 // NewServer returns a Server for h.
 func NewServer(h http.Handler, cfg Config) *Server {
-	return &Server{h: h, cfg: cfg, started: make(chan struct{}), force: make(chan struct{})}
+	return &Server{h: h, cfg: cfg, started: make(chan struct{}), force: make(chan struct{}), finished: make(chan struct{})}
 }
 
 // Serve runs the server until ctx is cancelled, then shuts down gracefully
@@ -87,12 +100,57 @@ func (s *Server) Serve(ctx context.Context) error {
 	if !s.served.CompareAndSwap(false, true) {
 		return errors.New("uvicorn: Server.Serve can be called once")
 	}
-	return s.serve(ctx)
+	err := s.serve(ctx)
+	s.mu.Lock()
+	s.result = err
+	s.mu.Unlock()
+	close(s.finished)
+	return err
+}
+
+// WaitStarted waits until the server listens (Started is closed) and returns
+// nil, or until Serve has returned without ever listening and returns what
+// Serve returned (an *ExitError with Code 3, say), or until ctx ends and
+// returns its error, whichever comes first. It saves the select of Started and
+// the result of Serve:
+//
+//	go s.Serve(ctx)
+//	if err := s.WaitStarted(ctx); err != nil { ... }
+func (s *Server) WaitStarted(ctx context.Context) error {
+	select {
+	case <-s.started:
+		return nil
+	default:
+	}
+	select {
+	case <-s.started:
+		return nil
+	case <-s.finished:
+		select {
+		case <-s.started: // it started and was stopped at once
+			return nil
+		default:
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.result != nil {
+			return s.result
+		}
+		return errors.New("uvicorn: the server stopped before it started listening")
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Started returns a channel that is closed once the server listens and has
 // logged "Uvicorn running on ..." (uvicorn: Server.started becoming true). It
-// stays open when the startup fails: also wait for Serve to return.
+// stays open when the startup fails: also wait for Serve to return, or use
+// WaitStarted, which does both:
+//
+//	select {
+//	case <-s.Started():
+//	case err := <-serveResult: // Serve's result, sent by the goroutine that calls it
+//	}
 func (s *Server) Started() <-chan struct{} { return s.started }
 
 // Addr returns the address the server listens on, or nil before Started is

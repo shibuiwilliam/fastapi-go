@@ -1,0 +1,18 @@
+{
+  "source": "body_fields/tutorial001",
+  "description": "Field(gt=0, max_length=300)",
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":3.0}}},
+    {"name": "all", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","description":"d","price":3,"tax":0.5}}},
+    {"name": "price-negative", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":-3.0}}},
+    {"name": "price-zero", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":0}}},
+    {"name": "description-300", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","description":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","price":1}}},
+    {"name": "description-301", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","description":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","price":1}}},
+    {"name": "description-null", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","description":null,"price":1}}},
+    {"name": "missing-price", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo"}}},
+    {"name": "flat", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":1}},
+    {"name": "no-body", "method": "PUT", "path": "/items/5"},
+    {"name": "price-str", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":"2.5"}}},
+    {"name": "price-nan-str", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":"nan"}}}
+  ]
+}

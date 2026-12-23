@@ -1,0 +1,268 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "281"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Offer",
+        "description": "d",
+        "price": 100.0,
+        "items": [
+          {
+            "name": "Foo",
+            "description": null,
+            "price": 50.5,
+            "tax": null,
+            "tags": [
+              "x"
+            ],
+            "images": [
+              {
+                "url": "http://example.com/baz.jpg",
+                "name": "The Foo live"
+              }
+            ]
+          },
+          {
+            "name": "Foo",
+            "description": null,
+            "price": 50.5,
+            "tax": null,
+            "tags": [],
+            "images": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "minimal",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "54"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "O",
+        "description": null,
+        "price": 1.0,
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "items-missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "108"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "items"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": "O",
+              "price": 1
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "item-bad",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "535"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "float_parsing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Input should be a valid number, unable to parse string as a number",
+            "input": "x"
+          },
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "items",
+              0,
+              "name"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 1
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "items",
+              0,
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": 1
+            }
+          },
+          {
+            "type": "url_parsing",
+            "loc": [
+              "body",
+              "items",
+              1,
+              "images",
+              0,
+              "url"
+            ],
+            "msg": "Input should be a valid URL, relative URL without a base",
+            "input": "bad",
+            "ctx": {
+              "error": "relative URL without a base"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "239"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "items"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "items-not-list",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "list_type",
+            "loc": [
+              "body",
+              "items"
+            ],
+            "msg": "Input should be a valid list",
+            "input": {}
+          }
+        ]
+      }
+    }
+  }
+]

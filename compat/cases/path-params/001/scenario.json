@@ -1,0 +1,11 @@
+{
+  "source": "path_params/tutorial001",
+  "description": "path parameter without a type: any string",
+  "requests": [
+    {"name": "string", "method": "GET", "path": "/items/foo"},
+    {"name": "number-as-string", "method": "GET", "path": "/items/3"},
+    {"name": "not-found", "method": "GET", "path": "/items/"},
+    {"name": "deep-not-found", "method": "GET", "path": "/items/foo/bar"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/foo"}
+  ]
+}

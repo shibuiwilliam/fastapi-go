@@ -1,0 +1,10 @@
+{
+  "source": "header_params/tutorial002_non_an",
+  "description": "Header(convert_underscores=False) (without Annotated)",
+  "requests": [
+    {"name": "none", "method": "GET", "path": "/items/"},
+    {"name": "underscore", "method": "GET", "path": "/items/", "headers": {"strange_header": "value"}},
+    {"name": "hyphen", "method": "GET", "path": "/items/", "headers": {"strange-header": "value"}},
+    {"name": "upper", "method": "GET", "path": "/items/", "headers": {"STRANGE_HEADER": "v"}}
+  ]
+}

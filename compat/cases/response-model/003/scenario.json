@@ -1,0 +1,13 @@
+{
+  "source": "response_model/tutorial003",
+  "description": "response_model=UserOut filters the password",
+  "requests": [
+    {"name": "create", "method": "POST", "path": "/user/", "json": {"username":"johndoe","password":"secret","email":"johndoe@example.com","full_name":"John Doe"}},
+    {"name": "create-minimal", "method": "POST", "path": "/user/", "json": {"username":"u","password":"p","email":"a@b.co"}},
+    {"name": "missing-fields", "method": "POST", "path": "/user/", "json": {"username":"u"}},
+    {"name": "email-invalid", "method": "POST", "path": "/user/", "skip": "EmailStr: Go has no email type; format:email documents the field but nothing validates it", "json": {"username":"johndoe","password":"secret","email":"not-an-email","full_name":"John Doe"}},
+    {"name": "email-empty", "method": "POST", "path": "/user/", "skip": "EmailStr: Go has no email type; format:email documents the field but nothing validates it", "json": {"username":"johndoe","password":"secret","email":"","full_name":"John Doe"}},
+    {"name": "no-body", "method": "POST", "path": "/user/"},
+    {"name": "method-not-allowed", "method": "GET", "path": "/user/"}
+  ]
+}

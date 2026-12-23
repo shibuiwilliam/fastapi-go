@@ -1,0 +1,20 @@
+{
+  "source": "query_params/tutorial003",
+  "description": "bool conversion of short",
+  "requests": [
+    {"name": "default", "method": "GET", "path": "/items/foo"},
+    {"name": "short-1", "method": "GET", "path": "/items/foo?short=1"},
+    {"name": "short-true", "method": "GET", "path": "/items/foo?short=True"},
+    {"name": "short-on", "method": "GET", "path": "/items/foo?short=on"},
+    {"name": "short-yes", "method": "GET", "path": "/items/foo?short=yes"},
+    {"name": "short-false", "method": "GET", "path": "/items/foo?short=false"},
+    {"name": "short-0", "method": "GET", "path": "/items/foo?short=0"},
+    {"name": "short-off", "method": "GET", "path": "/items/foo?short=off"},
+    {"name": "short-no", "method": "GET", "path": "/items/foo?short=no"},
+    {"name": "short-t", "method": "GET", "path": "/items/foo?short=t"},
+    {"name": "short-y", "method": "GET", "path": "/items/foo?short=y"},
+    {"name": "short-invalid", "method": "GET", "path": "/items/foo?short=maybe"},
+    {"name": "short-empty", "method": "GET", "path": "/items/foo?short="},
+    {"name": "short-and-q", "method": "GET", "path": "/items/foo?q=bar&short=true"}
+  ]
+}

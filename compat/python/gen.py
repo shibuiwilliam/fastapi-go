@@ -5,15 +5,32 @@ Run it through `make compat`, or by hand:
 
     cd compat/python && uv run --frozen python -I gen.py [--case NAME ...]
 
-For every compat/cases/<case>/ it imports app.py (module variable "app"),
-replays scenario.json with Starlette's TestClient and writes
+For every compat/cases/<case>/ it loads the specification app, replays
+scenario.json with Starlette's TestClient and writes
 
     compat/testdata/golden/<case>/responses.json
     compat/testdata/golden/<case>/openapi.json
 
+The specification app is the module variable "app" of either
+
+  - compat/cases/<case>/app.py, or
+  - the FastAPI tutorial file named by "source" in scenario.json, for example
+    "path_params/tutorial001" for .ref/fastapi/docs_src/path_params/tutorial001.py
+    (imported as docs_src.path_params.tutorial001 so that relative imports in
+    multi-file tutorials work). The tutorial sources are read from the
+    reference checkout (`make ref`; FASTAPI_REF overrides the location) and are
+    never copied into this repository.
+
 The record format and the header/body normalization mirror compat/golden
 (entry.go): lower-cased header names, volatile headers dropped, bodies stored
-as json / text / base64 / empty.
+as json / text / base64 / empty. A request header value may be a list, which
+sends the header once per element (repeated headers).
+
+The goldens are the answers of the FastAPI installed here. check_ref_tests.py runs
+FastAPI's own tests/test_tutorial for the same pages against it, to show that this
+FastAPI behaves like the .ref checkout:
+
+    uv run --frozen --group ref-tests python -I check_ref_tests.py
 """
 
 from __future__ import annotations
@@ -22,6 +39,7 @@ import argparse
 import base64
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -29,17 +47,34 @@ from typing import Any
 sys.dont_write_bytecode = True
 
 COMPAT = Path(__file__).resolve().parent.parent
+REF_FASTAPI = Path(os.environ.get("FASTAPI_REF") or COMPAT.parent / ".ref" / "fastapi")
 CASES = COMPAT / "cases"
 GOLDEN = COMPAT / "testdata" / "golden"
 
 # Keep in sync with volatileHeaders in compat/golden/entry.go.
 VOLATILE_HEADERS = {"date", "server", "connection", "keep-alive", "transfer-encoding"}
-REQUEST_KEYS = {"name", "method", "path", "headers", "json", "text"}
+REQUEST_KEYS = {"name", "method", "path", "headers", "json", "text", "skip", "unordered", "unordered_paths"}
 
 
-def load_app(case: Path) -> Any:
+def load_source(source: str) -> Any:
+    """Import docs_src/<source>.py of the reference checkout and return its app."""
+    if not (REF_FASTAPI / "docs_src").is_dir():
+        raise SystemExit(f"{REF_FASTAPI}/docs_src not found: run `make ref` (or set FASTAPI_REF)")
+    if str(REF_FASTAPI) not in sys.path:
+        sys.path.insert(0, str(REF_FASTAPI))
+    module = importlib.import_module("docs_src." + source.replace("/", "."))
+    if not hasattr(module, "app"):
+        raise SystemExit(f"docs_src/{source}.py must define a module variable 'app'")
+    return module.app
+
+
+def load_app(case: Path, scenario: dict[str, Any]) -> Any:
+    if "source" in scenario:
+        if (case / "app.py").exists():
+            raise SystemExit(f"{case.name}: both app.py and \"source\" are present")
+        return load_source(scenario["source"])
     spec = importlib.util.spec_from_file_location(
-        "compat_case_" + case.name.replace("-", "_"), case / "app.py"
+        "compat_case_" + case_name(case).replace("-", "_").replace("/", "_"), case / "app.py"
     )
     if spec is None or spec.loader is None:
         raise SystemExit(f"{case}: cannot load app.py")
@@ -83,11 +118,17 @@ def run_request(client: Any, req: dict[str, Any]) -> dict[str, Any]:
     unknown = set(req) - REQUEST_KEYS
     if unknown:
         raise SystemExit(f"request {req.get('name')!r}: unknown keys {sorted(unknown)}")
-    kwargs: dict[str, Any] = {"headers": req.get("headers") or {}}
+    # httpx takes a list of pairs, which allows a header to be repeated.
+    pairs: list[tuple[str, str]] = []
+    for name, value in (req.get("headers") or {}).items():
+        for v in value if isinstance(value, list) else [value]:
+            pairs.append((name, v))
+    kwargs: dict[str, Any] = {"headers": pairs}
     if "json" in req:
         # Send the exact JSON text the Go side sends (compact, key order kept).
         kwargs["content"] = json.dumps(req["json"], separators=(",", ":"), ensure_ascii=False).encode()
-        kwargs["headers"] = {"Content-Type": "application/json", **kwargs["headers"]}
+        if not any(n.lower() == "content-type" for n, _ in pairs):
+            kwargs["headers"] = [("Content-Type", "application/json"), *pairs]
     elif "text" in req:
         kwargs["content"] = req["text"].encode()
     response = client.request(req["method"], req["path"], **kwargs)
@@ -104,35 +145,42 @@ def dump(path: Path, value: Any) -> None:
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def case_name(case: Path) -> str:
+    """Slash-separated path of the case below compat/cases (e.g. "body/001")."""
+    return case.relative_to(CASES).as_posix()
+
+
 def generate(case: Path) -> None:
     from starlette.testclient import TestClient
 
     scenario = json.loads((case / "scenario.json").read_text(encoding="utf-8"))
     names = [r["name"] for r in scenario["requests"]]
     if len(set(names)) != len(names):
-        raise SystemExit(f"{case.name}: request names must be unique")
-    app = load_app(case)
+        raise SystemExit(f"{case_name(case)}: request names must be unique")
+    app = load_app(case, scenario)
     # The context manager runs the lifespan; redirects are not followed so
     # that 307s (redirect_slashes) are recorded as they are.
     with TestClient(app, raise_server_exceptions=False, follow_redirects=False) as client:
         entries = [run_request(client, r) for r in scenario["requests"]]
-    out = GOLDEN / case.name
+    out = GOLDEN / case_name(case)
     dump(out / "responses.json", entries)
     dump(out / "openapi.json", app.openapi())
-    print(f"{case.name}: {len(entries)} responses + openapi.json -> {out.relative_to(COMPAT.parent)}")
+    print(f"{case_name(case)}: {len(entries)} responses + openapi.json -> {out.relative_to(COMPAT.parent)}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--case", action="append", help="case name (default: all)")
     args = parser.parse_args()
-    cases = sorted(p for p in CASES.iterdir() if (p / "scenario.json").is_file())
+    # A case is any directory below compat/cases that holds a scenario.json
+    # (cases may be nested: <page>/<tutorial>).
+    cases = sorted(p.parent for p in CASES.rglob("scenario.json"))
     if args.case:
-        known = {p.name for p in cases}
+        known = {case_name(p) for p in cases}
         missing = set(args.case) - known
         if missing:
             raise SystemExit(f"unknown case(s): {sorted(missing)}; known: {sorted(known)}")
-        cases = [p for p in cases if p.name in args.case]
+        cases = [p for p in cases if case_name(p) in args.case]
     for case in cases:
         generate(case)
 

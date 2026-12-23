@@ -1,0 +1,17 @@
+{
+  "source": "cookie_params/tutorial001_non_an",
+  "description": "Cookie(): ads_id (without Annotated)",
+  "requests": [
+    {"name": "none", "method": "GET", "path": "/items/"},
+    {"name": "one", "method": "GET", "path": "/items/", "headers": {"Cookie": "ads_id=abc"}},
+    {"name": "other-cookie", "method": "GET", "path": "/items/", "headers": {"Cookie": "other=1"}},
+    {"name": "several", "method": "GET", "path": "/items/", "headers": {"Cookie": "a=1; ads_id=xyz; b=2"}},
+    {"name": "empty", "method": "GET", "path": "/items/", "headers": {"Cookie": "ads_id="}},
+    {"name": "quoted", "method": "GET", "path": "/items/", "headers": {"Cookie": "ads_id=\"quoted value\""}},
+    {"name": "duplicate", "method": "GET", "path": "/items/", "headers": {"Cookie": "ads_id=first; ads_id=second"}},
+    {"name": "spaces", "method": "GET", "path": "/items/", "headers": {"Cookie": "ads_id = spaced"}},
+    {"name": "encoded", "method": "GET", "path": "/items/", "headers": {"Cookie": "ads_id=a%20b"}},
+    {"name": "no-equals", "method": "GET", "path": "/items/", "headers": {"Cookie": "ads_id"}},
+    {"name": "semicolons-only", "method": "GET", "path": "/items/", "headers": {"Cookie": ";;"}}
+  ]
+}

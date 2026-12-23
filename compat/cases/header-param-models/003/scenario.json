@@ -1,0 +1,10 @@
+{
+  "source": "header_param_models/tutorial003",
+  "description": "convert_underscores=False",
+  "requests": [
+    {"name": "underscored", "method": "GET", "path": "/items/", "headers": {"save_data": "true", "if_modified_since": "yesterday", "x_tag": ["one", "two"]}},
+    {"name": "hyphenated", "method": "GET", "path": "/items/", "headers": {"save-data": "true"}, "unordered_paths": ["$.detail[*].input"]},
+    {"name": "missing", "method": "GET", "path": "/items/", "unordered_paths": ["$.detail[*].input"]},
+    {"name": "underscored-minimal", "method": "GET", "path": "/items/", "headers": {"save_data": "false"}}
+  ]
+}

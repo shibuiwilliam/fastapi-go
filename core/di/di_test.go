@@ -62,3 +62,19 @@ func TestProvideSettings(t *testing.T) {
 		t.Errorf("scope = %q", c.Scope)
 	}
 }
+
+// DepMaxConcurrency: copies of one Dependency share the declaration, another Dep call is a
+// declaration of its own, and no option means no limit.
+func TestDepMaxConcurrencyIdentity(t *testing.T) {
+	t.Parallel()
+	a := Dep[int](DepMaxConcurrency(2))
+	b := a
+	c := Dep[int](DepMaxConcurrency(2))
+	sa, sb, sc := SpecOf(a), SpecOf(b), SpecOf(c)
+	if !sa.MaxConcurrencySet || sa.MaxConcurrency != 2 || sa.Limit == nil || sa.Limit != sb.Limit || sa.Limit == sc.Limit {
+		t.Fatalf("specs: %+v %+v %+v", sa, sb, sc)
+	}
+	if s := SpecOf(Dep[int]()); s.MaxConcurrencySet || s.Limit != nil {
+		t.Fatalf("no option: %+v", s)
+	}
+}

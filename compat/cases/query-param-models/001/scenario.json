@@ -1,0 +1,18 @@
+{
+  "source": "query_param_models/tutorial001",
+  "description": "Query() with a Pydantic model",
+  "requests": [
+    {"name": "defaults", "method": "GET", "path": "/items/"},
+    {"name": "all", "method": "GET", "path": "/items/?limit=10&offset=5&order_by=updated_at&tags=a&tags=b"},
+    {"name": "limit-0", "method": "GET", "path": "/items/?limit=0"},
+    {"name": "limit-101", "method": "GET", "path": "/items/?limit=101"},
+    {"name": "offset-negative", "method": "GET", "path": "/items/?offset=-1"},
+    {"name": "bad-order", "method": "GET", "path": "/items/?order_by=name"},
+    {"name": "bad-ints", "method": "GET", "path": "/items/?limit=x&offset=y"},
+    {"name": "extra-ignored", "method": "GET", "path": "/items/?foo=bar"},
+    {"name": "tags-one", "method": "GET", "path": "/items/?tags=a"},
+    {"name": "tags-empty", "method": "GET", "path": "/items/?tags="},
+    {"name": "limit-100", "method": "GET", "path": "/items/?limit=100"},
+    {"name": "many-errors", "method": "GET", "path": "/items/?limit=0&offset=-5&order_by=zzz"}
+  ]
+}

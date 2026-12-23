@@ -1,0 +1,15 @@
+{
+  "source": "path_params/tutorial002",
+  "description": "path parameter item_id: int",
+  "requests": [
+    {"name": "int", "method": "GET", "path": "/items/3"},
+    {"name": "negative", "method": "GET", "path": "/items/-3"},
+    {"name": "plus", "method": "GET", "path": "/items/+3"},
+    {"name": "not-int", "method": "GET", "path": "/items/foo"},
+    {"name": "float", "method": "GET", "path": "/items/4.2"},
+    {"name": "float-integral", "method": "GET", "path": "/items/4.0"},
+    {"name": "empty-segment-404", "method": "GET", "path": "/items/"},
+    {"name": "underscore", "method": "GET", "path": "/items/1_0"},
+    {"name": "spaces", "method": "GET", "path": "/items/%203%20"}
+  ]
+}

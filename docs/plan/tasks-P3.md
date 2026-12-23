@@ -27,20 +27,20 @@
     - function スコープは送信前、request スコープは送信後に実行する。
     - クリーンアップの順序（LIFO）と、例外の可視性・置き換えの規則。
   - DoD: dependencies-with-yield の全ケースが一致する（順序ログで検証する）。
-- [ ] **P3-05** lifespan スコープの依存 — deps: P3-04, P7-10 — agent: `impl`
+- [x] **P3-05** lifespan スコープの依存 — deps: P3-04, P7-10 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-070）
   - 内容:
     - 起動時に全ルート（include 先を含む）から lifespan の依存ノードを集め、並列に解決する。
     - 停止時に逆順でクリーンアップする。
     - 起動前に設定した overrides を適用する。
   - DoD: スコープ違反のエラーと共有を検証するテストが通る。
-- [ ] **P3-06** 特殊型の注入 — deps: P3-03 — agent: `impl`
+- [x] **P3-06** 特殊型の注入 — deps: P3-03 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-070）
   - 内容:
     - `*Request`、`*WebSocket`、`HTTPConnection`、`*Response`（一時レスポンス）、`*BackgroundTasks`（遅延生成し、グラフ全体で共有する）、`SecurityScopes`（親から子へ蓄積し、重複を除き、順序を保つ）。
   - DoD: 各型の共有と分離のテストが通る。
-- [ ] **P3-07** dependency overrides — deps: P3-03 — agent: `impl`
+- [x] **P3-07** dependency overrides — deps: P3-03 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-070）
   - 内容: `Override[T]`、`ClearOverrides`。リクエストごとに置き換えるときの意味論は FastAPI に合わせる（親の scopes を継承する）。
   - DoD: testing-dependencies の互換テストが通る。
-- [ ] **P3-08** max_concurrency — deps: P3-03 — agent: `impl`
+- [x] **P3-08** max_concurrency — deps: P3-03 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-070）
   - 内容:
     - プロバイダごとにセマフォを持たせる。獲得は ctx 対応にする。
     - yield 依存ではクリーンアップまで保持する。キャッシュヒットではカウントしない。

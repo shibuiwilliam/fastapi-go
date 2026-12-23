@@ -1,0 +1,15 @@
+{
+  "source": "handling_errors/tutorial005",
+  "description": "RequestValidationError body",
+  "requests": [
+    {"name": "ok", "method": "POST", "path": "/items/", "json": {"title":"towel","size":5}},
+    {"name": "size-text", "method": "POST", "path": "/items/", "json": {"title":"towel","size":"XL"}},
+    {"name": "empty", "method": "POST", "path": "/items/", "json": {}},
+    {"name": "no-body", "method": "POST", "path": "/items/"},
+    {"name": "not-object", "method": "POST", "path": "/items/", "json": [1,2]},
+    {"name": "broken-json", "method": "POST", "path": "/items/", "text": "{broken", "headers": {"Content-Type": "application/json"}},
+    {"name": "size-float", "method": "POST", "path": "/items/", "json": {"title":"t","size":1.5}},
+    {"name": "form", "method": "POST", "path": "/items/", "text": "title=x&size=1", "headers": {"Content-Type": "application/x-www-form-urlencoded"}},
+    {"name": "method-not-allowed", "method": "GET", "path": "/items/"}
+  ]
+}

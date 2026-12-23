@@ -43,21 +43,26 @@ type User struct {
 //	item_id: Annotated[int, Path(title="The ID of the item to get", ge=0, le=1000)],
 //	q: str | None = None,
 //	item: Item | None = None,
+//
+// The result is a dict (item_id, then q, then item), written as a struct so
+// that the key order is the Python one.
 func tutorial001() *fastapi.App {
+	type result struct {
+		ItemID int    `json:"item_id"`
+		Q      string `json:"q,omitempty"`
+		Item   *Item  `json:"item,omitempty"`
+	}
 	app := fastapi.New()
 	fastapi.Put(app, "/items/{item_id}", func(ctx context.Context, in struct {
 		ItemID int     `path:"item_id" title:"The ID of the item to get" ge:"0" le:"1000"`
 		Q      *string `query:"q"`
 		Item   *Item   `body:""`
 	}) (any, error) {
-		results := map[string]any{"item_id": in.ItemID}
-		if in.Q != nil && *in.Q != "" {
-			results["q"] = *in.Q
+		r := result{ItemID: in.ItemID, Item: in.Item}
+		if in.Q != nil {
+			r.Q = *in.Q
 		}
-		if in.Item != nil {
-			results["item"] = in.Item
-		}
-		return results, nil
+		return r, nil
 	}, fastapi.Name("update_item"))
 	return app
 }
@@ -66,20 +71,52 @@ func tutorial001() *fastapi.App {
 // embedded: {"item": {...}, "user": {...}}. The keys are the snake_case field
 // names, or the names given in the body tags.
 func tutorial002() *fastapi.App {
+	type result struct {
+		ItemID int  `json:"item_id"`
+		Item   Item `json:"item"`
+		User   User `json:"user"`
+	}
 	app := fastapi.New()
 	fastapi.Put(app, "/items/{item_id}", func(ctx context.Context, in struct {
 		ItemID int  `path:"item_id"`
 		Item   Item `body:""`
 		User   User `body:""`
 	}) (any, error) {
-		return map[string]any{"item_id": in.ItemID, "item": in.Item, "user": in.User}, nil
+		return result{in.ItemID, in.Item, in.User}, nil
 	}, fastapi.Name("update_item"))
 	return app
 }
 
-// tutorial004: a singular value in the body (importance: Annotated[int,
-// Body(gt=0)]) next to two models and a query parameter.
+// tutorial003: a singular value in the body (importance: Annotated[int, Body()])
+// next to two models.
+func tutorial003() *fastapi.App {
+	type result struct {
+		ItemID     int  `json:"item_id"`
+		Item       Item `json:"item"`
+		User       User `json:"user"`
+		Importance int  `json:"importance"`
+	}
+	app := fastapi.New()
+	fastapi.Put(app, "/items/{item_id}", func(ctx context.Context, in struct {
+		ItemID     int  `path:"item_id"`
+		Item       Item `body:""`
+		User       User `body:""`
+		Importance int  `body:""`
+	}) (any, error) {
+		return result{in.ItemID, in.Item, in.User, in.Importance}, nil
+	}, fastapi.Name("update_item"))
+	return app
+}
+
+// tutorial004: importance: Annotated[int, Body(gt=0)] and a query parameter.
 func tutorial004() *fastapi.App {
+	type result struct {
+		ItemID     int    `json:"item_id"`
+		Item       Item   `json:"item"`
+		User       User   `json:"user"`
+		Importance int    `json:"importance"`
+		Q          string `json:"q,omitempty"`
+	}
 	app := fastapi.New()
 	fastapi.Put(app, "/items/{item_id}", func(ctx context.Context, in struct {
 		ItemID     int     `path:"item_id"`
@@ -88,11 +125,11 @@ func tutorial004() *fastapi.App {
 		Importance int     `body:"" gt:"0"`
 		Q          *string `query:"q"`
 	}) (any, error) {
-		results := map[string]any{"item_id": in.ItemID, "item": in.Item, "user": in.User, "importance": in.Importance}
-		if in.Q != nil && *in.Q != "" {
-			results["q"] = *in.Q
+		r := result{in.ItemID, in.Item, in.User, in.Importance, ""}
+		if in.Q != nil {
+			r.Q = *in.Q
 		}
-		return results, nil
+		return r, nil
 	}, fastapi.Name("update_item"))
 	return app
 }
@@ -100,12 +137,16 @@ func tutorial004() *fastapi.App {
 // tutorial005: a single body parameter embedded under its name
 // (item: Annotated[Item, Body(embed=True)]), so the body is {"item": {...}}.
 func tutorial005() *fastapi.App {
+	type result struct {
+		ItemID int  `json:"item_id"`
+		Item   Item `json:"item"`
+	}
 	app := fastapi.New()
 	fastapi.Put(app, "/items/{item_id}", func(ctx context.Context, in struct {
 		ItemID int  `path:"item_id"`
 		Item   Item `body:",embed"`
 	}) (any, error) {
-		return map[string]any{"item_id": in.ItemID, "item": in.Item}, nil
+		return result{in.ItemID, in.Item}, nil
 	}, fastapi.Name("update_item"))
 	return app
 }
@@ -143,8 +184,14 @@ func typed() *fastapi.App {
 	return app
 }
 
+// tutorials maps the tutorial number to its app. A "-non-an" entry is the same
+// tutorial written without Annotated (docs_src/.../tutorialNNN_non_an.py; there
+// is none for 002), which is the same app in Go. "typed" is not a Python
+// tutorial. compat/cases/body-multiple-params/<key> holds the golden files.
 var tutorials = map[string]func() *fastapi.App{
-	"001": tutorial001, "002": tutorial002, "004": tutorial004, "005": tutorial005, "typed": typed,
+	"001": tutorial001, "001-non-an": tutorial001, "002": tutorial002,
+	"003": tutorial003, "003-non-an": tutorial003, "004": tutorial004, "004-non-an": tutorial004,
+	"005": tutorial005, "005-non-an": tutorial005, "typed": typed,
 }
 
 func main() {

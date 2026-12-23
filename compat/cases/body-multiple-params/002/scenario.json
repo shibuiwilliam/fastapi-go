@@ -1,0 +1,18 @@
+{
+  "source": "body_multiple_params/tutorial002",
+  "description": "two body models are embedded",
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","description":"The Foo","price":50.5,"tax":3.2},"user":{"username":"johndoe","full_name":"John Doe"}}},
+    {"name": "minimal", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"}}},
+    {"name": "no-body", "method": "PUT", "path": "/items/5"},
+    {"name": "empty-object", "method": "PUT", "path": "/items/5", "json": {}},
+    {"name": "only-item", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5}}},
+    {"name": "only-user", "method": "PUT", "path": "/items/5", "json": {"user":{"username":"johndoe"}}},
+    {"name": "incomplete-both", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo"},"user":{}}},
+    {"name": "flat-item", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5}},
+    {"name": "array-body", "method": "PUT", "path": "/items/5", "json": []},
+    {"name": "bad-id", "method": "PUT", "path": "/items/foo", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"}}},
+    {"name": "extra-key", "method": "PUT", "path": "/items/5", "json": {"item":{"name":"Foo","price":50.5},"user":{"username":"johndoe"},"other":1}},
+    {"name": "wrong-types", "method": "PUT", "path": "/items/5", "json": {"item":5,"user":"x"}}
+  ]
+}

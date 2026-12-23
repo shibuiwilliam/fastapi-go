@@ -1,0 +1,14 @@
+{
+  "source": "path_params_numeric_validations/tutorial004",
+  "description": "Path(ge=1)",
+  "requests": [
+    {"name": "ok", "method": "GET", "path": "/items/5?q=foo"},
+    {"name": "missing-q", "method": "GET", "path": "/items/42"},
+    {"name": "not-int", "method": "GET", "path": "/items/invalid_id?q=somequery"},
+    {"name": "not-int-no-q", "method": "GET", "path": "/items/invalid_id"},
+    {"name": "empty-q", "method": "GET", "path": "/items/5?q="},
+    {"name": "zero", "method": "GET", "path": "/items/0?q=somequery"},
+    {"name": "one", "method": "GET", "path": "/items/1?q=somequery"},
+    {"name": "negative", "method": "GET", "path": "/items/-1?q=somequery"}
+  ]
+}

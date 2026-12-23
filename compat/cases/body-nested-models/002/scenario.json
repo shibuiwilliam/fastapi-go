@@ -1,0 +1,14 @@
+{
+  "source": "body_nested_models/tutorial002",
+  "description": "tags: list[str] = []",
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":["a","b"]}},
+    {"name": "default", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5}},
+    {"name": "empty-list", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":[]}},
+    {"name": "wrong-element", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":["a",1,null]}},
+    {"name": "tags-null", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":null}},
+    {"name": "tags-text", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":"abc"}},
+    {"name": "empty", "method": "PUT", "path": "/items/5", "json": {}},
+    {"name": "bad-id", "method": "PUT", "path": "/items/x", "json": {"name":"Foo","price":50.5,"tags":["a"]}}
+  ]
+}

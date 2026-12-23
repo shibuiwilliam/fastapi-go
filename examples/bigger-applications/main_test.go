@@ -4,8 +4,17 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
+
+// TestGolden replays compat/cases/bigger-applications/001 (the requests of the
+// FastAPI test plus the redirects, 404s and the docs pages) against the real
+// FastAPI's answers: status, headers, body and /openapi.json.
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "bigger-applications", tutorials, nil)
+}
 
 // The tests of FastAPI's docs_src/bigger_applications
 // (tests/test_tutorial/test_bigger_applications/test_main.py), without the OpenAPI
@@ -33,6 +42,7 @@ const (
 )
 
 func TestBiggerApplications(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		method string

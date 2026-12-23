@@ -1,0 +1,14 @@
+{
+  "source": "query_params_str_validations/tutorial003_non_an",
+  "description": "min_length=3, max_length=50 (without Annotated)",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/items/"},
+    {"name": "q", "method": "GET", "path": "/items/?q=query"},
+    {"name": "empty-q", "method": "GET", "path": "/items/?q="},
+    {"name": "q-unicode", "method": "GET", "path": "/items/?q=%C3%A9%C3%A9%C3%A9"},
+    {"name": "q-2", "method": "GET", "path": "/items/?q=qu"},
+    {"name": "q-3", "method": "GET", "path": "/items/?q=qua"},
+    {"name": "q-51", "method": "GET", "path": "/items/?q=qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"},
+    {"name": "q-2-multibyte", "method": "GET", "path": "/items/?q=%C3%A9%C3%A9"}
+  ]
+}

@@ -13,6 +13,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sync"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
@@ -77,8 +78,9 @@ func (s *store) get(id string) (Item, error) {
 	defer s.mu.Unlock()
 	item, ok := s.items[id]
 	if !ok {
-		// the Python tutorial raises KeyError, a 500
-		return Item{}, fastapi.NewHTTPException(404, "Item not found")
+		// The Python tutorial does items[item_id] and fails with a KeyError, which
+		// is a 500: an error that is not an HTTPException is a server error too.
+		return Item{}, fmt.Errorf("KeyError: %q", id)
 	}
 	return item, nil
 }
@@ -139,7 +141,7 @@ func tutorial002() *fastapi.App {
 		defer s.mu.Unlock()
 		stored, ok := s.items[in.ItemID]
 		if !ok {
-			return Item{}, fastapi.NewHTTPException(404, "Item not found")
+			return Item{}, fmt.Errorf("KeyError: %q", in.ItemID) // a 500, like Python's KeyError
 		}
 		// stored is a copy of the map's value: ApplyPatch changes the copy, and the
 		// lock held since the read makes the read-patch-write one step

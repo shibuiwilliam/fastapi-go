@@ -1,0 +1,18 @@
+{
+  "source": "query_params/tutorial001",
+  "description": "skip/limit with defaults",
+  "requests": [
+    {"name": "defaults", "method": "GET", "path": "/items/"},
+    {"name": "no-trailing-slash-redirect", "method": "GET", "path": "/items"},
+    {"name": "skip", "method": "GET", "path": "/items/?skip=1"},
+    {"name": "limit", "method": "GET", "path": "/items/?limit=1"},
+    {"name": "skip-limit", "method": "GET", "path": "/items/?skip=1&limit=1"},
+    {"name": "beyond", "method": "GET", "path": "/items/?skip=10"},
+    {"name": "negative-skip", "method": "GET", "path": "/items/?skip=-1"},
+    {"name": "not-int", "method": "GET", "path": "/items/?skip=a&limit=b"},
+    {"name": "empty-values", "method": "GET", "path": "/items/?skip=&limit="},
+    {"name": "float", "method": "GET", "path": "/items/?skip=1.5"},
+    {"name": "repeated-last-wins", "method": "GET", "path": "/items/?skip=1&skip=2"},
+    {"name": "unknown-ignored", "method": "GET", "path": "/items/?foo=bar"}
+  ]
+}

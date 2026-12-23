@@ -1,0 +1,180 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "125"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "url": "http://example.com/baz.jpg",
+          "name": "The Foo live"
+        },
+        {
+          "url": "https://example.com/foo.png",
+          "name": "The Foo Wrestlers"
+        }
+      ]
+    }
+  },
+  {
+    "name": "empty-list",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "2"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": []
+    }
+  },
+  {
+    "name": "bad-item",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "409"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "url_parsing",
+            "loc": [
+              "body",
+              1,
+              "url"
+            ],
+            "msg": "Input should be a valid URL, relative URL without a base",
+            "input": "nope",
+            "ctx": {
+              "error": "relative URL without a base"
+            }
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              1,
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "url": "nope"
+            }
+          },
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body",
+              2
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": 3
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "object-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "152"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "list_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid list",
+            "input": {
+              "url": "http://example.com/baz.jpg",
+              "name": "The Foo live"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "null",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "98"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "list_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid list",
+            "input": null
+          }
+        ]
+      }
+    }
+  }
+]

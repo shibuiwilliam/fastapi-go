@@ -1,0 +1,14 @@
+{
+  "source": "query_param_models/tutorial004",
+  "description": "a model with date fields as an optional query model",
+  "requests": [
+    {"name": "none", "method": "GET", "path": "/items/"},
+    {"name": "limit", "method": "GET", "path": "/items/?limit=5"},
+    {"name": "range", "method": "GET", "path": "/items/?start=2020-01-01&end=2020-12-31"},
+    {"name": "range-limit", "method": "GET", "path": "/items/?limit=3&start=2020-01-01&end=2020-12-31"},
+    {"name": "only-start", "method": "GET", "path": "/items/?start=2020-01-01"},
+    {"name": "bad-date", "method": "GET", "path": "/items/?start=x&end=2020-13-01", "skip": "pydantic date has no Go counterpart; the port keeps the text (string, format date), which is not parsed or normalized"},
+    {"name": "datetime-as-date", "method": "GET", "path": "/items/?start=2020-01-01T00:00:00&end=2020-01-02", "skip": "pydantic date has no Go counterpart; the port keeps the text (string, format date), which is not parsed or normalized"},
+    {"name": "bad-limit", "method": "GET", "path": "/items/?limit=a"}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "source": "path_params_numeric_validations/tutorial002",
+  "description": "q before item_id (Python reorders)",
+  "requests": [
+    {"name": "ok", "method": "GET", "path": "/items/5?q=foo"},
+    {"name": "missing-q", "method": "GET", "path": "/items/42"},
+    {"name": "not-int", "method": "GET", "path": "/items/invalid_id?q=somequery"},
+    {"name": "not-int-no-q", "method": "GET", "path": "/items/invalid_id"},
+    {"name": "empty-q", "method": "GET", "path": "/items/5?q="}
+  ]
+}

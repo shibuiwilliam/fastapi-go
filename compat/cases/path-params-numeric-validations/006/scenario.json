@@ -1,0 +1,21 @@
+{
+  "source": "path_params_numeric_validations/tutorial006",
+  "description": "Path(ge=0, le=1000) and Query(gt=0, lt=10.5)",
+  "requests": [
+    {"name": "ok", "method": "GET", "path": "/items/5?q=foo&size=5"},
+    {"name": "size-float", "method": "GET", "path": "/items/5?q=foo&size=0.5"},
+    {"name": "zero-id", "method": "GET", "path": "/items/0?q=foo&size=1"},
+    {"name": "negative-id", "method": "GET", "path": "/items/-1?q=somequery&size=5"},
+    {"name": "id-1001", "method": "GET", "path": "/items/1001?q=somequery&size=5"},
+    {"name": "size-0", "method": "GET", "path": "/items/1?q=somequery&size=0.0"},
+    {"name": "size-too-large", "method": "GET", "path": "/items/1?q=somequery&size=10.5"},
+    {"name": "size-edge", "method": "GET", "path": "/items/1?q=somequery&size=10.4999"},
+    {"name": "size-missing", "method": "GET", "path": "/items/1?q=somequery"},
+    {"name": "size-text", "method": "GET", "path": "/items/1?q=somequery&size=big"},
+    {"name": "missing-all", "method": "GET", "path": "/items/1"},
+    {"name": "size-int", "method": "GET", "path": "/items/1?q=a&size=3"},
+    {"name": "size-nan", "method": "GET", "path": "/items/1?q=a&size=nan"},
+    {"name": "size-inf", "method": "GET", "path": "/items/1?q=a&size=inf"},
+    {"name": "empty-q", "method": "GET", "path": "/items/1?q=&size=3"}
+  ]
+}

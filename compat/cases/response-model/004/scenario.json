@@ -1,0 +1,10 @@
+{
+  "source": "response_model/tutorial004",
+  "description": "response_model_exclude_unset=True",
+  "requests": [
+    {"name": "foo", "method": "GET", "path": "/items/foo"},
+    {"name": "bar", "method": "GET", "path": "/items/bar"},
+    {"name": "baz", "method": "GET", "path": "/items/baz"},
+    {"name": "missing", "method": "GET", "path": "/items/qux"}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "source": "cookie_param_models/tutorial001",
+  "description": "Cookie() with a Pydantic model",
+  "requests": [
+    {"name": "all", "method": "GET", "path": "/items/", "headers": {"Cookie": "session_id=abc; fatebook_tracker=f1; googall_tracker=g1"}},
+    {"name": "required-only", "method": "GET", "path": "/items/", "headers": {"Cookie": "session_id=abc"}},
+    {"name": "missing", "method": "GET", "path": "/items/"},
+    {"name": "extra", "method": "GET", "path": "/items/", "headers": {"Cookie": "session_id=abc; tool=plumbus"}},
+    {"name": "wrong-name", "method": "GET", "path": "/items/", "headers": {"Cookie": "session=abc"}},
+    {"name": "empty-session", "method": "GET", "path": "/items/", "headers": {"Cookie": "session_id="}}
+  ]
+}

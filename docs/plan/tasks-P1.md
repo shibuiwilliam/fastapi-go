@@ -118,3 +118,11 @@
 - [ ] **P1-21** ユニオン型: JSON Schema — deps: P1-07, P1-17 — agent: `impl`
   - 内容: `anyOf` の平坦化、`oneOf` + `discriminator.mapping`、null を最後にする方式（union.md §7）。
   - DoD: FastAPI の components.schemas の golden と一致する。
+- [ ] **P1-22** 追加の値型: `set`（uniqueItems）・`date`・`time`（時刻）・`EmailStr`・`HttpUrl` — deps: P1-09, P2-15 — agent: `impl`
+  - 内容: P2-15 のチュートリアルで Go に対応する型が無く近似・skip になったもの。FastAPI/pydantic と同じ挙動にする。
+    - `set[T]`: 型（例 `schema.Set[T]`）、`uniqueItems: true`、重複の除去、エラー（`set_type`）、JSON のエンコード順（Python は不定なのでソート）。
+    - `date`（日付のみ）と `time`（時刻のみ）: 型、`format: date` / `time`、`date_from_datetime_inexact` などのエラー。
+    - `EmailStr`: `format: email`、`value_error` の文言（email-validator）。依存を足さず、検証を自前で書くなら決定ログに範囲を記録する。
+    - `HttpUrl`/`AnyUrl`: スキーム検査、正規化（末尾の `/`、ホストの小文字化）、`url_too_long`（`max_length` が `url.URL` にかかったときの誤ったエラー型 `too_long` の修正を含む）。
+  - DoD: `compat/cases/{body-nested-models,path-operation-configuration,extra-data-types,extra-models,response-model,query-param-models}` の skip / blocked が外れ、golden が一致する。
+

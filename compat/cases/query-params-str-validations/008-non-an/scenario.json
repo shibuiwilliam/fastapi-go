@@ -1,0 +1,11 @@
+{
+  "source": "query_params_str_validations/tutorial008_non_an",
+  "description": "title and description (without Annotated)",
+  "requests": [
+    {"name": "no-q", "method": "GET", "path": "/items/"},
+    {"name": "q", "method": "GET", "path": "/items/?q=query"},
+    {"name": "empty-q", "method": "GET", "path": "/items/?q="},
+    {"name": "q-unicode", "method": "GET", "path": "/items/?q=%C3%A9%C3%A9%C3%A9"},
+    {"name": "too-short", "method": "GET", "path": "/items/?q=fa"}
+  ]
+}

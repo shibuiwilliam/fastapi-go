@@ -1,0 +1,11 @@
+{
+  "source": "path_params/tutorial005",
+  "description": "path parameter with an Enum",
+  "requests": [
+    {"name": "alexnet", "method": "GET", "path": "/models/alexnet"},
+    {"name": "lenet", "method": "GET", "path": "/models/lenet"},
+    {"name": "resnet", "method": "GET", "path": "/models/resnet"},
+    {"name": "invalid", "method": "GET", "path": "/models/foo"},
+    {"name": "case-sensitive", "method": "GET", "path": "/models/AlexNet"}
+  ]
+}

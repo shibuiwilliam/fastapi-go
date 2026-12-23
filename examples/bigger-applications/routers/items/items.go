@@ -8,12 +8,17 @@ import (
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
 	"github.com/shibuiwilliam/fastapi-go/examples/bigger-applications/dependencies"
+	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
-var fakeItemsDB = map[string]map[string]string{
-	"plumbus": {"name": "Plumbus"},
-	"gun":     {"name": "Portal Gun"},
-}
+// fakeItemsDB is a dict, so its order is the order of insertion (plumbus, gun):
+// an ordered object keeps it in the JSON of the "read_items" response.
+var fakeItemsDB = schema.NewObject(
+	schema.Member{Key: "plumbus", Value: map[string]string{"name": "Plumbus"}},
+	schema.Member{Key: "gun", Value: map[string]string{"name": "Portal Gun"}},
+)
+
+var itemNames = map[string]string{"plumbus": "Plumbus", "gun": "Portal Gun"}
 
 // Router returns the router
 //
@@ -52,11 +57,15 @@ func readItems(ctx context.Context, _ struct{}) (any, error) {
 }
 
 func readItem(ctx context.Context, in ItemIDIn) (any, error) {
-	item, ok := fakeItemsDB[in.ItemID]
+	name, ok := itemNames[in.ItemID]
 	if !ok {
 		return nil, fastapi.NewHTTPException(http.StatusNotFound, "Item not found")
 	}
-	return map[string]string{"name": item["name"], "item_id": in.ItemID}, nil
+	// {"name": ..., "item_id": ...}: a struct keeps the order of the dict.
+	return struct {
+		Name   string `json:"name"`
+		ItemID string `json:"item_id"`
+	}{name, in.ItemID}, nil
 }
 
 func updateItem(ctx context.Context, in ItemIDIn) (any, error) {

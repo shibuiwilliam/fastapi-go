@@ -1,0 +1,10 @@
+{
+  "source": "metadata/tutorial004",
+  "description": "openapi_tags",
+  "requests": [
+    {"name": "users", "method": "GET", "path": "/users/"},
+    {"name": "items", "method": "GET", "path": "/items/"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"},
+    {"name": "not-found", "method": "GET", "path": "/nope"}
+  ]
+}

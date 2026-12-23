@@ -1,0 +1,123 @@
+[
+  {
+    "name": "no-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "10"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": null
+      }
+    }
+  },
+  {
+    "name": "two",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": [
+          "foo",
+          "bar"
+        ]
+      }
+    }
+  },
+  {
+    "name": "one",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "13"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": [
+          "foo"
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-value",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "10"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": [
+          ""
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-and-value",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "14"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": [
+          "",
+          "a"
+        ]
+      }
+    }
+  },
+  {
+    "name": "encoded",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "17"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "q": [
+          "a b",
+          "+"
+        ]
+      }
+    }
+  }
+]

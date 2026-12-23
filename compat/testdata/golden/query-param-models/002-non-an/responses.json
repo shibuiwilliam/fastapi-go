@@ -1,0 +1,155 @@
+[
+  {
+    "name": "defaults",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "58"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "limit": 100,
+        "offset": 0,
+        "order_by": "created_at",
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "all",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "64"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "limit": 10,
+        "offset": 5,
+        "order_by": "updated_at",
+        "tags": [
+          "a",
+          "b"
+        ]
+      }
+    }
+  },
+  {
+    "name": "extra",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "119"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "query",
+              "tool"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "plumbus"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "extra-and-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "335"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "greater_than",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be greater than 0",
+            "input": "0",
+            "ctx": {
+              "gt": 0
+            }
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "query",
+              "tool"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "plumbus"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "query",
+              "other"
+            ],
+            "msg": "Extra inputs are not permitted",
+            "input": "1"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "limit-101",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "144"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "less_than_equal",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be less than or equal to 100",
+            "input": "101",
+            "ctx": {
+              "le": 100
+            }
+          }
+        ]
+      }
+    }
+  }
+]

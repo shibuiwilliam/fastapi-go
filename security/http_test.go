@@ -66,6 +66,9 @@ func TestHTTPBasicAuthenticate(t *testing.T) {
 		{name: "a UTF-8 username is not ASCII", auth: basic("ユーザー", "pw"), failAlways: true},
 		{name: "a latin-1 password is not ASCII", auth: "Basic " + base64.StdEncoding.EncodeToString([]byte("u:p\xe9")), failAlways: true},
 		{name: "a non-ASCII header", auth: "Basic \xe9", failAlways: true},
+		// "u:\x80": the byte 0x80 is the first one that is not ASCII.
+		{name: "the first non-ASCII byte", auth: "Basic dTqA", failAlways: true},
+		{name: "the last ASCII byte", auth: "Basic dTp/", want: &security.HTTPBasicCredentials{Username: "u", Password: "\x7f"}},
 	} {
 		got, err := security.HTTPBasic{}.Authenticate(ctx, authReq(tc.auth))
 		switch {

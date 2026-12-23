@@ -111,7 +111,7 @@ func run(h http.Handler, cfg Config) (os.Signal, error) {
 // shutdown). ctx ending starts the graceful shutdown; ForceExit aborts it.
 func (s *Server) serve(ctx context.Context) error {
 	force := s.force
-	cfg, level, prepared, err := s.cfg.prepare(osEnv())
+	cfg, _, prepared, err := s.cfg.prepare(osEnv())
 	if err == nil {
 		err = cfg.notImplemented()
 	}
@@ -125,13 +125,32 @@ func (s *Server) serve(ctx context.Context) error {
 		closeListener()
 		return err
 	}
-	w := cfg.LogWriter
-	if w == nil {
-		w = os.Stderr
+	// configure_logging: a --log-config file that cannot be loaded stops the
+	// server before it listens.
+	var logCfg *dictConfig
+	if cfg.LogConfig != "" {
+		logCfg, err = loadLogConfig(cfg.LogConfig)
+		if err != nil {
+			closeListener()
+			return err
+		}
 	}
-	lg := &logger{w: w, min: level}
+	lenv := logEnv{stderr: cfg.LogWriter, stdout: cfg.AccessLogWriter}
+	if s.logEnv != nil {
+		lenv = *s.logEnv
+	}
+	spec := logSpec{config: logCfg, noAccess: cfg.NoAccessLog, useColors: cfg.UseColors}
+	if cfg.logLevelSet {
+		spec.level = cfg.LogLevel
+	}
+	lg, err := newLogger(spec, lenv)
+	if err != nil {
+		closeListener()
+		return &ConfigError{Option: "--log-config", Msg: err.Error()}
+	}
+	defer lg.Close()
 	for _, l := range prepared {
-		lg.logf(l.level, levelName(l.level), "%s", l.msg)
+		lg.logf(l.level, "%s", l.msg)
 	}
 	fail := func(err error) error {
 		closeListener()
@@ -172,7 +191,8 @@ func (s *Server) serve(ctx context.Context) error {
 	defer stopHooks()
 
 	pid := os.Getpid()
-	lg.infof("Started server process [%d]", pid)
+	lg.infoc(fmt.Sprintf("Started server process [%d]", pid),
+		fmt.Sprintf("Started server process [%s]", ansiStyle(strconv.Itoa(pid), 36, false)))
 
 	// Lifespan startup runs before the listener is created (uvicorn.Server.startup).
 	ls, supported := s.h.(Lifespan)
@@ -236,10 +256,18 @@ func (s *Server) serve(ctx context.Context) error {
 	var lameDuck atomic.Bool // uvicorn: server_state.lame_duck
 	guard := newHTTPGuard(cfg, lg, s.h).(*httpGuard)
 	guard.lame = &lameDuck
+	lim := newLimits(cfg, s.rt)
+	guard.lim = lim
 	tracker := &inflight{h: guard}
 	srv := newHTTPServer(cfg, tracker)
 	srv.BaseContext = func(net.Listener) context.Context { return baseCtx }
 	srv.ErrorLog = lg.stdlog()
+	if lim != nil && lim.hasMaxAge {
+		srv.ConnContext = lim.connContext
+	}
+	if lg.traceOn() {
+		srv.ConnState = traceConnState(lg)
+	}
 	setProtocols(srv, tlsCfg != nil, useHTTP2)
 	if tlsCfg != nil {
 		srv.TLSConfig = tlsCfg
@@ -257,18 +285,29 @@ func (s *Server) serve(ctx context.Context) error {
 		}
 		serveErr <- srv.Serve(ln)
 	}()
-	lg.infof("Uvicorn running on %s (Press CTRL+C to quit)", what)
+	if strings.HasPrefix(what, "http") {
+		lg.infoc(fmt.Sprintf("Uvicorn running on %s (Press CTRL+C to quit)", what),
+			fmt.Sprintf("Uvicorn running on %s (Press CTRL+C to quit)", ansiStyle(what, 0, true)))
+	} else {
+		lg.infof("Uvicorn running on %s (Press CTRL+C to quit)", what)
+	}
 	s.markStarted(ln.Addr())
 
+	var listenErr error
+	serveDone := false // serveErr has been received
 	select {
 	case <-ctx.Done():
+	case <-lim.reachedCh():
+		// uvicorn: on_tick sees total_requests >= limit_max_requests and
+		// exits the main loop; the shutdown that follows is the usual one.
+		lg.infof("Maximum request limit of %d exceeded. Terminating process.", lim.maxRequests)
 	case err := <-serveErr:
-		// The listener failed: nothing is left to drain.
+		// The listener failed (Accept returned an error that is not temporary):
+		// nothing more will be accepted, but the requests in progress are still
+		// owed their graceful shutdown, so the usual path follows without the
+		// lame duck, and the failure is the result.
 		lg.errorf("%v", err)
-		cancelBase()
-		srv.Close()
-		lifespanShutdown()
-		return err
+		listenErr, serveDone = err, true
 	}
 
 	// Graceful shutdown (uvicorn: Server.shutdown). The order is: lame duck,
@@ -276,9 +315,11 @@ func (s *Server) serve(ctx context.Context) error {
 	// hijacked ones are notified), wait for the requests and the tasks under
 	// the graceful timeout, cancel what is left, and then the lifespan shutdown.
 	lg.infof("Shutting down")
-	if d := cfg.TimeoutLameDuck; d > 0 {
-		lg.infof("Lame duck for %s seconds", strconv.FormatFloat(d.Seconds(), 'f', -1, 64))
+	if d := cfg.TimeoutLameDuck; d > 0 && listenErr == nil {
+		// The flag is set before the line is logged: a client or a test that
+		// reacts to the line must already get Connection: close.
 		lameDuck.Store(true) // every response now says Connection: close
+		lg.infof("Lame duck for %s seconds", strconv.FormatFloat(d.Seconds(), 'f', -1, 64))
 		t := time.NewTimer(d)
 		select {
 		case <-t.C:
@@ -320,7 +361,9 @@ func (s *Server) serve(ctx context.Context) error {
 		srv.Close()
 	}
 	stopShut()
-	<-serveErr
+	if !serveDone {
+		<-serveErr
+	}
 
 	forced := false
 	select {
@@ -331,7 +374,12 @@ func (s *Server) serve(ctx context.Context) error {
 	if !forced {
 		lifespanShutdown()
 	}
-	lg.infof("Finished server process [%d]", pid)
+	lg.infoc(fmt.Sprintf("Finished server process [%d]", pid),
+		fmt.Sprintf("Finished server process [%s]", ansiStyle(strconv.Itoa(pid), 36, false)))
+	if listenErr != nil {
+		// Already logged: Main must not print it a second time.
+		return &ExitError{Code: exitListenerFailure, Err: listenErr}
+	}
 	return nil
 }
 

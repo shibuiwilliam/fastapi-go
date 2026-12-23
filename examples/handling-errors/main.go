@@ -21,13 +21,14 @@ import (
 
 var items = map[string]string{"foo": "The Foo Wrestlers"}
 
-// readItem is tutorial001:
+// readItem is tutorial001 (the Python function has no return annotation, so the
+// result type is any and there is no response model):
 //
 //	if item_id not in items:
 //	    raise HTTPException(status_code=404, detail="Item not found")
 func readItem(ctx context.Context, in struct {
 	ItemID string `path:"item_id"`
-}) (map[string]string, error) {
+}) (any, error) {
 	item, ok := items[in.ItemID]
 	if !ok {
 		return nil, fastapi.NewHTTPException(404, "Item not found")
@@ -50,7 +51,7 @@ func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items-header/{item_id}", func(ctx context.Context, in struct {
 		ItemID string `path:"item_id"`
-	}) (map[string]string, error) {
+	}) (any, error) {
 		item, ok := items[in.ItemID]
 		if !ok {
 			return nil, &fastapi.HTTPException{
@@ -84,7 +85,7 @@ func tutorial003() *fastapi.App {
 	})
 	fastapi.Get(app, "/unicorns/{name}", func(ctx context.Context, in struct {
 		Name string `path:"name"`
-	}) (map[string]string, error) {
+	}) (any, error) {
 		if in.Name == "yolo" {
 			return nil, &UnicornException{Name: in.Name}
 		}
@@ -96,7 +97,7 @@ func tutorial003() *fastapi.App {
 // readIntItem is the endpoint of tutorial004 and tutorial006.
 func readIntItem(ctx context.Context, in struct {
 	ItemID int `path:"item_id"`
-}) (map[string]int, error) {
+}) (any, error) {
 	if in.ItemID == 3 {
 		return nil, fastapi.NewHTTPException(418, "Nope! I don't like 3.")
 	}
@@ -166,7 +167,7 @@ func tutorial005() *fastapi.App {
 	})
 	fastapi.Post(app, "/items/", func(ctx context.Context, in struct {
 		Item Item `body:""`
-	}) (Item, error) {
+	}) (any, error) {
 		return in.Item, nil
 	}, fastapi.Name("create_item"))
 	return app

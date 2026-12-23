@@ -1,0 +1,15 @@
+{
+  "source": "body_nested_models/tutorial001",
+  "description": "tags: list = []",
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":["a","b"]}},
+    {"name": "default", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5}},
+    {"name": "mixed", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":[1,"a",null,2.5,{"x":1}]}},
+    {"name": "tags-null", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":null}},
+    {"name": "tags-text", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":"abc"}},
+    {"name": "tags-object", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5,"tags":{"a":1}}},
+    {"name": "item-flat", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","price":50.5}},
+    {"name": "empty", "method": "PUT", "path": "/items/5", "json": {}},
+    {"name": "no-body", "method": "PUT", "path": "/items/5"}
+  ]
+}

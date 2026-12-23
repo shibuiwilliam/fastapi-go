@@ -1,0 +1,10 @@
+{
+  "source": "response_model/tutorial003_02",
+  "description": "-> Response: a JSONResponse or a RedirectResponse",
+  "requests": [
+    {"name": "portal", "method": "GET", "path": "/portal"},
+    {"name": "teleport", "method": "GET", "path": "/portal?teleport=true"},
+    {"name": "teleport-false", "method": "GET", "path": "/portal?teleport=false"},
+    {"name": "teleport-bad", "method": "GET", "path": "/portal?teleport=maybe"}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "source": "response_model/tutorial003_03",
+  "description": "-> RedirectResponse",
+  "requests": [
+    {"name": "teleport", "method": "GET", "path": "/teleport"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/teleport"}
+  ]
+}

@@ -1,0 +1,80 @@
+[
+  {
+    "name": "foo",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "price": 50.2
+      }
+    }
+  },
+  {
+    "name": "bar",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "69"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Bar",
+        "description": "The bartenders",
+        "price": 62.0,
+        "tax": 20.2
+      }
+    }
+  },
+  {
+    "name": "baz",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Baz",
+        "description": null,
+        "price": 50.2,
+        "tax": 10.5,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "missing",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  }
+]

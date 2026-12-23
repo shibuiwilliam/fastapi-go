@@ -101,7 +101,7 @@
 - [x] **P2-14** 最小の `uvicorn.Run` — deps: P2-03 — agent: `impl`（2026-12-23 完了。最小版。DoD の go run ./examples/first-steps は P2-04/P2-08 後に確認。未実装オプションは P8 で（Run は not implemented エラー））
   - 内容: `http.Server` を起動し、SIGINT / SIGTERM で基本的な graceful shutdown を行い、起動ログを出す。本実装は P8 で行う。
   - DoD: `go run ./examples/first-steps` が動く。
-- [ ] **P2-15** チュートリアル互換テスト（バッチ 1） — deps: P2-09, P2-11, P2-13, P0-06 — agent: `test`
+- [x] **P2-15** チュートリアル互換テスト（バッチ 1） — deps: P2-09, P2-11, P2-13, P0-06 — agent: `test`（2026-12-23 完了。24 ページ・152 バリアント・1133 リクエストを実物の FastAPI と比較。レビュー済み・指摘を修正済み。残差分は P1-22・P2-27 で追跡）
   - 内容: 次のページを `examples/` に移植し、golden と比較する。
     - first-steps、path-params、query-params
     - query-params-str-validations、path-params-numeric-validations
@@ -144,3 +144,10 @@
 - [x] **P2-26** ルートの整理: 文書の追従 — deps: P2-20 — agent: `docs`（2026-12-23 完了。S1 時点のパスで追従。S2 以降の移動に合わせた api.md の定義元列の更新は各段階で）
   - 内容: `docs/design/layout.md` §7 の差分を反映する（architecture.md §4、api.md の冒頭と §2.1 のファイル参照、compat.md、docs/README.md の索引、README.md）。CLAUDE.md はオーケストレータが直した。以降の段階でも api.md の定義元の列を追従させる。
   - DoD: 文書内のファイル名・パッケージ名の参照が実際のレイアウトと一致する。
+- [ ] **P2-27** 順序付きオブジェクトの jsonable エンコードと header model のエラー入力のキー — deps: P2-15 — agent: `impl`
+  - 内容: P2-15 のレビューで見つかった製品側のバグの修正。
+    - `*schema.Object`（順序付き dict）の値が `any` の結果としてエンコードされるとき、`map[string]any` と同じ jsonable の規則（`time.Time` は ISO8601（`+00:00`）、`time.Duration` は秒の浮動小数、`*float64` は `0.0`）を通す。ポート側の `schema.JSONable` による事前変換を外す（`examples/extra-data-types`・`examples/body`・`examples/handling-errors`）。
+    - header model の `missing` エラーの `input` のキーを、ヘッダ名（`x-client-name`）でなくメンバー名（`x_client_name`）にする（`.ref/fastapi/fastapi/dependencies/utils.py:1031-1038`）。`compat/cases/header-param-models/004` の `only-name`・`only-version` の skip を外す。
+    - OpenAPI で `*string` + `format` を持つフィールドの `format` の位置を pydantic に合わせる（`anyOf[0]` の中）。`compat/cases/extra-data-types/001` の `known_openapi_diffs` を外す。
+  - DoD: 該当の skip と `known_openapi_diffs` が無くなり、golden が一致する。
+

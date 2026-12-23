@@ -1,0 +1,123 @@
+[
+  {
+    "name": "none",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "4"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": null
+    }
+  },
+  {
+    "name": "both",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "49"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "x_client_name": "curl",
+        "x_client_version": "8.0"
+      }
+    }
+  },
+  {
+    "name": "only-name",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "244"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "header",
+              "x-client-version"
+            ],
+            "msg": "Field required",
+            "input": {
+              "x_client_name": "curl",
+              "host": "testserver",
+              "accept": "*/*",
+              "accept-encoding": "gzip, deflate",
+              "connection": "keep-alive",
+              "user-agent": "testclient"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "only-version",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "243"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "header",
+              "x-client-name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "x_client_version": "8.0",
+              "host": "testserver",
+              "accept": "*/*",
+              "accept-encoding": "gzip, deflate",
+              "connection": "keep-alive",
+              "user-agent": "testclient"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unrelated",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "4"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": null
+    }
+  }
+]

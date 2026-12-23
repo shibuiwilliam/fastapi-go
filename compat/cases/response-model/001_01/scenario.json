@@ -1,0 +1,14 @@
+{
+  "source": "response_model/tutorial001_01",
+  "description": "-> Item and -> list[Item] (response model from the return annotation)",
+  "requests": [
+    {"name": "create", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":50.5}},
+    {"name": "create-full", "method": "POST", "path": "/items/", "json": {"name":"Foo","description":"d","price":50.5,"tax":1.5,"tags":["a","b"]}},
+    {"name": "create-price-int", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":3}},
+    {"name": "create-invalid", "method": "POST", "path": "/items/", "json": {"name":"Foo"}},
+    {"name": "create-no-body", "method": "POST", "path": "/items/"},
+    {"name": "read", "method": "GET", "path": "/items/"},
+    {"name": "redirect", "method": "GET", "path": "/items"},
+    {"name": "method-not-allowed", "method": "DELETE", "path": "/items/"}
+  ]
+}

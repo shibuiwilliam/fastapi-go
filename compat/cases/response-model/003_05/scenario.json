@@ -1,0 +1,9 @@
+{
+  "source": "response_model/tutorial003_05",
+  "description": "response_model=None with -> Response | dict",
+  "requests": [
+    {"name": "portal", "method": "GET", "path": "/portal"},
+    {"name": "teleport", "method": "GET", "path": "/portal?teleport=true"},
+    {"name": "teleport-bad", "method": "GET", "path": "/portal?teleport=x"}
+  ]
+}

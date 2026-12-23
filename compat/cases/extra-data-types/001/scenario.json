@@ -1,0 +1,36 @@
+{
+  "source": "extra_data_types/tutorial001",
+  "description": "UUID, datetime, timedelta and time bodies",
+  "known_openapi_diffs": [
+    {"path": "$.components.schemas.Body_read_items_items__item_id__put.properties.repeat_at.anyOf[0].format", "reason": "BUG in the Go OpenAPI generator: pydantic puts format inside the first anyOf member, Go writes it next to anyOf"},
+    {"path": "$.components.schemas.Body_read_items_items__item_id__put.properties.repeat_at.format", "reason": "BUG in the Go OpenAPI generator: pydantic puts format inside the first anyOf member, Go writes it next to anyOf"}
+  ],
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":"15:30:00"}},
+    {"name": "no-repeat", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300}},
+    {"name": "repeat-null", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":null}},
+    {"name": "process-after-iso", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":"P1DT2H3M4S","repeat_at":null}},
+    {"name": "process-after-str", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":"300","repeat_at":null}},
+    {"name": "process-after-float", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":1.5,"repeat_at":null}},
+    {"name": "process-after-negative", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":-90,"repeat_at":null}},
+    {"name": "process-after-bad", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":"soon","repeat_at":null}},
+    {"name": "naive-datetimes", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00","end_datetime":"2018-12-24T15:00:00","process_after":300,"repeat_at":null}},
+    {"name": "tz-offsets", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+09:00","end_datetime":"2018-12-24T15:00:00-05:00","process_after":300,"repeat_at":null}},
+    {"name": "fractional", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00.123456Z","end_datetime":"2018-12-24T15:00:00.5Z","process_after":300,"repeat_at":null}},
+    {"name": "end-before-start", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-20T00:00:00Z","process_after":300,"repeat_at":null}},
+    {"name": "datetime-from-date", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":null}},
+    {"name": "datetime-from-int", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":1545487200,"end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":null}},
+    {"name": "datetime-bad", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"nope","end_datetime":null,"process_after":300,"repeat_at":null}},
+    {"name": "repeat-bad", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "skip": "repeat_at: time | None has no Go counterpart; the port keeps the text (string, format time), which is not parsed or normalized", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":"25:00:00"}},
+    {"name": "repeat-minutes", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "skip": "repeat_at: time | None has no Go counterpart; the port keeps the text (string, format time), which is not parsed or normalized", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":"15:30"}},
+    {"name": "repeat-fractional", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "skip": "repeat_at: time | None has no Go counterpart; the port keeps the text (string, format time), which is not parsed or normalized", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":"15:30:00.5"}},
+    {"name": "uuid-bad", "method": "PUT", "path": "/items/not-a-uuid", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":null}},
+    {"name": "uuid-hex", "method": "PUT", "path": "/items/3fa85f6457174562b3fc2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":null}},
+    {"name": "uuid-upper", "method": "PUT", "path": "/items/3FA85F64-5717-4562-B3FC-2C963F66AFA6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":null}},
+    {"name": "uuid-braces", "method": "PUT", "path": "/items/%7B3fa85f64-5717-4562-b3fc-2c963f66afa6%7D", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":null}},
+    {"name": "uuid-urn", "method": "PUT", "path": "/items/urn:uuid:3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {"start_datetime":"2018-12-22T14:00:00+00:00","end_datetime":"2018-12-24T15:00:00+00:00","process_after":300,"repeat_at":null}},
+    {"name": "missing-all", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": {}},
+    {"name": "no-body", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6"},
+    {"name": "not-embedded-body", "method": "PUT", "path": "/items/3fa85f64-5717-4562-b3fc-2c963f66afa6", "json": [1]}
+  ]
+}

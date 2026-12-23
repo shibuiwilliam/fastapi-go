@@ -1,0 +1,12 @@
+{
+  "source": "metadata/tutorial002",
+  "description": "openapi_url=/api/v1/openapi.json",
+  "openapi_path": "/api/v1/openapi.json",
+  "requests": [
+    {"name": "items", "method": "GET", "path": "/items/"},
+    {"name": "openapi-default-url", "method": "GET", "path": "/openapi.json"},
+    {"name": "openapi-custom-url", "method": "GET", "path": "/api/v1/openapi.json"},
+    {"name": "docs", "method": "GET", "path": "/docs"},
+    {"name": "redoc", "method": "GET", "path": "/redoc"}
+  ]
+}

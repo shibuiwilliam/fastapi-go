@@ -18,6 +18,7 @@
 | Q-11 | ユニオン型の公開 API（U-1: `schema.Union2..Union8` ジェネリクス値型 + 候補数上限 8、U-2: アクセサ `Value()`/`GetN()`/`SetN()`/`IsZero`、U-3: 判別子を使用箇所タグ + メンバー側の印の両方） | P1-17 着手前 | `docs/design/union.md` §2・§3・§12 の推奨案で暫定進行。D-027 D1〜D4 と併せてユーザーに確認する。変更が必要なら P1-17 以降で吸収する |
 | Q-12 | `security.HTTPBearer` と `HTTPDigest` が同じ `*HTTPAuthorizationCredentials` を供給して 1 つの registry で衝突する（同じ scope に `HTTPBearer{SchemeName:"A"}` と `HTTPBearer{SchemeName:"B"}` を併用できない）。案 A: `HTTPBearer[T ~struct{Scheme, Credentials string}]` で資格情報の型を型パラメータにする（`*T` を供給。約 1.5〜2 時間）、案 B: `HTTPDigest` に専用の名前付き型を持たせる（約 30 分。同じ scope の 2 つの bearer は不可） | P6-03 着手前 | 案 A を推奨（P6-01 のレビュー）。公開 API の変更なのでユーザーに確認する |
 | Q-13 | Go 向けの安全な既定（`fastapi.SafeLimits()` のような opt-in: 例 `MaxBodySize` 100 MiB、フォームのファイル数・フィールド数を減らす）を提供するか。`MaxFormFiles`/`MaxFormFields` の既定を下げると Starlette から逸脱する | P5 完了後 | 既定は FastAPI と同じ無制限のまま、opt-in の拡張を検討し、アップロードの例に記載する（P5-01、P5-02 のレビュー）。ユーザーに確認する |
+| Q-14 | 公開ドキュメントの言語。日本語を先に書き（`site/docs/ja/`）、英語版は任意の P14-29 にするか、最初から英語（または両方）にするか。あわせて、サイト生成器（mkdocs-material を想定）、公開先（GitHub Pages）、ライセンス・連絡先（SECURITY の窓口）をユーザーに確認する | P14-01 着手前 | 日本語を先に書く案で暫定進行する（`CLAUDE.md` §12 の言語規則と、現在の利用者が日本語であることに合わせる）。構造は言語に依存しないので、変更は翻訳の追加で吸収できる。ユーザーに確認する |
 
 ## Risks
 | ID | リスク | 影響 | 対策 |

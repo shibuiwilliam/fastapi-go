@@ -50,7 +50,7 @@ func TestOpenListenerNameWithSeveralAddresses(t *testing.T) {
 		t.Skip("no IPv6 loopback")
 	}
 	logs := &syncBuf{}
-	lg := &logger{w: logs, min: levelInfo}
+	lg := newTestLogger(t, logs)
 	env := osListenEnv()
 	env.lookupIP = fakeLookup("127.0.0.1", "::1")
 	c, _, _, err := Config{Host: "localhost", EphemeralPort: true}.prepare(noEnv())
@@ -113,7 +113,7 @@ func TestOpenListenerSkipsAnAddressThatCannotBeBound(t *testing.T) {
 	t.Parallel()
 	// 2001:db8::/32 is the documentation prefix: no host has it.
 	logs := &syncBuf{}
-	lg := &logger{w: logs, min: levelInfo}
+	lg := newTestLogger(t, logs)
 	env := osListenEnv()
 	env.lookupIP = fakeLookup("127.0.0.1", "2001:db8::1")
 	c, _, _, _ := Config{Host: "somename", EphemeralPort: true}.prepare(noEnv())
@@ -146,7 +146,7 @@ func TestOpenListenerFailsWhenAnAddressIsInUse(t *testing.T) {
 	env := osListenEnv()
 	env.lookupIP = fakeLookup("127.0.0.1", "::1")
 	c, _, _, _ := Config{Host: "somename", Port: port}.prepare(noEnv())
-	if ln, _, err := c.openListener(env, &logger{w: io.Discard}); err == nil {
+	if ln, _, err := c.openListener(env, newTestLogger(t, io.Discard)); err == nil {
 		ln.Close()
 		t.Fatal("a port in use must be an error")
 	}

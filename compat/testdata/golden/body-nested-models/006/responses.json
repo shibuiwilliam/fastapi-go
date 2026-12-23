@@ -1,0 +1,375 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "105"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [
+            "a"
+          ],
+          "images": null
+        }
+      }
+    }
+  },
+  {
+    "name": "duplicates",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "105"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [
+            "a"
+          ],
+          "images": null
+        }
+      }
+    }
+  },
+  {
+    "name": "default",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "102"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "images": null
+        }
+      }
+    }
+  },
+  {
+    "name": "empty-list",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "102"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "images": null
+        }
+      }
+    }
+  },
+  {
+    "name": "wrong-element",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "108"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "tags",
+              0
+            ],
+            "msg": "Input should be a valid string",
+            "input": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "tags-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "set_type",
+            "loc": [
+              "body",
+              "tags"
+            ],
+            "msg": "Input should be a valid set",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "163"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "images",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "223"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "images": [
+            {
+              "url": "http://example.com/baz.jpg",
+              "name": "The Foo live"
+            },
+            {
+              "url": "https://example.com/foo.png",
+              "name": "The Foo Wrestlers"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "images-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "100"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "images": []
+        }
+      }
+    }
+  },
+  {
+    "name": "images-null",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "102"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": null,
+          "price": 50.5,
+          "tax": null,
+          "tags": [],
+          "images": null
+        }
+      }
+    }
+  },
+  {
+    "name": "images-bad",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "443"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "url_parsing",
+            "loc": [
+              "body",
+              "images",
+              1,
+              "url"
+            ],
+            "msg": "Input should be a valid URL, relative URL without a base",
+            "input": "nope",
+            "ctx": {
+              "error": "relative URL without a base"
+            }
+          },
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "images",
+              1,
+              "name"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 1
+          },
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body",
+              "images",
+              2
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": 5
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "images-object",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "110"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "list_type",
+            "loc": [
+              "body",
+              "images"
+            ],
+            "msg": "Input should be a valid list",
+            "input": {
+              "a": 1
+            }
+          }
+        ]
+      }
+    }
+  }
+]

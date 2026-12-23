@@ -1,0 +1,233 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "4"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": null
+    }
+  },
+  {
+    "name": "with-description",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "4"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": null
+    }
+  },
+  {
+    "name": "tz-offset",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "4"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": null
+    }
+  },
+  {
+    "name": "zulu",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "4"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": null
+    }
+  },
+  {
+    "name": "fractional",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "4"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": null
+    }
+  },
+  {
+    "name": "date-only",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "4"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": null
+    }
+  },
+  {
+    "name": "unix-timestamp",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "4"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": null
+    }
+  },
+  {
+    "name": "bad-timestamp",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "203"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "datetime_from_date_parsing",
+            "loc": [
+              "body",
+              "timestamp"
+            ],
+            "msg": "Input should be a valid datetime or date, input is too short",
+            "input": "yesterday",
+            "ctx": {
+              "error": "input is too short"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "timestamp"
+            ],
+            "msg": "Field required",
+            "input": {
+              "title": "t"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "168"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "title"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "timestamp"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "PUT"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

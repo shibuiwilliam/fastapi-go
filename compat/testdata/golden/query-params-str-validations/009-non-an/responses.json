@@ -1,0 +1,78 @@
+[
+  {
+    "name": "no-q",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "47"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "alias",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "64"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ],
+        "q": "fixedquery"
+      }
+    }
+  },
+  {
+    "name": "name-not-alias",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "47"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "items": [
+          {
+            "item_id": "Foo"
+          },
+          {
+            "item_id": "Bar"
+          }
+        ]
+      }
+    }
+  }
+]

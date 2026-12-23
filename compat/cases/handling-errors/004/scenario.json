@@ -1,0 +1,13 @@
+{
+  "source": "handling_errors/tutorial004",
+  "description": "override the default handlers (plain text)",
+  "requests": [
+    {"name": "ok", "method": "GET", "path": "/items/1"},
+    {"name": "418", "method": "GET", "path": "/items/3"},
+    {"name": "not-int", "method": "GET", "path": "/items/foo"},
+    {"name": "float", "method": "GET", "path": "/items/1.5"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/1"},
+    {"name": "not-found-trailing", "method": "GET", "path": "/items/1/x"}
+  ]
+}

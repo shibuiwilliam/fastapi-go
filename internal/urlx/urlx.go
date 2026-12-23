@@ -337,6 +337,14 @@ func ParseHostHeader(h string) (authority string, ok bool) {
 	if h == "" {
 		return "", false
 	}
+	// ASGI reads headers as Latin-1, and no character of the host syntax is outside ASCII.
+	// The expression below is case-insensitive over Unicode, so on UTF-8 bytes it would take
+	// U+212A (Kelvin sign) and U+017F (long s) for "k" and "s".
+	for i := 0; i < len(h); i++ {
+		if h[i] >= 0x80 {
+			return "", false
+		}
+	}
 	if simpleHost(h) {
 		return h, true
 	}
