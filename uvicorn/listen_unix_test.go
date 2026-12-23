@@ -408,3 +408,37 @@ func TestServeSystemdSeveralSocketsIsAnError(t *testing.T) {
 		t.Errorf("log:\n%s", logs.String())
 	}
 }
+
+func TestListenUnixSocketNeverFollowsASymlink(t *testing.T) {
+	dir := shortTempDir(t)
+	target := filepath.Join(dir, "target.txt")
+	if err := os.WriteFile(target, []byte("x"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "app.sock")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if ln, err := listenUnixSocket(link); err == nil {
+		ln.Close()
+		t.Fatal("a symlink is not a stale socket: the bind must fail")
+	}
+	if st, err := os.Stat(target); err != nil || st.Mode().Perm() != 0o640 {
+		t.Errorf("the target of the link was changed: %v, %v", st, err)
+	}
+	if _, err := os.Lstat(link); err != nil {
+		t.Errorf("the link was removed: %v", err)
+	}
+}
+
+func TestAdoptSystemdUnsetsTheEnvironmentWhateverTheOutcome(t *testing.T) {
+	sd := &fakeSystemd{vars: map[string]string{
+		"LISTEN_PID": strconv.Itoa(os.Getpid() + 1), "LISTEN_FDS": "1",
+	}}
+	if _, err := adoptSystemd(sd.env(3)); err == nil {
+		t.Fatal("a LISTEN_PID that is not ours must be an error")
+	}
+	if got := strings.Join(sd.unset, ","); got != "LISTEN_PID,LISTEN_FDS,LISTEN_FDNAMES" || len(sd.vars) != 0 {
+		t.Errorf("unset = %q, left = %v", got, sd.vars)
+	}
+}

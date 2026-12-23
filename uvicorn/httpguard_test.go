@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -75,7 +76,9 @@ func expectCutOff(t *testing.T, c net.Conn, br *bufio.Reader) {
 	t.Helper()
 	c.SetReadDeadline(time.Now().Add(3 * time.Second))
 	b, err := io.ReadAll(br)
-	if err != nil {
+	if err != nil && !errors.Is(err, syscall.ECONNRESET) {
+		// A reset is a close too: bytes the client had sent and the server
+		// never read (a dripping writer) make the kernel answer with RST.
 		t.Fatalf("the connection was not closed: %v (read %q)", err, b)
 	}
 	if len(b) > 0 && !bytes.HasPrefix(b, []byte("HTTP/1.1 408")) && !bytes.HasPrefix(b, []byte("HTTP/1.1 400")) {
@@ -992,5 +995,81 @@ func BenchmarkGuard(b *testing.B) {
 	for b.Loop() {
 		clear(w.h)
 		h.ServeHTTP(w, req)
+	}
+}
+
+func TestFlushErrorReportsADisconnectedClient(t *testing.T) {
+	t.Parallel()
+	started := make(chan struct{})
+	result := make(chan error, 1)
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rc := http.NewResponseController(w)
+		chunk := bytes.Repeat([]byte("x"), 32*1024)
+		close(started)
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := w.Write(chunk); err != nil {
+				result <- err
+				return
+			}
+			if err := rc.Flush(); err != nil {
+				result <- err
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		result <- nil
+	})
+	r := startRun(t, h, Config{})
+	c, _ := dial(t, r.addr)
+	c.Write([]byte(getRoot))
+	<-started
+	c.Close() // the SSE / JSONL client goes away
+	if err := <-result; err == nil {
+		t.Error("Flush and Write kept succeeding after the client disconnected")
+	}
+}
+
+func TestFlushErrorFallbacks(t *testing.T) {
+	t.Parallel()
+	req := &http.Request{Method: "GET"}
+	// no Flusher at all: not supported
+	g, _ := newGuardWriter(&fakeBase{h: http.Header{}}, req, nil, nil)
+	if err := http.NewResponseController(g).Flush(); !errors.Is(err, http.ErrNotSupported) {
+		t.Errorf("no flusher: %v", err)
+	}
+	// Flusher only: nil
+	g, _ = newGuardWriter(fakeFlusher{&fakeBase{h: http.Header{}}}, req, nil, nil)
+	if err := http.NewResponseController(g).Flush(); err != nil {
+		t.Errorf("flusher: %v", err)
+	}
+	// FlushError wins over Flush
+	want := errors.New("gone")
+	g, _ = newGuardWriter(fakeFlushError{&fakeBase{h: http.Header{}}, want}, req, nil, nil)
+	if err := http.NewResponseController(g).Flush(); err != want {
+		t.Errorf("flush error: %v", err)
+	}
+}
+
+type fakeFlushError struct {
+	*fakeBase
+	err error
+}
+
+func (f fakeFlushError) Flush()            { panic("FlushError must be preferred") }
+func (f fakeFlushError) FlushError() error { return f.err }
+
+func TestDefaultHeaderValuesAreNotSharedBetweenResponses(t *testing.T) {
+	t.Parallel()
+	c, _, _, _ := Config{Headers: [][2]string{{"X-A", "1"}, {"X-A", "2"}}}.prepare(noEnv())
+	p := newDefaultHeaders(c)
+	h1, h2 := http.Header{}, http.Header{}
+	p.apply(h1)
+	h1["Server"][0] = "mutated" // a handler editing the value in place
+	h1["X-A"][1] = "mutated"
+	h1.Add("X-A", "3") // and appending
+	p.apply(h2)
+	if h2.Get("Server") != "fastapi-go" || strings.Join(h2["X-A"], ",") != "1,2" {
+		t.Errorf("another response saw the edit: %v", h2)
 	}
 }

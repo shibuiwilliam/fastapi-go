@@ -1,6 +1,7 @@
 package uvicorn
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -32,6 +33,8 @@ type listenEnv struct {
 	unset   func(string)
 	pid     int
 	firstFD int
+	// lookupIP resolves a host name; nil is net.DefaultResolver. Tests replace it.
+	lookupIP func(ctx context.Context, host string) ([]net.IPAddr, error)
 }
 
 func osListenEnv() *listenEnv {
@@ -111,6 +114,14 @@ func (c Config) openListener(env *listenEnv, lg *logger) (net.Listener, string, 
 			return nil, "", err
 		}
 		what, fixed = describeAddr(ln.Addr()), true // the .socket unit sets Backlog=
+	case !isIPLiteral(c.Host):
+		// A name: every address it resolves to (asyncio's create_server).
+		var port int
+		ln, port, err = listenHost(c, env, lg)
+		if err != nil {
+			return nil, "", err
+		}
+		what, fixed = "http://"+net.JoinHostPort(c.Host, strconv.Itoa(port)), true // backlogs are set
 	default:
 		network, addr := listenNetwork(c.Host, c.Port)
 		ln, err = net.Listen(network, addr)
@@ -131,13 +142,14 @@ func (c Config) openListener(env *listenEnv, lg *logger) (net.Listener, string, 
 // adoptSystemd takes the one socket that systemd passed (see parseListenFDs).
 func adoptSystemd(env *listenEnv) (net.Listener, error) {
 	n, _, err := parseListenFDs(env.lookup, env.pid)
-	if err != nil {
-		return nil, err
-	}
 	// sd_listen_fds(unset_environment=1): child processes must not think that
-	// the sockets are theirs.
+	// the sockets are theirs. As in sd_listen_fds this happens on every path,
+	// including a LISTEN_PID that is not ours.
 	for _, k := range []string{"LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"} {
 		env.unset(k)
+	}
+	if err != nil {
+		return nil, err
 	}
 	if n != 1 {
 		return nil, fmt.Errorf("uvicorn: systemd passed %d sockets, exactly one is supported", n)

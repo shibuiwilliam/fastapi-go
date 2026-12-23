@@ -410,6 +410,12 @@ func (c Config) Validate() error {
 		return &ConfigError{Option: "--ssl-cert-reqs", Msg: fmt.Sprintf("%d is not a valid VerifyMode.", c.SSLCertReqs)}
 	}
 	for _, h := range c.Headers {
+		if h[0] != "" && !isHeaderToken(h[0]) {
+			return &ConfigError{Option: "--header", Msg: fmt.Sprintf("header name %q is not a valid HTTP token.", h[0])}
+		}
+		if strings.ContainsAny(h[1], "\r\n\x00") {
+			return &ConfigError{Option: "--header", Msg: fmt.Sprintf("header value of %q contains a CR, LF or NUL.", h[0])}
+		}
 		if h[0] == "" {
 			return &ConfigError{Option: "--header", Msg: fmt.Sprintf("Expected 'Name:Value' format, got '%s:%s'.", h[0], h[1])}
 		}
@@ -433,6 +439,25 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// isHeaderToken reports whether s is an RFC 9110 token, the only thing that a
+// header field name may be (net/http would drop or mangle anything else when
+// it writes the response, so it is refused at startup).
+func isHeaderToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case strings.IndexByte("!#$%&'*+-.^_`|~", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func isLatin1(s string) bool {

@@ -39,7 +39,9 @@ func setBacklog(ln net.Listener, n int) error {
 // the mode that an existing file had. Closing the listener removes the file.
 func listenUnixSocket(path string) (net.Listener, error) {
 	mode := os.FileMode(0o666)
-	if st, err := os.Stat(path); err == nil {
+	// Lstat: a symbolic link is never followed, neither for its mode nor to
+	// remove what it points to. It is not a socket, so the bind below fails.
+	if st, err := os.Lstat(path); err == nil {
 		mode = st.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
 		if st.Mode()&os.ModeSocket != 0 {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
@@ -49,6 +51,15 @@ func listenUnixSocket(path string) (net.Listener, error) {
 	}
 	ln, err := net.Listen("unix", path)
 	if err != nil {
+		return nil, err
+	}
+	// os.Chmod follows symbolic links: make sure that the path is still the
+	// socket just bound and was not replaced by a link in the meantime.
+	if st, err := os.Lstat(path); err != nil || st.Mode()&os.ModeSocket == 0 {
+		ln.Close()
+		if err == nil {
+			err = fmt.Errorf("uvicorn: %s is not the socket that was just bound", path)
+		}
 		return nil, err
 	}
 	if err := os.Chmod(path, mode); err != nil {

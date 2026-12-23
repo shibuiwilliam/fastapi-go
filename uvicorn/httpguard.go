@@ -93,14 +93,25 @@ func (d *defaultHeaders) apply(h http.Header) {
 	if d == nil {
 		return
 	}
+	// One backing array per response holds the values of every default that is
+	// added, so a handler that edits a value in place cannot touch what other
+	// responses see, at the cost of one allocation however many headers there are.
+	need := 0
 	for _, g := range d.groups {
-		if _, set := h[g.name]; set {
-			continue
+		if _, set := h[g.name]; !set {
+			need += len(g.values)
 		}
-		// The slice is shared by all responses and capped, so an append by the
-		// handler copies. Defaults are applied when the header is committed,
-		// after which the handler no longer edits the map.
-		h[g.name] = g.values[:len(g.values):len(g.values)]
+	}
+	if need > 0 {
+		buf := make([]string, 0, need)
+		for _, g := range d.groups {
+			if _, set := h[g.name]; set {
+				continue
+			}
+			start := len(buf)
+			buf = append(buf, g.values...)
+			h[g.name] = buf[start:len(buf):len(buf)]
+		}
 	}
 	if d.noDate {
 		if _, set := h["Date"]; !set {
@@ -298,13 +309,24 @@ func (g *guardRW) Write(p []byte) (int, error) {
 }
 
 // Flush implements http.Flusher.
-func (g *guardRW) Flush() {
+func (g *guardRW) Flush() { _ = g.FlushError() }
+
+// FlushError flushes and reports the failure, which is how a streaming handler
+// learns that the client is gone: http.ResponseController.Flush calls it in
+// preference to Flush. The wrapped writer's own FlushError is used when it has
+// one, its Flush otherwise, and http.ErrNotSupported when it has neither.
+func (g *guardRW) FlushError() error {
 	if !g.wroteHeader {
 		g.start(http.StatusOK)
 	}
-	if f, ok := g.w.(http.Flusher); ok {
+	switch f := g.w.(type) {
+	case interface{ FlushError() error }:
+		return f.FlushError()
+	case http.Flusher:
 		f.Flush()
+		return nil
 	}
+	return http.ErrNotSupported
 }
 
 func (g *guardRW) longer() {

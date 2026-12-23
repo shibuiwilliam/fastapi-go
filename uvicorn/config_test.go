@@ -316,6 +316,13 @@ func TestConfigValidate(t *testing.T) {
 		{"cert reqs unknown", Config{SSLCertReqs: 5}, "Invalid value for '--ssl-cert-reqs': 5 is not a valid VerifyMode."},
 		{"header", Config{Headers: [][2]string{{"X-A", "1"}}}, ""},
 		{"header without a name", Config{Headers: [][2]string{{"", "v"}}}, "Invalid value for '--header': Expected 'Name:Value' format, got ':v'."},
+		{"header name with a space", Config{Headers: [][2]string{{"X A", "1"}}}, "Invalid value for '--header': header name \"X A\" is not a valid HTTP token."},
+		{"header name with a colon", Config{Headers: [][2]string{{"X:A", "1"}}}, "Invalid value for '--header': header name \"X:A\" is not a valid HTTP token."},
+		{"header name with a line break", Config{Headers: [][2]string{{"X-A\r\nX-B", "1"}}}, "Invalid value for '--header': header name \"X-A\\r\\nX-B\" is not a valid HTTP token."},
+		{"header name with token punctuation", Config{Headers: [][2]string{{"X-A_b.c~1", "1"}}}, ""},
+		{"header value with CR", Config{Headers: [][2]string{{"X-A", "a\rb"}}}, "Invalid value for '--header': header value of \"X-A\" contains a CR, LF or NUL."},
+		{"header value with LF", Config{Headers: [][2]string{{"X-A", "a\nb: c"}}}, "Invalid value for '--header': header value of \"X-A\" contains a CR, LF or NUL."},
+		{"header value with NUL", Config{Headers: [][2]string{{"X-A", "a\x00b"}}}, "Invalid value for '--header': header value of \"X-A\" contains a CR, LF or NUL."},
 		{"header not latin-1", Config{Headers: [][2]string{{"X-A", "日"}}}, "Invalid value for '--header': header value of \"X-A\" cannot be encoded as latin-1."},
 		{"negative h11 size", Config{H11MaxIncompleteEventSize: -1}, "Invalid value for '--h11-max-incomplete-event-size': -1 is not in the range x>=0."},
 	}
