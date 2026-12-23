@@ -385,3 +385,11 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **multipart**: `Request.FormData` は P5-01 で `internal/multipart` に接続するまで `multipart/form-data` を 400 `There was an error parsing the body` で応える（暫定）。束縛そのものは実物の FastAPI の multipart golden で検証済み。Starlette 1.10 は空のファイル名のパートを空ファイルでなくテキストの `""` にし、束縛はその出力に従う。
 - **テキスト項目にファイル**: そのフィールド自身の型のエラー（`int_type`、`string_type` など）になる。FastAPI の `input` は UploadFile の `__dict__` のダンプで、再現しない（`*UploadFile` が入る）。
 - **検証エラー件数**: 上限なし（FastAPI と同じ）。巨大な配列の全要素が不正なとき、エラーと 422 の本文のサイズが入力の数十倍になりうる。上限は P5-02 / P13 でデコーダ内に設ける（R-13）。
+
+### 4.23 Mount・Host・URL 生成（P2-12。参照: `.ref/starlette/starlette/routing.py`）
+- **`URLPathFor` の戻り値**: `(URLPath, error)`（Starlette の `url_path_for` は `URLPath`（`host`/`protocol` を持つ str のサブクラス）を返す）。文字列では host と protocol を運べないため。`NoMatchFound` のパラメータ名は、Go の map に順序が無いのでソートして並べる（Starlette は kwargs の順）。エラー文言は `%q` で、通常の名前では Python と同じ。
+- **マウントされた `*App` が見る `r.URL.Path`**: 全体のまま（ルーティングは `ci.path` と `rootPath`）。それ以外の `http.Handler` は剥がしたパスのコピーを受け取る（`http.StripPrefix` 相当。`RawPath` はクリア。元のリクエストは変更しない）。Starlette はどちらも scope の `path`/`root_path` で渡す。
+- **sub-app の定義エラー**: その App 自身の `Build` で報告される（FastAPI と同じ独立性）。親の `Build` からの早期検出は P2-12 の修正で対応する。親の `Startup`/`Shutdown` は sub-app の lifespan を起動しない（Starlette の `Mount` と同じ）。
+- **`Name("")`**: 「名前なし」として扱う（Starlette では `name=""` と `None` が別）。**`Mount("users")`（`/` で始まらない）**: Starlette は assert、Go は Build エラー（CLAUDE.md §3.7）。**`int` convertor に非数値**を `url_path_for` に渡すと、Starlette は `ValueError`、Go は `PathParamError`。
+- **sub-app 内ミドルウェアによるパスの書き換え**: Starlette では `scope["path"]` の書き換えがルーティングに効くが、マウントされた `*App` では最初の Mount で固定した `ci.path` を使うため効かない（マウントされていない App では効く）。対応は P2-08 の後に判断する。
+- **未実装**: `MaxBodySize` の mount への継承（FastAPI の `wrap_app_with_body_limit`）は P5-02。OpenAPI の `servers` / docs の `root_path` は P4。`--root-path` の uvicorn 側は P8-09。
