@@ -90,6 +90,11 @@ type routeVisit struct {
 	prefix string
 	// parent is the merge of the levels above the entry's router.
 	parent commonConfig
+	// routers are the routers on the include path, outermost first, ending with
+	// the router that owns the entry. The walk's stack, copied: the slice is
+	// shared by the entries of one router and must not be modified. Providers are
+	// looked up along it, and Mount and Host (P2-12) use it the same way.
+	routers []*APIRouter
 }
 
 // routerWalk visits the routes of a router and, recursively, of the routers it
@@ -121,6 +126,7 @@ type routerWalk struct {
 func (w *routerWalk) walk(r *APIRouter, mode resolveMode, prefix string, parent commonConfig, via *include) {
 	w.stack = append(w.stack, r)
 	defer func() { w.stack = w.stack[:len(w.stack)-1] }()
+	var routers []*APIRouter // the copy of the stack, made when the first route needs it
 	for _, e := range r.snapshot() {
 		if e.kind != routeInclude {
 			if via != nil && via.cfg.group.prefix == "" && e.path == "" {
@@ -129,7 +135,10 @@ func (w *routerWalk) walk(r *APIRouter, mode resolveMode, prefix string, parent 
 				w.errs = append(w.errs, fmt.Errorf("fastapi: IncludeRouter: Prefix and path cannot be both empty (path operation: %s) (FastAPI: FastAPIError)", e.name))
 				continue
 			}
-			w.visit(routeVisit{entry: e, mode: mode, prefix: prefix, parent: parent})
+			if routers == nil {
+				routers = slices.Clone(w.stack)
+			}
+			w.visit(routeVisit{entry: e, mode: mode, prefix: prefix, parent: parent, routers: routers})
 			continue
 		}
 		if len(e.errs) > 0 {

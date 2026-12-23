@@ -982,22 +982,22 @@ func TestIncludeWebSocketRoutes(t *testing.T) {
 }
 
 // test_include_route.py: a Starlette route (AddRoute) of a router is included
-// too.
+// too (without the router's own prefix: see TestIncludeRawRoutesFollowStarlette).
 func TestIncludeRawRoutes(t *testing.T) {
 	t.Parallel()
-	router := NewRouter(Prefix("/r"))
+	router := NewRouter()
 	router.AddRoute("/items/", nil, dpText("raw"), Name("read_items"))
 	router.AddRoute("/post", []string{"POST"}, dpText("posted"))
 	app := New()
 	app.IncludeRouter(router, Prefix("/api"))
 	rrs, errs := app.resolveRoutes()
 	eq(t, len(errs), 0)
-	eq(t, incPaths(rrs), []string{"/api/r/items/", "/api/r/post"})
+	eq(t, incPaths(rrs), []string{"/api/items/", "/api/post"})
 	eq(t, rrs[0].name, "read_items")
-	code, body, _ := incGet(app, "GET", "/api/r/items/")
+	code, body, _ := incGet(app, "GET", "/api/items/")
 	eq(t, code, 200)
 	eq(t, body, "raw")
-	code, _, allow := incGet(app, "GET", "/api/r/post")
+	code, _, allow := incGet(app, "GET", "/api/post")
 	eq(t, code, 405)
 	eq(t, allow, "POST")
 }
@@ -1620,4 +1620,224 @@ func BenchmarkDispatchIncluded(b *testing.B) {
 			}
 		})
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Providers along the include path (P3-01 review).
+
+func TestIncludeProvidersAlongTheIncludePath(t *testing.T) {
+	t.Parallel()
+	t.Run("a provider on the outer router serves the inner router's route", func(t *testing.T) {
+		t.Parallel()
+		outer, inner := NewRouter(), NewRouter()
+		Provide(outer, pvMakeDB)
+		Get(inner, "/x", pvDBHandler, Name("x"))
+		outer.IncludeRouter(inner)
+		app := New()
+		app.IncludeRouter(outer)
+		if err := app.Build(); err != nil {
+			t.Fatalf("Build() = %v", err)
+		}
+	})
+	t.Run("three levels: the provider of the first serves the route of the third", func(t *testing.T) {
+		t.Parallel()
+		a, b, c := NewRouter(), NewRouter(), NewRouter()
+		Provide(a, pvMakeDB)
+		Get(c, "/x", pvDBHandler, Name("x"))
+		b.IncludeRouter(c, Prefix("/c"))
+		a.IncludeRouter(b, Prefix("/b"))
+		app := New()
+		app.IncludeRouter(a, Prefix("/a"))
+		if err := app.Build(); err != nil {
+			t.Fatalf("Build() = %v", err)
+		}
+	})
+	t.Run("a router that is not on the path does not provide", func(t *testing.T) {
+		t.Parallel()
+		sibling, inner := NewRouter(), NewRouter()
+		Provide(sibling, pvMakeDB)
+		Get(inner, "/x", pvDBHandler, Name("x"))
+		app := New()
+		app.IncludeRouter(sibling, Prefix("/s"))
+		app.IncludeRouter(inner, Prefix("/i"))
+		err := app.Build()
+		if err == nil || !strings.Contains(err.Error(), "no provider for type *fastapi.pvDB") {
+			t.Fatalf("Build() = %v", err)
+		}
+	})
+	t.Run("the same router under two parents is resolved per path", func(t *testing.T) {
+		t.Parallel()
+		withDB, without, shared := NewRouter(), NewRouter(), NewRouter()
+		Provide(withDB, pvMakeDB)
+		Get(shared, "/x", pvDBHandler, Name("x"))
+		withDB.IncludeRouter(shared)
+		without.IncludeRouter(shared)
+		app := New()
+		app.IncludeRouter(withDB, Prefix("/with"))
+		app.IncludeRouter(without, Prefix("/without"))
+		err := app.Build()
+		if err == nil || !strings.Contains(err.Error(), "no provider for type *fastapi.pvDB") {
+			t.Fatalf("Build() = %v", err)
+		}
+		// One of the two paths is fine: the type is reported once.
+		eq(t, strings.Count(err.Error(), "no provider for type"), 1)
+		// With the provider on the App both paths work.
+		ProvideValue(app, &pvDB{})
+		if err := app.Build(); err != nil {
+			t.Fatalf("Build() = %v", err)
+		}
+	})
+	t.Run("a router closer to the route wins over an outer one, and the App is last", func(t *testing.T) {
+		t.Parallel()
+		outer, inner := NewRouter(), NewRouter()
+		Provide(outer, pvMakeDB)
+		Provide(inner, pvMakeDB2) // the same type at two levels is not a duplicate
+		Get(inner, "/x", pvDBHandler, Name("x"))
+		outer.IncludeRouter(inner)
+		app := New()
+		ProvideValue(app, &pvDB{})
+		app.IncludeRouter(outer)
+		if err := app.Build(); err != nil {
+			t.Fatalf("Build() = %v", err)
+		}
+	})
+}
+
+func TestIncludeReportsProviderRegistrationErrorsOfIncludedRouters(t *testing.T) {
+	t.Parallel()
+	// A router that has no routes, only providers, is not reached through any
+	// route, yet its duplicate registrations are definition errors.
+	outer, providers := NewRouter(), NewRouter()
+	Provide(providers, pvMakeDB)
+	Provide(providers, pvMakeDB2)
+	outer.IncludeRouter(providers, Prefix("/p"))
+	app := New()
+	app.IncludeRouter(outer)
+	err := app.Build()
+	if err == nil || !strings.Contains(err.Error(), "more than once") {
+		t.Fatalf("Build() = %v", err)
+	}
+	eq(t, strings.Count(err.Error(), "more than once"), 1)
+}
+
+func TestIncludeResolvedRouteCarriesItsRouters(t *testing.T) {
+	t.Parallel()
+	a, b := NewRouter(), NewRouter()
+	Get(b, "/x", incEcho("x"), Name("x"))
+	a.IncludeRouter(b)
+	app := New()
+	app.IncludeRouter(a)
+	rrs, errs := app.resolveRoutes()
+	eq(t, len(errs), 0)
+	eq(t, len(rrs), 1)
+	eq(t, rrs[0].routers, []*APIRouter{app.router, a, b})
+	// The slice is a copy: it is not changed by what the walk does next.
+	app.IncludeRouter(NewRouter())
+	rrs2, _ := app.resolveRoutes()
+	eq(t, rrs[0].routers, []*APIRouter{app.router, a, b})
+	eq(t, rrs2[0].routers, []*APIRouter{app.router, a, b})
+}
+
+// ---------------------------------------------------------------------------
+// The order of the responses (openapi/utils.py: {**app, **router, **include,
+// **child, **route}).
+
+func TestResponsesKeepTheOrderOfTheLevels(t *testing.T) {
+	t.Parallel()
+	spec := func(d string) ResponseSpec { return ResponseSpec{Description: d} }
+	app := New(Responses(map[string]ResponseSpec{"500": spec("app500")}))
+	child := NewRouter(Responses(map[string]ResponseSpec{"404": spec("child404")}))
+	Get(child, "/x", incEcho("x"), Name("x"),
+		Responses(map[string]ResponseSpec{"500": spec("route500"), "418": spec("route418")}))
+	app.IncludeRouter(child, Responses(map[string]ResponseSpec{"400": spec("inc400")}))
+	rr := incRoutes(t, app)["/x"]
+	// A key given again by an inner level keeps the position of its first insertion.
+	eq(t, rr.common.responseKeys(), []string{"500", "400", "404", "418"})
+	eq(t, rr.common.responses["500"].Description, "route500")
+}
+
+func TestResponsesOptionOrderIsDeterministic(t *testing.T) {
+	t.Parallel()
+	spec := ResponseSpec{Description: "d"}
+	var c commonConfig
+	Responses(map[string]ResponseSpec{"500": spec, "404": spec, "default": spec, "4XX": spec, "200": spec}).(commonOption)(&c)
+	// One map has no order of its own: its keys are sorted.
+	eq(t, c.responseKeys(), []string{"200", "404", "4XX", "500", "default"})
+	Responses(map[string]ResponseSpec{"201": spec, "200": spec}).(commonOption)(&c)
+	eq(t, c.responseKeys(), []string{"200", "404", "4XX", "500", "default", "201"})
+}
+
+func TestCombineCommonResponsesOrder(t *testing.T) {
+	t.Parallel()
+	mk := func(keys ...string) commonConfig {
+		var c commonConfig
+		for _, k := range keys {
+			c.setResponse(k, ResponseSpec{Description: k})
+		}
+		return c
+	}
+	got := combineCommon(mk("500"), mk("404"))
+	eq(t, got.responseKeys(), []string{"500", "404"})
+	got = combineCommon(mk("500", "404"), mk("404", "400", "500"))
+	eq(t, got.responseKeys(), []string{"500", "404", "400"})
+	// A config built without an order (a map literal) falls back to sorted keys.
+	lit := commonConfig{responses: map[string]ResponseSpec{"b": {}, "a": {}}}
+	eq(t, lit.responseKeys(), []string{"a", "b"})
+	eq(t, combineCommon(lit, mk("c")).responseKeys(), []string{"a", "b", "c"})
+	// The inputs are not changed.
+	eq(t, mk("500").responseKeys(), []string{"500"})
+}
+
+// ---------------------------------------------------------------------------
+// Raw routes follow Starlette: no router prefix, no inherited levels.
+
+func TestIncludeRawRoutesFollowStarlette(t *testing.T) {
+	t.Parallel()
+	router := NewRouter(Prefix("/r"), Tags("t"), Dependencies(incDepOf[1]))
+	router.AddRoute("/items/", nil, dpText("raw"), Name("read_items"))
+	app := New(Dependencies(incDepOf[0]))
+	app.IncludeRouter(router, Prefix("/api"), Dependencies(incDepOf[2]))
+	// No providers are registered: a raw route has no dependencies, so Build must
+	// not ask for any.
+	if err := app.Build(); err != nil {
+		t.Fatalf("Build() = %v", err)
+	}
+	rrs, _ := app.resolveRoutes()
+	eq(t, incPaths(rrs), []string{"/api/items/"})
+	eq(t, len(rrs[0].common.dependencies), 0)
+	eq(t, len(rrs[0].common.tags), 0)
+	code, body, _ := incGet(app, "GET", "/api/items/")
+	eq(t, code, 200)
+	eq(t, body, "raw")
+	code, _, _ = incGet(app, "GET", "/api/r/items/")
+	eq(t, code, 404)
+}
+
+// ---------------------------------------------------------------------------
+// Repeated errors.
+
+func TestIncludeRepeatedErrorsAreReportedOnce(t *testing.T) {
+	t.Parallel()
+	shared := NewRouter()
+	Get(shared, "", incEcho("x"), Name("x"))
+	app := New()
+	app.IncludeRouter(shared)
+	app.IncludeRouter(shared)
+	err := app.Build()
+	if err == nil {
+		t.Fatal("Build() = nil")
+	}
+	eq(t, strings.Count(err.Error(), "Prefix and path cannot be both empty"), 1)
+
+	a, b := NewRouter(), NewRouter()
+	a.IncludeRouter(b, Prefix("/b"))
+	b.IncludeRouter(a, Prefix("/a"))
+	app = New()
+	app.IncludeRouter(a, Prefix("/one"))
+	app.IncludeRouter(a, Prefix("/two"))
+	err = app.Build()
+	if err == nil {
+		t.Fatal("Build() = nil")
+	}
+	eq(t, strings.Count(err.Error(), "inclusion cycle"), 1)
 }

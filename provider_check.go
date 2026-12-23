@@ -67,14 +67,24 @@ type depChecker struct {
 
 // checkDependencies returns the definition errors of the providers and the
 // dependency types that cannot be resolved for routes. It is run by checkRoutes.
-func (a *App) checkDependencies(routes []*resolvedRoute) []error {
+// entered are the routers reached through IncludeRouter: their registrations are
+// checked even if no route needs them.
+func (a *App) checkDependencies(routes []*resolvedRoute, entered []*APIRouter) []error {
 	c := &depChecker{a: a, seenSet: map[*providerSet]bool{}, found: map[reflect.Type]*finding{}}
 	c.addSet(&a.router.providers)
 	if a.webhooks != nil {
 		c.addSet(&a.webhooks.providers)
 	}
+	for _, r := range entered {
+		c.addSet(&r.providers)
+	}
 	for _, rr := range routes {
+		// The route sees the routers of its include path, which differs for the
+		// same router included under different parents.
 		chain := a.providerChainOf(rr.entry)
+		if rr.routers != nil {
+			chain = a.providerChainOfStack(rr.routers)
+		}
 		for _, s := range chain {
 			c.addSet(s)
 		}

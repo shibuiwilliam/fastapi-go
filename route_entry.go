@@ -252,7 +252,7 @@ func unsupportedWebSocketOptions(c routeConfig) (out []string) {
 		set  bool
 	}{
 		{"Tags", len(c.common.tags) > 0},
-		{"Responses", c.common.responses != nil},
+		{"Responses", c.common.responses != nil || len(c.common.responseOrder) > 0},
 		{"Callbacks", len(c.common.callbacks) > 0},
 		{"GenerateUniqueID", c.common.generateUniqueID != nil},
 		{"ResponseClass", c.common.responseClass != nil},

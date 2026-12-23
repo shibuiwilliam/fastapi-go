@@ -689,10 +689,12 @@ func TestAddRoutePanics(t *testing.T) {
 
 func TestAddRouteOnRouterPrefix(t *testing.T) {
 	t.Parallel()
+	// Starlette's Router.add_route does not use the prefix of the FastAPI router:
+	// the path is the one given (decision: P2-11 review).
 	r := NewRouter(Prefix("/v1"))
 	r.AddRoute("/ping", nil, dpText("pong"))
 	routes := r.snapshot()
-	if len(routes) != 1 || routes[0].path != "/v1/ping" {
+	if len(routes) != 1 || routes[0].path != "/ping" {
 		t.Fatalf("routes = %+v", routes)
 	}
 }

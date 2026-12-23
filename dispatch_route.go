@@ -22,8 +22,11 @@ type rawRoute struct {
 // accept); the rest (a bad path or method) is recorded and reported by Build.
 func newRawEntry(r *APIRouter, path string, methods []string, h http.Handler, opts []RouteOption) *routeEntry {
 	e := &routeEntry{
-		kind:   routeRaw,
-		path:   r.cfg.group.prefix + path,
+		kind: routeRaw,
+		// Starlette's add_route does not use the prefix of the FastAPI router, and a
+		// raw route does not inherit the router's other settings either: the prefix
+		// that applies is the one of the includes above the router (see resolveAs).
+		path:   path,
 		router: r,
 		raw:    &rawRoute{handler: h},
 	}
@@ -55,7 +58,7 @@ func newRawEntry(r *APIRouter, path string, methods []string, h http.Handler, op
 	if slices.Contains(e.methods, http.MethodGet) && !slices.Contains(e.methods, http.MethodHead) {
 		e.methods = append(e.methods, http.MethodHead)
 	}
-	e.common = combineCommon(r.cfg.common, e.cfg.common)
+	e.common = e.cfg.common
 	if strings.HasPrefix(e.path, "/") {
 		if p, err := routing.Compile(e.path); err != nil {
 			e.errs = append(e.errs, fmt.Errorf("fastapi: %s: invalid path %q: %v", e.label(), e.path, err))

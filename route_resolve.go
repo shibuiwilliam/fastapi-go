@@ -39,7 +39,8 @@ var (
 // add_api_route all agree:
 //
 //   - tags, dependencies and callbacks: parent first, then child;
-//   - responses: a map merge in which the child wins;
+//   - responses: a map merge in which the child wins (a key keeps the position of
+//     its first insertion, like a Python dict merge);
 //   - deprecated: OR; include_in_schema: AND;
 //   - response class, unique id function, strict_content_type, max_body_size,
 //     parallel dependencies and each form limit: the child's value if set,
@@ -74,12 +75,13 @@ func combineCommon(parent, child commonConfig) commonConfig {
 		out.callbacks = nil
 	}
 	if len(parent.responses)+len(child.responses) > 0 {
-		out.responses = make(map[string]ResponseSpec, len(parent.responses)+len(child.responses))
-		for k, v := range parent.responses {
-			out.responses[k] = cloneSpec(v)
+		// {**parent, **child}: the child's value wins, a key keeps the position of
+		// its first insertion.
+		for _, k := range parent.responseKeys() {
+			out.setResponse(k, cloneSpec(parent.responses[k]))
 		}
-		for k, v := range child.responses {
-			out.responses[k] = cloneSpec(v)
+		for _, k := range child.responseKeys() {
+			out.setResponse(k, cloneSpec(child.responses[k]))
 		}
 	}
 	if parent.deprecated != nil || child.deprecated != nil {
@@ -128,7 +130,13 @@ type resolvedRoute struct {
 	pattern    *routing.Pattern
 	// common is every level merged: the enclosing levels, the router, the route.
 	common commonConfig
-	name   string
+	// routers are the routers on the way to the route, outermost first: the router
+	// the walk started at (the App's root router, or the webhooks router) and each
+	// router included on the path, ending with the router the route was registered
+	// on. It is nil for a route that was not reached by a walk. The slice is shared
+	// by the routes of one router and must not be modified.
+	routers []*APIRouter
+	name    string
 	// summary is the explicit summary or the one derived from the name
 	// ("read_item" -> "Read Item").
 	summary     string
@@ -228,8 +236,13 @@ func (e *routeEntry) resolveAs(mode resolveMode, prefix string, parents ...commo
 		name:    e.name,
 		common:  e.common,
 	}
-	for i := len(parents) - 1; i >= 0; i-- {
-		rr.common = combineCommon(parents[i], rr.common)
+	if e.kind != routeRaw {
+		// A raw route is a Starlette Route: it takes only the prefix from the
+		// levels above it (FastAPI's include copies it with the prefixed path, its
+		// name and include_in_schema), not their tags, dependencies or defaults.
+		for i := len(parents) - 1; i >= 0; i-- {
+			rr.common = combineCommon(parents[i], rr.common)
+		}
 	}
 	var errs []error
 	fail := func(format string, args ...any) {
@@ -273,7 +286,7 @@ func (e *routeEntry) resolveAs(mode resolveMode, prefix string, parents ...commo
 	if rr.responseModel != nil && !bodyAllowedForStatus(rr.status) {
 		fail("Status code %d must not have a response body", rr.status)
 	}
-	for _, k := range slices.Sorted(maps.Keys(rr.common.responses)) {
+	for _, k := range slices.Sorted(maps.Keys(rr.common.responses)) { // sorted: deterministic errors
 		allowed, valid := responseKeyBodyAllowed(k)
 		switch {
 		case !valid:

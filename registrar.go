@@ -102,6 +102,19 @@ func (a *App) warnOnce(msg string) bool {
 // The App subscribes to every router it reaches, so that a later registration on
 // any of them makes the next Build compile again (live inclusion).
 func (a *App) resolveRoutes() (routes []*resolvedRoute, errs []error) {
+	routes, errs, _ = a.resolveAll()
+	return routes, errs
+}
+
+// resolveAll is resolveRoutes that also returns the routers the walk entered
+// (the routers included below the App's root router and the webhooks router), in
+// the order they were found. They are needed by the provider check: a router that
+// has no route of its own still has registrations that can be wrong.
+//
+// Errors with the same text are reported once: a router included several times
+// meets the same problem on each of its paths.
+func (a *App) resolveAll() (routes []*resolvedRoute, errs []error, entered []*APIRouter) {
+	defer func() { errs = dedupErrors(errs) }()
 	seen := map[*APIRouter]bool{}
 	errs = append(errs, a.router.definitionErrors(seen)...)
 	if a.webhooks != nil {
@@ -124,14 +137,18 @@ func (a *App) resolveRoutes() (routes []*resolvedRoute, errs []error) {
 
 	enter := func(child *APIRouter) {
 		a.watch(child)
+		entered = append(entered, child)
 		errs = append(errs, child.definitionErrors(seen)...)
 	}
 	w := routerWalk{enter: enter, visit: func(v routeVisit) {
-		addCallbacks(v.parent.callbacks)
-		addCallbacks(v.entry.common.callbacks)
+		if v.entry.kind != routeRaw {
+			addCallbacks(v.parent.callbacks)
+			addCallbacks(v.entry.common.callbacks)
+		}
 		rr, es := v.entry.resolveAs(v.mode, v.prefix, v.parent)
 		errs = append(errs, es...)
 		if rr != nil {
+			rr.routers = v.routers
 			routes = append(routes, rr)
 		}
 	}}
@@ -144,8 +161,10 @@ func (a *App) resolveRoutes() (routes []*resolvedRoute, errs []error) {
 	errs = append(errs, w.errs...)
 
 	cw := routerWalk{enter: enter, visit: func(v routeVisit) {
-		addCallbacks(v.parent.callbacks)
-		addCallbacks(v.entry.common.callbacks)
+		if v.entry.kind != routeRaw {
+			addCallbacks(v.parent.callbacks)
+			addCallbacks(v.entry.common.callbacks)
+		}
 		_, es := v.entry.resolveAs(resolveDoc, v.prefix, v.parent)
 		errs = append(errs, es...)
 	}}
@@ -155,15 +174,34 @@ func (a *App) resolveRoutes() (routes []*resolvedRoute, errs []error) {
 		errs = append(errs, cb.definitionErrors(seen)...)
 		cw.walk(cb, resolveDoc, "", commonConfig{}, nil)
 	}
-	return routes, append(errs, cw.errs...)
+	return routes, append(errs, cw.errs...), entered
+}
+
+// dedupErrors removes the errors whose text was already seen, keeping the order.
+// The errors of input types (inputTypeError) are merged by mergeTypeErrors and
+// pass through untouched.
+func dedupErrors(errs []error) []error {
+	seen := make(map[string]bool, len(errs))
+	out := errs[:0:0]
+	for _, err := range errs {
+		if _, ok := err.(*inputTypeError); !ok {
+			msg := err.Error()
+			if seen[msg] {
+				continue
+			}
+			seen[msg] = true
+		}
+		out = append(out, err)
+	}
+	return out
 }
 
 // checkRoutes is the build check of the routes: it reports the definition
 // errors and logs a warning, once, for every duplicate operationId (FastAPI
 // warns while it generates the OpenAPI document).
 func (a *App) checkRoutes() error {
-	routes, errs := a.resolveRoutes()
-	errs = append(mergeTypeErrors(errs), a.checkDependencies(routes)...)
+	routes, errs, entered := a.resolveAll()
+	errs = append(mergeTypeErrors(errs), a.checkDependencies(routes, entered)...)
 	if len(errs) > 0 {
 		return joinBuildErrors(errs)
 	}

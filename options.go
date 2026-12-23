@@ -1,7 +1,9 @@
 package fastapi
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 
 	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
@@ -57,9 +59,15 @@ type DocOption interface {
 
 // commonConfig holds the settings that exist at every level.
 type commonConfig struct {
-	tags                 []string
-	dependencies         []Dependency
-	responses            map[string]ResponseSpec
+	tags         []string
+	dependencies []Dependency
+	responses    map[string]ResponseSpec
+	// responseOrder lists the keys of responses in insertion order, as a Python
+	// dict ({**app, **router, **include, **child, **route}) keeps them: a key set
+	// again by a more specific level keeps its first position. Use setResponse and
+	// responseKeys; a commonConfig built without an order (a map literal in a test)
+	// falls back to the sorted keys.
+	responseOrder        []string
 	callbacks            []*APIRouter
 	generateUniqueID     func(rc RouteContext) string
 	responseClass        reflect.Type
@@ -187,15 +195,37 @@ func Dependencies(deps ...Dependency) Option {
 // Responses documents additional responses (FastAPI: responses=). Keys are a
 // status code ("404"), a range ("4XX") or "default". More specific levels win
 // on key clashes.
+//
+// A Go map has no order, so the keys of one call are taken in sorted order; the
+// responses of the levels (App, router, include, route) are ordered outermost
+// first, and a key that an inner level sets again keeps its position, as in the
+// dict merge of FastAPI. The OpenAPI document lists the responses in that order.
 func Responses(m map[string]ResponseSpec) Option {
 	return commonOption(func(c *commonConfig) {
-		if c.responses == nil {
-			c.responses = map[string]ResponseSpec{}
-		}
-		for k, v := range m {
-			c.responses[k] = v
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			c.setResponse(k, m[k])
 		}
 	})
+}
+
+// setResponse sets the response for key, keeping the position of a key that was
+// already set.
+func (c *commonConfig) setResponse(key string, spec ResponseSpec) {
+	if c.responses == nil {
+		c.responses = map[string]ResponseSpec{}
+	}
+	if _, ok := c.responses[key]; !ok {
+		c.responseOrder = append(c.responseOrder, key)
+	}
+	c.responses[key] = spec
+}
+
+// responseKeys returns the keys of responses in insertion order.
+func (c commonConfig) responseKeys() []string {
+	if len(c.responseOrder) == len(c.responses) {
+		return c.responseOrder
+	}
+	return slices.Sorted(maps.Keys(c.responses))
 }
 
 // ResponseSpec is one entry of Responses (FastAPI: the value of a responses=
