@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	pathpkg "path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -21,10 +22,15 @@ const scopeUsage = `usage: harness scope <command> [flags]
 commands:
   snapshot <ID>                       record the git state (HEAD, changed files and their hashes)
                                       in .harness/runs/<ID>/scope-snapshot-NNN.json
-  check <ID> [--allow GLOB]... [--role R] [--json]
+  check <ID> [--allow GLOB]... [--role R] [--json] [--files PATH]... [--reported]
                                       list the files changed since the latest snapshot and report
                                       violations (exit 1): changes outside the allowed globs, and
                                       any change to PLAN.md or .ref/
+                                      --files PATH / --reported check only the named files (or the
+                                      files_changed of the latest recorded report of the task)
+                                      instead of the whole tree: no snapshot is needed and what other
+                                      agents changed meanwhile is ignored (this is what the
+                                      SubagentStop gate does)
 
 Globs are slash-separated paths relative to the repository root; "**" matches any number
 of directories; "dir" matches the directory's contents, "dir/" only what is below it. Without
@@ -274,6 +280,9 @@ func (c *cli) scopeCheck(args []string) int {
 	f.Var(&allow, "allow", "allowed glob (repeatable)")
 	asJSON := f.Bool("json", false, "JSON output")
 	role := f.String("role", "", "use the scope of the newest brief of this role (default: newest brief with a scope)")
+	var files stringList
+	f.Var(&files, "files", "check only this file (repeatable); see the usage text")
+	reported := f.Bool("reported", false, "check only the files_changed of the latest recorded report of the task")
 	pos, ok := f.parse(args)
 	if !ok {
 		return 2
@@ -287,6 +296,19 @@ func (c *cli) scopeCheck(args []string) int {
 		return c.failf("scope check", "%v", err)
 	}
 	dir := runDir(root, id)
+	if *reported {
+		fc, err := latestReportedFiles(root, id, *role)
+		if err != nil {
+			return c.failf("scope check", "%v", err)
+		}
+		files = append(files, fc...)
+	}
+	if *reported || len(files) > 0 {
+		if len(allow) == 0 {
+			allow = latestScope(root, id, *role)
+		}
+		return c.scopeCheckFiles(root, id, files, allow, *asJSON)
+	}
 	_, latest := scopeFileSeq(dir, "snapshot")
 	if latest == "" {
 		return c.failf("scope check", "no snapshot for %s (run \"harness scope snapshot %s\" first)", id, id)
@@ -345,6 +367,126 @@ func (c *cli) scopeCheck(args []string) int {
 		return 1
 	}
 	if !*asJSON {
+		fmt.Fprintln(c.out, "ok")
+	}
+	return 0
+}
+
+// normalizeReported turns the paths of a report's files_changed into clean,
+// slash-separated paths relative to the repository: absolute paths are made
+// relative to the root they are in (the deepest one if several match), "./" and
+// ".." are resolved, duplicates are dropped. Paths outside the repository (and
+// empty ones) cannot be judged and are left out.
+func normalizeReported(files, roots []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range files {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		var rel string
+		if filepath.IsAbs(f) {
+			best, found := "", false
+			for _, r := range roots {
+				if rr, ok := relToRoot(filepath.Clean(f), r); ok && rr != "." && (!found || len(rr) < len(best)) {
+					best, found = rr, true
+				}
+			}
+			if !found {
+				continue
+			}
+			rel = best
+		} else {
+			rel = pathpkg.Clean(filepath.ToSlash(f))
+			if rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
+				continue
+			}
+		}
+		if !seen[rel] {
+			seen[rel] = true
+			out = append(out, rel)
+		}
+	}
+	return out
+}
+
+// reportedViolations judges reported files (relative, normalized): PLAN.md and
+// .ref/ may never be among them, and with a non-empty allow list every file must
+// match one of its globs.
+func reportedViolations(files, allow []string) []string {
+	var v []string
+	for _, p := range files {
+		switch kindOfRel(p) { // letter case is ignored: PLAN.md and plan.md are the same file on macOS
+		case "PLAN.md":
+			v = append(v, p+": only the orchestrator may edit PLAN.md (listed in files_changed)")
+		case ".ref":
+			v = append(v, p+": .ref/ is read-only (listed in files_changed)")
+		case ".git":
+			v = append(v, p+": .git/ must not be modified (listed in files_changed)")
+		case ".claude":
+			v = append(v, p+": the harness configuration (.claude/settings.json, agents, skills, workflows) is edited by the orchestrator only (listed in files_changed)")
+		default:
+			if len(allow) > 0 && !matchAny(allow, p) {
+				v = append(v, p+": outside the allowed scope")
+			}
+		}
+	}
+	return v
+}
+
+// latestReportedFiles returns files_changed of the newest recorded author report
+// of the task (of the role, if given).
+func latestReportedFiles(root, id, role string) ([]string, error) {
+	runs, err := listRuns(root, id)
+	if err != nil {
+		return nil, err
+	}
+	for i := len(runs) - 1; i >= 0; i-- {
+		if runs[i].Kind != "report.json" || (role != "" && runs[i].Role != role) {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(runDir(root, id), runs[i].Name))
+		if err != nil {
+			return nil, err
+		}
+		var r Report
+		if err := json.Unmarshal(data, &r); err != nil {
+			return nil, fmt.Errorf("%s: %v", runs[i].Name, err)
+		}
+		return r.FilesChanged, nil
+	}
+	return nil, fmt.Errorf("no recorded report for %s (use --files)", id)
+}
+
+// scopeCheckFiles is "scope check" for an explicit list of files.
+func (c *cli) scopeCheckFiles(root, id string, files, allow []string, asJSON bool) int {
+	rels := normalizeReported(files, []string{root})
+	res := scopeResult{Task: id, Time: c.now().Format("2006-01-02T15:04:05Z07:00"), Snapshot: "(reported files)",
+		Allow: nonNil(allow), Changed: nonNil(rels), Violations: nonNil(reportedViolations(rels, allow))}
+	out, _ := json.MarshalIndent(res, "", "  ")
+	if _, err := createCounted(runDir(root, id), "scope-check-", ".json", append(out, '\n')); err != nil {
+		return c.failf("scope check", "%v", err)
+	}
+	if asJSON {
+		c.writeJSON(res)
+	} else {
+		fmt.Fprintf(c.out, "scope %s: %d reported file(s)\n", id, len(rels))
+		for _, p := range rels {
+			fmt.Fprintf(c.out, "  reported: %s\n", p)
+		}
+		if len(allow) > 0 {
+			fmt.Fprintf(c.out, "allowed: %s\n", strings.Join(allow, ", "))
+		}
+	}
+	if len(res.Violations) > 0 {
+		fmt.Fprintf(c.err, "harness scope check: %d violation(s) for %s:\n", len(res.Violations), id)
+		for _, v := range res.Violations {
+			fmt.Fprintf(c.err, "  - %s\n", v)
+		}
+		return 1
+	}
+	if !asJSON {
 		fmt.Fprintln(c.out, "ok")
 	}
 	return 0

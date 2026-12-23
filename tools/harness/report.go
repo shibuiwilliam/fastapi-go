@@ -70,6 +70,8 @@ type parsedReport struct {
 	Task   string
 	Role   string
 	Status string // author roles
+	// FilesChanged is the files_changed list of an author report.
+	FilesChanged []string
 	// Verdict and finding counts apply to the review role.
 	Verdict  string
 	Findings map[string]int
@@ -166,6 +168,7 @@ func parseReport(raw string) (*parsedReport, []string) {
 		}
 		probs = append(probs, validateAuthor(&r)...)
 		pr.Status = r.Status
+		pr.FilesChanged = r.FilesChanged
 	default:
 		add("role: %q must be one of design, impl, test, docs, review", head.Role)
 	}
@@ -302,22 +305,33 @@ func (c *cli) reportRecord(args []string, record bool) int {
 	if err != nil {
 		return c.failf(cmd, "%v", err)
 	}
-	runs, err := listRuns(root, pr.Task)
+	path, err := c.recordReport(root, pr, *rejections)
 	if err != nil {
 		return c.failf(cmd, "%v", err)
 	}
+	fmt.Fprintf(c.out, "recorded %s (%s %s)\n", path, pr.Role, firstNonEmpty(pr.Status, pr.Verdict))
+	return 0
+}
+
+// recordReport saves a validated report as .harness/runs/<task>/NNN-<role>-report.json
+// and appends a line to .harness/metrics.jsonl. It returns the path of the saved file.
+func (c *cli) recordReport(root string, pr *parsedReport, rejections int) (string, error) {
+	runs, err := listRuns(root, pr.Task)
+	if err != nil {
+		return "", err
+	}
 	var pretty bytes.Buffer
 	if err := json.Indent(&pretty, pr.Raw, "", "  "); err != nil {
-		return c.failf(cmd, "%v", err)
+		return "", err
 	}
 	pretty.WriteByte('\n')
 	dir := runDir(root, pr.Task)
-	path, err := "", error(nil)
+	path := ""
 	if seq, paired := pairedSeq(runs, pr.Role); paired {
 		// Take the number of the matching brief; never overwrite another report.
 		path, err = createExcl(dir, seqName(seq, pr.Role, "report.json"), pretty.Bytes())
 		if errors.Is(err, os.ErrExist) {
-			path, err = "", errors.New("retry")
+			path, err = "", nil
 		}
 	}
 	if path == "" {
@@ -329,17 +343,16 @@ func (c *cli) reportRecord(args []string, record bool) int {
 		}
 	}
 	if err != nil {
-		return c.failf(cmd, "%v", err)
+		return "", err
 	}
 	rec := metricRecord{
 		Time: c.now().Format("2006-01-02T15:04:05Z07:00"), Task: pr.Task, Role: pr.Role,
-		Status: pr.Status, Verdict: pr.Verdict, Findings: pr.Findings, GateRejections: *rejections,
+		Status: pr.Status, Verdict: pr.Verdict, Findings: pr.Findings, GateRejections: rejections,
 	}
 	if err := appendMetric(root, rec); err != nil {
-		return c.failf(cmd, "%v", err)
+		return "", err
 	}
-	fmt.Fprintf(c.out, "recorded %s (%s %s)\n", path, pr.Role, firstNonEmpty(pr.Status, pr.Verdict))
-	return 0
+	return path, nil
 }
 
 // pairedSeq returns the number of the newest brief of the role if it has no

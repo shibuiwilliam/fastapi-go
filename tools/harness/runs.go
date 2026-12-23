@@ -54,6 +54,11 @@ func (c *cli) rootDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return rootFrom(dir)
+}
+
+// rootFrom is rootDir's search (steps 2 and 3) starting at dir.
+func rootFrom(dir string) (string, error) {
 	if root := gitMainTree(dir); root != "" {
 		return root, nil
 	}

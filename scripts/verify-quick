@@ -9,6 +9,12 @@
 # not stop the others; results are aggregated and the exit status is non-zero if
 # any package failed. With no changes it succeeds without doing anything.
 #
+# With arguments (repository-relative file or directory paths), those are used
+# instead of the git state: a file maps to its package as above, a directory to
+# itself. The SubagentStop gate passes the files an agent reported, so that
+# other agents' unfinished packages are not checked. Without arguments the
+# behaviour is unchanged.
+#
 # Environment: VERIFY_QUICK_RACE=0 drops -race.
 set -u
 
@@ -20,7 +26,9 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
 	exit 1
 fi
 
-if git rev-parse --verify -q HEAD >/dev/null; then
+if [ "$#" -gt 0 ]; then
+	changed="$(printf '%s\n' "$@" | sed -e 's|^\./||' -e 's|/*$||')"
+elif git rev-parse --verify -q HEAD >/dev/null; then
 	changed="$(git diff --name-only HEAD --; git ls-files --others --exclude-standard)"
 else
 	changed="$(git ls-files --cached --others --exclude-standard)"
@@ -42,6 +50,10 @@ while IFS= read -r f; do
 		continue
 		;;
 	esac
+	if [ "$#" -gt 0 ] && [ -d "$f" ]; then
+		add_dir "$f"
+		continue
+	fi
 	case "$f" in
 	*/testdata/*) add_dir "${f%%/testdata/*}" ;;
 	testdata/*) add_dir "." ;;

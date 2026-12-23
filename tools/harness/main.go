@@ -2,7 +2,7 @@
 //
 // It deals with the deterministic parts of the sub-agent workflow: parsing and
 // updating PLAN.md, generating briefs, validating and recording reports,
-// checking scopes and summarizing metrics (hooks follow in a later task). It
+// checking scopes, summarizing metrics and running the Claude Code hooks. It
 // uses the standard library only.
 package main
 
@@ -21,6 +21,7 @@ commands:
   report   record, validate and show harness-report blocks (record, validate, show)
   scope    snapshot the git state and check the changes (snapshot, check)
   metrics  summarize .harness/metrics.jsonl
+  hook     Claude Code hook entry point: hook <session-start|subagent-start|pre-tool|post-edit|subagent-stop>
 
 run "harness <command> help" for details. State lives in $HARNESS_ROOT/.harness
 (default: the directory holding PLAN.md).
@@ -33,6 +34,8 @@ type cli struct {
 	now      func() time.Time
 	getenv   func(string) string
 	getwd    func() (string, error)
+	// execFn runs an external program (tests replace it); nil means os/exec.
+	execFn func(dir string, timeout time.Duration, name string, args ...string) ([]byte, error)
 }
 
 func (c *cli) run(args []string) int {
@@ -51,6 +54,8 @@ func (c *cli) run(args []string) int {
 		return c.scopeCmd(args[1:])
 	case "metrics":
 		return c.metricsCmd(args[1:])
+	case "hook":
+		return c.hookCmd(args[1:])
 	case "help", "-h", "--help":
 		fmt.Fprint(c.out, usage)
 		return 0

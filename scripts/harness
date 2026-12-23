@@ -21,13 +21,21 @@ if stale; then
 	mkdir -p "$BIN_DIR" || { echo "harness: warning: cannot create $BIN_DIR; skipping" >&2; exit 0; }
 	TMP="$(mktemp "$BIN_DIR/harness.XXXXXX")" || { echo "harness: warning: cannot create a temporary file; skipping" >&2; exit 0; }
 	if ! (cd "$ROOT" && go build -o "$TMP" ./tools/harness) >"$TMP.log" 2>&1; then
-		echo "harness: warning: build failed; harness command skipped (fail-open)" >&2
 		cat "$TMP.log" >&2
 		rm -f "$TMP" "$TMP.log"
-		exit 0
+		if [ -x "$BIN" ]; then
+			# A broken source must not switch the guards off: keep using the last
+			# binary that built, and do not retry until a source changes again.
+			echo "harness: warning: build failed; using the previous binary (fail-open)" >&2
+			touch "$BIN"
+		else
+			echo "harness: warning: build failed and there is no previous binary; harness command skipped (fail-open)" >&2
+			exit 0
+		fi
+	else
+		rm -f "$TMP.log"
+		mv -f "$TMP" "$BIN"
 	fi
-	rm -f "$TMP.log"
-	mv -f "$TMP" "$BIN"
 fi
 
 export HARNESS_ROOT="${HARNESS_ROOT:-$ROOT}"
