@@ -22,10 +22,13 @@ type Lifespan interface {
 // A second SIGINT during the shutdown forces the exit (uvicorn: force_exit).
 //
 // The listener is the one that Config describes (Listener, FD, UDS,
-// SystemdActivation, or Host and Port). Options of Config that are not
-// implemented yet (Workers > 1, HTTP2, SSL*, LimitConcurrency,
-// LimitMaxRequests, ...) make Run return an error; the others that are not
-// implemented (NoAccessLog, proxy options, WS*) are ignored until they land.
+// SystemdActivation, or Host and Port). TLS is on when SSLCertfile, SSLKeyfile
+// or TLSConfigFactory is set (a bad certificate, key, CA or cipher list is a
+// *ConfigError before the server listens); HTTP/2 is on with Config.HTTP2 or
+// when the handler implements HTTP2Requirer. Options of Config that are not
+// implemented yet (Workers > 1, LimitConcurrency, LimitMaxRequests, ...) make
+// Run return an error; the others that are not implemented (NoAccessLog, proxy
+// options, WS*) are ignored until they land.
 //
 // Every response gets the default headers (Server, Date, Config.Headers). A
 // handler that panics gets a 500 "Internal Server Error" (text/plain) when it

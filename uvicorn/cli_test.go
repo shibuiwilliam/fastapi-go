@@ -487,7 +487,7 @@ func TestCLIMainFlow(t *testing.T) {
 	})
 	t.Run("an unimplemented option is an error, not a no-op", func(t *testing.T) {
 		for _, args := range [][]string{
-			{"--reload"}, {"--workers", "2"}, {"--http2"}, {"--ssl-certfile", "c.pem", "--ssl-keyfile", "k.pem"},
+			{"--reload"}, {"--workers", "2"},
 			{"--limit-concurrency", "5"}, {"--limit-max-requests", "5"}, {"--timeout-lame-duck", "1"},
 		} {
 			var out, errOut bytes.Buffer
@@ -495,6 +495,13 @@ func TestCLIMainFlow(t *testing.T) {
 			if code == 0 || errOut.Len() == 0 {
 				t.Errorf("%v: code = %d, stderr = %q", args, code, errOut.String())
 			}
+		}
+	})
+	t.Run("a bad ssl option is a startup error naming the option", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := runMain(plainHandler(), []string{"--port", "0", "--ssl-certfile", "nope.pem", "--ssl-keyfile", "nope.key"}, &out, &errOut)
+		if code != 1 || !strings.Contains(errOut.String(), "Invalid value for '--ssl-certfile'") {
+			t.Errorf("code = %d, stderr = %q", code, errOut.String())
 		}
 	})
 	t.Run("help lists every flag of uvicorn", func(t *testing.T) {

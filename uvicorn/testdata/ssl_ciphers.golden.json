@@ -1,0 +1,1507 @@
+{
+ "openssl": "OpenSSL 3.0.16 11 Feb 2025",
+ "go_suites": [
+  "ECDHE-ECDSA-AES128-GCM-SHA256",
+  "ECDHE-RSA-AES128-GCM-SHA256",
+  "ECDHE-ECDSA-AES256-GCM-SHA384",
+  "ECDHE-RSA-AES256-GCM-SHA384",
+  "ECDHE-ECDSA-CHACHA20-POLY1305",
+  "ECDHE-RSA-CHACHA20-POLY1305",
+  "ECDHE-ECDSA-AES128-SHA",
+  "ECDHE-ECDSA-AES256-SHA",
+  "ECDHE-RSA-AES128-SHA",
+  "ECDHE-RSA-AES256-SHA",
+  "ECDHE-ECDSA-AES128-SHA256",
+  "ECDHE-RSA-AES128-SHA256",
+  "AES128-GCM-SHA256",
+  "AES256-GCM-SHA384",
+  "AES128-SHA256",
+  "AES128-SHA",
+  "AES256-SHA"
+ ],
+ "cases": [
+  {
+   "expr": "ALL",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "DEFAULT",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "HIGH",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "MEDIUM",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "LOW",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "EECDH",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "kECDHE",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "kEECDH",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ECDH",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "kRSA",
+   "ciphers": [
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "RSA",
+   "ciphers": [
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "aRSA",
+   "ciphers": [
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "aECDSA",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ECDSA",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "AES",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "AES128",
+   "ciphers": [
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "AES256",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "AES256-GCM-SHA384",
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "AESGCM",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256"
+   ]
+  },
+  {
+   "expr": "CHACHA20",
+   "ciphers": [
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305"
+   ]
+  },
+  {
+   "expr": "SHA",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "SHA1",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "SHA256",
+   "ciphers": [
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "AES128-SHA256"
+   ]
+  },
+  {
+   "expr": "SHA384",
+   "ciphers": []
+  },
+  {
+   "expr": "MD5",
+   "ciphers": []
+  },
+  {
+   "expr": "TLSv1.2",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256"
+   ]
+  },
+  {
+   "expr": "TLSv1.0",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "TLSv1",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "SSLv3",
+   "ciphers": [
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE+AESGCM",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256"
+   ]
+  },
+  {
+   "expr": "ECDHE+AES+SHA",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE+RSA",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "kEECDH+aRSA",
+   "ciphers": [
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "kEECDH+aRSA+AESGCM",
+   "ciphers": [
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES128-GCM-SHA256"
+   ]
+  },
+  {
+   "expr": "EECDH+AESGCM:EDH+AESGCM",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256"
+   ]
+  },
+  {
+   "expr": "ALL:!aNULL:!eNULL",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "HIGH:!aNULL:!MD5",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "DEFAULT:!AES128",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "AES256-GCM-SHA384",
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "DEFAULT:!HIGH",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ALL:-AES128:+AES256",
+   "ciphers": [
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "AES256-GCM-SHA384",
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "ALL:!ECDHE",
+   "ciphers": [
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ALL:!kRSA",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ALL:!ECDHE:ECDHE-RSA-AES128-SHA",
+   "ciphers": [
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ALL:-ECDHE:ECDHE-RSA-AES128-SHA",
+   "ciphers": [
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "!ECDHE:ALL",
+   "ciphers": [
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "-ECDHE:ALL",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE-RSA-AES128-GCM-SHA256",
+   "ciphers": [
+    "ECDHE-RSA-AES128-GCM-SHA256"
+   ]
+  },
+  {
+   "expr": "ECDHE-RSA-AES128-GCM-SHA256:AES256-SHA",
+   "ciphers": [
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE-RSA-AES128-GCM-SHA256 AES256-SHA",
+   "ciphers": [
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE-RSA-AES128-GCM-SHA256,AES256-SHA",
+   "ciphers": [
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE-RSA-AES128-GCM-SHA256;AES256-SHA",
+   "ciphers": [
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "ALL:@STRENGTH",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "AES256-GCM-SHA384",
+    "AES256-SHA",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ALL:@SECLEVEL=2",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "@STRENGTH:ALL",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "COMPLEMENTOFALL",
+   "ciphers": []
+  },
+  {
+   "expr": "COMPLEMENTOFDEFAULT",
+   "ciphers": []
+  },
+  {
+   "expr": "eNULL",
+   "ciphers": []
+  },
+  {
+   "expr": "NULL",
+   "ciphers": []
+  },
+  {
+   "expr": "aNULL",
+   "ciphers": []
+  },
+  {
+   "expr": "FOO",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:FOO",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "FOO+ECDHE",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE+FOO",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "!FOO:ECDHE",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "TLS_AES_128_GCM_SHA256:ECDHE",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "TLS_AES_128_GCM_SHA256",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ecdhe",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE::AES256-SHA",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": ":ECDHE",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": " ECDHE",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE-RSA-AES128-GCM-SHA256+AES256-SHA",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "+ECDHE",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ALL:+ECDHE",
+   "ciphers": [
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA",
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ALL:!ECDHE+AES128",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "SHA256:AESGCM",
+   "ciphers": [
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "AES128-SHA256",
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256"
+   ]
+  },
+  {
+   "expr": "kRSA+AES256",
+   "ciphers": [
+    "AES256-GCM-SHA384",
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE:!AESGCM",
+   "ciphers": [
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "AESCCM",
+   "ciphers": []
+  },
+  {
+   "expr": "ARIA",
+   "ciphers": []
+  },
+  {
+   "expr": "CAMELLIA",
+   "ciphers": []
+  },
+  {
+   "expr": "PSK",
+   "ciphers": []
+  },
+  {
+   "expr": "DHE",
+   "ciphers": []
+  },
+  {
+   "expr": "EDH",
+   "ciphers": []
+  },
+  {
+   "expr": "ADH",
+   "ciphers": []
+  },
+  {
+   "expr": "kDHE:ECDHE-RSA-AES128-SHA",
+   "ciphers": [
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "SUITEB128",
+   "ciphers": [
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES256-GCM-SHA384"
+   ]
+  },
+  {
+   "expr": "FIPS",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "HIGH+ECDHE",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "MEDIUM+kRSA",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ALL:!MEDIUM",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ALL:!HIGH",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "AES128:AES256:!kRSA",
+   "ciphers": [
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA"
+   ]
+  },
+  {
+   "expr": "bad!char:ECDHE",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE:bad!char",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE-RSA-AES128-GCM-SHA256:!ECDHE-RSA-AES128-GCM-SHA256",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE-RSA-AES128-GCM-SHA256:-ECDHE-RSA-AES128-GCM-SHA256",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "AES128-SHA:+AES128-SHA",
+   "ciphers": [
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "DHE-RSA-AES256-SHA",
+   "ciphers": []
+  },
+  {
+   "expr": "DHE-RSA-AES256-SHA:AES256-SHA",
+   "ciphers": [
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "RC4-SHA",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "DES-CBC3-SHA",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "3DES",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "RC4",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ALL:!3DES:!RC4",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "kECDHE+aECDSA",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "aECDSA+AES256",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES256-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE+aRSA+SHA256",
+   "ciphers": [
+    "ECDHE-RSA-AES128-SHA256"
+   ]
+  },
+  {
+   "expr": "ECDHE-RSA",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "AES256-SHA:-AES256-SHA:AES256-SHA",
+   "ciphers": [
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "HIGH:MEDIUM:!kRSA",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "@SECLEVEL=0",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "TLSv1.2+AES",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256"
+   ]
+  },
+  {
+   "expr": "TLSv1.2+SHA",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "SSLv3+AES",
+   "ciphers": [
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "DEFAULT:ECDHE-RSA-AES128-SHA",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE:#",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:!",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:!!ECDHE",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:AES256-SHA:+",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "-",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:@FOO",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "@FOO:ECDHE",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:@SECLEVEL=9",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:@SECLEVEL=abc",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:@STRENGTHX",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:@SECLEVEL=1",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "SUITEB192",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384"
+   ]
+  },
+  {
+   "expr": "SUITEB128ONLY",
+   "ciphers": [
+    "ECDHE-ECDSA-AES128-GCM-SHA256"
+   ]
+  },
+  {
+   "expr": "ECDHE:AES256-SHA:@STRENGTH",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "AES256-SHA",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ECDHE\tAES256-SHA",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:AES256_SHA",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE:!AES256-SHA:!",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "DEFAULT:ECDHE-RSA-AES128-SHA:!DEFAULT",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "!DEFAULT:ALL",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "kRSA+kECDHE",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ECDHE+kRSA:AES256-SHA",
+   "ciphers": [
+    "AES256-SHA"
+   ]
+  },
+  {
+   "expr": "TLSv1.1",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "TLSv1.3",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "ALL:!TLSv1.2",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "ALL:!SSLv3",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256"
+   ]
+  },
+  {
+   "expr": "EXP",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "EXPORT",
+   "error": "('No cipher can be selected.',)"
+  },
+  {
+   "expr": "aDSS",
+   "ciphers": []
+  },
+  {
+   "expr": "DSS",
+   "ciphers": []
+  },
+  {
+   "expr": "SRP",
+   "ciphers": []
+  },
+  {
+   "expr": "ALL:!SHA1",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES128-SHA256",
+    "ECDHE-RSA-AES128-SHA256",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES128-SHA256"
+   ]
+  },
+  {
+   "expr": "ALL:-SHA256",
+   "ciphers": [
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES256-SHA",
+    "ECDHE-RSA-AES256-SHA",
+    "ECDHE-ECDSA-AES128-SHA",
+    "ECDHE-RSA-AES128-SHA",
+    "AES256-GCM-SHA384",
+    "AES128-GCM-SHA256",
+    "AES256-SHA",
+    "AES128-SHA"
+   ]
+  },
+  {
+   "expr": "CHACHA20+ECDHE",
+   "ciphers": [
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305"
+   ]
+  },
+  {
+   "expr": "CHACHA20+aECDSA",
+   "ciphers": [
+    "ECDHE-ECDSA-CHACHA20-POLY1305"
+   ]
+  },
+  {
+   "expr": "CHACHA20:!aECDSA",
+   "ciphers": [
+    "ECDHE-RSA-CHACHA20-POLY1305"
+   ]
+  },
+  {
+   "expr": "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384",
+   "ciphers": [
+    "ECDHE-ECDSA-AES128-GCM-SHA256",
+    "ECDHE-RSA-AES128-GCM-SHA256",
+    "ECDHE-ECDSA-AES256-GCM-SHA384",
+    "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305",
+    "ECDHE-RSA-CHACHA20-POLY1305"
+   ]
+  }
+ ]
+}

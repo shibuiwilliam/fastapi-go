@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -20,6 +21,7 @@ func newHTTPServer(c Config, h http.Handler) *http.Server {
 	srv := &http.Server{
 		Handler:     h,
 		IdleTimeout: c.TimeoutKeepAlive,
+		HTTP2:       http2Config(),
 	}
 	if c.TimeoutKeepAlive < 0 {
 		// uvicorn --timeout-keep-alive 0: close the connection after each response.
@@ -131,6 +133,16 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 		return &ExitError{Code: exitStartupFailure, Err: err}
 	}
 
+	// The certificate, key, CA and ciphers are read before anything else, so
+	// that a bad ssl_* option stops the server before it listens (uvicorn:
+	// Config.load).
+	tlsCfg, err := cfg.buildTLS(lg)
+	if err != nil {
+		lg.errorf("%v", err)
+		closeListener()
+		return err
+	}
+
 	// *fastapi.App compiles routes, dependencies and OpenAPI here; a definition
 	// error is reported before anything is served (CLAUDE.md §3.3).
 	if b, ok := s.h.(interface{ Build() error }); ok {
@@ -138,6 +150,15 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 			lg.errorf("%v", err)
 			return fail(err)
 		}
+	}
+
+	// HTTP/2 is decided after Build: a handler may require it only once its
+	// routes (a gRPC service) are registered.
+	useHTTP2, err := cfg.planHTTP2(s.h, tlsCfg, lg)
+	if err != nil {
+		lg.errorf("%v", err)
+		closeListener()
+		return err
 	}
 
 	// Hooks run with a context that only the forced exit cancels: a signal
@@ -208,9 +229,23 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 	srv := newHTTPServer(cfg, tracker)
 	srv.BaseContext = func(net.Listener) context.Context { return baseCtx }
 	srv.ErrorLog = lg.stdlog()
+	setProtocols(srv, tlsCfg != nil, useHTTP2)
+	if tlsCfg != nil {
+		srv.TLSConfig = tlsCfg
+		if strings.HasPrefix(what, "http://") {
+			what = "https://" + strings.TrimPrefix(what, "http://") // uvicorn: protocol_name
+		}
+	}
 
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.Serve(ln) }() // ends when Shutdown or Close closes ln
+	go func() { // ends when Shutdown or Close closes ln
+		if tlsCfg != nil {
+			// The certificates are in TLSConfig, so there are no file names.
+			serveErr <- srv.ServeTLS(ln, "", "")
+			return
+		}
+		serveErr <- srv.Serve(ln)
+	}()
 	lg.infof("Uvicorn running on %s (Press CTRL+C to quit)", what)
 
 	select {

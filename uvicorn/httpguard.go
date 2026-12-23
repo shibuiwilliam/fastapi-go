@@ -300,6 +300,13 @@ func (g *guardRW) Write(p []byte) (int, error) {
 	if !g.wroteHeader {
 		g.start(http.StatusOK)
 	}
+	if g.declared >= 0 && !g.noBody && g.written+int64(len(p)) > g.declared {
+		// net/http answers an overrun with ErrContentLength on HTTP/1.1 only;
+		// the HTTP/2 writer has its own error. Refusing the write here makes the
+		// behaviour, the error and the log line the same for both.
+		g.longer()
+		return 0, http.ErrContentLength
+	}
 	n, err := g.w.Write(p)
 	g.written += int64(n)
 	if err != nil && errors.Is(err, http.ErrContentLength) {
@@ -400,7 +407,12 @@ func (g *guardRW) send500(gw http.ResponseWriter) {
 	h := g.w.Header()
 	clear(h)
 	h.Set("Content-Type", "text/plain; charset=utf-8")
-	h.Set("Connection", "close")
+	if g.req.ProtoMajor < 2 {
+		// HTTP/2 has no Connection header (RFC 9113 section 8.2.2): net/http would
+		// drop it and close the connection, while uvicorn's HTTP/2 protocol answers
+		// the 500 and keeps the connection (the other streams are not affected).
+		h.Set("Connection", "close")
+	}
 	h.Set("Content-Length", strconv.Itoa(len(internalServerErrorBody)))
 	gw.WriteHeader(http.StatusInternalServerError)
 	_, _ = io.WriteString(gw, internalServerErrorBody)

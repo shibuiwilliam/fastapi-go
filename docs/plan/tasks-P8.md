@@ -41,7 +41,7 @@
     - limit_max_requests とジッター。
     - limit_connection_max_age（HTTP/1.1 では `Connection: close`、HTTP/2 では GOAWAY）。
   - DoD: 各制限のテストが通る。
-- [ ] **P8-07** TLS / HTTP/2 — deps: P8-03 — agent: `impl`
+- [x] **P8-07** TLS / HTTP/2 — deps: P8-03 — agent: `impl`（2026-12-23 完了。TLS・ALPN h2・h2c・103・trailers。HTTP2Requirer は D-063。レビュー待ち）
   - 内容:
     - ssl_* オプションを tls.Config に写像する（cert reqs、CA、ciphers、鍵のパスワード）。
     - ALPN による h2 のネゴシエーション。

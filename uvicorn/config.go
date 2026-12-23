@@ -92,9 +92,14 @@ type Config struct {
 	// uvicorn has no such option.
 	SystemdActivation bool
 
-	// HTTP2 enables HTTP/2: h2 over TLS and prior-knowledge h2c in cleartext
-	// (uvicorn: --http2). Unlike uvicorn it does not depend on another HTTP
-	// implementation being selected.
+	// HTTP2 enables HTTP/2 (uvicorn: --http2, which needs "--http zttp"; here it
+	// does not depend on another HTTP implementation being selected). Over TLS
+	// the listener offers "h2" and "http/1.1" by ALPN; in cleartext it serves
+	// HTTP/2 with prior knowledge (the client starts with the HTTP/2 connection
+	// preface) next to HTTP/1.1. "Upgrade: h2c" is not supported, as in uvicorn.
+	// Without it the server speaks HTTP/1.1 only, also over TLS. A handler that
+	// implements HTTP2Requirer and returns true (gRPC) enables it too. The
+	// stream limits are fixed (see http2.go).
 	HTTP2 bool
 	// WS selects the WebSocket implementation (uvicorn: --ws). "auto" (the
 	// default) enables WebSockets; "none" disables the upgrade, and the
@@ -200,28 +205,47 @@ type Config struct {
 	Headers [][2]string
 
 	// SSLKeyfile and SSLCertfile enable TLS (uvicorn: --ssl-keyfile,
-	// --ssl-certfile). The key may be in SSLCertfile, so SSLCertfile alone is
-	// enough; SSLKeyfile without SSLCertfile is an error.
+	// --ssl-certfile): PEM files, the certificate chain with the leaf first. The
+	// key may be in SSLCertfile, so SSLCertfile alone is enough; SSLKeyfile
+	// without SSLCertfile is an error. Files that cannot be read or parsed, or a
+	// key that does not match the certificate, stop the server at startup with a
+	// *ConfigError naming the option. The files are read once: there is no
+	// reload of a renewed certificate.
 	SSLKeyfile  string
 	SSLCertfile string
 	// SSLKeyfilePassword decrypts SSLKeyfile (uvicorn: --ssl-keyfile-password).
+	// Supported: PKCS#8 "ENCRYPTED PRIVATE KEY" with PBES2/PBKDF2 (AES-CBC or
+	// 3DES-CBC; what "openssl pkcs8 -topk8" and Python's cryptography write) and
+	// the traditional PEM encryption ("Proc-Type: 4,ENCRYPTED"). Not supported,
+	// with an error: scrypt and the PKCS#12 PBES1 algorithms. An encrypted key
+	// without the password is an error here, where OpenSSL would prompt on the
+	// terminal.
 	SSLKeyfilePassword string
 	// SSLVersion is a Python ssl.PROTOCOL_* number (uvicorn: --ssl-version;
-	// default 17, PROTOCOL_TLS_SERVER, which is 0 here). 2, 16 and 17 allow any
-	// TLS version, 3, 4 and 5 are TLS 1.0, 1.1 and 1.2 (as the exact version in
-	// Python, as the minimum here).
+	// default 17, PROTOCOL_TLS_SERVER, which is 0 here). 2 (PROTOCOL_TLS) and 17
+	// negotiate TLS 1.2 or later. 3, 4 and 5 are the version-specific methods
+	// PROTOCOL_TLSv1, _1 and _2: exactly TLS 1.0, 1.1 and 1.2, as in Python.
+	// 16 (PROTOCOL_TLS_CLIENT) behaves as 17 but needs SSLCertReqs of 1 or 2,
+	// because Python refuses CERT_NONE for it.
 	SSLVersion int
 	// SSLCertReqs is a Python ssl.CERT_* number (uvicorn: --ssl-cert-reqs):
-	// 0 none (default), 1 optional, 2 required.
+	// 0 none (default: no client certificate is asked for), 1 optional (verified
+	// when the client sends one), 2 required. Client certificates are verified
+	// against SSLCACerts only: without it nothing is trusted, as for a Python
+	// server context that loaded no CA.
 	SSLCertReqs int
 	// SSLCACerts is the client CA bundle (uvicorn: --ssl-ca-certs).
 	SSLCACerts string
-	// SSLCiphers is an OpenSSL cipher list (uvicorn: --ssl-ciphers). Go cannot
-	// configure TLS 1.3 suites, so only the TLS 1.2 ones are honoured.
+	// SSLCiphers is an OpenSSL cipher list (uvicorn: --ssl-ciphers). Aliases,
+	// "!", "-", "+" and "A+B" follow ciphers(1); the TLS 1.2 suites that crypto/tls
+	// implements can be selected, other names are ignored with a warning and a
+	// list that selects none is an error. Go cannot configure TLS 1.3 suites, and
+	// ignores the order of the list. Empty is Go's default list.
 	SSLCiphers string
 	// TLSConfigFactory builds the *tls.Config itself (uvicorn:
-	// ssl_context_factory). def builds the one the SSL* options describe.
-	// Programmatic only.
+	// ssl_context_factory). def builds the one the SSL* options describe and
+	// fails when SSLCertfile is not set. The result is served as returned, except
+	// that net/http adds the ALPN protocols. Programmatic only.
 	TLSConfigFactory func(cfg *Config, def func() (*tls.Config, error)) (*tls.Config, error)
 
 	// Reload restarts the server when files change (uvicorn: --reload). A
@@ -496,11 +520,6 @@ func (c Config) notImplemented() error {
 	}{
 		{c.Workers > 1, "workers > 1"},
 		{c.Reload, "reload (use fastapi-go dev)"},
-		{c.HTTP2, "http2"},
-		{c.SSLCertfile != "" || c.SSLKeyfile != "" || c.SSLCACerts != "" || c.SSLCertReqs != 0 ||
-			c.SSLCiphers != "" || c.SSLKeyfilePassword != "" || (c.SSLVersion != 0 && c.SSLVersion != defaultSSLVersion) ||
-			c.TLSConfigFactory != nil,
-			"ssl-* / TLS"},
 		{c.LimitConcurrency != 0, "limit-concurrency"},
 		{c.LimitMaxRequests != 0, "limit-max-requests"},
 		{c.TimeoutLameDuck != 0, "timeout-lame-duck"},
