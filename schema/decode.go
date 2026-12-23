@@ -235,7 +235,7 @@ var decoders = NewBuilder(StageDecode, func(s *Session[decoder], t *Type, out *d
 			if err != nil {
 				return err
 			}
-			df := decField{f: f, name: f.Name, d: fd, required: f.Required, notNull: !f.Nullable()}
+			df := decField{f: f, name: f.Name, d: fd, required: f.Required, notNull: f.optRejectsNull()}
 			if f.Meta.Default != nil {
 				if err := df.buildDefault(t, f); err != nil {
 					errs = append(errs, err)
@@ -268,6 +268,12 @@ func (df *decField) buildDefault(owner *Type, f *Field) error {
 	df.defText = text
 	fail := func(err error) error {
 		return &CompileError{GoType: owner.GoType, Field: f.GoName, Err: fmt.Errorf("invalid default %q: %v", text, err)}
+	}
+	if isNullDefault(f) {
+		// default:"null" on a pointer or an Opt is null (pydantic: x: T | None = None),
+		// not the text "null"
+		df.def, df.defTree = defDecoded, nil
+		return nil
 	}
 	if compositeKind(f.Type) {
 		tree, err := jsonx.Parse([]byte(text))
@@ -457,7 +463,14 @@ func (d *decoder) decodeStruct(st *decState, dst reflect.Value, in any) {
 		st.push(df.name)
 		if v == nil && df.notNull {
 			// an Opt with a default is T, not T | None: null is an error of the element
+			// (a type that accepts null, Opt[any] or Opt[*T], keeps it: the member is null)
+			before := len(st.errs)
 			df.d.elem.decode(st, reflect.New(df.d.t.Elem.GoType).Elem(), nil)
+			if len(st.errs) == before {
+				if a, ok := optAccess(fv); ok {
+					a.optSetState(optNull)
+				}
+			}
 		} else {
 			df.d.decode(st, fv, v)
 		}

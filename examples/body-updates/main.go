@@ -141,6 +141,8 @@ func tutorial002() *fastapi.App {
 		if !ok {
 			return Item{}, fastapi.NewHTTPException(404, "Item not found")
 		}
+		// stored is a copy of the map's value: ApplyPatch changes the copy, and the
+		// lock held since the read makes the read-patch-write one step
 		fastapi.ApplyPatch(&stored, in.Item)
 		s.items[in.ItemID] = stored
 		return stored, nil

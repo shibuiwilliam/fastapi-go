@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
@@ -272,17 +273,19 @@ var htmlReplacer = strings.NewReplacer(
 )
 
 // htmlEscape escapes s for an HTML text node or a quoted attribute value.
-func htmlEscape(s string) string { return htmlReplacer.Replace(s) }
+// Invalid UTF-8 becomes U+FFFD, as in jsStringEscape.
+func htmlEscape(s string) string { return htmlReplacer.Replace(strings.ToValidUTF8(s, "\uFFFD")) }
 
 // jsStringEscape escapes s for the inside of a single-quoted JavaScript string literal
 // written into an HTML <script> element: quotes, backslashes, line terminators, control
 // characters and "<", ">" and "&" become escapes, so the literal can neither end early nor
-// close the element. Non-ASCII text is kept (the page is UTF-8) except U+2028 and U+2029.
+// close the element. Non-ASCII text is kept (the page is UTF-8) except U+2028 and U+2029;
+// invalid UTF-8 becomes U+FFFD.
 func jsStringEscape(s string) string {
 	clean := true
 	for _, r := range s {
 		if r < 0x20 || r == '\'' || r == '"' || r == '\\' || r == '<' || r == '>' || r == '&' ||
-			r == 0x7f || r == 0x2028 || r == 0x2029 {
+			r == 0x7f || r == 0x2028 || r == 0x2029 || r == utf8.RuneError {
 			clean = false
 			break
 		}

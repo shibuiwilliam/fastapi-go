@@ -103,7 +103,7 @@
     - Go には直和型が無いので、`schema` の型モデルにユニオンをどう表すかを決める（例: `schema.OneOf[A, B]` ジェネリクス型、interface + 登録、`any` + タグ）。pydantic の smart mode（完全一致を優先し、最初に成功したもの）、エラーの `loc` に付く型名のラベル、`discriminator` の扱い、OpenAPI の `anyOf` / `oneOf` への写像を含める。
     - FastAPI のチュートリアルで使われる範囲（`Union[Item, ...]`、`Item | None`、`list[A | B]`、body の `Annotated[Union[A, B], Body(discriminator=...)]`）を実現できること。
   - DoD: `docs/design/union.md` に設計を記録し、P1-04 のデコーダへの接続点を決める。ユーザー確認が必要な公開 API の変更なら決定ログに記録する。
-- [x] **P1-17** ユニオン型: 型・Compile・reflectx・エイリアス — deps: P1-16 — agent: `impl`（2026-12-23 完了。レビュー待ち）
+- [x] **P1-17** ユニオン型: 型・Compile・reflectx・エイリアス — deps: P1-16 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容: `docs/design/union.md` §3・§4 に従い、`schema.Union2..Union8`、`KindUnion`（Members / Discriminator / UnionMode）、`Compile` の検査（null・any・入れ子・重複メンバーは Build エラー）、`reflectx` のタグ（`discriminator`）、`fastapi.UnionN` エイリアスを実装する。**Q-11（公開 API の確認）が未了のうちは暫定仕様**。
   - DoD: コンパイルテストと定義エラーのテストが通る。
 - [ ] **P1-18** ユニオン型: 実物の pydantic の golden — deps: P1-17 — agent: `test`

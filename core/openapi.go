@@ -1,6 +1,7 @@
 package core
 
 import (
+	"container/list"
 	"errors"
 	"fmt"
 	"runtime/debug"
@@ -28,12 +29,15 @@ import (
 // Build generate the document, and its bytes, again.
 
 // maxRootPathVariants bounds the root paths whose JSON is cached. A root path comes from
-// the server or from the mounts, so a handful exist; a request beyond the bound is
-// served without caching.
+// the server or from the mounts, so a handful exist; but a mount with a path parameter
+// ("/{tenant}/api") gives one per value, which a client chooses. The cache therefore keeps
+// the most recently used ones (LRU), so a client that asks for many different values pushes
+// out only the entries that nobody uses; the memory stays bounded.
 const maxRootPathVariants = 32
 
 // oaJSON is the JSON of the document for one root path, made once.
 type oaJSON struct {
+	key  string
 	once sync.Once
 	json []byte
 	resp *responses.Response
@@ -53,7 +57,8 @@ type oaResult struct {
 	owner atomic.Uint64
 
 	mu       sync.Mutex
-	variants map[string]*oaJSON
+	variants map[string]*list.Element // of *oaJSON, most recently used at the front
+	lru      list.List
 }
 
 // get generates the document on the first call. A panic of the generator (a hook of a
@@ -91,17 +96,20 @@ func (r *oaResult) body(rootPath string, rootPathInServers bool) (*oaJSON, error
 	}
 	var b *oaJSON
 	r.mu.Lock()
-	switch {
-	case r.variants[rootPath] != nil:
-		b = r.variants[rootPath]
-	case len(r.variants) >= maxRootPathVariants:
-		b = &oaJSON{} // not kept
-	default:
+	if e, ok := r.variants[rootPath]; ok {
+		r.lru.MoveToFront(e)
+		b = e.Value.(*oaJSON)
+	} else {
 		if r.variants == nil {
-			r.variants = make(map[string]*oaJSON, 2)
+			r.variants = make(map[string]*list.Element, 2)
 		}
-		b = &oaJSON{}
-		r.variants[rootPath] = b
+		if r.lru.Len() >= maxRootPathVariants {
+			// A request that is rendering the evicted entry keeps its pointer.
+			old := r.lru.Remove(r.lru.Back()).(*oaJSON)
+			delete(r.variants, old.key)
+		}
+		b = &oaJSON{key: rootPath}
+		r.variants[rootPath] = r.lru.PushFront(b)
 	}
 	r.mu.Unlock()
 	b.once.Do(func() {
@@ -163,6 +171,11 @@ func (a *App) OpenAPIJSON() ([]byte, error) {
 // generator (FastAPI: fastapi.openapi.utils.get_openapi(routes=app.routes, ...)). Unlike
 // OpenAPI the result is new, so the caller may change it, and it is neither cached nor
 // affected by SetOpenAPIFunc. It is what a function given to SetOpenAPIFunc starts from.
+//
+// Every call generates the document again, and everything the document holds (the values
+// of ParameterExamples, BodyExamples, OpenAPIExtra, Responses, Servers, Contact, defaults
+// and examples of models, ...) is copied on the way: no pointer, map or slice is shared
+// with the application's definitions, another document or the cached bytes.
 func (a *App) GenerateOpenAPI() (*openapi.Document, error) { return a.generateOpenAPI() }
 
 // SetOpenAPIFunc replaces the generation of the OpenAPI document (FastAPI: assigning

@@ -10,7 +10,7 @@
     - form_limits の継承（キーごとに独立して継承する）。
     - 制限を超えたら 400。
   - DoD: request-forms、request-files、request-forms-and-files、request-form-models が一致する。
-- [ ] **P5-02** body limits — deps: P2-11 — agent: `impl`
+- [x] **P5-02** body limits — deps: P2-11 — agent: `impl`（2026-12-23 完了。レビュー待ち）
   - 内容:
     - max_body_size を app / router / include / route で指定できる。最も内側の指定が勝つ。
     - Content-Length で早期に拒否する。chunked の場合は読んだバイト数で判定する。

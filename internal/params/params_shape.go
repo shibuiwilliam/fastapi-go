@@ -58,6 +58,11 @@ func shapeOf(t *schema.Type) shape {
 		return shapeComplex
 	case schema.KindMap, schema.KindStruct:
 		return shapeComplex
+	case schema.KindUnion:
+		// A union parameter (a query, header, cookie or form value) needs the union
+		// decoder (P1-19) and the parameter rules of docs/design/union.md §8.1
+		// (P2-17); until then it is a Build error, like any other complex shape.
+		return shapeComplex
 	}
 	return shapeScalar
 }
@@ -65,7 +70,7 @@ func shapeOf(t *schema.Type) shape {
 func shapeOfElem(e *schema.Type) bool {
 	e = stripNullable(e)
 	switch e.Kind {
-	case schema.KindSlice, schema.KindArray, schema.KindMap, schema.KindStruct:
+	case schema.KindSlice, schema.KindArray, schema.KindMap, schema.KindStruct, schema.KindUnion:
 		return false
 	}
 	return true

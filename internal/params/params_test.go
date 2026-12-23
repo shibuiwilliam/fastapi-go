@@ -783,6 +783,31 @@ type (
 	}
 )
 
+// Union parameters are a Build error until P2-17 (docs/design/union.md §8.1).
+type (
+	ppQueryUnion struct {
+		U schema.Union2[int, string] `query:"u"`
+	}
+	ppPathUnion struct {
+		U schema.Union2[int, string] `path:"u"`
+	}
+	ppHeaderUnion struct {
+		U *schema.Union2[int, string] `header:"u"`
+	}
+	ppCookieUnion struct {
+		U schema.Union2[int, string] `cookie:"u"`
+	}
+	ppFormUnion struct {
+		U schema.Union2[int, string] `form:"u"`
+	}
+	ppQueryUnions struct {
+		U []schema.Union2[int, string] `query:"u"`
+	}
+	ppBodyUnion struct {
+		U schema.Union2[int, string] `body:""`
+	}
+)
+
 func TestAnalyzeErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -825,6 +850,12 @@ func TestAnalyzeErrors(t *testing.T) {
 		{"two models share names", reflect.TypeFor[ppDupModels](), []string{"ppDupModels", `"limit"`, "ppDupModels.A", "ppDupModels.B"}},
 		{"duplicate query names", reflect.TypeFor[ppDupDirect](), []string{"ppDupDirect", `"q"`}},
 		{"not a struct", reflect.TypeFor[int](), []string{"int", "struct"}},
+		{"union in a path", reflect.TypeFor[ppPathUnion](), []string{"ppPathUnion.U", `path "u"`, "scalar"}},
+		{"union in a query", reflect.TypeFor[ppQueryUnion](), []string{"ppQueryUnion.U", `query "u"`, "scalar"}},
+		{"union behind a pointer in a header", reflect.TypeFor[ppHeaderUnion](), []string{"ppHeaderUnion.U", `header "u"`}},
+		{"union in a cookie", reflect.TypeFor[ppCookieUnion](), []string{"ppCookieUnion.U", `cookie "u"`}},
+		{"union in a form", reflect.TypeFor[ppFormUnion](), []string{"ppFormUnion.U", `form "u"`}},
+		{"list of unions in a query", reflect.TypeFor[ppQueryUnions](), []string{"ppQueryUnions.U", `query "u"`}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -848,6 +879,7 @@ func TestAnalyzeAcceptsValidDefinitions(t *testing.T) {
 		reflect.TypeFor[ppEnumOKQuery](),
 		reflect.TypeFor[ppEnumOKBody](), // an integer enum is fine for a JSON body
 		reflect.TypeFor[ppGoodJSONDef](),
+		reflect.TypeFor[ppBodyUnion](), // a union is fine as a JSON body
 		reflect.TypeFor[struct{}](),
 	} {
 		if _, err := DependantOf(typ); err != nil {
@@ -913,6 +945,10 @@ func TestShapeOf(t *testing.T) {
 		{reflect.TypeFor[map[string]string](), shapeComplex},
 		{reflect.TypeFor[ppItem](), shapeComplex},
 		{reflect.TypeFor[*ppItem](), shapeComplex},
+		// P2-17 gives unions their parameter shapes (docs/design/union.md §8.1).
+		{reflect.TypeFor[schema.Union2[int, string]](), shapeComplex},
+		{reflect.TypeFor[*schema.Union2[int, string]](), shapeComplex},
+		{reflect.TypeFor[[]schema.Union2[int, string]](), shapeComplex},
 	}
 	for _, tc := range tests {
 		typ, err := schema.Compile(tc.typ)

@@ -123,6 +123,8 @@ type appConfig struct {
 type routerConfig struct {
 	common commonConfig
 	group  groupConfig
+	// lifespan is the router lifespan (APIRouter(lifespan=)); see lifespan.go.
+	lifespan LifespanFunc
 }
 
 type includeConfig struct {
@@ -275,8 +277,19 @@ func StrictContentType(strict bool) Option {
 	return commonOption(func(c *commonConfig) { c.strictContentType = ptr(strict) })
 }
 
-// MaxBodySize limits the request body size in bytes (FastAPI: max_body_size=).
-// Exceeding it yields 413 {"detail":"Content Too Large"}.
+// MaxBodySize limits the request body size in bytes (FastAPI: max_body_size=). It is
+// accepted by New, NewRouter, IncludeRouter and the routes (AddRoute included); the
+// innermost one that is set wins, a mounted App inherits the one of its parent, and 0
+// allows only an empty body. Without it the size is not limited.
+//
+// The limit is the whole body, counted as it is read (all the files and fields of a
+// multipart form together) whatever Content-Length says. A read that goes over it fails
+// with an error that is an *http.MaxBytesError and an HTTPException(413), which the
+// exception layer answers with 413 {"detail":"Content Too Large"}; it works for
+// Request.BodyBytes, Stream, FormData and the body of the *http.Request. A declared
+// Content-Length above the limit is rejected before the body is read, and when the
+// response starts, whatever the handler wrote, it is replaced by the plain text
+// "Content Too Large" (413), as in FastAPI.
 func MaxBodySize(n int64) Option {
 	return commonOption(func(c *commonConfig) { c.maxBodySize = ptr(n) })
 }
@@ -432,11 +445,6 @@ func RootPathInServers(enabled bool) AppOption {
 // separate_input_output_schemas=, default true).
 func SeparateInputOutputSchemas(enabled bool) AppOption {
 	return appOption(func(c *appConfig) { c.separateInputOutputSchemas = enabled })
-}
-
-// Lifespan sets the app lifespan function (FastAPI: lifespan=).
-func Lifespan(fn LifespanFunc) AppOption {
-	return appOption(func(c *appConfig) { c.lifespan = fn })
 }
 
 // Contact sets the OpenAPI info contact (FastAPI: contact=).

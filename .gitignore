@@ -68,3 +68,8 @@ __pycache__/
 /custom-docs-ui-assets
 /extending-openapi
 /body-updates
+/events
+/sub-applications
+/testing-events
+/request-body-limits
+/tutorial-middleware

@@ -5,21 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 )
 
-// lifespanRuntime runs the LifespanFunc of an App. It is the skeleton of the
-// ASGI lifespan protocol: lifespan-scoped dependencies (P7-10) are resolved by
-// the same Startup before the function runs and cleaned up after the shutdown
-// function.
+// lifespanRuntime runs the lifespan chain of an App (see Lifespan). It is the
+// ASGI lifespan protocol: lifespan-scoped dependencies (P3-05) are resolved by
+// the same Startup before the functions run and cleaned up after the shutdown
+// functions.
 type lifespanRuntime struct {
 	// mu serialises Startup and Shutdown.
-	mu       sync.Mutex
-	running  bool
-	shutdown ShutdownFunc
+	mu      sync.Mutex
+	running bool
+	// stops are the shutdown functions of the lifespans that started, in
+	// startup order; stop runs them in reverse.
+	stops []ShutdownFunc
 	// st is the State of the running lifespan, read by every request.
 	st atomic.Pointer[datastructures.State]
 }
@@ -33,45 +36,114 @@ func (l *lifespanRuntime) state() datastructures.State {
 	return nil
 }
 
-// start runs fn (which may be nil) as the startup part.
-func (l *lifespanRuntime) start(ctx context.Context, app *App, fn LifespanFunc) error {
+// start runs the functions of the chain in order (nil entries are skipped).
+func (l *lifespanRuntime) start(ctx context.Context, app *App, fns []LifespanFunc) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.running {
 		return errors.New("fastapi: Startup called twice without Shutdown")
 	}
 	var (
-		st  datastructures.State
-		sd  ShutdownFunc
-		err error
+		stops    []ShutdownFunc
+		states   []datastructures.State
+		hasState bool
 	)
-	if fn != nil {
-		st, sd, err = callLifespan(ctx, app, fn)
+	for _, fn := range fns {
+		if fn == nil {
+			continue
+		}
+		st, sd, err := callLifespan(ctx, app, fn)
+		if err != nil {
+			// The lifespans that started are shut down, last first, as Python's
+			// nested "async with" does. The startup context may be the reason of
+			// the failure, so it is not allowed to cut the cleanup short.
+			if uerr := runStops(context.WithoutCancel(ctx), stops); uerr != nil {
+				return errors.Join(err, uerr)
+			}
+			return err
+		}
+		if sd != nil {
+			stops = append(stops, sd)
+		}
+		if st != nil {
+			hasState = true
+		}
+		states = append(states, st)
 	}
-	if err != nil {
-		return err
-	}
-	l.running, l.shutdown = true, sd
-	if st != nil {
-		l.st.Store(&st)
+	l.running, l.stops = true, stops
+	if hasState {
+		// The merge is a copy, so the maps the lifespans returned stay theirs. The
+		// lifespan that started first wins a clash: {**nested, **original}.
+		merged := make(datastructures.State)
+		for i := len(states) - 1; i >= 0; i-- {
+			for k, v := range states[i] {
+				merged[k] = v
+			}
+		}
+		l.st.Store(&merged)
 	}
 	return nil
 }
 
-// stop runs the shutdown part. It does nothing unless the lifespan is running.
+// stop runs the shutdown functions, last started first. It does nothing unless
+// the lifespan is running. Every function runs; the errors are joined.
 func (l *lifespanRuntime) stop(ctx context.Context) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !l.running {
 		return nil
 	}
-	sd := l.shutdown
-	l.running, l.shutdown = false, nil
+	stops := l.stops
+	l.running, l.stops = false, nil
 	l.st.Store(nil)
-	if sd == nil {
-		return nil
+	return runStops(ctx, stops)
+}
+
+// runStops calls stops from the last to the first and joins their errors.
+func runStops(ctx context.Context, stops []ShutdownFunc) error {
+	var errs []error
+	for i := len(stops) - 1; i >= 0; i-- {
+		if err := callShutdown(ctx, stops[i]); err != nil {
+			errs = append(errs, err)
+		}
 	}
-	return callShutdown(ctx, sd)
+	switch len(errs) {
+	case 0:
+		return nil
+	case 1:
+		return errs[0]
+	}
+	return errors.Join(errs...)
+}
+
+// lifespanChain returns the lifespan functions of the app and of the routers
+// it includes, in startup order (see Lifespan).
+func (a *App) lifespanChain() []LifespanFunc {
+	var fns []LifespanFunc
+	if a.cfg.lifespan != nil {
+		fns = append(fns, a.cfg.lifespan)
+	}
+	var stack []*APIRouter
+	var walk func(r *APIRouter)
+	walk = func(r *APIRouter) {
+		stack = append(stack, r)
+		defer func() { stack = stack[:len(stack)-1] }()
+		for _, e := range r.snapshot() {
+			if e.kind != routeInclude || e.inc == nil || len(e.errs) > 0 {
+				continue
+			}
+			child := e.inc.child
+			if slices.Contains(stack, child) {
+				continue // an inclusion cycle: reported by Build
+			}
+			if child.cfg.lifespan != nil {
+				fns = append(fns, child.cfg.lifespan)
+			}
+			walk(child)
+		}
+	}
+	walk(a.router)
+	return fns
 }
 
 func callLifespan(ctx context.Context, app *App, fn LifespanFunc) (st datastructures.State, sd ShutdownFunc, err error) {

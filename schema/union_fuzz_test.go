@@ -20,12 +20,14 @@ var fzUnionPool = []reflect.Type{
 	reflect.TypeFor[Union3[int, string, []int]](), reflect.TypeFor[Union2[int, *int]](), reflect.TypeFor[Union2[int, int]](),
 	reflect.TypeFor[Union2[Union2[int, string], bool]](), reflect.TypeFor[Union2[unCreated, unNoMark]](),
 	reflect.TypeFor[Union8[int, string, bool, float64, []int, map[string]int, unCat, unDog]](),
+	reflect.TypeFor[Union2[umCat, umPlain]](), reflect.TypeFor[Union2[umCat, []umCat]](), reflect.TypeFor[Union2[umCat, umDog]](),
+	reflect.TypeFor[umRecNode](), reflect.TypeFor[umRecDash](),
 	reflect.TypeFor[unDefined](), reflect.TypeFor[Opt[Union2[int, string]]](), reflect.TypeFor[*Union2[unCat, unDog]](),
 }
 
 // fzUnionTags are the tags a field of the fuzzed struct may carry.
 var fzUnionTags = []reflect.StructTag{
-	``, `json:"f"`, `json:"f" discriminator:"pet_type"`, `json:"f" discriminator:"type"`, `json:"f" discriminator:"version"`,
+	``, `json:"f"`, `json:"f" discriminator:"pet_type"`, `json:"f" discriminator:"type"`, `json:"f" discriminator:"kind"`, `json:"f" discriminator:"version"`,
 	`json:"f" discriminator:"-"`, `json:"f" discriminator:""`, `json:"f" union_mode:"left_to_right"`,
 	`json:"f" union_mode:"smart"`, `json:"f" discriminator:"-" union_mode:"left_to_right"`,
 	`json:"f" discriminator:"pet_type" union_mode:"smart"`, `json:"f" gt:"1"`, `json:"f" enum:"a,b"`,

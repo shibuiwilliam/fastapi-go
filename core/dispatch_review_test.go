@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -59,19 +60,38 @@ func TestAddRouteDefaultMethods(t *testing.T) {
 	}
 }
 
-func TestAddRouteMaxBodySizeIsABuildError(t *testing.T) {
+// MaxBodySize is an option of AddRoute (P5-02): a Go extension of Starlette's Route, which
+// has no limit of its own, so that a plain http.Handler can be limited like an operation.
+func TestAddRouteMaxBodySize(t *testing.T) {
 	t.Parallel()
 	a := New()
-	a.AddRoute("/x", nil, dpText("x"), MaxBodySize(10))
-	err := a.Build()
-	if err == nil || !strings.Contains(err.Error(), "MaxBodySize on AddRoute is not supported yet (P5-02)") {
-		t.Fatalf("Build() = %v", err)
-	}
-	// A router-level limit is not an AddRoute option and is not an error here.
-	b := New()
-	b.AddRoute("/x", nil, dpText("x"))
-	if err := b.Build(); err != nil {
+	a.AddRoute("/x", []string{"POST"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			panic(err)
+		}
+		_, _ = w.Write(b)
+	}), MaxBodySize(4))
+	if err := a.Build(); err != nil {
 		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{{"1234", 200}, {"12345", 413}} {
+		req := httptest.NewRequest("POST", "/x", strings.NewReader(tc.body))
+		req.ContentLength = -1 // chunked: the limit counts what is read
+		rec := httptest.NewRecorder()
+		a.ServeHTTP(rec, req)
+		if rec.Code != tc.status {
+			t.Errorf("body %q: status = %d, want %d (%s)", tc.body, rec.Code, tc.status, rec.Body)
+		}
+	}
+	// A negative limit is a definition error, as for any other route.
+	b := New()
+	b.AddRoute("/x", nil, dpText("x"), MaxBodySize(-1))
+	if err := b.Build(); err == nil || !strings.Contains(err.Error(), "MaxBodySize must not be negative") {
+		t.Fatalf("Build() = %v", err)
 	}
 }
 

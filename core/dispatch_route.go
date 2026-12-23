@@ -36,12 +36,10 @@ func newRawEntry(r *APIRouter, path string, methods []string, h http.Handler, op
 		}
 	}
 	if bad := unsupportedRawOptions(e.cfg); len(bad) > 0 {
-		panic(fmt.Sprintf("fastapi: AddRoute(%s): the options %s are not accepted (only Name and IncludeInSchema are)",
+		panic(fmt.Sprintf("fastapi: AddRoute(%s): the options %s are not accepted (only Name, IncludeInSchema and MaxBodySize are)",
 			e.path, strings.Join(bad, ", ")))
 	}
-	if e.cfg.common.maxBodySize != nil {
-		e.errs = append(e.errs, fmt.Errorf("fastapi: AddRoute(%s): MaxBodySize on AddRoute is not supported yet (P5-02)", e.path))
-	}
+	e.errs = append(e.errs, e.cfg.common.validateLimits(e.label())...)
 	switch {
 	case len(methods) > 0:
 		e.methods, e.errs = normalizeMethods(methods, e.errs)
@@ -81,8 +79,7 @@ func isHandlerFunc(h http.Handler) bool {
 }
 
 // unsupportedRawOptions names the options set in c that a raw route does not
-// accept: everything but Name and IncludeInSchema (MaxBodySize is a Build error,
-// see newRawEntry).
+// accept: everything but Name, IncludeInSchema and MaxBodySize.
 func unsupportedRawOptions(c routeConfig) []string {
 	c.common.includeInSchema = nil
 	c.common.maxBodySize = nil

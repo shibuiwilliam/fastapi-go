@@ -41,6 +41,20 @@ type pgBuBasket struct {
 	Label Opt[string]     `json:"label"`
 }
 
+// pgBuWide is class BuWide(BuItem): extra: str = "e"; a wider result that response_model=BuItem filters.
+type pgBuWide struct {
+	pgBuItem
+	Extra string `json:"extra" default:"e"`
+}
+
+// pgBuChecked has a constraint, so a result of this type is validated (respValidate).
+type pgBuChecked struct {
+	Name  Opt[string]   `json:"name"`
+	Price Opt[float64]  `json:"price" gt:"0"`
+	Tax   Opt[float64]  `json:"tax" default:"10.5"`
+	Tags  Opt[[]string] `json:"tags" default:"[]"`
+}
+
 type pgBuStore struct {
 	mu    sync.Mutex
 	items map[string]pgBuItem
@@ -153,6 +167,30 @@ func pgRegisterBodyUpdates(t testing.TB, a *App) {
 	}) ([]pgBuItem, error) {
 		return in.Items, nil
 	}, Name("bu_items_unset"), ResponseModelExcludeUnset(true))
+
+	// values built by hand: respDirect (the result is the model), respConvert (a wider type) and
+	// respValidate (a model with a constraint)
+	built := pgBuItem{Name: Some("x")}
+	pgGet(a, "/bu/built", pgOK(built))
+	pgGet(a, "/bu/built_unset", pgOK(built), ResponseModelExcludeUnset(true))
+	pgGet(a, "/bu/built_defaults", pgOK(built), ResponseModelExcludeDefaults(true))
+	pgGet(a, "/bu/built_none", pgOK(built), ResponseModelExcludeNone(true))
+	pgGet(a, "/bu/built_unset_none", pgOK(pgBuItem{Name: Some("x"), Description: Null[string]()}),
+		ResponseModelExcludeUnset(true), ResponseModelExcludeNone(true))
+	pgGet(a, "/bu/built_set_default", pgOK(pgBuItem{Name: Some("x"), Tax: Some(10.5)}), ResponseModelExcludeUnset(true))
+	pgGet(a, "/bu/built_set_default_defaults", pgOK(pgBuItem{Name: Some("x"), Tax: Some(10.5), Tags: Some([]string{"t"})}),
+		ResponseModelExcludeDefaults(true))
+	pgGet(a, "/bu/built_empty", pgOK(pgBuItem{}))
+	pgGet(a, "/bu/built_empty_unset", pgOK(pgBuItem{}), ResponseModelExcludeUnset(true))
+	wide := pgBuWide{pgBuItem: built, Extra: "e"}
+	pgGet(a, "/bu/built_wide", pgOK(wide), ResponseModel[pgBuItem]())
+	pgGet(a, "/bu/built_wide_unset", pgOK(wide), ResponseModel[pgBuItem](), ResponseModelExcludeUnset(true))
+	pgGet(a, "/bu/built_checked", pgOK(pgBuChecked{Name: Some("x")}))
+	pgGet(a, "/bu/built_checked_unset", pgOK(pgBuChecked{Name: Some("x"), Price: Some(2.0)}), ResponseModelExcludeUnset(true))
+	builtBasket := pgBuBasket{Owner: Some(pgBuItem{Name: Some("n")}), Items: Some([]pgBuItem{{}, {Price: Some(1.0)}})}
+	pgGet(a, "/bu/built_basket", pgOK(builtBasket))
+	pgGet(a, "/bu/built_basket_unset", pgOK(builtBasket), ResponseModelExcludeUnset(true))
+	pgGet(a, "/bu/built_basket_defaults", pgOK(builtBasket), ResponseModelExcludeDefaults(true))
 
 	pgGet(a, "/bu/dict_unset", pgOK[any](map[string]any{"name": "x", "tax": 3}), ResponseModel[pgBuItem](), ResponseModelExcludeUnset(true))
 	pgGet(a, "/bu/dict_all", pgOK[any](map[string]any{"name": "x"}), ResponseModel[pgBuItem]())

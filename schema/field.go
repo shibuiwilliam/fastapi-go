@@ -50,7 +50,10 @@ func CompileField(sf reflect.StructField) (*Field, error) {
 		}
 		typ, err = CompileWith(st, src)
 	} else {
-		typ, err = Compile(sf.Type)
+		// A discriminator tag replaces the marks of the union's members, so their
+		// check is left to applyUnionTags below.
+		ut := rf.Tags.Union
+		typ, err = compileWith(sf.Type, SourceBody, ut.Discriminator == nil)
 	}
 	if err != nil {
 		return nil, err

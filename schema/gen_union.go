@@ -1,8 +1,13 @@
 //go:build ignore
 
 // Command gen_union writes union_gen.go: the generic types Union2 ... Union8
-// (docs/design/union.md §3.1). Run it with `go generate ./schema` (it is also
-// run by hand: `cd schema && go run gen_union.go`). Standard library only.
+// (docs/design/union.md §3.1). Run it with `go generate ./schema` (or by hand:
+// `cd schema && go run gen_union.go`). Standard library only.
+//
+// Order: the root facade (app.go) copies the godoc of these types, so schema
+// must be generated before the root package. `go generate ./...` visits the root
+// package first, so after a change to this file run `go generate ./schema` and
+// then `go generate .` (or `go generate ./...` twice; the second run is a no-op).
 package main
 
 import (
@@ -45,18 +50,21 @@ func gen(b *bytes.Buffer, n int) {
 
 	w("\n// %s holds exactly one value of %s (pydantic: Union[%s]; FastAPI: a parameter,\n", name, listOr(tp), params)
 	w("// body or response model annotated with a union).\n//\n")
-	w("// The zero value is empty: decoding never produces an empty union and\n")
-	w("// serializing one is an error. Read the held value with Value (a type switch) or\n")
-	w("// with the typed accessors Get1 ... Get%d; write it with Set1 ... Set%d, which are\n", n, n)
-	w("// checked by the compiler. Members are matched in the order of the type\n")
+	w("// The zero value is empty: decoding never produces an empty union, and the schema\n")
+	w("// serializer rejects one (a response with an empty union is a\n")
+	w("// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.\n")
+	w("// Read the held value with Value (a type switch) or with the typed accessors\n")
+	w("// %s; write it with %s, which are\n", accessors("Get", n), accessors("Set", n))
+	w("// checked by the compiler. A union is not comparable (== does not compile).\n")
+	w("// Members are matched in the order of the type\n")
 	w("// parameters when two of them accept an input equally well (pydantic's smart mode).\n//\n")
 	w("// A member cannot be a pointer, Opt, any or another union: make the union\n")
 	w("// nullable with *%s or Opt[%s] instead. Name a union with a type alias\n", name, name)
-	w("// (type Pet = schema.%s[Cat, Dog]); a defined type (type Pet schema.%s[...])\n", name, name)
+	w("// (type Pet = schema.%s[%s]); a defined type (type Pet schema.%s[...])\n", name, strings.Join(animals[:n], ", "), name)
 	w("// loses the methods and is rejected by Compile. A union field takes no\n")
 	w("// constraint tags; its members are compiled by their own types.\n//\n")
 	w("// See docs/design/union.md.\n")
-	w("type %s[%s any] struct {\n\tv any   // the member value (boxed)\n\ti uint8 // 0: empty, 1: %s, 2: %s ...\n}\n", name, params, tp[0], tp[1])
+	w("type %s[%s any] struct {\n\t_ [0]func() // not comparable: == on a union would panic when a member is a slice or map\n\tv any   // the member value (boxed)\n\ti uint8 // 0: empty, 1: %s, 2: %s ...\n}\n", name, params, tp[0], tp[1])
 
 	w("\n// Value returns the held member value, or nil when the union is empty. Use it\n")
 	w("// in a type switch over the member types.\n")
@@ -108,6 +116,16 @@ func gen(b *bytes.Buffer, n int) {
 		w("\tcase %d:\n\t\tu.Set%d(v.(%s))\n", i, i, tp[i-1])
 	}
 	w("\tdefault:\n\t\tpanic(\"schema: %s.unionSet: member index out of range\")\n\t}\n}\n", name)
+}
+
+var animals = [...]string{"Cat", "Dog", "Bird", "Fish", "Frog", "Horse", "Mouse", "Snake"}
+
+// accessors renders "Get1 and Get2" or "Get1 ... Get3".
+func accessors(prefix string, n int) string {
+	if n == 2 {
+		return fmt.Sprintf("%s1 and %s2", prefix, prefix)
+	}
+	return fmt.Sprintf("%s1 ... %s%d", prefix, prefix, n)
 }
 
 func listOr(tp []string) string {

@@ -373,6 +373,10 @@ func (t *Type) convertString(dst reflect.Value, s string) *ErrorDetail {
 		default: // json.RawMessage
 			dst.SetBytes(jsonx.AppendString(nil, s))
 		}
+	case KindUnion:
+		// The union decoder is P1-19; union parameters are P2-17. Say so rather than
+		// reporting a misleading model_attributes_type.
+		return errDetail("value_error", s, "error", errUnionParam)
 	case KindStruct:
 		return errDetail("model_attributes_type", s)
 	case KindMap:

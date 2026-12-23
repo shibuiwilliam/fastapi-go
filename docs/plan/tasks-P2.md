@@ -111,7 +111,7 @@
     - response-model、response-status-code、handling-errors、path-operation-configuration
     - encoder、metadata、bigger-applications
   - DoD: 全ページの golden が一致し、`docs/compat.md` のマトリクスを更新している。
-- [x] **P2-16** `fastapi.Opt[T]` と部分更新 — deps: P1-08, P2-07 — agent: `impl`（2026-12-23 完了。レビュー待ち）
+- [x] **P2-16** `fastapi.Opt[T]` と部分更新 — deps: P1-08, P2-07 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容: 三状態の値（unset / null / value）を body-updates（PATCH）と `response_model_exclude_unset` で使えるようにする。
   - DoD: body-updates の互換テストが通る。
 - [ ] **P2-17** パラメータ/form の union モデルと examples — deps: P1-19, P2-07 — agent: `impl`

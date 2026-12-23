@@ -36,7 +36,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Response  # noqa: E
 from fastapi.encoders import jsonable_encoder  # noqa: E402
 from fastapi.exceptions import ResponseValidationError  # noqa: E402
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse  # noqa: E402
-from pydantic import BaseModel  # noqa: E402
+from pydantic import BaseModel, Field  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
 
@@ -74,6 +74,17 @@ class BuItem(BaseModel):
     name: str | None = None
     description: str | None = None
     price: float | None = None
+    tax: float = 10.5
+    tags: list[str] = []
+
+
+class BuWide(BuItem):
+    extra: str = "e"
+
+
+class BuChecked(BaseModel):
+    name: str | None = None
+    price: float | None = Field(None, gt=0)
     tax: float = 10.5
     tags: list[str] = []
 
@@ -338,6 +349,72 @@ def build(app: FastAPI) -> None:
     @app.post("/bu/items_unset", response_model=list[BuItem], response_model_exclude_unset=True)
     def bu_items_unset(items: list[BuItem]):
         return items
+
+    # values built in the program, not read from a request: tax and tags have their defaults
+    @app.get("/bu/built", response_model=BuItem)
+    def bu_built():
+        return BuItem(name="x")
+
+    @app.get("/bu/built_unset", response_model=BuItem, response_model_exclude_unset=True)
+    def bu_built_unset():
+        return BuItem(name="x")
+
+    @app.get("/bu/built_defaults", response_model=BuItem, response_model_exclude_defaults=True)
+    def bu_built_defaults():
+        return BuItem(name="x")
+
+    @app.get("/bu/built_none", response_model=BuItem, response_model_exclude_none=True)
+    def bu_built_none():
+        return BuItem(name="x")
+
+    @app.get("/bu/built_unset_none", response_model=BuItem, response_model_exclude_unset=True,
+             response_model_exclude_none=True)
+    def bu_built_unset_none():
+        return BuItem(name="x", description=None)
+
+    @app.get("/bu/built_set_default", response_model=BuItem, response_model_exclude_unset=True)
+    def bu_built_set_default():
+        return BuItem(name="x", tax=10.5)
+
+    @app.get("/bu/built_set_default_defaults", response_model=BuItem, response_model_exclude_defaults=True)
+    def bu_built_set_default_defaults():
+        return BuItem(name="x", tax=10.5, tags=["t"])
+
+    @app.get("/bu/built_empty", response_model=BuItem)
+    def bu_built_empty():
+        return BuItem()
+
+    @app.get("/bu/built_empty_unset", response_model=BuItem, response_model_exclude_unset=True)
+    def bu_built_empty_unset():
+        return BuItem()
+
+    @app.get("/bu/built_wide", response_model=BuItem)
+    def bu_built_wide():
+        return BuWide(name="x")
+
+    @app.get("/bu/built_wide_unset", response_model=BuItem, response_model_exclude_unset=True)
+    def bu_built_wide_unset():
+        return BuWide(name="x")
+
+    @app.get("/bu/built_checked", response_model=BuChecked)
+    def bu_built_checked():
+        return BuChecked(name="x")
+
+    @app.get("/bu/built_checked_unset", response_model=BuChecked, response_model_exclude_unset=True)
+    def bu_built_checked_unset():
+        return BuChecked(name="x", price=2)
+
+    @app.get("/bu/built_basket", response_model=BuBasket)
+    def bu_built_basket():
+        return BuBasket(owner=BuItem(name="n"), items=[BuItem(), BuItem(price=1)])
+
+    @app.get("/bu/built_basket_unset", response_model=BuBasket, response_model_exclude_unset=True)
+    def bu_built_basket_unset():
+        return BuBasket(owner=BuItem(name="n"), items=[BuItem(), BuItem(price=1)])
+
+    @app.get("/bu/built_basket_defaults", response_model=BuBasket, response_model_exclude_defaults=True)
+    def bu_built_basket_defaults():
+        return BuBasket(owner=BuItem(name="n"), items=[BuItem(), BuItem(price=1)])
 
     @app.get("/bu/dict_unset", response_model=BuItem, response_model_exclude_unset=True)
     def bu_dict_unset():
@@ -647,6 +724,11 @@ def plan_requests() -> None:
             case("POST", f"/bu/{path}", json_body=body)
     case("POST", "/bu/items_unset", json_body=[{"name": "a"}, {}, {"tags": [], "price": 1}, {"tax": None}])
     case("POST", "/bu/items_unset", json_body=[])
+    for p in ["built", "built_unset", "built_defaults", "built_none", "built_unset_none", "built_set_default",
+              "built_set_default_defaults", "built_empty", "built_empty_unset", "built_wide", "built_wide_unset",
+              "built_checked", "built_checked_unset", "built_basket",
+              "built_basket_unset", "built_basket_defaults"]:
+        case("GET", f"/bu/{p}")
     for p in ["dict_unset", "dict_all", "dict_unset_null", "dict_list_unset"]:
         case("GET", f"/bu/{p}")
 

@@ -1,0 +1,1051 @@
+{
+ "fastapi": "0.168.4",
+ "scenarios": [
+  {
+   "app": {
+    "children": [],
+    "id": "app",
+    "ls": null,
+    "mounts": []
+   },
+   "name": "no_lifespan",
+   "result": {
+    "events": [
+     "request"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {},
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "k": 1
+     }
+    },
+    "mounts": []
+   },
+   "name": "app_only",
+   "result": {
+    "events": [
+     "app:start",
+     "request",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "k": 1
+    },
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": null
+    },
+    "mounts": []
+   },
+   "name": "app_no_state",
+   "result": {
+    "events": [
+     "app:start",
+     "request",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {},
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "b": 2
+       }
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "a": 1
+     }
+    },
+    "mounts": []
+   },
+   "name": "router_order",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "request",
+     "r1:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "a": 1,
+     "b": 2
+    },
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [
+       {
+        "children": [],
+        "id": "sub_router",
+        "ls": {
+         "fail_start": false,
+         "fail_stop": false,
+         "state": {
+          "sub_router": true
+         }
+        },
+        "mounts": []
+       }
+      ],
+      "id": "router",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "router": true
+       }
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "app": true
+     }
+    },
+    "mounts": []
+   },
+   "name": "nested",
+   "result": {
+    "events": [
+     "app:start",
+     "router:start",
+     "sub_router:start",
+     "request",
+     "sub_router:stop",
+     "router:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "app": true,
+     "router": true,
+     "sub_router": true
+    },
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "router",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "overridden": "router",
+        "router_specific": true
+       }
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "app_specific": true,
+      "overridden": "app"
+     }
+    },
+    "mounts": []
+   },
+   "name": "parent_wins",
+   "result": {
+    "events": [
+     "app:start",
+     "router:start",
+     "request",
+     "router:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "app_specific": true,
+     "overridden": "app",
+     "router_specific": true
+    },
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "b": 2,
+        "x": "r1",
+        "y": "r1"
+       }
+      },
+      "mounts": []
+     },
+     {
+      "children": [],
+      "id": "r2",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "c": 3,
+        "x": "r2",
+        "y": "r2",
+        "z": "r2"
+       }
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "a": 1,
+      "x": "app"
+     }
+    },
+    "mounts": []
+   },
+   "name": "siblings",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "r2:start",
+     "request",
+     "r2:stop",
+     "r1:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "a": 1,
+     "b": 2,
+     "c": 3,
+     "x": "app",
+     "y": "r1",
+     "z": "r2"
+    },
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [
+       {
+        "children": [],
+        "id": "r1a",
+        "ls": {
+         "fail_start": false,
+         "fail_stop": false,
+         "state": {
+          "r1a": 1
+         }
+        },
+        "mounts": []
+       },
+       {
+        "children": [],
+        "id": "r1b",
+        "ls": {
+         "fail_start": false,
+         "fail_stop": false,
+         "state": {
+          "r1b": 1
+         }
+        },
+        "mounts": []
+       }
+      ],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "r1": 1
+       }
+      },
+      "mounts": []
+     },
+     {
+      "children": [],
+      "id": "r2",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "r2": 1
+       }
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "app": 1
+     }
+    },
+    "mounts": []
+   },
+   "name": "chain_then_sibling",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "r1a:start",
+     "r1b:start",
+     "r2:start",
+     "request",
+     "r2:stop",
+     "r1b:stop",
+     "r1a:stop",
+     "r1:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "app": 1,
+     "r1": 1,
+     "r1a": 1,
+     "r1b": 1,
+     "r2": 1
+    },
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "router",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": null
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": null
+    },
+    "mounts": []
+   },
+   "name": "no_state_everywhere",
+   "result": {
+    "events": [
+     "app:start",
+     "router:start",
+     "request",
+     "router:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {},
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [
+       {
+        "children": [],
+        "id": "sub",
+        "ls": {
+         "fail_start": false,
+         "fail_stop": false,
+         "state": null
+        },
+        "mounts": []
+       }
+      ],
+      "id": "router",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "router": true
+       }
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": null
+    },
+    "mounts": []
+   },
+   "name": "mixed_state",
+   "result": {
+    "events": [
+     "app:start",
+     "router:start",
+     "sub:start",
+     "request",
+     "sub:stop",
+     "router:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "router": true
+    },
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "r": 1
+       }
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": null,
+    "mounts": []
+   },
+   "name": "app_without_lifespan_router_with",
+   "result": {
+    "events": [
+     "r1:start",
+     "request",
+     "r1:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "r": 1
+    },
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [
+       {
+        "children": [],
+        "id": "r2",
+        "ls": {
+         "fail_start": false,
+         "fail_stop": false,
+         "state": {
+          "b": 2
+         }
+        },
+        "mounts": []
+       }
+      ],
+      "id": "r1",
+      "ls": null,
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "a": 1
+     }
+    },
+    "mounts": []
+   },
+   "name": "router_without_lifespan",
+   "result": {
+    "events": [
+     "app:start",
+     "r2:start",
+     "request",
+     "r2:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "a": 1,
+     "b": 2
+    },
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": true,
+       "fail_stop": false,
+       "state": {
+        "b": 2
+       }
+      },
+      "mounts": []
+     },
+     {
+      "children": [],
+      "id": "r2",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": null
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "a": 1
+     }
+    },
+    "mounts": []
+   },
+   "name": "start_fails_in_router",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": "r1:start",
+    "state": null,
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": null
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": true,
+     "fail_stop": false,
+     "state": {
+      "a": 1
+     }
+    },
+    "mounts": []
+   },
+   "name": "start_fails_in_app",
+   "result": {
+    "events": [
+     "app:start"
+    ],
+    "shutdown": null,
+    "startup": "app:start",
+    "state": null,
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [
+       {
+        "children": [],
+        "id": "r1a",
+        "ls": {
+         "fail_start": true,
+         "fail_stop": false,
+         "state": null
+        },
+        "mounts": []
+       }
+      ],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": null
+      },
+      "mounts": []
+     },
+     {
+      "children": [],
+      "id": "r2",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": null
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": null
+    },
+    "mounts": []
+   },
+   "name": "start_fails_in_sub_router",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "r1a:start",
+     "r1:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": "r1a:start",
+    "state": null,
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": null
+      },
+      "mounts": []
+     },
+     {
+      "children": [],
+      "id": "r2",
+      "ls": {
+       "fail_start": true,
+       "fail_stop": false,
+       "state": null
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": null
+    },
+    "mounts": []
+   },
+   "name": "start_fails_in_last",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "r2:start",
+     "r1:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": "r2:start",
+    "state": null,
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": true,
+       "state": null
+      },
+      "mounts": []
+     },
+     {
+      "children": [],
+      "id": "r2",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": null
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": null
+    },
+    "mounts": []
+   },
+   "name": "stop_fails_in_router",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "r2:start",
+     "request",
+     "r2:stop",
+     "r1:stop",
+     "app:stop"
+    ],
+    "shutdown": "r1:stop",
+    "startup": null,
+    "state": {},
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": null
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": true,
+     "state": null
+    },
+    "mounts": []
+   },
+   "name": "stop_fails_in_app",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "request",
+     "r1:stop",
+     "app:stop"
+    ],
+    "shutdown": "app:stop",
+    "startup": null,
+    "state": {},
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "r": 1
+       }
+      },
+      "mounts": []
+     },
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "r": 1
+       }
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "a": 1
+     }
+    },
+    "mounts": []
+   },
+   "name": "same_router_twice",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "r1:start",
+     "request",
+     "r1:stop",
+     "r1:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "a": 1,
+     "r": 1
+    },
+    "sub_state": null
+   }
+  },
+  {
+   "app": {
+    "children": [],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "app": 1
+     }
+    },
+    "mounts": [
+     {
+      "app": {
+       "children": [],
+       "id": "sub",
+       "ls": {
+        "fail_start": false,
+        "fail_stop": false,
+        "state": {
+         "sub": 1
+        }
+       },
+       "mounts": []
+      },
+      "path": "/sub"
+     }
+    ]
+   },
+   "name": "sub_application_not_started",
+   "result": {
+    "events": [
+     "app:start",
+     "request",
+     "request",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "app": 1
+    },
+    "sub_state": {
+     "app": 1
+    }
+   }
+  },
+  {
+   "app": {
+    "children": [],
+    "id": "app",
+    "ls": null,
+    "mounts": [
+     {
+      "app": {
+       "children": [],
+       "id": "sub",
+       "ls": {
+        "fail_start": false,
+        "fail_stop": false,
+        "state": {
+         "sub": 1
+        }
+       },
+       "mounts": []
+      },
+      "path": "/sub"
+     }
+    ]
+   },
+   "name": "sub_application_parent_without_lifespan",
+   "result": {
+    "events": [
+     "request",
+     "request"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {},
+    "sub_state": {}
+   }
+  },
+  {
+   "app": {
+    "children": [
+     {
+      "children": [],
+      "id": "r1",
+      "ls": {
+       "fail_start": false,
+       "fail_stop": false,
+       "state": {
+        "r": 1
+       }
+      },
+      "mounts": []
+     }
+    ],
+    "id": "app",
+    "ls": {
+     "fail_start": false,
+     "fail_stop": false,
+     "state": {
+      "app": 1
+     }
+    },
+    "mounts": [
+     {
+      "app": {
+       "children": [
+        {
+         "children": [],
+         "id": "sr",
+         "ls": {
+          "fail_start": false,
+          "fail_stop": false,
+          "state": {
+           "sr": 1
+          }
+         },
+         "mounts": []
+        }
+       ],
+       "id": "sub",
+       "ls": {
+        "fail_start": false,
+        "fail_stop": false,
+        "state": null
+       },
+       "mounts": []
+      },
+      "path": "/sub"
+     }
+    ]
+   },
+   "name": "sub_application_with_router",
+   "result": {
+    "events": [
+     "app:start",
+     "r1:start",
+     "request",
+     "request",
+     "r1:stop",
+     "app:stop"
+    ],
+    "shutdown": null,
+    "startup": null,
+    "state": {
+     "app": 1,
+     "r": 1
+    },
+    "sub_state": {
+     "app": 1,
+     "r": 1
+    }
+   }
+  }
+ ]
+}

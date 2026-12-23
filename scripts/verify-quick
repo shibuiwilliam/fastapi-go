@@ -135,7 +135,7 @@ while IFS= read -r d; do
 	out="$(go vet "$pkg" 2>&1)" || fail "$d" "go vet" "$out"
 
 	if printf '%s\n' "$gofiles" | grep -qv '_test\.go$'; then
-		out="$(go build "$pkg" 2>&1)" || fail "$d" "go build" "$out"
+		out="$(go build -o /dev/null "$pkg" 2>&1)" || fail "$d" "go build" "$out"
 	fi
 
 	# shellcheck disable=SC2086

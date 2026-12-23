@@ -32,7 +32,7 @@ core GenerateUniqueID Name Summary OperationID ParallelDependencies StrictConten
 core ResponseClass ResponseDescription ResponseModel ResponseModelInclude ResponseModelExclude
 core ResponseModelExcludeUnset ResponseModelExcludeDefaults ResponseModelExcludeNone
 # Lifespan, middleware and encoding.
-core LifespanFunc ShutdownFunc Middleware HTTPMiddleware CallNext JSONableEncoder Opt Some Null FieldsSet ApplyPatch ApplyPatchFrom
+core LifespanFunc ShutdownFunc LifespanOption Middleware HTTPMiddleware CallNext JSONableEncoder Opt Some Null FieldsSet ApplyPatch ApplyPatchFrom
 # Union types (pydantic: Union[A, B], docs/design/union.md).
 schema Union2 Union3 Union4 Union5 Union6 Union7 Union8
 

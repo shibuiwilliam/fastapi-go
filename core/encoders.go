@@ -30,7 +30,8 @@ type Opt[T any] = schema.Opt[T]
 // Some returns an Opt that is set to the value v (schema.Some).
 func Some[T any](v T) Opt[T] { return schema.Some(v) }
 
-// Null returns an Opt that is set to null (schema.Null).
+// Null returns an Opt that is set to null (schema.Null). T cannot be inferred
+// from the arguments: write Null[string]().
 func Null[T any]() Opt[T] { return schema.Null[T]() }
 
 // FieldsSet returns the external names of the Opt members of the struct v that
@@ -42,8 +43,15 @@ func FieldsSet(v any) []string { return schema.FieldsSet(v) }
 // (pydantic: stored.model_copy(update=item.model_dump(exclude_unset=True)), the
 // PATCH of the FastAPI "Body - Updates" tutorial; see schema.Patch). It is not
 // named Patch, which registers a PATCH route.
+//
+// The copy is shallow: dst shares the slices, maps and pointers of src, so a
+// value that is patched in must not be changed afterwards by its other owner.
+// ApplyPatch writes dst without a lock; when dst is shared between requests (a
+// stored item), the caller holds a lock around the read, the patch and the write
+// back, as examples/body-updates does.
 func ApplyPatch[T any](dst *T, src T) { schema.Patch(dst, src) }
 
 // ApplyPatchFrom is ApplyPatch for a destination of another type: members are
-// matched by name, null clears a pointer or a value (see schema.PatchFrom).
+// matched by name, null clears a pointer or a value (see schema.PatchFrom). The
+// same sharing and locking rules apply.
 func ApplyPatchFrom(dst, src any) error { return schema.PatchFrom(dst, src) }

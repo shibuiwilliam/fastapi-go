@@ -75,7 +75,7 @@ func appendDocsValue(dst []byte, v any, depth int) ([]byte, error) {
 		}
 		return x.Append(dst, 10), nil
 	case json.Number:
-		if _, err := strconv.ParseFloat(string(x), 64); err != nil {
+		if !validJSONNumber(string(x)) {
 			return dst, fmt.Errorf("invalid number %q", string(x))
 		}
 		return append(dst, x...), nil
@@ -161,6 +161,20 @@ func appendDocsValue(dst []byte, v any, depth int) ([]byte, error) {
 		return dst, err
 	}
 	return appendDocsValue(dst, tree, depth+1)
+}
+
+// validJSONNumber reports whether s is exactly one number of the JSON grammar. (The Go
+// parser of floats also accepts "Inf", "nan", "infinity" and hexadecimal floats, which
+// would be written into the page as something that is not a number.)
+func validJSONNumber(s string) bool {
+	if s == "" {
+		return false
+	}
+	first, last := s[0], s[len(s)-1]
+	if first != '-' && (first < '0' || first > '9') || last < '0' || last > '9' {
+		return false
+	}
+	return json.Valid([]byte(s))
 }
 
 func appendDocsList(dst []byte, n int, at func(int) any, depth int) ([]byte, error) {

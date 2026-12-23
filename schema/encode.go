@@ -623,6 +623,12 @@ func (e *encoder) appendStruct(st *encState, dst []byte, v reflect.Value, inc, e
 		if st.excludeUnset && f.enc.op == opOpt && f.enc.isUnset(fv) {
 			continue
 		}
+		if f.def == defValue && f.enc.op == opOpt && f.enc.isPlainUnset(fv) {
+			// pydantic: a member that was not given has its default, which a Go
+			// value built by hand does not hold: Item{Name: Some("x")} dumps the
+			// tax and tags of Item(name="x")
+			fv = f.defVal
+		}
 		if st.excludeNone && f.enc.isNull(fv) {
 			continue
 		}
@@ -694,6 +700,12 @@ func (e *encoder) isUnset(v reflect.Value) bool {
 	}
 	st := a.optStateOf()
 	return st == optUnset || st == optDefault
+}
+
+// isPlainUnset reports whether the Opt is unset and holds no default.
+func (e *encoder) isPlainUnset(v reflect.Value) bool {
+	a, ok := optAccess(v)
+	return ok && a.optStateOf() == optUnset
 }
 
 func isEmptyValue(v reflect.Value) bool {

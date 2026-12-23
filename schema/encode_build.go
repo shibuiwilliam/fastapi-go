@@ -155,6 +155,10 @@ func opFor(t *Type) (encOp, error) {
 		return opOpt, nil
 	case KindEnum:
 		return opByGoKind(gt)
+	case KindUnion:
+		// Until P1-20 a union must not take the MarshalJSON hook below: that path
+		// ignores the schema's rules (field names, include / exclude). Say so.
+		return 0, fmt.Errorf("schema: cannot serialize %v: %w", gt, errUnionEncode)
 	}
 	if t.Hooks.JSONMarshal {
 		return opJSON, nil

@@ -84,8 +84,11 @@ type IncludeOption interface sealed
 func IterJSON[T any](ctx context.Context, ws *WebSocket) iter.Seq2[T, error]
 func JSONableEncoder(v any, opts ...schema.DumpOption) (any, error)
 func License(l openapi.License) AppOption
-func Lifespan(fn LifespanFunc) AppOption
+func Lifespan(fn LifespanFunc) LifespanOption
 type LifespanFunc func(ctx context.Context, app *App) (datastructures.State, ShutdownFunc, error)
+type LifespanOption interface
+iembed LifespanOption AppOption
+iembed LifespanOption RouterOption
 func MaxBodySize(n int64) Option
 func MaxFormFields(n int) Option
 func MaxFormFiles(n int) Option

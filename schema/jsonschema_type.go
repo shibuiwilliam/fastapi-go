@@ -678,7 +678,7 @@ func (g *SchemaGenerator) structSchema(t *Type, mode Mode) (*Object, error) {
 // (_named_required_fields_schema).
 func (g *SchemaGenerator) fieldSchema(f *Field, mode Mode, byName bool) (*Object, error) {
 	ft := f.Type
-	if !f.Nullable() {
+	if f.optRejectsNull() {
 		ft = ft.Elem // an Opt with a default that is not null is documented as T
 	}
 	s, err := g.typeSchema(ft, mode)
@@ -776,6 +776,9 @@ func (g *SchemaGenerator) fieldDefault(f *Field) (any, bool, error) {
 			return nil, true, nil
 		}
 		return nil, false, nil
+	}
+	if isNullDefault(f) {
+		return nil, true, nil
 	}
 	text := *f.Meta.Default
 	// A float field written `default:"1"` has the int 1 as its default in Python

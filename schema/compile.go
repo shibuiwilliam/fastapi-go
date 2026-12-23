@@ -88,6 +88,14 @@ func Compile(t reflect.Type) (*Type, error) { return CompileWith(t, SourceBody) 
 // so the same struct compiled for a body and for a header model gives two
 // nodes.
 func CompileWith(t reflect.Type, src Source) (*Type, error) {
+	return compileWith(t, src, true)
+}
+
+// compileWith is CompileWith. checkRoot says that a union at the root of t (behind
+// pointers, Opt, slices, arrays and maps) is used without a discriminator tag and
+// so has its members' marks checked; CompileField turns it off for a field that
+// has a discriminator tag.
+func compileWith(t reflect.Type, src Source, checkRoot bool) (*Type, error) {
 	if t == nil {
 		return nil, errors.New("schema: Compile called with a nil type")
 	}
@@ -116,6 +124,9 @@ func CompileWith(t reflect.Type, src Source) (*Type, error) {
 	}
 	c := &compiler{local: map[srcKey]*Type{}}
 	root := c.compileRoot(t, src)
+	if checkRoot && root != nil && src == SourceBody {
+		c.late = append(c.late, func() { c.checkUnionUses(site{typ: t}, root, false, 0) })
+	}
 	for _, f := range c.deferred { // constraint application needs complete nodes
 		f()
 	}
@@ -125,7 +136,11 @@ func CompileWith(t reflect.Type, src Source) (*Type, error) {
 	if err := errors.Join(c.errs...); err != nil {
 		return nil, err
 	}
+	bad := c.marksBad()
 	for k, n := range c.local {
+		if bad[n] {
+			continue // a union with invalid marks is only valid under a discriminator tag; see marksBad
+		}
 		if k.src == SourceBody {
 			compiled.Store(k.t, n)
 		} else {
@@ -151,6 +166,8 @@ type compiler struct {
 	// late runs after deferred: the union checks read the members' fields, whose
 	// constraint tags (the Literal of a discriminator) deferred applies.
 	late []func()
+	// hasUnion: a union node was created, so marksBad has something to look at.
+	hasUnion bool
 }
 
 func (c *compiler) errorf(s site, format string, args ...any) {
@@ -327,6 +344,16 @@ func (c *compiler) fail(t reflect.Type) *Type {
 	return nil
 }
 
+// mayHoldUnion reports whether a node of kind k can lead to a union without
+// passing through a struct (the kinds checkUnionUses looks through).
+func mayHoldUnion(k Kind) bool {
+	switch k {
+	case KindInvalid, KindPtr, KindOpt, KindSlice, KindArray, KindMap, KindUnion:
+		return true
+	}
+	return false
+}
+
 func scalarKey(k Kind) bool {
 	switch k {
 	case KindBool, KindInt, KindUint, KindFloat, KindString, KindEnum, KindUUID, KindText,
@@ -490,18 +517,28 @@ func (c *compiler) compileStruct(n *Type, t reflect.Type, src Source) {
 			Name: pf.Alias, GoName: pf.GoName, Index: pf.Index, Type: ft,
 			Required: pf.Required, Meta: pf.Tags.Meta, JSON: pf.Tags.JSON,
 		}
-		if ut := pf.Tags.Union; ut.Discriminator != nil && *ut.Discriminator == "" {
+		ut := pf.Tags.Union
+		switch {
+		case ut.Discriminator != nil && *ut.Discriminator == "":
 			// the mark `discriminator:""`: this field tags a union member
 			marks++
 			if marks > 1 {
 				c.errorf(s, `more than one field of %v carries the discriminator mark (discriminator:""); a member has one tag field`, t)
 			}
 			f.DiscriminatorMark = c.checkMark(s, pf)
-		} else if ut.Discriminator != nil || ut.Mode != "" {
+		case ut.Discriminator != nil || ut.Mode != "" || mayHoldUnion(ft.Kind):
+			// A union found through this field: apply its tags, then check the
+			// members' discriminator marks unless a discriminator tag replaces them.
+			// Both need the complete nodes.
 			c.late = append(c.late, func() {
-				if d := c.applyUnionTags(s, f.Type, &ut, 0); d != nil {
+				if ut.Discriminator != nil || ut.Mode != "" {
+					d := c.applyUnionTags(s, f.Type, &ut, 0)
+					if d == nil {
+						return
+					}
 					f.Type = d
 				}
+				c.checkUnionUses(s, f.Type, ut.Discriminator != nil, 0)
 			})
 		}
 		n.byName[f.Name] = len(n.Fields)

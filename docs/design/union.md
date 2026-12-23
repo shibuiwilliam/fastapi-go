@@ -307,7 +307,7 @@ if t.Kind() == reflect.Struct && t.Implements(typeUnionValue) {
 | 8 | 判別子: メンバーが struct でない | `<型> is not a valid discriminated union variant` | `TypeError: The core schema type ... is not a valid discriminated union variant` |
 | 9 | 判別子: メンバーに外部名 `name` のフィールドが無い、または `enum` タグが無い、または string / 整数以外の型 | `<型> needs field 'name' to be of type Literal (an enum tag)` | `PydanticUserError: ... needs field ... to be of type Literal`（code `discriminator-needs-literal`） |
 | 10 | 判別子: 同じ tag 値が 2 つのメンバーに | `Value 'cat' for discriminator 'pet_type' mapped to multiple choices` | 同文の `TypeError` |
-| 11 | メンバー側の印が一部のメンバーにしか無い、または名前が食い違う | 判別子の印の不整合（`discriminator:"-"` で smart にできる） | —（Go の拡張） |
+| 11 | メンバー側の印が一部のメンバーにしか無い、または名前が食い違う | 判別子の印の不整合（`discriminator:"-"` で smart にできる）。**使用箇所に判別子タグ（名前か `-`）があれば検査しない**（§3.3 の規則 1・2）。タグなしの使用（ルート、リスト・map の要素、ポインタ、`Out`）で検査する | —（Go の拡張） |
 | 12 | `discriminator` と `union_mode` の併用 | 併用できない | — |
 | 13 | `discriminator` / `union_mode` を union でない型に付けた（`*` / `Opt` を透過した後） | union でない。リストの要素にはメンバー側の印を使う | `list` に付けると `TypeError`（要素の union に付けるよう促す） |
 
@@ -317,7 +317,7 @@ if t.Kind() == reflect.Struct && t.Implements(typeUnionValue) {
 ### 4.4 パラメータのコンパイル（`CompileField`）との関係
 
 - `query:"q"`、`path:"x"`、`header:"x"`、`cookie:"x"`、`form:"x"` の union は、ソースの文字列を入力としてデコーダの union 経路で変換する（§5.7）。
-- `query:""` / `header:""` / `cookie:""`（param model）の union は `Build()` エラー（FastAPI の `_get_model_type` は「モデル 1 つ + None」しか扱わない）。
+- `query:""` / `header:""` / `cookie:""` に union を付けても param model にはならない（`reflectx` の `IsUnion` フックで除外する）。タグの名前を省いた通常のパラメータ（フィールド名から導出した名前）として扱い、スカラーのフィールドと一貫させる。FastAPI の `_get_model_type` は「モデル 1 つ + None」しか扱わないが、Go では param model の判定が型ベースなので union は対象外にするだけでよい。`form:""` の union（モデルの union）は P2-17（§8.2）。
 - `form:""` の union（モデルの union）は FastAPI 0.168 の「form の union モデル」で、P2-17 で扱う（§8.2）。
 - `body:""` の union は body 全体が union になる（FastAPI: `item: Union[A, B]`）。
 
@@ -780,3 +780,7 @@ OpenAPI:
 - **候補数の検査**: `UnionN` の型引数は最大 8 個なので 9 個以上は型の上では作れない。検査（`checkUnionMembers`）は個数も見るので、将来の宣言方法（案 D）でも同じ関数を使える。
 - **`UnmarshalJSON`**: JSON を `ParseJSON` で値の木にし、正準ノードのデコーダ（smart / メンバー側の印）で検証する。`null` は何もしない（`json.Unmarshaler` の慣習）。デコーダ（P1-19）が入るまでは、union を含む型の `(*Type).Decoder()` は `errUnionDecode`（「P1-19 で実装」）を返し、`UnmarshalJSON` も同じエラーになる（黙って誤った候補を選ばない）。`MarshalJSON` は保持値を `internal/jsonx` で直列化する（空は `null`）。シリアライザ（P1-20）が入るまでは、`encoding/json` と同じ経路を通る。
 - **`compiler.valid` の修正（既存の不具合）**: 要素の型が未対応で壊れたノードを `c.local` に残していたため、同じ型を 2 回参照すると要素が nil のノードを掴んでいた。壊れたノードを捨てるようにした（union の fuzz で見つかった）。
+- **メンバー側の印の検査は使用箇所で行う（レビュー指摘の修正）**: 正準ノードは印が整合していれば `Discriminator` を持つが、不整合は正準ノードのエラーにしない。使用箇所（struct のフィールド、`Compile` のルート、`CompileField`）が、判別子タグ（名前か `-`）なしで union を使うとき（`*` / `Opt` を透過し、スライス・配列・map の要素の union も含む）だけ、`checkUnionUses` が印の不整合を報告する。フィールドの `discriminator:"name"` / `"-"` は、直接のメンバーの印を無視する（`Union2[Cat, []Cat]` に `-`、`Union2[Cat, Dog]`（Dog に印なし）に `discriminator:"kind"` は通る）。不整合な印の union とそこへ至るポインタ・スライス・map のノードは**グローバルのキャッシュに入れない**ので、`Compile` を何度呼んでも（フィールドのタグで救われた後でも）ルートの使用ではエラーになる。型の初回コンパイル順序への依存もない（再帰型を含む）。
+- **未実装の経路の明示エラー**: union を含む型は、デコーダ（`Decoder()`）が `errUnionDecode`（P1-19）、シリアライザ（`opFor`）が `errUnionEncode`（P1-20。`MarshalJSON` フック経由で別の規則の出力になるのを防ぐ。`UnionN.MarshalJSON` 自体は使える）、文字列の変換（`SetFromString`。`convertString`）が `value_error`（P1-19/P2-17）を返す。パラメータ解析（`internal/params` の `shapeOf`）は union を complex 形にして query / path / header / cookie / form を Build エラーにする（P2-17 でシェイプを実装する。body は影響しない）。
+- **`UnionN` は比較できない**: 先頭に空白フィールド `_ [0]func()` を置き、`==` と map のキーをコンパイルエラーにする。スライスやマップを保持した union の `==` が実行時 panic になるのを避ける（ゼロサイズの先頭フィールドなのでサイズは増えない）。`isUnionShape` はこの 3 フィールドで定義型を検出する。暫定の決定（Q-11 の API 確認の一部）。
+- **生成の順序**: ルートのファサード（`app.go`）は `schema.UnionN` の godoc を複製するので、`schema/union_gen.go`（`go generate ./schema`）を先に、ルート（`go generate .`、facadegen）を後に実行する。`go generate ./...` はルートを先に処理するので、`gen_union.go` を変えたときは 2 回実行する（2 回目は差分なし）。Makefile の `generate` は現状 `go generate ./...` のみ（順序の修正はオーケストレータ）。

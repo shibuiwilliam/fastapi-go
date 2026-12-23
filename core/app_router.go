@@ -63,11 +63,13 @@ func (a *App) routeItems() ([]dispatchItem, error) {
 		if rr, _ := v.entry.resolveAs(v.mode, v.prefix, v.parent); rr != nil {
 			it, ierr := a.itemOf(rr)
 			err = errors.Join(err, ierr)
+			a.limitItem(&it, itemLimit(v, rr))
 			items = append(items, it)
 		}
 	}, mount: func(mv mountVisit) {
 		it, merr := a.mountItem(mv)
 		err = errors.Join(err, merr)
+		a.limitItem(&it, mountLimit(mv))
 		items = append(items, it)
 	}}
 	// The docs routes (FastAPI.setup) come first.

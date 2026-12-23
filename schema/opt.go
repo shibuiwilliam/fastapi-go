@@ -18,6 +18,18 @@ import (
 // default (Get returns it) but is not set (IsSet is false), as in pydantic where
 // a default is not part of model_fields_set. schema.ExcludeUnset leaves it out,
 // schema.FieldsSet does not list it and schema.Patch does not copy it.
+//
+// A member with a non-null `default` tag is T, not T | None (pydantic: `tax: float
+// = 10.5`): the input cannot give it null (unless T itself takes null, as any and
+// *T do), and when the member is unset the serializer writes the default, so a
+// value built by hand (Item{Name: Some("x")}) dumps like pydantic's Item(name="x").
+// default:"null" on an Opt (or a pointer) is null, `x: T | None = None`.
+//
+// Pitfalls of the defaulted state: IsSet is false but Get returns the default
+// with ok == true, and IsZero is false. A defaulted Opt[float64] is not == (or
+// reflect.DeepEqual) to Some(10.5), since the states differ. A defaulted value
+// that goes through encoding/json and back is set (JSON cannot tell). Compare
+// with Get, not with ==.
 type Opt[T any] struct {
 	value T
 	state optState

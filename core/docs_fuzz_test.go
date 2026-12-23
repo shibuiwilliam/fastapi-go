@@ -73,7 +73,10 @@ func jsonSame(a, b any) bool {
 	if aok && bok {
 		af, e1 := an.Float64()
 		bf, e2 := bn.Float64()
-		return e1 == nil && e2 == nil && af == bf
+		if e1 != nil || e2 != nil { // out of range for float64 (1e400): the text must be the same
+			return an == bn
+		}
+		return af == bf
 	}
 	return reflect.DeepEqual(a, b) || deepNumbers(a, b)
 }

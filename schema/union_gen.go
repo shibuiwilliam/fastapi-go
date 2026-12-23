@@ -7,10 +7,13 @@ import "reflect"
 // Union2 holds exactly one value of A or B (pydantic: Union[A, B]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get2; write it with Set1 ... Set2, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 and Get2; write it with Set1 and Set2, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
@@ -21,8 +24,9 @@ import "reflect"
 //
 // See docs/design/union.md.
 type Union2[A, B any] struct {
-	v any   // the member value (boxed)
-	i uint8 // 0: empty, 1: A, 2: B ...
+	_ [0]func() // not comparable: == on a union would panic when a member is a slice or map
+	v any       // the member value (boxed)
+	i uint8     // 0: empty, 1: A, 2: B ...
 }
 
 // Value returns the held member value, or nil when the union is empty. Use it
@@ -96,22 +100,26 @@ func (u *Union2[A, B]) unionSet(i int, v any) {
 // Union3 holds exactly one value of A, B or C (pydantic: Union[A, B, C]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get3; write it with Set1 ... Set3, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get3; write it with Set1 ... Set3, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union3 or Opt[Union3] instead. Name a union with a type alias
-// (type Pet = schema.Union3[Cat, Dog]); a defined type (type Pet schema.Union3[...])
+// (type Pet = schema.Union3[Cat, Dog, Bird]); a defined type (type Pet schema.Union3[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
 // See docs/design/union.md.
 type Union3[A, B, C any] struct {
-	v any   // the member value (boxed)
-	i uint8 // 0: empty, 1: A, 2: B ...
+	_ [0]func() // not comparable: == on a union would panic when a member is a slice or map
+	v any       // the member value (boxed)
+	i uint8     // 0: empty, 1: A, 2: B ...
 }
 
 // Value returns the held member value, or nil when the union is empty. Use it
@@ -200,22 +208,26 @@ func (u *Union3[A, B, C]) unionSet(i int, v any) {
 // Union4 holds exactly one value of A, B, C or D (pydantic: Union[A, B, C, D]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get4; write it with Set1 ... Set4, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get4; write it with Set1 ... Set4, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union4 or Opt[Union4] instead. Name a union with a type alias
-// (type Pet = schema.Union4[Cat, Dog]); a defined type (type Pet schema.Union4[...])
+// (type Pet = schema.Union4[Cat, Dog, Bird, Fish]); a defined type (type Pet schema.Union4[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
 // See docs/design/union.md.
 type Union4[A, B, C, D any] struct {
-	v any   // the member value (boxed)
-	i uint8 // 0: empty, 1: A, 2: B ...
+	_ [0]func() // not comparable: == on a union would panic when a member is a slice or map
+	v any       // the member value (boxed)
+	i uint8     // 0: empty, 1: A, 2: B ...
 }
 
 // Value returns the held member value, or nil when the union is empty. Use it
@@ -319,22 +331,26 @@ func (u *Union4[A, B, C, D]) unionSet(i int, v any) {
 // Union5 holds exactly one value of A, B, C, D or E (pydantic: Union[A, B, C, D, E]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get5; write it with Set1 ... Set5, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get5; write it with Set1 ... Set5, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union5 or Opt[Union5] instead. Name a union with a type alias
-// (type Pet = schema.Union5[Cat, Dog]); a defined type (type Pet schema.Union5[...])
+// (type Pet = schema.Union5[Cat, Dog, Bird, Fish, Frog]); a defined type (type Pet schema.Union5[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
 // See docs/design/union.md.
 type Union5[A, B, C, D, E any] struct {
-	v any   // the member value (boxed)
-	i uint8 // 0: empty, 1: A, 2: B ...
+	_ [0]func() // not comparable: == on a union would panic when a member is a slice or map
+	v any       // the member value (boxed)
+	i uint8     // 0: empty, 1: A, 2: B ...
 }
 
 // Value returns the held member value, or nil when the union is empty. Use it
@@ -453,22 +469,26 @@ func (u *Union5[A, B, C, D, E]) unionSet(i int, v any) {
 // Union6 holds exactly one value of A, B, C, D, E or F (pydantic: Union[A, B, C, D, E, F]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get6; write it with Set1 ... Set6, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get6; write it with Set1 ... Set6, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union6 or Opt[Union6] instead. Name a union with a type alias
-// (type Pet = schema.Union6[Cat, Dog]); a defined type (type Pet schema.Union6[...])
+// (type Pet = schema.Union6[Cat, Dog, Bird, Fish, Frog, Horse]); a defined type (type Pet schema.Union6[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
 // See docs/design/union.md.
 type Union6[A, B, C, D, E, F any] struct {
-	v any   // the member value (boxed)
-	i uint8 // 0: empty, 1: A, 2: B ...
+	_ [0]func() // not comparable: == on a union would panic when a member is a slice or map
+	v any       // the member value (boxed)
+	i uint8     // 0: empty, 1: A, 2: B ...
 }
 
 // Value returns the held member value, or nil when the union is empty. Use it
@@ -604,22 +624,26 @@ func (u *Union6[A, B, C, D, E, F]) unionSet(i int, v any) {
 // Union7 holds exactly one value of A, B, C, D, E, F or G (pydantic: Union[A, B, C, D, E, F, G]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get7; write it with Set1 ... Set7, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get7; write it with Set1 ... Set7, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union7 or Opt[Union7] instead. Name a union with a type alias
-// (type Pet = schema.Union7[Cat, Dog]); a defined type (type Pet schema.Union7[...])
+// (type Pet = schema.Union7[Cat, Dog, Bird, Fish, Frog, Horse, Mouse]); a defined type (type Pet schema.Union7[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
 // See docs/design/union.md.
 type Union7[A, B, C, D, E, F, G any] struct {
-	v any   // the member value (boxed)
-	i uint8 // 0: empty, 1: A, 2: B ...
+	_ [0]func() // not comparable: == on a union would panic when a member is a slice or map
+	v any       // the member value (boxed)
+	i uint8     // 0: empty, 1: A, 2: B ...
 }
 
 // Value returns the held member value, or nil when the union is empty. Use it
@@ -770,22 +794,26 @@ func (u *Union7[A, B, C, D, E, F, G]) unionSet(i int, v any) {
 // Union8 holds exactly one value of A, B, C, D, E, F, G or H (pydantic: Union[A, B, C, D, E, F, G, H]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get8; write it with Set1 ... Set8, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get8; write it with Set1 ... Set8, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union8 or Opt[Union8] instead. Name a union with a type alias
-// (type Pet = schema.Union8[Cat, Dog]); a defined type (type Pet schema.Union8[...])
+// (type Pet = schema.Union8[Cat, Dog, Bird, Fish, Frog, Horse, Mouse, Snake]); a defined type (type Pet schema.Union8[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
 // See docs/design/union.md.
 type Union8[A, B, C, D, E, F, G, H any] struct {
-	v any   // the member value (boxed)
-	i uint8 // 0: empty, 1: A, 2: B ...
+	_ [0]func() // not comparable: == on a union would panic when a member is a slice or map
+	v any       // the member value (boxed)
+	i uint8     // 0: empty, 1: A, 2: B ...
 }
 
 // Value returns the held member value, or nil when the union is empty. Use it

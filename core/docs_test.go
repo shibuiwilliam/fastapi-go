@@ -6,12 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
@@ -579,5 +581,335 @@ func TestOpenAPIEndpointAllocs(t *testing.T) {
 	})
 	if n > 12 {
 		t.Errorf("serveOpenAPI allocates %v times per call, want a few", n)
+	}
+}
+
+// ---- GenerateOpenAPI hands out a document that nothing else holds ------------------------
+
+type gaModel struct {
+	Name string   `json:"name" examples:"[\"a\",\"b\"]"`
+	Tags []string `json:"tags" default:"[\"x\"]"`
+	Opts struct {
+		K string `json:"k" default:"v"`
+	} `json:"opts"`
+}
+
+func gaApp() *App {
+	ex := openapi.NewMap[*openapi.Example](1)
+	ex.Set("one", &openapi.Example{Summary: "s", Value: map[string]any{"name": "Foo", "list": []any{1, 2}}})
+	extra := map[string]any{"x-nested": map[string]any{"list": []any{"a", map[string]any{"b": 1}}}}
+	a := New(
+		Contact(openapi.Contact{Name: "n", URL: "https://example.com"}),
+		License(openapi.License{Name: "MIT"}),
+		Servers(openapi.Server{URL: "https://x.example", Description: "d"}),
+		OpenAPITags(openapi.Tag{Name: "t", Description: "td"}),
+		OpenAPIExternalDocs(openapi.ExternalDocumentation{URL: "https://docs.example"}),
+	)
+	Post(a, "/items/{id}", func(context.Context, struct {
+		ID   int     `path:"id"`
+		Q    *string `query:"q"`
+		Body gaModel `body:""`
+	}) (gaModel, error) {
+		return gaModel{}, nil
+	}, Name("put_item"), Tags("t"),
+		ParameterExamples(openapi.InQuery, "q", ex), BodyExamples(ex), OpenAPIExtra(extra),
+		Responses(map[string]ResponseSpec{"404": {
+			Description: "nope",
+			Content:     map[string]any{"application/json": map[string]any{"example": map[string]any{"detail": []any{"x"}}}},
+			Extra:       map[string]any{"headers": map[string]any{"X-A": map[string]any{"schema": map[string]any{"type": "string"}}}},
+		}}))
+	return a
+}
+
+// refsOf collects the addresses of every pointer, map and slice that v holds, reading
+// unexported fields too.
+func refsOf(v reflect.Value, seen map[uintptr]bool) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		if v.IsNil() || seen[v.Pointer()] {
+			return
+		}
+		seen[v.Pointer()] = true
+		refsOf(v.Elem(), seen)
+	case reflect.Map:
+		if v.IsNil() || seen[v.Pointer()] {
+			return
+		}
+		seen[v.Pointer()] = true
+		for it := v.MapRange(); it.Next(); {
+			refsOf(it.Value(), seen)
+		}
+	case reflect.Slice:
+		if v.Len() == 0 {
+			return
+		}
+		p := v.Pointer()
+		if seen[p] {
+			return
+		}
+		seen[p] = true
+		for i := range v.Len() {
+			refsOf(v.Index(i), seen)
+		}
+	case reflect.Interface:
+		if !v.IsNil() {
+			refsOf(v.Elem(), seen)
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			refsOf(v.Field(i), seen)
+		}
+	case reflect.Array:
+		for i := range v.Len() {
+			refsOf(v.Index(i), seen)
+		}
+	}
+}
+
+// No pointer, map or slice of a generated document is held by another document or by the
+// application's definitions, so a caller that changes the document it got cannot damage
+// the next one.
+func TestGenerateOpenAPIIsIndependent(t *testing.T) {
+	t.Parallel()
+	a := gaApp()
+	d1, err := a.GenerateOpenAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d2, _ := a.GenerateOpenAPI()
+	d3, err := a.OpenAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s1, s2, s3 := map[uintptr]bool{}, map[uintptr]bool{}, map[uintptr]bool{}
+	refsOf(reflect.ValueOf(d1), s1)
+	refsOf(reflect.ValueOf(d2), s2)
+	refsOf(reflect.ValueOf(d3), s3)
+	if len(s1) < 50 {
+		t.Fatalf("the walk saw only %d references", len(s1))
+	}
+	for p := range s1 {
+		if s2[p] || s3[p] {
+			t.Errorf("reference %#x is shared between documents", p)
+		}
+	}
+	for p := range s2 {
+		if s3[p] {
+			t.Errorf("reference %#x is shared between documents", p)
+		}
+	}
+	// The application's own configuration is not reachable from the document.
+	cfg := map[uintptr]bool{}
+	refsOf(reflect.ValueOf(&a.cfg), cfg)
+	refsOf(reflect.ValueOf(a.router.snapshot()), cfg)
+	for p := range s1 {
+		if cfg[p] {
+			t.Errorf("reference %#x of the document is part of the application's definitions", p)
+		}
+	}
+}
+
+// Changing nested values of a generated document leaves the next one and the cached JSON
+// as they were.
+func TestGenerateOpenAPIMutationIsHarmless(t *testing.T) {
+	t.Parallel()
+	a := gaApp()
+	before, err := a.OpenAPIJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := a.GenerateOpenAPI()
+	d.Info.Title = "changed"
+	d.Info.Contact.Name = "changed"
+	d.Servers[0].URL = "changed"
+	d.Tags[0].Name = "changed"
+	d.ExternalDocs.URL = "changed"
+	mutateRaw(d.Paths)
+	mutateRaw(d.Components)
+	d.Paths.Set("/new", "x")
+	again, _ := a.GenerateOpenAPI()
+	if got, _ := again.AppendJSON(nil); string(got) != string(before) {
+		t.Errorf("the next document was changed:\n%s", firstDiffText(string(before), string(got)))
+	}
+	if got, _ := a.OpenAPIJSON(); string(got) != string(before) {
+		t.Errorf("the cached JSON was changed:\n%s", firstDiffText(string(before), string(got)))
+	}
+}
+
+// mutateRaw changes what it can reach: strings in lists and maps, in place.
+func mutateRaw(v any) {
+	switch x := v.(type) {
+	case *openapi.Map[any]:
+		for k, e := range x.All() {
+			if s, ok := e.(string); ok {
+				x.Set(k, s+"!")
+			} else {
+				mutateRaw(e)
+			}
+		}
+		x.Set("added", 1)
+	case []any:
+		for i, e := range x {
+			if s, ok := e.(string); ok {
+				x[i] = s + "!"
+			} else {
+				mutateRaw(e)
+			}
+		}
+	case map[string]any:
+		for k, e := range x {
+			if s, ok := e.(string); ok {
+				x[k] = s + "!"
+			} else {
+				mutateRaw(e)
+			}
+		}
+		x["added"] = 1
+	case *jsonx.Object:
+		for k, e := range x.All() {
+			if s, ok := e.(string); ok {
+				x.Set(k, s+"!")
+			} else {
+				mutateRaw(e)
+			}
+		}
+		x.Set("added", 1)
+	case *openapi.Components:
+		if x != nil {
+			mutateRaw(x.Schemas)
+		}
+	}
+}
+
+func firstDiffText(a, b string) string {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] != b[i] {
+			lo := max(i-40, 0)
+			return "want ..." + a[lo:min(i+60, len(a))] + "\n got ..." + b[lo:min(i+60, len(b))]
+		}
+	}
+	return "lengths differ"
+}
+
+// The recipe of FastAPI's extending-openapi page, written with a cache of its own (the
+// app.openapi_schema of the Python code) that is reset on every Build, is safe while
+// requests are served from the bytes of an older Build.
+func TestSetOpenAPIFuncRecipeIsRaceFree(t *testing.T) {
+	t.Parallel()
+	a := gaApp()
+	var mu sync.Mutex
+	var cached *openapi.Document
+	a.SetOpenAPIFunc(func(app *App) (*openapi.Document, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if cached != nil {
+			return cached, nil
+		}
+		doc, err := app.GenerateOpenAPI()
+		if err != nil {
+			return nil, err
+		}
+		doc.Info.Title = "Custom"
+		doc.Info.Extra = openapi.NewMap[any](1)
+		doc.Info.Extra.Set("x-logo", map[string]any{"url": "u"})
+		cached = doc
+		return doc, nil
+	})
+	var wg sync.WaitGroup
+	for i := range 6 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range 30 {
+				switch {
+				case i == 0 && j%5 == 0:
+					// A late registration: the next Build runs the function again, which
+					// hands out the cached document (the recipe) and its bytes are made again.
+					Get(a, "/late"+string(rune('a'+j%26))+string(rune('a'+j/26)), func(context.Context, oatNone) (any, error) { return nil, nil }, Name("late"+string(rune('a'+j%26))+string(rune('a'+j/26))))
+				case i%2 == 1:
+					if rec := docsGet(a, "/openapi.json", "/p", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"x-logo":{"url":"u"}`) {
+						t.Errorf("GET: %d", rec.Code)
+						return
+					}
+				default:
+					if b, err := a.OpenAPIJSON(); err != nil || !strings.Contains(string(b), `"title":"Custom"`) {
+						t.Errorf("OpenAPIJSON: %v", err)
+						return
+					}
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+// A client that makes up root paths (a mount "/{tenant}/api") cannot push out a root path
+// that is in use: the cache keeps the most recently used ones.
+func TestOpenAPIRootPathCacheIsLRU(t *testing.T) {
+	t.Parallel()
+	a := New()
+	if err := a.Build(); err != nil {
+		t.Fatal(err)
+	}
+	hot, err := a.openAPIForRootPath("/hot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 * maxRootPathVariants {
+		if _, err := a.openAPIForRootPath("/tenant" + strings.Repeat("x", i)); err != nil {
+			t.Fatal(err)
+		}
+		again, err := a.openAPIForRootPath("/hot")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if &again[0] != &hot[0] {
+			t.Fatalf("after %d other root paths the bytes of the root path in use were made again", i+1)
+		}
+	}
+	oa, _ := a.oaOf()
+	oa.mu.Lock()
+	n, m := len(oa.variants), oa.lru.Len()
+	oa.mu.Unlock()
+	if n != maxRootPathVariants || m != maxRootPathVariants {
+		t.Errorf("%d map entries and %d list entries, want %d", n, m, maxRootPathVariants)
+	}
+}
+
+// A json.Number is written only if it is a number of the JSON grammar; Go's float parser
+// also takes "Inf", "nan", "infinity" and hexadecimal floats.
+func TestDocsJSONNumbers(t *testing.T) {
+	t.Parallel()
+	for _, ok := range []string{"0", "-0", "12", "-1.5e+3", "1E5", "0.25"} {
+		if got, err := appendDocsJSON(nil, json.Number(ok)); err != nil || string(got) != ok {
+			t.Errorf("%q: %s %v", ok, got, err)
+		}
+	}
+	for _, bad := range []string{"", "Inf", "-Inf", "nan", "NaN", "infinity", "0x1p-2", "1 ", " 1", "+1", "01", "1.", ".5", "1e", "[1]", "1,2", "0b1", "1_0"} {
+		if got, err := appendDocsJSON(nil, json.Number(bad)); err == nil {
+			t.Errorf("%q was written as %s", bad, got)
+		}
+	}
+	// Reported as a Build error through the option.
+	if err := New(SwaggerUIParameters(map[string]any{"n": json.Number("Inf")})).Build(); err == nil || !strings.Contains(err.Error(), "invalid number") {
+		t.Errorf("Build() = %v", err)
+	}
+}
+
+// Invalid UTF-8 is replaced with U+FFFD on every path of the escapers.
+func TestDocsEscapeInvalidUTF8(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"/a\xffb":                  "/a\xef\xbf\xbdb",
+		"/a\xffb'":                 "/a\xef\xbf\xbdb\\u0027",
+		"\xc3(":                    "\xef\xbf\xbd(",
+		"ok \xc3\xa9 \xe2\x80\xa8": "ok \xc3\xa9 \\u2028",
+	} {
+		if got := jsStringEscape(in); got != want {
+			t.Errorf("jsStringEscape(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := htmlEscape("a\xff<"); got != "a\xef\xbf\xbd&lt;" {
+		t.Errorf("htmlEscape = %q", got)
 	}
 }

@@ -247,33 +247,100 @@ func TestUnionMarshalJSONError(t *testing.T) {
 	}
 }
 
-// TestUnionUnmarshalJSON checks the encoding/json path. It goes through the schema
-// decoder, which does not handle unions yet (P1-19): until then the call must fail
-// loudly instead of storing a guess.
+// TestUnionUnmarshalJSON pins the encoding/json path while the union decoder
+// (P1-19) does not exist: the call fails loudly and stores nothing, instead of
+// guessing a member.
+//
+// P1-19: replace this test with the round trip (`"x"` is the string member, `1`
+// the int member, `[]` an error), which is what the decoder will make true.
 func TestUnionUnmarshalJSON(t *testing.T) {
 	t.Parallel()
 	var u Union2[int, string]
 	err := json.Unmarshal([]byte(`"x"`), &u)
-	if err != nil && errors.Is(err, errUnionDecode) {
-		if !u.IsZero() {
-			t.Error("a failed Unmarshal stored a value")
+	if !errors.Is(err, errUnionDecode) {
+		t.Fatalf("Unmarshal error = %v, want errUnionDecode", err)
+	}
+	if !strings.Contains(err.Error(), "P1-19") {
+		t.Errorf("the error does not say where it is planned: %v", err)
+	}
+	if !u.IsZero() {
+		t.Error("a failed Unmarshal stored a value")
+	}
+	// A field of a struct goes through the same path.
+	var h struct {
+		U Union2[int, string] `json:"u"`
+	}
+	if err := json.Unmarshal([]byte(`{"u": 1}`), &h); !errors.Is(err, errUnionDecode) {
+		t.Errorf("Unmarshal of a struct with a union = %v, want errUnionDecode", err)
+	}
+}
+
+func TestUnionIsNotComparable(t *testing.T) {
+	t.Parallel()
+	// == on a union holding a slice or map would panic at run time, so the type is
+	// not comparable at all (a blank [0]func() field): the compiler rejects ==.
+	for _, typ := range []reflect.Type{
+		reflect.TypeFor[Union2[int, string]](), reflect.TypeFor[Union3[[]int, int, bool]](),
+		reflect.TypeFor[Union8[int, string, bool, float64, []int, map[string]int, uint8, int8]](),
+	} {
+		if typ.Comparable() {
+			t.Errorf("%v is comparable", typ)
 		}
-		t.Skip("the union decoder is not implemented yet (P1-19)")
 	}
-	if err != nil {
-		t.Fatal(err)
+	if reflect.TypeFor[struct{ U Union2[int, string] }]().Comparable() {
+		t.Error("a struct holding a union is comparable")
 	}
-	if s, ok := u.Get2(); !ok || s != "x" {
-		t.Errorf("Unmarshal(\"x\") = %#v", u.Value())
+}
+
+// The serializer of unions is P1-20: until then it fails with a clear error
+// rather than going through MarshalJSON (which ignores the schema's rules).
+// UnionN.MarshalJSON itself keeps working (TestUnionMarshalJSON).
+func TestSerializingAUnionIsNotImplemented(t *testing.T) {
+	t.Parallel()
+	type out struct {
+		U Union2[int, string] `json:"u"`
 	}
-	if err := json.Unmarshal([]byte(`1`), &u); err != nil {
-		t.Fatal(err)
+	var o out
+	o.U.Set1(1)
+	for name, v := range map[string]any{
+		"the union":     o.U,
+		"a struct":      o,
+		"a slice":       []Union2[int, string]{o.U},
+		"a pointer":     &o,
+		"a map":         map[string]Union2[int, string]{"k": o.U},
+		"an empty one":  Union2[int, string]{},
+		"an Opt member": struct{ O Opt[Union2[int, string]] }{Some(o.U)},
+	} {
+		b, err := AppendJSON(nil, v)
+		if !errors.Is(err, errUnionEncode) {
+			t.Errorf("%s: AppendJSON = %s, %v; want errUnionEncode", name, b, err)
+		} else if !strings.Contains(err.Error(), "P1-20") {
+			t.Errorf("%s: the error does not say where it is planned: %v", name, err)
+		}
 	}
-	if n, ok := u.Get1(); !ok || n != 1 {
-		t.Errorf("Unmarshal(1) = %#v", u.Value())
+	if b, err := json.Marshal(o); err != nil || string(b) != `{"u":1}` {
+		t.Errorf("encoding/json on a struct with a union = %s, %v", b, err)
 	}
-	if err := json.Unmarshal([]byte(`[]`), &u); err == nil {
-		t.Error("Unmarshal([]) succeeded for Union2[int, string]")
+}
+
+// A union filled from a single string (a query or header value) is reported
+// clearly; the parameter compiler rejects such a field at Build time (P2-17).
+func TestUnionFromStringIsNotImplemented(t *testing.T) {
+	t.Parallel()
+	ct := mustCompile(t, reflect.TypeFor[Union2[int, string]]())
+	dst := reflect.New(ct.GoType).Elem()
+	d := ct.SetFromString(dst, "1")
+	if d == nil || d.Type != "value_error" || !strings.Contains(d.Msg, "P2-17") {
+		t.Fatalf("SetFromString = %+v, want a value_error that names P2-17", d)
+	}
+	if !dst.Interface().(Union2[int, string]).IsZero() {
+		t.Error("a failed conversion stored a value")
+	}
+	for _, typ := range []reflect.Type{reflect.TypeFor[*Union2[int, string]](), reflect.TypeFor[Opt[Union2[int, string]]]()} {
+		n := mustCompile(t, typ)
+		if d := n.SetFromString(reflect.New(typ).Elem(), "1"); d == nil || !strings.Contains(d.Msg, "P2-17") {
+			t.Errorf("%v: SetFromString = %+v", typ, d)
+		}
 	}
 }
 

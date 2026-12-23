@@ -56,8 +56,9 @@ compat: ## Regenerate goldens with Python FastAPI (needs uv), then go test ./com
 	cd compat/python && uv run --frozen python -I gen.py
 	go test -race -count=1 ./compat/...
 
-generate: ## Regenerate generated sources (the root facade and tools/facadegen/surface.txt)
-	go generate ./...
+generate: ## Regenerate generated sources (schema's UnionN first, then the root facade and tools/facadegen/surface.txt)
+	go generate ./schema
+	go generate .
 
 facade-check: ## Fail if the root facade, the root file set or the API surface snapshot is stale
 	go run ./tools/facadegen -check

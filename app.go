@@ -393,8 +393,32 @@ func RedirectSlashes(enabled bool) AppOption {
 	return core.RedirectSlashes(enabled)
 }
 
-// Lifespan sets the app lifespan function (FastAPI: lifespan=).
-func Lifespan(fn LifespanFunc) AppOption {
+// Lifespan sets the lifespan of an App or of an APIRouter (FastAPI: lifespan= of
+// FastAPI() and of APIRouter()). The deprecated on_startup, on_shutdown and
+// on_event are not provided.
+//
+// The lifespans of the App and of the routers included in it (IncludeRouter,
+// also through other routers) run as one chain, as FastAPI merges them
+// (_merge_lifespan_context):
+//
+//   - Startup runs the App's lifespan first, then each included router's in
+//     the order of inclusion, depth first: a router, then the routers it
+//     includes, then the next sibling. Shutdown runs the shutdown parts in the
+//     reverse order. A shutdown part that fails does not stop the others.
+//   - The State values are merged into one; when a key is returned by several
+//     lifespans, the one that started first (the parent) wins.
+//   - If a lifespan fails at startup, the lifespans that already started are shut
+//     down in reverse order and Startup returns the startup error (joined with
+//     the errors of those shutdowns, if any).
+//   - A router included twice runs its lifespan twice, as in FastAPI.
+//
+// Differences from FastAPI, which merges when include_router is called: the
+// chain is read at Startup, so a router included into a child after the child was
+// included is part of it (inclusion is live, see IncludeRouter), and the shutdown
+// parts of the lifespans that started are always run, as with a Python lifespan
+// that wraps its yield in try/finally. The lifespan of an *App mounted with Mount
+// is not part of the chain (Starlette's Mount does not start it).
+func Lifespan(fn LifespanFunc) LifespanOption {
 	return core.Lifespan(fn)
 }
 
@@ -405,8 +429,19 @@ func Webhooks(r *APIRouter) AppOption {
 	return core.Webhooks(r)
 }
 
-// MaxBodySize limits the request body size in bytes (FastAPI: max_body_size=).
-// Exceeding it yields 413 {"detail":"Content Too Large"}.
+// MaxBodySize limits the request body size in bytes (FastAPI: max_body_size=). It is
+// accepted by New, NewRouter, IncludeRouter and the routes (AddRoute included); the
+// innermost one that is set wins, a mounted App inherits the one of its parent, and 0
+// allows only an empty body. Without it the size is not limited.
+//
+// The limit is the whole body, counted as it is read (all the files and fields of a
+// multipart form together) whatever Content-Length says. A read that goes over it fails
+// with an error that is an *http.MaxBytesError and an HTTPException(413), which the
+// exception layer answers with 413 {"detail":"Content Too Large"}; it works for
+// Request.BodyBytes, Stream, FormData and the body of the *http.Request. A declared
+// Content-Length above the limit is rejected before the body is read, and when the
+// response starts, whatever the handler wrote, it is replaced by the plain text
+// "Content Too Large" (413), as in FastAPI.
 func MaxBodySize(n int64) Option {
 	return core.MaxBodySize(n)
 }
@@ -583,18 +618,38 @@ func ResponseModelExcludeNone(enabled bool) RouteOption {
 	return core.ResponseModelExcludeNone(enabled)
 }
 
-// LifespanFunc is the app lifespan (FastAPI: lifespan= async context manager).
-// The startup part runs before the first request; the returned State is copied
-// (shallowly) into every request; the returned ShutdownFunc, if non-nil, runs at
-// shutdown. An error aborts startup (uvicorn exits with code 3).
+// LifespanFunc is a lifespan (FastAPI: the lifespan= async context manager of
+// FastAPI() and APIRouter()). The function is the part before the yield and runs
+// at Startup; the returned State is merged into the lifespan state that every
+// request receives as a shallow copy (Request.State, Starlette: request.state);
+// the returned ShutdownFunc, if non-nil, is the part after the yield and runs at
+// Shutdown. An error aborts startup (uvicorn exits with code 3); the
+// ShutdownFunc returned together with an error is not run, because that
+// lifespan did not start.
+//
+// The lifespans of an App and of the routers it includes form one chain (see
+// Lifespan). app is the App that is starting, as in FastAPI (a router's
+// lifespan receives the app too).
 type LifespanFunc = core.LifespanFunc
 
 // ShutdownFunc is the shutdown part of a LifespanFunc (the code after yield).
 type ShutdownFunc = core.ShutdownFunc
 
+// LifespanOption is the type of Lifespan: it is accepted by New and by
+// NewRouter.
+//
+// See [core.LifespanOption] for the methods.
+type LifespanOption = core.LifespanOption
+
 // Middleware is a standard net/http middleware. Any func(http.Handler)
 // http.Handler, including those of package middleware and third-party
 // libraries, can be passed to App.AddMiddleware.
+//
+// It corresponds to a Starlette middleware class (a pure ASGI middleware): it sees
+// the request before the app and the response as the app writes it. The panics of
+// the code below it pass through it, and the server-error layer outside of it answers
+// them with a 500; the exceptions the app handles are already responses when they reach
+// it (see App.AddMiddleware).
 type Middleware = core.Middleware
 
 // HTTPMiddleware adapts a function middleware (FastAPI: @app.middleware("http"),
@@ -609,6 +664,36 @@ type Middleware = core.Middleware
 //		res.Headers.Set("X-Process-Time", time.Since(start).String())
 //		return res, nil
 //	}))
+//
+// The behaviour of BaseHTTPMiddleware that matters:
+//
+//   - The function sees the response as the rest of the stack (the exception handlers
+//     included) wrote it, without waiting for the body: the response of next streams, and
+//     the body is produced as it is written to the client. The status, headers (Headers
+//     keeps repeated values, such as Set-Cookie) and Content can be changed. Returning
+//     another response instead answers the request with it; whatever the rest of the
+//     stack still writes is dropped, but it runs to its end.
+//   - The body is cached when the function reads it (Request.BodyBytes, Request.JSON,
+//     Request.FormData): the rest of the stack reads the same bytes. After
+//     Request.Stream has delivered the body, the rest of the stack sees an empty one.
+//   - The function is inside the server-error layer and outside the exception layer.
+//     An error that it returns, or an error of the rest of the stack that it returns
+//     unchanged, is not handled by the exception handlers of the app: it is raised to the
+//     server-error layer, which answers 500 (also for an *HTTPException, as in
+//     Starlette). Return a response (a JSONResponse with the status) to answer an
+//     error from a middleware.
+//   - A handler that returns without writing anything is a 200 with no body, as in
+//     net/http; Starlette's "RuntimeError: No response returned" is an ASGI-only
+//     failure. The rest of the stack is a net/http handler, so it can also stream, flush
+//     and write informational (1xx) responses, which are sent as they come.
+//   - The Background tasks of the response run after the whole stack, so after the
+//     function has returned.
+//   - WebSocket handshakes do not go through the function (Starlette: scope["type"] !=
+//     "http").
+//
+// The rest of the stack runs on the same goroutine of the request except for the
+// production of the body, which follows the rules of StreamingResponse. The function
+// must not call next from another goroutine.
 func HTTPMiddleware(fn func(ctx context.Context, r *Request, next CallNext) (Responder, error)) Middleware {
 	return core.HTTPMiddleware(fn)
 }
@@ -616,6 +701,15 @@ func HTTPMiddleware(fn func(ctx context.Context, r *Request, next CallNext) (Res
 // CallNext calls the rest of the stack from an HTTPMiddleware (Starlette:
 // call_next). The returned response streams the downstream body; its status and
 // headers can be changed before it is returned.
+//
+// The request given to CallNext is the one the rest of the stack receives, with ctx
+// as its context if that is not the request's own. It may be called once; a second call
+// returns an error. The error of CallNext is what the code below raised and nothing
+// handled (Starlette: the exception that call_next raises): an error value that was
+// returned or panicked, or a *srverr.PanicError-like error for another panic value. A
+// function that returns it unchanged passes the original panic value on to the
+// server-error layer; a function that returns a response instead of it answers the
+// request itself.
 type CallNext = core.CallNext
 
 // JSONableEncoder converts v into a JSON-compatible value built from
@@ -648,7 +742,8 @@ func Some[T any](v T) Opt[T] {
 	return core.Some[T](v)
 }
 
-// Null returns an Opt that is set to null (schema.Null).
+// Null returns an Opt that is set to null (schema.Null). T cannot be inferred
+// from the arguments: write Null[string]().
 func Null[T any]() Opt[T] {
 	return core.Null[T]()
 }
@@ -664,12 +759,19 @@ func FieldsSet(v any) []string {
 // (pydantic: stored.model_copy(update=item.model_dump(exclude_unset=True)), the
 // PATCH of the FastAPI "Body - Updates" tutorial; see schema.Patch). It is not
 // named Patch, which registers a PATCH route.
+//
+// The copy is shallow: dst shares the slices, maps and pointers of src, so a
+// value that is patched in must not be changed afterwards by its other owner.
+// ApplyPatch writes dst without a lock; when dst is shared between requests (a
+// stored item), the caller holds a lock around the read, the patch and the write
+// back, as examples/body-updates does.
 func ApplyPatch[T any](dst *T, src T) {
 	core.ApplyPatch[T](dst, src)
 }
 
 // ApplyPatchFrom is ApplyPatch for a destination of another type: members are
-// matched by name, null clears a pointer or a value (see schema.PatchFrom).
+// matched by name, null clears a pointer or a value (see schema.PatchFrom). The
+// same sharing and locking rules apply.
 func ApplyPatchFrom(dst, src any) error {
 	return core.ApplyPatchFrom(dst, src)
 }
@@ -677,10 +779,13 @@ func ApplyPatchFrom(dst, src any) error {
 // Union2 holds exactly one value of A or B (pydantic: Union[A, B]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get2; write it with Set1 ... Set2, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 and Get2; write it with Set1 and Set2, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
@@ -697,15 +802,18 @@ type Union2[A, B any] = schema.Union2[A, B]
 // Union3 holds exactly one value of A, B or C (pydantic: Union[A, B, C]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get3; write it with Set1 ... Set3, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get3; write it with Set1 ... Set3, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union3 or Opt[Union3] instead. Name a union with a type alias
-// (type Pet = schema.Union3[Cat, Dog]); a defined type (type Pet schema.Union3[...])
+// (type Pet = schema.Union3[Cat, Dog, Bird]); a defined type (type Pet schema.Union3[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
@@ -717,15 +825,18 @@ type Union3[A, B, C any] = schema.Union3[A, B, C]
 // Union4 holds exactly one value of A, B, C or D (pydantic: Union[A, B, C, D]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get4; write it with Set1 ... Set4, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get4; write it with Set1 ... Set4, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union4 or Opt[Union4] instead. Name a union with a type alias
-// (type Pet = schema.Union4[Cat, Dog]); a defined type (type Pet schema.Union4[...])
+// (type Pet = schema.Union4[Cat, Dog, Bird, Fish]); a defined type (type Pet schema.Union4[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
@@ -737,15 +848,18 @@ type Union4[A, B, C, D any] = schema.Union4[A, B, C, D]
 // Union5 holds exactly one value of A, B, C, D or E (pydantic: Union[A, B, C, D, E]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get5; write it with Set1 ... Set5, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get5; write it with Set1 ... Set5, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union5 or Opt[Union5] instead. Name a union with a type alias
-// (type Pet = schema.Union5[Cat, Dog]); a defined type (type Pet schema.Union5[...])
+// (type Pet = schema.Union5[Cat, Dog, Bird, Fish, Frog]); a defined type (type Pet schema.Union5[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
@@ -757,15 +871,18 @@ type Union5[A, B, C, D, E any] = schema.Union5[A, B, C, D, E]
 // Union6 holds exactly one value of A, B, C, D, E or F (pydantic: Union[A, B, C, D, E, F]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get6; write it with Set1 ... Set6, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get6; write it with Set1 ... Set6, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union6 or Opt[Union6] instead. Name a union with a type alias
-// (type Pet = schema.Union6[Cat, Dog]); a defined type (type Pet schema.Union6[...])
+// (type Pet = schema.Union6[Cat, Dog, Bird, Fish, Frog, Horse]); a defined type (type Pet schema.Union6[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
@@ -777,15 +894,18 @@ type Union6[A, B, C, D, E, F any] = schema.Union6[A, B, C, D, E, F]
 // Union7 holds exactly one value of A, B, C, D, E, F or G (pydantic: Union[A, B, C, D, E, F, G]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get7; write it with Set1 ... Set7, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get7; write it with Set1 ... Set7, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union7 or Opt[Union7] instead. Name a union with a type alias
-// (type Pet = schema.Union7[Cat, Dog]); a defined type (type Pet schema.Union7[...])
+// (type Pet = schema.Union7[Cat, Dog, Bird, Fish, Frog, Horse, Mouse]); a defined type (type Pet schema.Union7[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //
@@ -797,15 +917,18 @@ type Union7[A, B, C, D, E, F, G any] = schema.Union7[A, B, C, D, E, F, G]
 // Union8 holds exactly one value of A, B, C, D, E, F, G or H (pydantic: Union[A, B, C, D, E, F, G, H]; FastAPI: a parameter,
 // body or response model annotated with a union).
 //
-// The zero value is empty: decoding never produces an empty union and
-// serializing one is an error. Read the held value with Value (a type switch) or
-// with the typed accessors Get1 ... Get8; write it with Set1 ... Set8, which are
-// checked by the compiler. Members are matched in the order of the type
+// The zero value is empty: decoding never produces an empty union, and the schema
+// serializer rejects one (a response with an empty union is a
+// ResponseValidationError); MarshalJSON, the encoding/json path, writes null.
+// Read the held value with Value (a type switch) or with the typed accessors
+// Get1 ... Get8; write it with Set1 ... Set8, which are
+// checked by the compiler. A union is not comparable (== does not compile).
+// Members are matched in the order of the type
 // parameters when two of them accept an input equally well (pydantic's smart mode).
 //
 // A member cannot be a pointer, Opt, any or another union: make the union
 // nullable with *Union8 or Opt[Union8] instead. Name a union with a type alias
-// (type Pet = schema.Union8[Cat, Dog]); a defined type (type Pet schema.Union8[...])
+// (type Pet = schema.Union8[Cat, Dog, Bird, Fish, Frog, Horse, Mouse, Snake]); a defined type (type Pet schema.Union8[...])
 // loses the methods and is rejected by Compile. A union field takes no
 // constraint tags; its members are compiled by their own types.
 //

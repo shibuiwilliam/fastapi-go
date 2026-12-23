@@ -24,6 +24,9 @@ const (
 // required. A default tag that cannot be converted to the member's type is
 // treated like no default: the member is never omitted by exclude_defaults.
 func fieldDefault(f *Field) (defaultKind, reflect.Value) {
+	if isNullDefault(f) {
+		return defNull, reflect.Value{}
+	}
 	if f.Meta.Default != nil {
 		if v, ok := parseDefault(f.Type, *f.Meta.Default); ok {
 			return defValue, v

@@ -23,6 +23,9 @@ import (
 // and Content-Length headers and the body must be FastAPI's, byte for byte.
 
 type dgRequest struct {
+	Method        string `json:"method"`
+	Allow         string `json:"allow"`
+	Location      string `json:"location"`
 	Path          string `json:"path"`
 	RootPath      string `json:"root_path"`
 	Status        int    `json:"status"`
@@ -208,17 +211,23 @@ func TestDocsGolden(t *testing.T) {
 			for _, r := range c.Requests {
 				cl := clients[r.RootPath]
 				if cl == nil {
-					cl = fastapitest.New(t, app, fastapitest.RootPath(r.RootPath))
+					cl = fastapitest.New(t, app, fastapitest.RootPath(r.RootPath), fastapitest.FollowRedirects(false))
 					clients[r.RootPath] = cl
 				}
-				resp := cl.Get(r.Path)
-				name := r.Path + " root_path=" + strconv.Quote(r.RootPath)
+				resp := cl.Request(r.Method, r.Path)
+				name := r.Method + " " + r.Path + " root_path=" + strconv.Quote(r.RootPath)
 				if resp.StatusCode != r.Status {
 					t.Errorf("%s: status %d, FastAPI answers %d", name, resp.StatusCode, r.Status)
 					continue
 				}
 				if got := resp.Header.Get("Content-Type"); got != r.ContentType {
 					t.Errorf("%s: Content-Type %q, FastAPI answers %q", name, got, r.ContentType)
+				}
+				if got := resp.Header.Get("Allow"); got != r.Allow {
+					t.Errorf("%s: Allow %q, FastAPI answers %q", name, got, r.Allow)
+				}
+				if got := resp.Header.Get("Location"); got != r.Location {
+					t.Errorf("%s: Location %q, FastAPI answers %q", name, got, r.Location)
 				}
 				if got := resp.Header.Get("Content-Length"); got != r.ContentLength {
 					t.Errorf("%s: Content-Length %q, FastAPI answers %q", name, got, r.ContentLength)

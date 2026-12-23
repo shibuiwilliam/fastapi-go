@@ -7,7 +7,7 @@ Development only (outside the core dependency policy). Run from the repository r
 
 Every case is a small FastAPI 0.168.4 app. For each request of a case (a path and the
 root_path the server was started with, which TestClient puts in scope["root_path"]) the
-script records the status, the Content-Type and Content-Length headers and the body text of
+script records the method, the status, the Content-Type, Content-Length, Allow and Location headers and the body text of
 GET /docs, /redoc, /docs/oauth2-redirect and /openapi.json, so that a byte comparison checks
 every space of the HTML that get_swagger_ui_html, get_redoc_html and
 get_swagger_ui_oauth2_redirect_html write. The cases include the apps of the how-to pages
@@ -62,7 +62,16 @@ def add_user(app):
     return app
 
 
-@case(std_requests())
+# Methods other than GET, and the redirect of a trailing slash.
+EXTRA = [
+    (path, root, method)
+    for root in ["", "/api/v1"]
+    for path in ["/docs", "/redoc", "/docs/oauth2-redirect", "/openapi.json"]
+    for method in ["HEAD", "OPTIONS", "POST"]
+] + [(path + "/", root, "GET") for root in ["", "/api/v1"] for path in ["/docs", "/redoc", "/openapi.json"]]
+
+
+@case(std_requests() + EXTRA)
 def default():
     return add_user(FastAPI())
 
@@ -213,11 +222,17 @@ def main(out):
     for name, build, requests in CASES:
         app = build()
         record = {"name": name, "requests": []}
-        for path, root in requests:
-            client = TestClient(app, root_path=root)
-            resp = client.get(path)
+        for req in requests:
+            path, root = req[0], req[1]
+            method = req[2] if len(req) > 2 else "GET"
+            # Redirects are recorded, not followed.
+            client = TestClient(app, root_path=root, follow_redirects=False)
+            resp = client.request(method, path)
             record["requests"].append(
                 {
+                    "method": method,
+                    "allow": resp.headers.get("allow"),
+                    "location": resp.headers.get("location"),
                     "path": path,
                     "root_path": root,
                     "status": resp.status_code,

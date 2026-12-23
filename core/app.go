@@ -193,12 +193,14 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 //
 // It returns the Build error if there is one, in which case the lifespan
 // function does not run. A second Startup without a Shutdown in between is an
-// error. Lifespan-scoped dependencies are not resolved yet (P7-10).
+// error. The lifespans of the App and of the routers it includes run as one
+// chain (see Lifespan); a lifespan that fails stops the ones that started.
+// Lifespan-scoped dependencies are not resolved yet (P3-05).
 func (a *App) Startup(ctx context.Context) error {
 	if err := a.Build(); err != nil {
 		return err
 	}
-	return a.lifespan.start(ctx, a, a.cfg.lifespan)
+	return a.lifespan.start(ctx, a, a.lifespanChain())
 }
 
 // Shutdown runs the shutdown part of the lifespan (ASGI lifespan.shutdown). It
