@@ -1,6 +1,10 @@
 package schema
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
+)
 
 // Opt is a three-state field: unset, null or a value. It is the Go counterpart
 // of a pydantic field whose "set" status matters (model_fields_set,
@@ -39,8 +43,16 @@ func (o Opt[T]) Get() (T, bool) { return o.value, o.state == optValue }
 // IsZero reports whether the field is unset (for the omitzero json option).
 func (o Opt[T]) IsZero() bool { return o.state == optUnset }
 
-// MarshalJSON implements json.Marshaler.
-func (o Opt[T]) MarshalJSON() ([]byte, error) { panic(notImplemented) }
+// MarshalJSON implements json.Marshaler: null when unset or null, else the JSON
+// of the value. encoding/json (and any code that marshals an Opt directly) thus
+// sees the same output as the schema serializer, which handles Opt itself. An
+// unset field is only omitted by `omitzero` (or schema.ExcludeUnset).
+func (o Opt[T]) MarshalJSON() ([]byte, error) {
+	if o.state != optValue {
+		return []byte("null"), nil
+	}
+	return jsonx.Marshal(o.value)
+}
 
 // UnmarshalJSON implements json.Unmarshaler.
 func (o *Opt[T]) UnmarshalJSON(data []byte) error { panic(notImplemented) }

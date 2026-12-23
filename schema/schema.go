@@ -36,6 +36,11 @@ type dumpConfig struct {
 	excludeNone     bool
 	include         []string
 	exclude         []string
+
+	// Serializer settings added by P1-08 (see encode_options.go).
+	noAlias bool          // ByAlias(false)
+	pyFloat bool          // PythonFloats()
+	pre     *DumpSettings // precompiled include / exclude, valid while the lists are unchanged
 }
 
 type dumpOption func(c *dumpConfig)

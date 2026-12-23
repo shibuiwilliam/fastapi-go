@@ -10,8 +10,11 @@
 //     escaping, U+2028 / U+2029 written raw, and NaN / Infinity rejected with
 //     an error. Floats reached through typed Go values use encoding/json's
 //     format (1.0 is written as 1); only values inside an [Object] and
-//     [AppendPyFloat] use Python's repr format (1.0). The float format of
-//     typed model output is decided by the schema serializer (P1-08).
+//     [AppendPyFloat] use Python's repr format (1.0). The schema serializer
+//     (P1-08) does not use this codec for typed model output; it writes floats
+//     itself in one of two formats: pydantic-core's JSON writer (response_model
+//     fast path: "0.00001", "1e-6", null for NaN) or Python's repr (explicit
+//     response class and jsonable_encoder: "1e-05", NaN is an error).
 //   - [Object], an insertion-ordered JSON object (a Python dict) used where key
 //     order is observable, notably the OpenAPI document.
 //   - [Parse] / [ParseOrdered], a decoder that reproduces Python json.loads:

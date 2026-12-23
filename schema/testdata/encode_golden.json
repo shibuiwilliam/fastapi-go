@@ -1,0 +1,1306 @@
+{
+"meta": {
+"fastapi": "0.168.4",
+"fastapi_commit": "7cc661ea2f63568045e62e654fb1f5dc7beabc71",
+"pydantic": "2.14.4",
+"pydantic_core": "2.50.5",
+"python": "3.13.6"
+},
+"cases": [
+{
+"name": "floats",
+"opts": {},
+"input": [
+1.0,
+0.5,
+100.0,
+1000000000000000.0,
+1e+16,
+1.5e+16,
+1e+21,
+1e+22,
+1e+100,
+1.2345678901234568e+17,
+0.30000000000000004,
+0.0001,
+1e-05,
+1.5e-05,
+9.5e-05,
+1e-06,
+1.2345e-06,
+1e-07,
+5e-324,
+1.7976931348623157e+308,
+-0.0,
+-1.5,
+-1e-06,
+-1e-05,
+-1e+16,
+3.14159,
+9007199254740992.0,
+4.35,
+0.07,
+123456.789,
+1234567.0,
+0.000123
+],
+"dump_json": "[1.0,0.5,100.0,1000000000000000.0,1e+16,1.5e+16,1e+21,1e+22,1e+100,1.2345678901234568e+17,0.30000000000000004,0.0001,0.00001,0.000015,0.000095,1e-6,1.2345e-6,1e-7,5e-324,1.7976931348623157e+308,-0.0,-1.5,-1e-6,-0.00001,-1e+16,3.14159,9007199254740992.0,4.35,0.07,123456.789,1234567.0,0.000123]",
+"jsonable": "[1.0,0.5,100.0,1000000000000000.0,1e+16,1.5e+16,1e+21,1e+22,1e+100,1.2345678901234568e+17,0.30000000000000004,0.0001,1e-05,1.5e-05,9.5e-05,1e-06,1.2345e-06,1e-07,5e-324,1.7976931348623157e+308,-0.0,-1.5,-1e-06,-1e-05,-1e+16,3.14159,9007199254740992.0,4.35,0.07,123456.789,1234567.0,0.000123]",
+"py_json": "[1.0,0.5,100.0,1000000000000000.0,1e+16,1.5e+16,1e+21,1e+22,1e+100,1.2345678901234568e+17,0.30000000000000004,0.0001,1e-05,1.5e-05,9.5e-05,1e-06,1.2345e-06,1e-07,5e-324,1.7976931348623157e+308,-0.0,-1.5,-1e-06,-1e-05,-1e+16,3.14159,9007199254740992.0,4.35,0.07,123456.789,1234567.0,0.000123]"
+},
+{
+"name": "float_nan",
+"opts": {},
+"dump_json": "[null]",
+"jsonable": {
+"error": "ValueError"
+},
+"py_json": {
+"error": "ValueError"
+}
+},
+{
+"name": "float_inf",
+"opts": {},
+"dump_json": "[1.0,null]",
+"jsonable": {
+"error": "ValueError"
+},
+"py_json": {
+"error": "ValueError"
+}
+},
+{
+"name": "float_neg_inf",
+"opts": {},
+"dump_json": "[null]",
+"jsonable": {
+"error": "ValueError"
+},
+"py_json": {
+"error": "ValueError"
+}
+},
+{
+"name": "ints",
+"opts": {},
+"dump_json": "[0,-1,9223372036854775807,-9223372036854775808,42]",
+"jsonable": "[0,-1,9223372036854775807,-9223372036854775808,42]",
+"py_json": "[0,-1,9223372036854775807,-9223372036854775808,42]"
+},
+{
+"name": "uints",
+"opts": {},
+"dump_json": "[0,18446744073709551615,9223372036854775808]",
+"jsonable": "[0,18446744073709551615,9223372036854775808]",
+"py_json": "[0,18446744073709551615,9223372036854775808]"
+},
+{
+"name": "strings",
+"opts": {},
+"dump_json": "[\"\",\"plain\",\"a\\u0000b\\u0001c\\u001fde\",\"tab\\there\\nnewline\\rcr\\bbs\\fff\",\"\\\"quoted\\\" \\\\ back\",\"</script> & <b>\",\"é日本語😀\",\"  \",\"�\"]",
+"jsonable": "[\"\",\"plain\",\"a\\u0000b\\u0001c\\u001fde\",\"tab\\there\\nnewline\\rcr\\bbs\\fff\",\"\\\"quoted\\\" \\\\ back\",\"</script> & <b>\",\"é日本語😀\",\"  \",\"�\"]",
+"py_json": "[\"\",\"plain\",\"a\\u0000b\\u0001c\\u001fde\",\"tab\\there\\nnewline\\rcr\\bbs\\fff\",\"\\\"quoted\\\" \\\\ back\",\"</script> & <b>\",\"é日本語😀\",\"  \",\"�\"]"
+},
+{
+"name": "bools",
+"opts": {},
+"dump_json": "[true,false]",
+"jsonable": "[true,false]",
+"py_json": "[true,false]"
+},
+{
+"name": "item",
+"opts": {},
+"dump_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}",
+"jsonable": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}",
+"py_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}"
+},
+{
+"name": "item",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}",
+"jsonable": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}",
+"py_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}"
+},
+{
+"name": "item",
+"opts": {
+"exclude_unset": true
+},
+"dump_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}",
+"jsonable": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}",
+"py_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}"
+},
+{
+"name": "item",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}",
+"jsonable": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}",
+"py_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}"
+},
+{
+"name": "item",
+"opts": {
+"by_alias": false
+},
+"dump_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}",
+"jsonable": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}",
+"py_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\",\"y\"]}"
+},
+{
+"name": "item_default_tags",
+"opts": {},
+"dump_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}",
+"jsonable": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}",
+"py_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}"
+},
+{
+"name": "item_default_tags",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}",
+"jsonable": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}",
+"py_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}"
+},
+{
+"name": "item_default_tags",
+"opts": {
+"exclude_unset": true
+},
+"dump_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}",
+"jsonable": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}",
+"py_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}"
+},
+{
+"name": "item_default_tags",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"name\":\"a\",\"price\":1.5}",
+"jsonable": "{\"name\":\"a\",\"price\":1.5}",
+"py_json": "{\"name\":\"a\",\"price\":1.5}"
+},
+{
+"name": "item_default_tags",
+"opts": {
+"by_alias": false
+},
+"dump_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}",
+"jsonable": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}",
+"py_json": "{\"name\":\"a\",\"price\":1.5,\"tags\":[]}"
+},
+{
+"name": "items_list",
+"opts": {},
+"dump_json": "[{\"name\":\"a\",\"price\":1.5,\"tags\":[]},{\"name\":\"b\",\"price\":2.5,\"tags\":[\"t\"]}]",
+"jsonable": "[{\"name\":\"a\",\"price\":1.5,\"tags\":[]},{\"name\":\"b\",\"price\":2.5,\"tags\":[\"t\"]}]",
+"py_json": "[{\"name\":\"a\",\"price\":1.5,\"tags\":[]},{\"name\":\"b\",\"price\":2.5,\"tags\":[\"t\"]}]"
+},
+{
+"name": "items_list",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "[{\"name\":\"a\",\"price\":1.5},{\"name\":\"b\",\"price\":2.5,\"tags\":[\"t\"]}]",
+"jsonable": "[{\"name\":\"a\",\"price\":1.5},{\"name\":\"b\",\"price\":2.5,\"tags\":[\"t\"]}]",
+"py_json": "[{\"name\":\"a\",\"price\":1.5},{\"name\":\"b\",\"price\":2.5,\"tags\":[\"t\"]}]"
+},
+{
+"name": "items_list",
+"opts": {
+"exclude": [
+"price"
+]
+},
+"dump_json": "[{\"name\":\"a\",\"price\":1.5,\"tags\":[]},{\"name\":\"b\",\"price\":2.5,\"tags\":[\"t\"]}]",
+"jsonable": "[{\"name\":\"a\",\"tags\":[]},{\"name\":\"b\",\"tags\":[\"t\"]}]",
+"py_json": "[{\"name\":\"a\",\"price\":1.5,\"tags\":[]},{\"name\":\"b\",\"price\":2.5,\"tags\":[\"t\"]}]"
+},
+{
+"name": "items_list",
+"opts": {
+"include": [
+"name"
+]
+},
+"dump_json": "[]",
+"jsonable": "[{\"name\":\"a\"},{\"name\":\"b\"}]",
+"py_json": "[]"
+},
+{
+"name": "order",
+"opts": {},
+"dump_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}",
+"jsonable": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}",
+"py_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}"
+},
+{
+"name": "order",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}",
+"jsonable": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}",
+"py_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}"
+},
+{
+"name": "order",
+"opts": {
+"exclude_unset": true
+},
+"dump_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}",
+"jsonable": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}",
+"py_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}"
+},
+{
+"name": "order",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0}],\"main\":{\"name\":\"m\",\"price\":3.0},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0}}}",
+"jsonable": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0}],\"main\":{\"name\":\"m\",\"price\":3.0},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0}}}",
+"py_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0}],\"main\":{\"name\":\"m\",\"price\":3.0},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0}}}"
+},
+{
+"name": "order",
+"opts": {
+"by_alias": false
+},
+"dump_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}",
+"jsonable": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}",
+"py_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}"
+},
+{
+"name": "order",
+"opts": {
+"include": [
+"id",
+"main.name"
+]
+},
+"dump_json": "{\"id\":1,\"main\":{\"name\":\"m\"}}",
+"jsonable": "{\"id\":1,\"main\":{\"name\":\"m\"}}",
+"py_json": "{\"id\":1,\"main\":{\"name\":\"m\"}}"
+},
+{
+"name": "order",
+"opts": {
+"include": [
+"items.*.name"
+]
+},
+"dump_json": "{\"items\":[{\"name\":\"a\"},{\"name\":\"b\"}]}",
+"jsonable": "{\"items\":[{\"name\":\"a\"},{\"name\":\"b\"}]}",
+"py_json": "{\"items\":[{\"name\":\"a\"},{\"name\":\"b\"}]}"
+},
+{
+"name": "order",
+"opts": {
+"include": [
+"items.0.name"
+]
+},
+"dump_json": "{\"items\":[{\"name\":\"a\"}]}",
+"jsonable": "{\"items\":[{\"name\":\"a\"}]}",
+"py_json": "{\"items\":[{\"name\":\"a\"}]}"
+},
+{
+"name": "order",
+"opts": {
+"exclude": [
+"items.*.price"
+]
+},
+"dump_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"tags\":[\"x\"]},{\"name\":\"b\",\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}",
+"jsonable": "{\"id\":1,\"items\":[{\"name\":\"a\",\"tags\":[\"x\"]},{\"name\":\"b\",\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}",
+"py_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"tags\":[\"x\"]},{\"name\":\"b\",\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}"
+},
+{
+"name": "order",
+"opts": {
+"exclude": [
+"items.1"
+]
+},
+"dump_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}",
+"jsonable": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}",
+"py_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}},\"note\":null}"
+},
+{
+"name": "order",
+"opts": {
+"exclude": [
+"meta.k.price"
+]
+},
+"dump_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"tags\":[]}},\"note\":null}",
+"jsonable": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"tags\":[]}},\"note\":null}",
+"py_json": "{\"id\":1,\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"tags\":[]}},\"note\":null}"
+},
+{
+"name": "order",
+"opts": {
+"include": [
+"meta.k.name"
+]
+},
+"dump_json": "{\"meta\":{\"k\":{\"name\":\"k\"}}}",
+"jsonable": "{\"meta\":{\"k\":{\"name\":\"k\"}}}",
+"py_json": "{\"meta\":{\"k\":{\"name\":\"k\"}}}"
+},
+{
+"name": "order",
+"opts": {
+"include": [
+"main"
+],
+"exclude": [
+"main.price"
+]
+},
+"dump_json": "{\"main\":{\"name\":\"m\",\"tags\":[]}}",
+"jsonable": "{\"main\":{\"name\":\"m\",\"tags\":[]}}",
+"py_json": "{\"main\":{\"name\":\"m\",\"tags\":[]}}"
+},
+{
+"name": "order",
+"opts": {
+"include": [
+"main.name"
+],
+"exclude": [
+"main"
+]
+},
+"dump_json": "{}",
+"jsonable": "{}",
+"py_json": "{}"
+},
+{
+"name": "order",
+"opts": {
+"include": [
+"main.name"
+],
+"exclude": [
+"main.name"
+]
+},
+"dump_json": "{\"main\":{}}",
+"jsonable": "{\"main\":{}}",
+"py_json": "{\"main\":{}}"
+},
+{
+"name": "order",
+"opts": {
+"include": [
+"zzz"
+]
+},
+"dump_json": "{}",
+"jsonable": "{}",
+"py_json": "{}"
+},
+{
+"name": "order",
+"opts": {
+"exclude": [
+"id",
+"note"
+]
+},
+"dump_json": "{\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}",
+"jsonable": "{\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}",
+"py_json": "{\"items\":[{\"name\":\"a\",\"price\":1.5,\"tags\":[\"x\"]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}"
+},
+{
+"name": "order",
+"opts": {
+"exclude_none": true,
+"exclude": [
+"items"
+]
+},
+"dump_json": "{\"id\":1,\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}",
+"jsonable": "{\"id\":1,\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}",
+"py_json": "{\"id\":1,\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{\"k\":{\"name\":\"k\",\"price\":4.0,\"tags\":[]}}}"
+},
+{
+"name": "order_note_none",
+"opts": {},
+"dump_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":null}",
+"jsonable": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":null}",
+"py_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":null}"
+},
+{
+"name": "order_note_none",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{}}",
+"jsonable": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{}}",
+"py_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{}}"
+},
+{
+"name": "order_note_none",
+"opts": {
+"exclude_unset": true
+},
+"dump_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":null}",
+"jsonable": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":null}",
+"py_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":null}"
+},
+{
+"name": "order_note_none",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0}}",
+"jsonable": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0}}",
+"py_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0}}"
+},
+{
+"name": "order_note_none",
+"opts": {
+"by_alias": false
+},
+"dump_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":null}",
+"jsonable": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":null}",
+"py_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":null}"
+},
+{
+"name": "order_note_set",
+"opts": {},
+"dump_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}",
+"jsonable": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}",
+"py_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}"
+},
+{
+"name": "order_note_set",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}",
+"jsonable": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}",
+"py_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}"
+},
+{
+"name": "order_note_set",
+"opts": {
+"exclude_unset": true
+},
+"dump_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}",
+"jsonable": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}",
+"py_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}"
+},
+{
+"name": "order_note_set",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0},\"note\":\"hi\"}",
+"jsonable": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0},\"note\":\"hi\"}",
+"py_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0},\"note\":\"hi\"}"
+},
+{
+"name": "order_note_set",
+"opts": {
+"by_alias": false
+},
+"dump_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}",
+"jsonable": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}",
+"py_json": "{\"id\":1,\"items\":[],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{},\"note\":\"hi\"}"
+},
+{
+"name": "order_note_unset",
+"opts": {
+"exclude_unset": true
+},
+"dump_json": "{\"id\":2,\"items\":[{\"name\":\"only\",\"price\":1.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{}}",
+"jsonable": "{\"id\":2,\"items\":[{\"name\":\"only\",\"price\":1.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{}}",
+"py_json": "{\"id\":2,\"items\":[{\"name\":\"only\",\"price\":1.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{}}"
+},
+{
+"name": "order_note_unset",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"id\":2,\"items\":[{\"name\":\"only\",\"price\":1.0}],\"main\":{\"name\":\"m\",\"price\":3.0}}",
+"jsonable": "{\"id\":2,\"items\":[{\"name\":\"only\",\"price\":1.0}],\"main\":{\"name\":\"m\",\"price\":3.0}}",
+"py_json": "{\"id\":2,\"items\":[{\"name\":\"only\",\"price\":1.0}],\"main\":{\"name\":\"m\",\"price\":3.0}}"
+},
+{
+"name": "order_note_unset",
+"opts": {
+"exclude_unset": true,
+"exclude_none": true
+},
+"dump_json": "{\"id\":2,\"items\":[{\"name\":\"only\",\"price\":1.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{}}",
+"jsonable": "{\"id\":2,\"items\":[{\"name\":\"only\",\"price\":1.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{}}",
+"py_json": "{\"id\":2,\"items\":[{\"name\":\"only\",\"price\":1.0,\"tags\":[]}],\"main\":{\"name\":\"m\",\"price\":3.0,\"tags\":[]},\"meta\":{}}"
+},
+{
+"name": "alias",
+"opts": {},
+"dump_json": "{\"userName\":\"bob\",\"age\":3,\"no_tag\":\"t\"}",
+"jsonable": "{\"userName\":\"bob\",\"age\":3,\"no_tag\":\"t\"}",
+"py_json": "{\"userName\":\"bob\",\"age\":3,\"no_tag\":\"t\"}"
+},
+{
+"name": "alias",
+"opts": {
+"by_alias": false
+},
+"dump_json": "{\"user_name\":\"bob\",\"age\":3,\"no_tag\":\"t\"}",
+"jsonable": "{\"user_name\":\"bob\",\"age\":3,\"no_tag\":\"t\"}",
+"py_json": "{\"user_name\":\"bob\",\"age\":3,\"no_tag\":\"t\"}"
+},
+{
+"name": "scalars",
+"opts": {},
+"dump_json": "{\"b\":true,\"i\":-7,\"i8\":-128,\"u8\":255,\"u64\":18446744073709551615,\"i64\":-9223372036854775808,\"f\":2.0,\"s\":\"s\"}",
+"jsonable": "{\"b\":true,\"i\":-7,\"i8\":-128,\"u8\":255,\"u64\":18446744073709551615,\"i64\":-9223372036854775808,\"f\":2.0,\"s\":\"s\"}",
+"py_json": "{\"b\":true,\"i\":-7,\"i8\":-128,\"u8\":255,\"u64\":18446744073709551615,\"i64\":-9223372036854775808,\"f\":2.0,\"s\":\"s\"}"
+},
+{
+"name": "scalars_zero",
+"opts": {},
+"dump_json": "{\"b\":false,\"i\":0,\"i8\":0,\"u8\":0,\"u64\":0,\"i64\":0,\"f\":0.0,\"s\":\"\"}",
+"jsonable": "{\"b\":false,\"i\":0,\"i8\":0,\"u8\":0,\"u64\":0,\"i64\":0,\"f\":0.0,\"s\":\"\"}",
+"py_json": "{\"b\":false,\"i\":0,\"i8\":0,\"u8\":0,\"u64\":0,\"i64\":0,\"f\":0.0,\"s\":\"\"}"
+},
+{
+"name": "defaults_set",
+"opts": {},
+"dump_json": "{\"n\":5,\"s\":\"x\",\"f\":1.5,\"b\":false,\"tags\":[\"a\"],\"opt\":null,\"req\":1}",
+"jsonable": "{\"n\":5,\"s\":\"x\",\"f\":1.5,\"b\":false,\"tags\":[\"a\"],\"opt\":null,\"req\":1}",
+"py_json": "{\"n\":5,\"s\":\"x\",\"f\":1.5,\"b\":false,\"tags\":[\"a\"],\"opt\":null,\"req\":1}"
+},
+{
+"name": "defaults_set",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"req\":1}",
+"jsonable": "{\"req\":1}",
+"py_json": "{\"req\":1}"
+},
+{
+"name": "defaults_set",
+"opts": {
+"exclude_unset": true
+},
+"dump_json": "{\"n\":5,\"s\":\"x\",\"f\":1.5,\"b\":false,\"tags\":[\"a\"],\"opt\":null,\"req\":1}",
+"jsonable": "{\"n\":5,\"s\":\"x\",\"f\":1.5,\"b\":false,\"tags\":[\"a\"],\"opt\":null,\"req\":1}",
+"py_json": "{\"n\":5,\"s\":\"x\",\"f\":1.5,\"b\":false,\"tags\":[\"a\"],\"opt\":null,\"req\":1}"
+},
+{
+"name": "defaults_changed",
+"opts": {},
+"dump_json": "{\"n\":6,\"s\":\"y\",\"f\":2.5,\"b\":true,\"tags\":[],\"opt\":\"o\",\"req\":2}",
+"jsonable": "{\"n\":6,\"s\":\"y\",\"f\":2.5,\"b\":true,\"tags\":[],\"opt\":\"o\",\"req\":2}",
+"py_json": "{\"n\":6,\"s\":\"y\",\"f\":2.5,\"b\":true,\"tags\":[],\"opt\":\"o\",\"req\":2}"
+},
+{
+"name": "defaults_changed",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"n\":6,\"s\":\"y\",\"f\":2.5,\"b\":true,\"tags\":[],\"opt\":\"o\",\"req\":2}",
+"jsonable": "{\"n\":6,\"s\":\"y\",\"f\":2.5,\"b\":true,\"tags\":[],\"opt\":\"o\",\"req\":2}",
+"py_json": "{\"n\":6,\"s\":\"y\",\"f\":2.5,\"b\":true,\"tags\":[],\"opt\":\"o\",\"req\":2}"
+},
+{
+"name": "embedded",
+"opts": {},
+"dump_json": "{\"id\":1,\"created\":\"c\",\"extra\":\"e\"}",
+"jsonable": "{\"id\":1,\"created\":\"c\",\"extra\":\"e\"}",
+"py_json": "{\"id\":1,\"created\":\"c\",\"extra\":\"e\"}"
+},
+{
+"name": "embedded",
+"opts": {
+"exclude": [
+"created"
+]
+},
+"dump_json": "{\"id\":1,\"extra\":\"e\"}",
+"jsonable": "{\"id\":1,\"extra\":\"e\"}",
+"py_json": "{\"id\":1,\"extra\":\"e\"}"
+},
+{
+"name": "tree",
+"opts": {},
+"dump_json": "{\"name\":\"root\",\"kids\":[{\"name\":\"a\",\"kids\":[{\"name\":\"a1\",\"kids\":[]}]},{\"name\":\"b\",\"kids\":[]}]}",
+"jsonable": "{\"name\":\"root\",\"kids\":[{\"name\":\"a\",\"kids\":[{\"name\":\"a1\",\"kids\":[]}]},{\"name\":\"b\",\"kids\":[]}]}",
+"py_json": "{\"name\":\"root\",\"kids\":[{\"name\":\"a\",\"kids\":[{\"name\":\"a1\",\"kids\":[]}]},{\"name\":\"b\",\"kids\":[]}]}"
+},
+{
+"name": "tree",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"name\":\"root\",\"kids\":[{\"name\":\"a\",\"kids\":[{\"name\":\"a1\"}]},{\"name\":\"b\"}]}",
+"jsonable": "{\"name\":\"root\",\"kids\":[{\"name\":\"a\",\"kids\":[{\"name\":\"a1\"}]},{\"name\":\"b\"}]}",
+"py_json": "{\"name\":\"root\",\"kids\":[{\"name\":\"a\",\"kids\":[{\"name\":\"a1\"}]},{\"name\":\"b\"}]}"
+},
+{
+"name": "tree",
+"opts": {
+"exclude": [
+"kids.*.kids"
+]
+},
+"dump_json": "{\"name\":\"root\",\"kids\":[{\"name\":\"a\"},{\"name\":\"b\"}]}",
+"jsonable": "{\"name\":\"root\",\"kids\":[{\"name\":\"a\"},{\"name\":\"b\"}]}",
+"py_json": "{\"name\":\"root\",\"kids\":[{\"name\":\"a\"},{\"name\":\"b\"}]}"
+},
+{
+"name": "temporal_utc",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1M30S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1M30S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1M30S\"}"
+},
+{
+"name": "temporal_utc_micro",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05.123456Z\",\"dur\":\"PT1M30S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05.123456Z\",\"dur\":\"PT1M30S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05.123456Z\",\"dur\":\"PT1M30S\"}"
+},
+{
+"name": "temporal_plus9",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05+09:00\",\"dur\":\"PT1M30S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05+09:00\",\"dur\":\"PT1M30S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05+09:00\",\"dur\":\"PT1M30S\"}"
+},
+{
+"name": "temporal_minus530_half",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05.500000-05:30\",\"dur\":\"PT1M30S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05.500000-05:30\",\"dur\":\"PT1M30S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05.500000-05:30\",\"dur\":\"PT1M30S\"}"
+},
+{
+"name": "temporal_year1",
+"opts": {},
+"dump_json": "{\"at\":\"0001-01-01T00:00:00Z\",\"dur\":\"PT1M30S\"}",
+"jsonable": "{\"at\":\"0001-01-01T00:00:00Z\",\"dur\":\"PT1M30S\"}",
+"py_json": "{\"at\":\"0001-01-01T00:00:00Z\",\"dur\":\"PT1M30S\"}"
+},
+{
+"name": "temporal_year9999",
+"opts": {},
+"dump_json": "{\"at\":\"9999-12-31T23:59:59.999999Z\",\"dur\":\"PT1M30S\"}",
+"jsonable": "{\"at\":\"9999-12-31T23:59:59.999999Z\",\"dur\":\"PT1M30S\"}",
+"py_json": "{\"at\":\"9999-12-31T23:59:59.999999Z\",\"dur\":\"PT1M30S\"}"
+},
+{
+"name": "dur_90s",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1M30S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1M30S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1M30S\"}"
+},
+{
+"name": "dur_1d",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1D\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1D\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1D\"}"
+},
+{
+"name": "dur_400d",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1Y35D\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1Y35D\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1Y35D\"}"
+},
+{
+"name": "dur_neg1s",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-PT1S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-PT1S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-PT1S\"}"
+},
+{
+"name": "dur_zero",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT0S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT0S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT0S\"}"
+},
+{
+"name": "dur_1500us",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT0.0015S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT0.0015S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT0.0015S\"}"
+},
+{
+"name": "dur_1h1us",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1H0.000001S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1H0.000001S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1H0.000001S\"}"
+},
+{
+"name": "dur_neg23h",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-PT23H\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-PT23H\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-PT23H\"}"
+},
+{
+"name": "dur_mixed",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1DT2H3M4.000005S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1DT2H3M4.000005S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1DT2H3M4.000005S\"}"
+},
+{
+"name": "dur_neg1ms",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-PT0.001S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-PT0.001S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-PT0.001S\"}"
+},
+{
+"name": "dur_1h",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1H\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1H\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1H\"}"
+},
+{
+"name": "dur_1m",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1M\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1M\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1M\"}"
+},
+{
+"name": "dur_365d",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1Y\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1Y\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1Y\"}"
+},
+{
+"name": "dur_730d",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P2Y\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P2Y\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P2Y\"}"
+},
+{
+"name": "dur_1d12h",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1DT12H\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1DT12H\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1DT12H\"}"
+},
+{
+"name": "dur_59s",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT59S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT59S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT59S\"}"
+},
+{
+"name": "dur_1d1s",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1DT1S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1DT1S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"P1DT1S\"}"
+},
+{
+"name": "dur_0.5s",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT0.5S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT0.5S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT0.5S\"}"
+},
+{
+"name": "dur_1.5s",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1.5S\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1.5S\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"PT1.5S\"}"
+},
+{
+"name": "dur_neg1d12h",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-P1DT12H\"}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-P1DT12H\"}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"dur\":\"-P1DT12H\"}"
+},
+{
+"name": "any_times",
+"opts": {},
+"dump_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"at9\":\"2020-01-02T03:04:05+09:00\",\"micro\":\"2020-01-02T03:04:05.123456Z\",\"dur\":\"PT1M30S\",\"neg\":\"-PT1.5S\",\"n\":null}",
+"jsonable": "{\"at\":\"2020-01-02T03:04:05+00:00\",\"at9\":\"2020-01-02T03:04:05+09:00\",\"micro\":\"2020-01-02T03:04:05.123456+00:00\",\"dur\":90.0,\"neg\":-1.5,\"n\":null}",
+"py_json": "{\"at\":\"2020-01-02T03:04:05Z\",\"at9\":\"2020-01-02T03:04:05+09:00\",\"micro\":\"2020-01-02T03:04:05.123456Z\",\"dur\":\"PT1M30S\",\"neg\":\"-PT1.5S\",\"n\":null}"
+},
+{
+"name": "list_times",
+"opts": {},
+"dump_json": "[\"2020-01-02T03:04:05Z\",\"2020-01-02T03:04:05+09:00\",\"2020-01-02T03:04:05.500000-05:30\"]",
+"jsonable": "[\"2020-01-02T03:04:05+00:00\",\"2020-01-02T03:04:05+09:00\",\"2020-01-02T03:04:05.500000-05:30\"]",
+"py_json": "[\"2020-01-02T03:04:05Z\",\"2020-01-02T03:04:05+09:00\",\"2020-01-02T03:04:05.500000-05:30\"]"
+},
+{
+"name": "list_durs",
+"opts": {},
+"dump_json": "[\"PT1M30S\",\"P1D\",\"PT0.0015S\",\"-PT23H\"]",
+"jsonable": "[90.0,86400.0,0.0015,-82800.0]",
+"py_json": "[\"PT1M30S\",\"P1D\",\"PT0.0015S\",\"-PT23H\"]"
+},
+{
+"name": "map_time_key",
+"opts": {},
+"dump_json": "{\"2020-01-02T03:04:05Z\":1,\"2020-01-02T03:04:05+09:00\":2}",
+"jsonable": "{\"2020-01-02T03:04:05+00:00\":1,\"2020-01-02T03:04:05+09:00\":2}",
+"py_json": "{\"2020-01-02T03:04:05Z\":1,\"2020-01-02T03:04:05+09:00\":2}"
+},
+{
+"name": "map_dur_key",
+"opts": {},
+"dump_json": "{\"PT1M30S\":1}",
+"jsonable": "{\"90.0\":1}",
+"py_json": "{\"PT1M30S\":1}"
+},
+{
+"name": "map_str_int",
+"opts": {},
+"dump_json": "{\"b\":2,\"a\":1,\"c\":3,\"\":0,\"é\":9,\"B\":5}",
+"jsonable": "{\"b\":2,\"a\":1,\"c\":3,\"\":0,\"é\":9,\"B\":5}",
+"py_json": "{\"b\":2,\"a\":1,\"c\":3,\"\":0,\"é\":9,\"B\":5}"
+},
+{
+"name": "map_int_key",
+"opts": {},
+"dump_json": "{\"2\":\"b\",\"10\":\"j\",\"1\":\"a\",\"-5\":\"n\"}",
+"jsonable": "{\"2\":\"b\",\"10\":\"j\",\"1\":\"a\",\"-5\":\"n\"}",
+"py_json": "{\"2\":\"b\",\"10\":\"j\",\"1\":\"a\",\"-5\":\"n\"}"
+},
+{
+"name": "map_bool_key",
+"opts": {},
+"dump_json": "{\"true\":1,\"false\":2}",
+"jsonable": "{\"true\":1,\"false\":2}",
+"py_json": "{\"true\":1,\"false\":2}"
+},
+{
+"name": "map_float_key",
+"opts": {},
+"dump_json": "{\"1.0\":1,\"1.5\":2,\"1e+16\":3,\"1e-05\":4,\"1e-06\":5}",
+"jsonable": "{\"1.0\":1,\"1.5\":2,\"1e+16\":3,\"1e-05\":4,\"1e-06\":5}",
+"py_json": "{\"1.0\":1,\"1.5\":2,\"1e+16\":3,\"1e-05\":4,\"1e-06\":5}"
+},
+{
+"name": "map_enum_key",
+"opts": {},
+"dump_json": "{\"red\":1,\"green\":2}",
+"jsonable": "{\"red\":1,\"green\":2}",
+"py_json": "{\"red\":1,\"green\":2}"
+},
+{
+"name": "map_uuid_key",
+"opts": {},
+"dump_json": "{\"00000000-0000-0000-0000-000000000001\":1}",
+"jsonable": "{\"00000000-0000-0000-0000-000000000001\":1}",
+"py_json": "{\"00000000-0000-0000-0000-000000000001\":1}"
+},
+{
+"name": "map_ip_key",
+"opts": {},
+"dump_json": "{\"1.2.3.4\":1}",
+"jsonable": "{\"1.2.3.4\":1}",
+"py_json": "{\"1.2.3.4\":1}"
+},
+{
+"name": "map_empty",
+"opts": {},
+"dump_json": "{}",
+"jsonable": "{}",
+"py_json": "{}"
+},
+{
+"name": "map_nested",
+"opts": {},
+"dump_json": "{\"x\":{\"b\":[1],\"a\":[]},\"w\":{}}",
+"jsonable": "{\"x\":{\"b\":[1],\"a\":[]},\"w\":{}}",
+"py_json": "{\"x\":{\"b\":[1],\"a\":[]},\"w\":{}}"
+},
+{
+"name": "map_sa",
+"opts": {},
+"dump_json": "{\"_sa_instance\":1,\"ok\":2,\"_s\":3}",
+"jsonable": "{\"ok\":2,\"_s\":3}",
+"py_json": "{\"_sa_instance\":1,\"ok\":2,\"_s\":3}"
+},
+{
+"name": "nones",
+"opts": {},
+"dump_json": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null],\"p\":null,\"o\":null}",
+"jsonable": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null],\"p\":null,\"o\":null}",
+"py_json": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null],\"p\":null,\"o\":null}"
+},
+{
+"name": "nones",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null]}",
+"jsonable": "{\"d\":{\"a\":1},\"l\":[1,null]}",
+"py_json": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null]}"
+},
+{
+"name": "nones",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null]}",
+"jsonable": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null]}",
+"py_json": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null]}"
+},
+{
+"name": "nones",
+"opts": {
+"exclude_unset": true
+},
+"dump_json": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null],\"p\":null}",
+"jsonable": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null],\"p\":null}",
+"py_json": "{\"d\":{\"a\":1,\"b\":null},\"l\":[1,null],\"p\":null}"
+},
+{
+"name": "nones_set",
+"opts": {},
+"dump_json": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}",
+"jsonable": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}",
+"py_json": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}"
+},
+{
+"name": "nones_set",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}",
+"jsonable": "{\"d\":{},\"l\":[null],\"p\":3,\"o\":4}",
+"py_json": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}"
+},
+{
+"name": "nones_set",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}",
+"jsonable": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}",
+"py_json": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}"
+},
+{
+"name": "nones_set",
+"opts": {
+"exclude_unset": true
+},
+"dump_json": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}",
+"jsonable": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}",
+"py_json": "{\"d\":{\"a\":null},\"l\":[null],\"p\":3,\"o\":4}"
+},
+{
+"name": "nones_o_null",
+"opts": {},
+"dump_json": "{\"d\":{},\"l\":[],\"p\":null,\"o\":null}",
+"jsonable": "{\"d\":{},\"l\":[],\"p\":null,\"o\":null}",
+"py_json": "{\"d\":{},\"l\":[],\"p\":null,\"o\":null}"
+},
+{
+"name": "nones_o_null",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"d\":{},\"l\":[]}",
+"jsonable": "{\"d\":{},\"l\":[]}",
+"py_json": "{\"d\":{},\"l\":[]}"
+},
+{
+"name": "nones_o_null",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"d\":{},\"l\":[]}",
+"jsonable": "{\"d\":{},\"l\":[]}",
+"py_json": "{\"d\":{},\"l\":[]}"
+},
+{
+"name": "nones_o_null",
+"opts": {
+"exclude_unset": true
+},
+"dump_json": "{\"d\":{},\"l\":[],\"p\":null,\"o\":null}",
+"jsonable": "{\"d\":{},\"l\":[],\"p\":null,\"o\":null}",
+"py_json": "{\"d\":{},\"l\":[],\"p\":null,\"o\":null}"
+},
+{
+"name": "nones_nested_dict",
+"opts": {},
+"dump_json": "{\"a\":null,\"b\":{\"c\":null,\"d\":1},\"e\":[{\"f\":null},null]}",
+"jsonable": "{\"a\":null,\"b\":{\"c\":null,\"d\":1},\"e\":[{\"f\":null},null]}",
+"py_json": "{\"a\":null,\"b\":{\"c\":null,\"d\":1},\"e\":[{\"f\":null},null]}"
+},
+{
+"name": "nones_nested_dict",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"a\":null,\"b\":{\"c\":null,\"d\":1},\"e\":[{\"f\":null},null]}",
+"jsonable": "{\"b\":{\"d\":1},\"e\":[{},null]}",
+"py_json": "{\"a\":null,\"b\":{\"c\":null,\"d\":1},\"e\":[{\"f\":null},null]}"
+},
+{
+"name": "pointers_nil",
+"opts": {},
+"dump_json": "{\"item\":null,\"n\":null,\"tags\":null}",
+"jsonable": "{\"item\":null,\"n\":null,\"tags\":null}",
+"py_json": "{\"item\":null,\"n\":null,\"tags\":null}"
+},
+{
+"name": "pointers_nil",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{}",
+"jsonable": "{}",
+"py_json": "{}"
+},
+{
+"name": "pointers_nil",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{}",
+"jsonable": "{}",
+"py_json": "{}"
+},
+{
+"name": "pointers_set",
+"opts": {},
+"dump_json": "{\"item\":{\"name\":\"a\",\"price\":1.0,\"tags\":[]},\"n\":0,\"tags\":[]}",
+"jsonable": "{\"item\":{\"name\":\"a\",\"price\":1.0,\"tags\":[]},\"n\":0,\"tags\":[]}",
+"py_json": "{\"item\":{\"name\":\"a\",\"price\":1.0,\"tags\":[]},\"n\":0,\"tags\":[]}"
+},
+{
+"name": "pointers_set",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"item\":{\"name\":\"a\",\"price\":1.0,\"tags\":[]},\"n\":0,\"tags\":[]}",
+"jsonable": "{\"item\":{\"name\":\"a\",\"price\":1.0,\"tags\":[]},\"n\":0,\"tags\":[]}",
+"py_json": "{\"item\":{\"name\":\"a\",\"price\":1.0,\"tags\":[]},\"n\":0,\"tags\":[]}"
+},
+{
+"name": "pointers_set",
+"opts": {
+"exclude_defaults": true
+},
+"dump_json": "{\"item\":{\"name\":\"a\",\"price\":1.0},\"n\":0,\"tags\":[]}",
+"jsonable": "{\"item\":{\"name\":\"a\",\"price\":1.0},\"n\":0,\"tags\":[]}",
+"py_json": "{\"item\":{\"name\":\"a\",\"price\":1.0},\"n\":0,\"tags\":[]}"
+},
+{
+"name": "enums",
+"opts": {},
+"dump_json": "{\"c\":\"red\",\"p\":10,\"cs\":[\"green\",\"red\"]}",
+"jsonable": "{\"c\":\"red\",\"p\":10,\"cs\":[\"green\",\"red\"]}",
+"py_json": "{\"c\":\"red\",\"p\":10,\"cs\":[\"green\",\"red\"]}"
+},
+{
+"name": "enum_top",
+"opts": {},
+"dump_json": "\"green\"",
+"jsonable": "\"green\"",
+"py_json": "\"green\""
+},
+{
+"name": "ids",
+"opts": {},
+"dump_json": "{\"id\":\"12345678-1234-5678-1234-567812345678\",\"ip\":\"1.2.3.4\",\"net\":\"10.0.0.0/8\"}",
+"jsonable": "{\"id\":\"12345678-1234-5678-1234-567812345678\",\"ip\":\"1.2.3.4\",\"net\":\"10.0.0.0/8\"}",
+"py_json": "{\"id\":\"12345678-1234-5678-1234-567812345678\",\"ip\":\"1.2.3.4\",\"net\":\"10.0.0.0/8\"}"
+},
+{
+"name": "ids_v6",
+"opts": {},
+"dump_json": "{\"id\":\"00000000-0000-0000-0000-000000000000\",\"ip\":\"2001:db8::1\",\"net\":\"2001:db8::/32\"}",
+"jsonable": "{\"id\":\"00000000-0000-0000-0000-000000000000\",\"ip\":\"2001:db8::1\",\"net\":\"2001:db8::/32\"}",
+"py_json": "{\"id\":\"00000000-0000-0000-0000-000000000000\",\"ip\":\"2001:db8::1\",\"net\":\"2001:db8::/32\"}"
+},
+{
+"name": "bytes_ok",
+"opts": {},
+"dump_json": "{\"b\":\"hi é\"}",
+"jsonable": "{\"b\":\"hi é\"}",
+"py_json": "{\"b\":\"hi é\"}"
+},
+{
+"name": "bytes_empty",
+"opts": {},
+"dump_json": "{\"b\":\"\"}",
+"jsonable": "{\"b\":\"\"}",
+"py_json": "{\"b\":\"\"}"
+},
+{
+"name": "bytes_ctrl",
+"opts": {},
+"dump_json": "{\"b\":\"a\\u0000b\\\"c\\n\"}",
+"jsonable": "{\"b\":\"a\\u0000b\\\"c\\n\"}",
+"py_json": "{\"b\":\"a\\u0000b\\\"c\\n\"}"
+},
+{
+"name": "bytes_bad",
+"opts": {},
+"dump_json": {
+"error": "PydanticSerializationError"
+},
+"jsonable": {
+"error": "UnicodeDecodeError"
+},
+"py_json": {
+"error": "UnicodeDecodeError"
+}
+},
+{
+"name": "bytes_any",
+"opts": {},
+"dump_json": "{\"b\":\"raw\"}",
+"jsonable": "{\"b\":\"raw\"}",
+"py_json": "{\"b\":\"raw\"}"
+},
+{
+"name": "anys",
+"opts": {},
+"dump_json": "{\"a\":[1,2.5,\"x\",null,true],\"m\":{\"z\":1,\"a\":{\"k\":[1.0,2]}},\"l\":[{\"x\":null},[],{}]}",
+"jsonable": "{\"a\":[1,2.5,\"x\",null,true],\"m\":{\"z\":1,\"a\":{\"k\":[1.0,2]}},\"l\":[{\"x\":null},[],{}]}",
+"py_json": "{\"a\":[1,2.5,\"x\",null,true],\"m\":{\"z\":1,\"a\":{\"k\":[1.0,2]}},\"l\":[{\"x\":null},[],{}]}"
+},
+{
+"name": "anys",
+"opts": {
+"exclude_none": true
+},
+"dump_json": "{\"a\":[1,2.5,\"x\",null,true],\"m\":{\"z\":1,\"a\":{\"k\":[1.0,2]}},\"l\":[{\"x\":null},[],{}]}",
+"jsonable": "{\"a\":[1,2.5,\"x\",null,true],\"m\":{\"z\":1,\"a\":{\"k\":[1.0,2]}},\"l\":[{},[],{}]}",
+"py_json": "{\"a\":[1,2.5,\"x\",null,true],\"m\":{\"z\":1,\"a\":{\"k\":[1.0,2]}},\"l\":[{\"x\":null},[],{}]}"
+},
+{
+"name": "any_big",
+"opts": {},
+"dump_json": "[9223372036854775807,-9223372036854775808,18446744073709551615,1.0,1e+16,1e-6]",
+"jsonable": "[9223372036854775807,-9223372036854775808,18446744073709551615,1.0,1e+16,1e-06]",
+"py_json": "[9223372036854775807,-9223372036854775808,18446744073709551615,1.0,1e+16,1e-06]"
+},
+{
+"name": "any_scalars",
+"opts": {},
+"dump_json": "[null,true,false,0,-1,1.5,\"s\",[],{}]",
+"jsonable": "[null,true,false,0,-1,1.5,\"s\",[],{}]",
+"py_json": "[null,true,false,0,-1,1.5,\"s\",[],{}]"
+},
+{
+"name": "any_top_none",
+"opts": {},
+"dump_json": "null",
+"jsonable": "null",
+"py_json": "null"
+},
+{
+"name": "any_top_str",
+"opts": {},
+"dump_json": "\"s\"",
+"jsonable": "\"s\"",
+"py_json": "\"s\""
+},
+{
+"name": "any_top_float",
+"opts": {},
+"dump_json": "3.0",
+"jsonable": "3.0",
+"py_json": "3.0"
+},
+{
+"name": "dict_inc_nested",
+"opts": {
+"include": [
+"a.b"
+]
+},
+"dump_json": "{\"a\":{\"b\":1}}",
+"jsonable": "{\"a\":{\"b\":1,\"c\":2}}",
+"py_json": "{\"a\":{\"b\":1}}"
+},
+{
+"name": "dict_inc_nested",
+"opts": {
+"exclude": [
+"a.b"
+]
+},
+"dump_json": "{\"a\":{\"c\":2},\"d\":3}",
+"jsonable": "{\"d\":3}",
+"py_json": "{\"a\":{\"c\":2},\"d\":3}"
+},
+{
+"name": "dict_inc_nested",
+"opts": {
+"exclude": [
+"d"
+]
+},
+"dump_json": "{\"a\":{\"b\":1,\"c\":2}}",
+"jsonable": "{\"a\":{\"b\":1,\"c\":2}}",
+"py_json": "{\"a\":{\"b\":1,\"c\":2}}"
+},
+{
+"name": "list_of_dicts_exc",
+"opts": {
+"exclude": [
+"a"
+]
+},
+"dump_json": "[{\"a\":1,\"b\":2},{\"a\":3,\"b\":4}]",
+"jsonable": "[{\"b\":2},{\"b\":4}]",
+"py_json": "[{\"a\":1,\"b\":2},{\"a\":3,\"b\":4}]"
+},
+{
+"name": "list_of_dicts_exc",
+"opts": {
+"include": [
+"a"
+]
+},
+"dump_json": "[]",
+"jsonable": "[{\"a\":1},{\"a\":3}]",
+"py_json": "[]"
+},
+{
+"name": "list_of_models_exc",
+"opts": {
+"exclude": [
+"price"
+]
+},
+"dump_json": "[{\"name\":\"a\",\"price\":1.0,\"tags\":[]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}]",
+"jsonable": "[{\"name\":\"a\",\"tags\":[]},{\"name\":\"b\",\"tags\":[]}]",
+"py_json": "[{\"name\":\"a\",\"price\":1.0,\"tags\":[]},{\"name\":\"b\",\"price\":2.0,\"tags\":[]}]"
+}
+]
+}

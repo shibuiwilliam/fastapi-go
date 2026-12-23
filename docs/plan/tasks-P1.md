@@ -54,7 +54,7 @@
     - validation モードと serialization モードを分け、差分があれば `-Input` / `-Output` に分ける。
     - enum、examples、description、format（uuid、date-time ほか）、`contentMediaType` / binary。
   - DoD: P0-06 の golden（FastAPI が生成した components.schemas）と一致する。
-- [ ] **P1-08** `schema`: シリアライザと JSONableEncoder — deps: P1-02 — agent: `impl`
+- [x] **P1-08** `schema`: シリアライザと JSONableEncoder — deps: P1-02 — agent: `impl`（2026-12-23 完了。3 経路（response_model/jsonable/response_class）を golden で検証。docs/compat.md に意図的差分を記録する）
   - 内容:
     - `json` タグ、`omitempty` / `omitzero` を扱う。
     - `exclude_none` / `exclude_unset`（`Opt[T]`）/ `exclude_defaults`、include / exclude 集合、by_alias。
