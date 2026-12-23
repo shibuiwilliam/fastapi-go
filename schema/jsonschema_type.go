@@ -65,13 +65,19 @@ func (g *SchemaGenerator) typeSchema(t *Type, mode Mode) (*Object, error) {
 		if err != nil {
 			return nil, err
 		}
-		return nullableOf(inner), nil
+		return g.nullable(inner), nil
 	case KindStruct:
 		if t.Name.Name != "" {
 			return g.defRef(t, mode, g.structBody)
 		}
 	case KindEnum:
 		return g.defRef(t, mode, g.enumBody)
+	case KindSlice, KindArray, KindMap:
+		// A named slice or map that contains itself (type Tree map[string]Tree) can only
+		// be described by a reference to a definition, like a recursive model.
+		if g.recursiveNamed(t) {
+			return g.defRef(t, mode, g.body)
+		}
 	}
 	key := coreKey{t, mode}
 	if g.busy[key] {
@@ -82,17 +88,56 @@ func (g *SchemaGenerator) typeSchema(t *Type, mode Mode) (*Object, error) {
 	return g.body(t, mode)
 }
 
+// recursiveNamed reports whether t is a named slice, array or map that reaches itself
+// through pointers, slices, arrays and maps only (a struct or an Enum on the way
+// is a definition of its own and ends the search).
+func (g *SchemaGenerator) recursiveNamed(t *Type) bool {
+	if t.Name.Name == "" {
+		return false
+	}
+	if v, ok := g.recur[t]; ok {
+		return v
+	}
+	target := t
+	if t.Base != nil {
+		target = t.Base
+	}
+	seen := map[*Type]bool{}
+	var walk func(n *Type) bool
+	walk = func(n *Type) bool {
+		if n == nil || seen[n] {
+			return false
+		}
+		seen[n] = true
+		if n == target || n.Base == target {
+			return true
+		}
+		switch n.Kind {
+		case KindPtr, KindOpt, KindSlice, KindArray, KindMap:
+			return walk(n.Elem) || walk(n.Key)
+		}
+		return false
+	}
+	r := walk(t.Elem) || walk(t.Key)
+	g.recur[t] = r
+	return r
+}
+
 func recursionError(t *Type) error {
 	return fmt.Errorf("the type %v contains itself without passing through a named struct, "+
 		"so its schema would be infinite", t.GoType)
 }
 
-// nullableOf is nullable_schema: the inner schema, or anyOf [inner, null].
-func nullableOf(inner *Object) *Object {
+// nullable is nullable_schema: the inner schema, or anyOf [inner, null].
+func (g *SchemaGenerator) nullable(inner *Object) *Object {
 	if isNullSchema(inner) {
 		return inner
 	}
-	return flattenedAnyOf([]*Object{inner, objOf("type", "null")})
+	members := []*Object{inner, objOf("type", "null")}
+	if g.cfg.mut.reverseAnyOf {
+		members[0], members[1] = members[1], members[0]
+	}
+	return flattenedAnyOf(members)
 }
 
 // flattenedAnyOf is get_flattened_anyof: the members of a member that is only an
@@ -190,14 +235,21 @@ func ingestSchema(m map[string]any) (*Object, error) {
 	if m == nil {
 		return newObj(), nil
 	}
-	v, err := ingestValue(m)
+	v, err := ingestValue(m, 0)
 	if err != nil {
 		return nil, err
 	}
 	return v.(*Object), nil
 }
 
-func ingestValue(v any) (any, error) {
+// maxIngestDepth bounds the nesting of a value a hook returns (a map that contains
+// itself would otherwise never end).
+const maxIngestDepth = 128
+
+func ingestValue(v any, depth int) (any, error) {
+	if depth > maxIngestDepth {
+		return nil, fmt.Errorf("the value is nested deeper than %d levels (does it contain itself?)", maxIngestDepth)
+	}
 	switch x := v.(type) {
 	case nil, bool, string, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64,
 		float32, float64, *big.Int:
@@ -208,7 +260,7 @@ func ingestValue(v any) (any, error) {
 		}
 		o := newObj()
 		for k, e := range x.All() {
-			c, err := ingestValue(e)
+			c, err := ingestValue(e, depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -223,7 +275,7 @@ func ingestValue(v any) (any, error) {
 		sort.Strings(keys)
 		o := newObj()
 		for _, k := range keys {
-			c, err := ingestValue(x[k])
+			c, err := ingestValue(x[k], depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -233,7 +285,7 @@ func ingestValue(v any) (any, error) {
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
-			c, err := ingestValue(e)
+			c, err := ingestValue(e, depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -327,14 +379,10 @@ func lengths(o *Object, cs *reflectx.Constraints, minKey, maxKey string) {
 // exclusiveMinimum (gt), in that order, with the number as written in the tag.
 func (g *SchemaGenerator) numeric(o *Object, t *Type, cs *reflectx.Constraints) {
 	integer := t.Kind == KindInt || t.Kind == KindUint
-	val := func(tag string, n *reflectx.Number) any {
-		switch {
-		case integer && !n.IsInt:
-			if b, err := intBoundOf(tag, n); err == nil {
-				return b.ctx()
-			}
-			return n.Float
-		case n.IsInt:
+	// The bounds are written as they are in the tag: pydantic keeps `ge=1.0` of an int
+	// as 1.0 (the validator reads it as the integer 1; the schema says what was written).
+	val := func(_ string, n *reflectx.Number) any {
+		if n.IsInt {
 			return n.Int
 		}
 		return n.Float
@@ -462,8 +510,32 @@ func (g *SchemaGenerator) listSchema(t *Type, mode Mode, cs *reflectx.Constraint
 }
 
 // maxPrefixItems is the longest array that is described item by item (tuple_schema:
-// prefixItems). A longer one is a list with exactly that many items.
-const maxPrefixItems = 1024
+// prefixItems), and maxPrefixNodes the size of the schema that describes it (items
+// times the nodes of one item). A longer array, or a nested one that would make a
+// bigger schema, is a list with exactly that many items.
+const (
+	maxPrefixItems = 1024
+	maxPrefixNodes = 4096
+)
+
+// countNodes is the number of Objects and lists in v.
+func countNodes(v any) int {
+	switch x := v.(type) {
+	case *Object:
+		n := 1
+		for _, e := range x.All() {
+			n += countNodes(e)
+		}
+		return n
+	case []any:
+		n := 1
+		for _, e := range x {
+			n += countNodes(e)
+		}
+		return n
+	}
+	return 0
+}
 
 // arraySchema is tuple_schema for a fixed-length Go array (a tuple of N equal types).
 func (g *SchemaGenerator) arraySchema(t *Type, mode Mode) (*Object, error) {
@@ -472,7 +544,7 @@ func (g *SchemaGenerator) arraySchema(t *Type, mode Mode) (*Object, error) {
 		return nil, err
 	}
 	o := objOf("type", "array")
-	if t.Len > maxPrefixItems {
+	if t.Len > maxPrefixItems || t.Len*max(countNodes(elem), 1) > maxPrefixNodes {
 		o.Set("items", elem)
 		o.Set("minItems", t.Len)
 		o.Set("maxItems", t.Len)
@@ -482,7 +554,7 @@ func (g *SchemaGenerator) arraySchema(t *Type, mode Mode) (*Object, error) {
 		items := make([]any, t.Len)
 		items[0] = elem
 		for i := 1; i < t.Len; i++ {
-			items[i] = cloneValue(elem)
+			items[i] = elem.Clone()
 		}
 		o.Set("prefixItems", items)
 	}
@@ -571,7 +643,7 @@ func (g *SchemaGenerator) structSchema(t *Type, mode Mode) (*Object, error) {
 		}
 	}
 	o := objOf("type", "object", "properties", props)
-	if len(required) > 0 {
+	if len(required) > 0 && !g.cfg.mut.noRequired {
 		o.Set("required", required)
 	}
 	cfg := &t.Config
@@ -638,7 +710,7 @@ func (g *SchemaGenerator) fieldSchema(f *Field, mode Mode, byName bool) (*Object
 		s.Set("format", *m.Format)
 	}
 	if byName {
-		if _, has := s.Get("title"); !has && titleShouldBeSet(f.Type) {
+		if _, has := s.Get("title"); !has && g.titleShouldBeSet(f.Type) {
 			s.Set("title", titleFromFieldName(f.Name))
 		}
 		g.handleRefOverrides(s)
@@ -648,7 +720,7 @@ func (g *SchemaGenerator) fieldSchema(f *Field, mode Mode, byName bool) (*Object
 
 // titleShouldBeSet is field_title_should_be_set: a field gets a title from its name
 // unless its schema is a reference (a model or an enum), which has its own.
-func titleShouldBeSet(t *Type) bool {
+func (g *SchemaGenerator) titleShouldBeSet(t *Type) bool {
 	for t.Kind == KindPtr || t.Kind == KindOpt {
 		t = t.Elem
 	}
@@ -657,6 +729,8 @@ func titleShouldBeSet(t *Type) bool {
 		return false
 	case KindStruct:
 		return t.Name.Name == ""
+	case KindSlice, KindArray, KindMap:
+		return !g.recursiveNamed(t) // a recursive one is a reference
 	}
 	return true
 }

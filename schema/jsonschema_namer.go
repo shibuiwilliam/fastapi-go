@@ -51,7 +51,11 @@ type Namer interface {
 //     time.Time datetime, time.Duration timedelta.
 //   - Types with the same name in different packages are qualified with the import
 //     path: github.com/x/a.Item is github__com_x_a__Item. Package maps the path to
-//     something shorter if the application wants that.
+//     something shorter if the application wants that. The type arguments of a
+//     generic type are qualified too (Page[github.com/x/a.Item]), so Page[a.Item]
+//     and Page[b.Item] have different qualified names and their numbering does not
+//     depend on the order they are met (pydantic leaves the arguments unqualified
+//     and numbers such types in that order).
 type DefaultNamer struct {
 	// Package maps an import path to the package part of a qualified name. The
 	// default is the path itself.
@@ -69,19 +73,24 @@ func (n DefaultNamer) QualifiedName(t *Type) string { return n.format(t.Name, tr
 
 func (n DefaultNamer) format(tn TypeName, qualify bool, sep string) string {
 	base := tn.Name
-	if qualify && tn.PkgPath != "" {
-		pkg := tn.PkgPath
-		if n.Package != nil {
-			pkg = n.Package(pkg)
+	var pkg func(string) string
+	if qualify {
+		pkg = func(p string) string {
+			if n.Package != nil {
+				return n.Package(p)
+			}
+			return p
 		}
-		base = pkg + "." + base
+		if tn.PkgPath != "" {
+			base = pkg(tn.PkgPath) + "." + base
+		}
 	}
 	if len(tn.Args) == 0 {
 		return base
 	}
 	args := make([]string, len(tn.Args))
 	for i, a := range tn.Args {
-		args[i] = displayTypeName(a)
+		args[i] = displayTypeName(a, pkg)
 	}
 	return base + "[" + strings.Join(args, sep) + "]"
 }
@@ -116,22 +125,25 @@ var builtinDisplay = map[[2]string]string{
 
 func uuidPkgPath() string { return typeUUID.PkgPath() }
 
-// displayTypeName is pydantic's display_as_type for a type argument.
-func displayTypeName(tn TypeName) string {
+// displayTypeName is pydantic's display_as_type for a type argument. With pkg set
+// the name of a defined type carries its package (pkg(import path) + "."), which
+// makes the qualified names of Page[a.Item] and Page[b.Item] differ; the types that
+// stand for a Python builtin keep their Python name.
+func displayTypeName(tn TypeName, pkg func(string) string) string {
 	if tn.PkgPath == "" {
 		switch {
 		case tn.Name == "*" && len(tn.Args) == 1:
-			return "Union[" + displayTypeName(tn.Args[0]) + ", NoneType]"
+			return "Union[" + displayTypeName(tn.Args[0], pkg) + ", NoneType]"
 		case tn.Name == "[]" && len(tn.Args) == 1:
 			if e := tn.Args[0]; e.PkgPath == "" && e.Name == "uint8" {
 				return "bytes"
 			}
-			return "list[" + displayTypeName(tn.Args[0]) + "]"
+			return "list[" + displayTypeName(tn.Args[0], pkg) + "]"
 		case tn.Name == "map" && len(tn.Args) == 2:
-			return "dict[" + displayTypeName(tn.Args[0]) + ", " + displayTypeName(tn.Args[1]) + "]"
+			return "dict[" + displayTypeName(tn.Args[0], pkg) + ", " + displayTypeName(tn.Args[1], pkg) + "]"
 		case isArrayName(tn.Name) && len(tn.Args) == 1:
 			n, _ := strconv.Atoi(tn.Name[1 : len(tn.Name)-1])
-			e := displayTypeName(tn.Args[0])
+			e := displayTypeName(tn.Args[0], pkg)
 			if n == 0 || n > 16 {
 				return "tuple[" + e + ", ...]"
 			}
@@ -145,14 +157,18 @@ func displayTypeName(tn TypeName) string {
 	if s, ok := builtinDisplay[[2]string{tn.PkgPath, tn.Name}]; ok {
 		return s
 	}
+	name := tn.Name
+	if pkg != nil && tn.PkgPath != "" {
+		name = pkg(tn.PkgPath) + "." + name
+	}
 	if len(tn.Args) == 0 {
-		return tn.Name
+		return name
 	}
 	args := make([]string, len(tn.Args))
 	for i, a := range tn.Args {
-		args[i] = displayTypeName(a)
+		args[i] = displayTypeName(a, pkg)
 	}
-	return tn.Name + "[" + strings.Join(args, ", ") + "]"
+	return name + "[" + strings.Join(args, ", ") + "]"
 }
 
 // normalizeDefName is pydantic's normalize_name: characters outside

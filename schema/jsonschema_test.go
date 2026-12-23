@@ -6,6 +6,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	jsfixa "github.com/shibuiwilliam/fastapi-go/schema/internal/jsfix/a"
+	jsfixb "github.com/shibuiwilliam/fastapi-go/schema/internal/jsfix/b"
 )
 
 func schemaText(t testing.TB, typ *Type, mode Mode, opts ...SchemaOption) string {
@@ -18,6 +21,7 @@ func schemaText(t testing.TB, typ *Type, mode Mode, opts ...SchemaOption) string
 }
 
 func TestJSONSchemaDefaultRefTemplate(t *testing.T) {
+	t.Parallel()
 	got := schemaText(t, compileT[JsOuter](t), ModeValidation)
 	want := `{"$defs":{"JsInner":{"properties":{"x":{"title":"X","type":"integer"}},"required":["x"],"title":"JsInner","type":"object"}},` +
 		`"properties":{"a":{"$ref":"#/$defs/JsInner"},"b":{"$ref":"#/$defs/JsInner"},` +
@@ -28,6 +32,7 @@ func TestJSONSchemaDefaultRefTemplate(t *testing.T) {
 }
 
 func TestJSONSchemaOfTypeAdapter(t *testing.T) {
+	t.Parallel()
 	a, err := NewTypeAdapter[JsInner]()
 	if err != nil {
 		t.Fatal(err)
@@ -43,8 +48,10 @@ func TestJSONSchemaOfTypeAdapter(t *testing.T) {
 }
 
 func TestSchemaGeneratorMisuse(t *testing.T) {
+	t.Parallel()
 	inner := compileT[JsInner](t)
 	t.Run("add after definitions", func(t *testing.T) {
+		t.Parallel()
 		g := NewSchemaGenerator()
 		if _, err := g.Add(inner, ModeValidation); err != nil {
 			t.Fatal(err)
@@ -60,38 +67,84 @@ func TestSchemaGeneratorMisuse(t *testing.T) {
 		}
 	})
 	t.Run("template without placeholder", func(t *testing.T) {
+		t.Parallel()
 		g := NewSchemaGenerator(WithRefTemplate("#/defs/x"))
 		if _, err := g.Add(inner, ModeValidation); err == nil || !strings.Contains(err.Error(), "{model}") {
 			t.Errorf("err = %v", err)
 		}
 	})
 	t.Run("nil type", func(t *testing.T) {
+		t.Parallel()
 		if _, err := JSONSchema(nil, ModeValidation); err == nil {
 			t.Error("want an error")
 		}
 	})
 }
 
-type jsTree []jsTree
-
 type jsBadHook struct{}
 
 func (jsBadHook) JSONSchema(Mode) map[string]any { return map[string]any{"x": make(chan int)} }
 
+type jsCyclicHook struct{}
+
+func (jsCyclicHook) JSONSchema(Mode) map[string]any {
+	m := map[string]any{"type": "object"}
+	m["self"] = m
+	return m
+}
+
 func TestJSONSchemaErrors(t *testing.T) {
-	t.Run("a type that contains itself without a struct", func(t *testing.T) {
-		typ := compileT[jsTree](t)
-		_, err := JSONSchema(typ, ModeValidation)
-		if err == nil || !strings.Contains(err.Error(), "contains itself") {
-			t.Errorf("err = %v", err)
-		}
-	})
+	t.Parallel()
 	t.Run("a hook that returns a value JSON cannot hold", func(t *testing.T) {
+		t.Parallel()
 		_, err := JSONSchema(compileT[jsBadHook](t), ModeValidation)
 		if err == nil || !strings.Contains(err.Error(), "JSONSchema of") {
 			t.Errorf("err = %v", err)
 		}
 	})
+	t.Run("a hook that returns a map that contains itself", func(t *testing.T) {
+		t.Parallel()
+		_, err := JSONSchema(compileT[jsCyclicHook](t), ModeValidation)
+		if err == nil || !strings.Contains(err.Error(), "nested deeper") {
+			t.Errorf("err = %v", err)
+		}
+	})
+}
+
+// After a failure the generator is in an undefined state (a definition built before
+// the failing one is still in it) and refuses everything.
+func TestSchemaGeneratorRefusesAfterFailure(t *testing.T) {
+	t.Parallel()
+	type holder struct {
+		Good JsInner   `json:"good"`
+		Bad  jsBadHook `json:"bad"`
+	}
+	g := NewSchemaGenerator()
+	if _, err := g.Add(compileT[holder](t), ModeValidation); err == nil {
+		t.Fatal("want an error")
+	}
+	if _, err := g.Add(compileT[JsInner](t), ModeValidation); err == nil {
+		t.Error("Add after a failure: want an error")
+	}
+	if _, err := g.Definitions(); err == nil {
+		t.Error("Definitions after a failure: want an error")
+	}
+}
+
+// A named slice or map that contains itself is a definition referred to by $ref
+// (pydantic: a recursive type alias).
+func TestJSONSchemaRecursiveNamedContainers(t *testing.T) {
+	t.Parallel()
+	got := schemaText(t, compileT[JsTree](t), ModeValidation)
+	want := `{"$defs":{"JsTree":{"items":{"$ref":"#/$defs/JsTree"},"type":"array"}},"$ref":"#/$defs/JsTree"}`
+	if got != want {
+		t.Errorf("\n got: %s\nwant: %s", got, want)
+	}
+	type viaPtr map[string]*viaPtr
+	got = schemaText(t, compileT[viaPtr](t), ModeValidation)
+	if !strings.Contains(got, `"$ref":"#/$defs/viaPtr"`) {
+		t.Errorf("a recursion through a pointer: %s", got)
+	}
 }
 
 type jsRangeModel struct {
@@ -105,6 +158,7 @@ type jsRangeModel struct {
 }
 
 func TestWithIntegerRanges(t *testing.T) {
+	t.Parallel()
 	typ := compileT[jsRangeModel](t)
 	if got := schemaText(t, typ, ModeValidation); strings.Contains(got, "maximum") && !strings.Contains(got, `"maximum":5`) {
 		t.Errorf("without the option the type's range must not show: %s", got)
@@ -145,6 +199,7 @@ func (jsBoth) JSONSchemaExtra(mode Mode) map[string]any {
 }
 
 func TestJSONSchemaHooksCombine(t *testing.T) {
+	t.Parallel()
 	typ := compileT[jsBoth](t)
 	got := schemaText(t, typ, ModeSerialization)
 	want := `{"description":"d","title":"Extended","type":"object","x-mode":"serialization"}`
@@ -154,6 +209,7 @@ func TestJSONSchemaHooksCombine(t *testing.T) {
 }
 
 func TestSameNameTypesAreQualified(t *testing.T) {
+	t.Parallel()
 	// Two types with one name (here declared in two scopes of the same package): the
 	// short name is dropped for both, and they are numbered in the order they are met.
 	type Dup struct {
@@ -213,6 +269,7 @@ func TestSameNameTypesAreQualified(t *testing.T) {
 
 // A node shared by a type and the model it contains is not a recursion without a name.
 func TestJSONSchemaSharedNodeThroughModel(t *testing.T) {
+	t.Parallel()
 	got := schemaText(t, compileT[[][]JsNode](t), ModeValidation)
 	if !strings.Contains(got, `"$ref":"#/$defs/JsNode"`) || !strings.Contains(got, `"children"`) {
 		t.Errorf("got %s", got)
@@ -220,6 +277,7 @@ func TestJSONSchemaSharedNodeThroughModel(t *testing.T) {
 }
 
 func TestDefaultNamer(t *testing.T) {
+	t.Parallel()
 	var n DefaultNamer
 	short := DefaultNamer{Package: func(p string) string { return "pkg" }}
 	tests := []struct {
@@ -228,9 +286,9 @@ func TestDefaultNamer(t *testing.T) {
 	}{
 		{compileT[JsInner](t), "JsInner", "JsInner", "pkg.JsInner"},
 		{compileT[JsPage[int]](t), "JsPage[int]", "JsPage[int]", "pkg.JsPage[int]"},
-		{compileT[JsPage[[]JsInner]](t), "JsPage[list[JsInner]]", "JsPage[list[JsInner]]", "pkg.JsPage[list[JsInner]]"},
+		{compileT[JsPage[[]JsInner]](t), "JsPage[list[JsInner]]", "JsPage[list[JsInner]]", "pkg.JsPage[list[pkg.JsInner]]"},
 		{compileT[JsPage[*int]](t), "JsPage[Union[int, NoneType]]", "JsPage[Union[int, NoneType]]", "pkg.JsPage[Union[int, NoneType]]"},
-		{compileT[JsPair[string, JsInner]](t), "JsPair[str, JsInner]", "JsPair[str,JsInner]", "pkg.JsPair[str,JsInner]"},
+		{compileT[JsPair[string, JsInner]](t), "JsPair[str, JsInner]", "JsPair[str,JsInner]", "pkg.JsPair[str,pkg.JsInner]"},
 		{compileT[JsPage[map[string]float64]](t), "JsPage[dict[str, float]]", "JsPage[dict[str, float]]", "pkg.JsPage[dict[str, float]]"},
 		{compileT[JsPage[[2]bool]](t), "JsPage[tuple[bool, bool]]", "JsPage[tuple[bool, bool]]", "pkg.JsPage[tuple[bool, bool]]"},
 		{compileT[JsPage[[]byte]](t), "JsPage[bytes]", "JsPage[bytes]", "pkg.JsPage[bytes]"},
@@ -238,6 +296,7 @@ func TestDefaultNamer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.title, func(t *testing.T) {
+			t.Parallel()
 			if got := n.Title(tt.typ); got != tt.title {
 				t.Errorf("Title = %q, want %q", got, tt.title)
 			}
@@ -255,6 +314,7 @@ func TestDefaultNamer(t *testing.T) {
 }
 
 func TestNormalizeDefName(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"Page[Item]":                 "Page_Item_",
 		"__main__.Page[Item]":        "__main____Page_Item_",
@@ -271,6 +331,7 @@ func TestNormalizeDefName(t *testing.T) {
 }
 
 func TestTitleFromFieldName(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"item_id": "Item Id", "_private": "Private", "trailing_": "Trailing", "x__y": "X  Y",
 		"HTTPStatus": "Httpstatus", "ß_straße": "Ss Straße", "": "",
@@ -285,6 +346,7 @@ func TestTitleFromFieldName(t *testing.T) {
 // sorts below it); an object that is a list element under "default" is not sorted
 // either, because the list passes its parent key down.
 func TestSortSchemaQuirks(t *testing.T) {
+	t.Parallel()
 	parse := func(s string) any {
 		v, err := jsonParseOrdered(s)
 		if err != nil {
@@ -311,6 +373,7 @@ func TestSortSchemaQuirks(t *testing.T) {
 }
 
 func TestAddField(t *testing.T) {
+	t.Parallel()
 	type holder struct {
 		Q  string   `query:"q" min_length:"2" description:"search" default:"abc" deprecated:"true"`
 		ID int      `path:"item_id" ge:"1"`
@@ -350,6 +413,7 @@ func TestAddField(t *testing.T) {
 }
 
 func TestJSONSchemaUnnamedStructAndWrappers(t *testing.T) {
+	t.Parallel()
 	type model struct {
 		C struct {
 			Q int `json:"q"`
@@ -376,6 +440,7 @@ func TestJSONSchemaUnnamedStructAndWrappers(t *testing.T) {
 }
 
 func TestLongArrayIsAList(t *testing.T) {
+	t.Parallel()
 	type model struct {
 		A [2000]int `json:"a"`
 	}
@@ -386,6 +451,7 @@ func TestLongArrayIsAList(t *testing.T) {
 }
 
 func TestJSONSchemaIsRaceFree(t *testing.T) {
+	t.Parallel()
 	typ := compileT[JsGenericUser](t)
 	var wg sync.WaitGroup
 	results := make([]string, 8)
@@ -411,6 +477,7 @@ func TestJSONSchemaIsRaceFree(t *testing.T) {
 }
 
 func TestSchemaOfRefOverrideAndExamples(t *testing.T) {
+	t.Parallel()
 	// the redundant sibling of a $ref is dropped; a different one stays
 	type model struct {
 		A JsInner `json:"a" title:"JsInner"`
@@ -429,8 +496,76 @@ type jsPanicHook struct{}
 func (jsPanicHook) JSONSchemaExtra(Mode) map[string]any { panic("boom") }
 
 func TestJSONSchemaHookPanicIsAnError(t *testing.T) {
+	t.Parallel()
 	_, err := JSONSchema(compileT[jsPanicHook](t), ModeValidation)
 	if err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// The qualified name includes the import path of the type arguments, so the numbering
+// of generic types that differ only in an argument's package does not depend on the
+// order they are met (pydantic numbers them in that order).
+func TestQualifiedNameQualifiesTypeArguments(t *testing.T) {
+	t.Parallel()
+	a := compileT[JsPage[jsfixa.Item]](t)
+	b := compileT[JsPage[jsfixb.Item]](t)
+	var n DefaultNamer
+	if n.QualifiedName(a) == n.QualifiedName(b) {
+		t.Fatalf("both are %q", n.QualifiedName(a))
+	}
+	if n.ShortName(a) != n.ShortName(b) || n.Title(a) != n.Title(b) {
+		t.Errorf("the short name and the title keep the plain look: %q %q", n.ShortName(a), n.Title(a))
+	}
+	names := func(first, second *Type) map[*Type]string {
+		g := NewSchemaGenerator()
+		r1, err := g.Add(first, ModeValidation)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r2, err := g.Add(second, ModeValidation)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.Definitions(); err != nil {
+			t.Fatal(err)
+		}
+		ref := func(o *Object) string { v, _ := o.Get("$ref"); return v.(string) }
+		return map[*Type]string{first: ref(r1), second: ref(r2)}
+	}
+	ab, ba := names(a, b), names(b, a)
+	if ab[a] != ba[a] || ab[b] != ba[b] || ab[a] == ab[b] {
+		t.Errorf("the names depend on the order: %v %v", ab, ba)
+	}
+	if strings.Contains(ab[a], "__1") || strings.Contains(ab[b], "__2") {
+		t.Errorf("the names are numbered: %v", ab)
+	}
+}
+
+func TestJSONSchemaUsesTypesWithoutInstantiatingThem(t *testing.T) {
+	t.Parallel()
+	// reflect.New of this would try to allocate 8 GB; a type without a hook is never built.
+	type huge [1 << 30]int64
+	type model struct {
+		H *huge `json:"h"`
+	}
+	got := schemaText(t, compileT[model](t), ModeValidation)
+	if !strings.Contains(got, `"maxItems":1073741824`) || strings.Contains(got, "prefixItems") {
+		t.Errorf("got %.200s", got)
+	}
+}
+
+func TestJSONSchemaNestedArraysBudget(t *testing.T) {
+	t.Parallel()
+	type model struct {
+		Small [3][3]int   `json:"small"`
+		Big   [64][64]int `json:"big"`
+	}
+	got := schemaText(t, compileT[model](t), ModeValidation)
+	if !strings.Contains(got, `"small":{"maxItems":3,"minItems":3,"prefixItems":[{"maxItems":3,"minItems":3,"prefixItems":[{"type":"integer"}`) {
+		t.Errorf("a small nested array is described item by item: %.300s", got)
+	}
+	if !strings.Contains(got, `"big":{"items":{"maxItems":64,"minItems":64,"prefixItems"`) {
+		t.Errorf("a large nested array is a list of lists: %.400s", got)
 	}
 }

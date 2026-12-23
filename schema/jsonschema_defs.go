@@ -123,7 +123,7 @@ func (g *SchemaGenerator) buildRemapping(names []string) (*remapping, error) {
 			cands := g.prio[n]
 			pick := -1
 			for i, c := range cands {
-				if len(wanted[c]) == 1 {
+				if len(wanted[c]) == 1 || g.cfg.mut.simpleNames {
 					pick = i
 					break
 				}

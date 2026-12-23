@@ -50,6 +50,18 @@ type schemaConfig struct {
 	namer        Namer
 	fastapiBytes bool
 	intRanges    bool
+	mut          schemaMutation
+}
+
+// schemaMutation breaks the generator on purpose. Only tests set it, to show that the
+// golden comparison notices when the generator itself goes wrong (a generator that
+// does not sort, writes anyOf backwards, forgets "required" or names every
+// definition by its short name).
+type schemaMutation struct {
+	noSort       bool
+	reverseAnyOf bool
+	noRequired   bool
+	simpleNames  bool
 }
 
 // WithRefTemplate sets the format of "$ref" values; "{model}" is replaced with
@@ -128,10 +140,14 @@ func JSONSchema(t *Type, mode Mode, opts ...SchemaOption) (*Object, error) {
 //	defs, _ := g.Definitions() // finishes the generator
 //
 // The schemas Add returns hold provisional "$ref" values; Definitions rewrites them
-// in place to the final names, so read them only after it has returned. A
-// generator is used once: Add after Definitions is an error. It is not safe for
-// concurrent use; the objects it returns can be shared once Definitions has
-// returned.
+// in place to the final names. So: call Add for every input, call Definitions, and
+// only then read or modify the roots (Object.Clone gives a copy to work on, for
+// example to add a title or to place a root inside another document). A schema
+// modified before Definitions may be rewritten wrongly. A generator is used once:
+// Add after Definitions is an error. After an Add (or Definitions) has failed, the
+// generator is in an undefined state: it refuses everything with that first error
+// and must be discarded. It is not safe for concurrent use; the objects it returns
+// can be shared once Definitions has returned.
 //
 // The roots Add returns are not sorted (pydantic does not sort them either; FastAPI
 // reorders their keys when it writes the OpenAPI document); the definitions are.
@@ -153,6 +169,8 @@ type SchemaGenerator struct { //nolint:revive // the name is the one in docs/des
 	occN map[string]int
 	// inline types being generated (a recursion through types without a name)
 	busy map[coreKey]bool
+	// recur caches recursiveNamed
+	recur map[*Type]bool
 
 	roots []*Object
 	used  bool
@@ -171,6 +189,7 @@ func NewSchemaGenerator(opts ...SchemaOption) *SchemaGenerator {
 		cfg: cfg, err: err,
 		defs: map[string]*Object{}, core: map[coreKey]string{}, prio: map[string][]string{},
 		byRef: map[string]string{}, occ: map[*Type]int{}, occN: map[string]int{}, busy: map[coreKey]bool{},
+		recur: map[*Type]bool{},
 	}
 }
 
@@ -183,7 +202,7 @@ func (g *SchemaGenerator) Add(t *Type, mode Mode) (*Object, error) {
 	}
 	root, err := g.typeSchema(t, mode)
 	if err != nil {
-		return nil, g.fail(t, err)
+		return nil, g.poison(g.fail(t, err))
 	}
 	g.roots = append(g.roots, root)
 	return root, nil
@@ -199,7 +218,7 @@ func (g *SchemaGenerator) AddField(f *Field, mode Mode) (*Object, error) {
 	}
 	root, err := g.fieldSchema(f, mode, false)
 	if err != nil {
-		return nil, g.fail(f.Type, err)
+		return nil, g.poison(g.fail(f.Type, err))
 	}
 	g.roots = append(g.roots, root)
 	return root, nil
@@ -213,6 +232,14 @@ func (g *SchemaGenerator) check() error {
 		return errors.New("schema: this SchemaGenerator has already produced its definitions; use a new one")
 	}
 	return nil
+}
+
+// poison records the failure of a generation: the definitions built so far may be
+// incomplete (a nested definition stays behind when its parent fails), so the
+// generator accepts nothing more.
+func (g *SchemaGenerator) poison(err error) error {
+	g.err = err
+	return err
 }
 
 func (g *SchemaGenerator) fail(t *Type, err error) error {
@@ -233,12 +260,12 @@ func (g *SchemaGenerator) Definitions() (*Object, error) {
 	g.used = true
 	rm, err := g.buildRemapping(g.order)
 	if err != nil {
-		return nil, err
+		return nil, g.poison(err)
 	}
 	for _, r := range g.roots {
 		remapRefs(r, rm.refs)
 	}
-	return sortSchema(g.definitionsObject(g.order, rm), "").(*Object), nil
+	return g.sortSchema(g.definitionsObject(g.order, rm)).(*Object), nil
 }
 
 // single is GenerateJsonSchema.generate.
@@ -249,7 +276,7 @@ func (g *SchemaGenerator) single(t *Type, mode Mode) (*Object, error) {
 	g.used = true
 	root, err := g.typeSchema(t, mode)
 	if err != nil {
-		return nil, g.fail(t, err)
+		return nil, g.poison(g.fail(t, err))
 	}
 	counts := g.refCounts(root)
 	// A root that is only a reference, to a definition nothing else refers to, is
@@ -264,13 +291,22 @@ func (g *SchemaGenerator) single(t *Type, mode Mode) (*Object, error) {
 	kept := g.reachable(root)
 	rm, err := g.buildRemapping(kept)
 	if err != nil {
-		return nil, err
+		return nil, g.poison(err)
 	}
 	remapRefs(root, rm.refs)
 	if len(kept) > 0 {
 		root.Set("$defs", g.definitionsObject(kept, rm))
 	}
-	return sortSchema(root, "").(*Object), nil
+	return g.sortSchema(root).(*Object), nil
+}
+
+// sortSchema is the final sort (GenerateJsonSchema.sort), skipped by the test
+// mutation that stands for a generator that forgot it.
+func (g *SchemaGenerator) sortSchema(v any) any {
+	if g.cfg.mut.noSort {
+		return v
+	}
+	return sortSchema(v, "")
 }
 
 // JSONSchema returns the JSON Schema of T as JSON (pydantic: TypeAdapter.json_schema)

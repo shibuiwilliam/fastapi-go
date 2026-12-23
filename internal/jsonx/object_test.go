@@ -366,3 +366,34 @@ func TestValidNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestObjectClone(t *testing.T) {
+	t.Parallel()
+	inner := NewObject(Member{Key: "x", Value: 1})
+	o := NewObject(Member{Key: "b", Value: inner}, Member{Key: "a", Value: []any{inner, "s"}})
+	for i := range 20 { // beyond the index threshold
+		o.Set("k"+string(rune('a'+i)), i)
+	}
+	c := o.Clone()
+	want, _ := o.MarshalJSON()
+	if got, _ := c.MarshalJSON(); string(got) != string(want) {
+		t.Fatalf("clone differs: %s vs %s", got, want)
+	}
+	// modifying the clone leaves the original alone, at every depth
+	cb, _ := c.Get("b")
+	cb.(*Object).Set("x", 2)
+	ca, _ := c.Get("a")
+	ca.([]any)[0].(*Object).Set("y", 3)
+	c.Set("new", true)
+	c.Delete("kc")
+	if got, _ := o.MarshalJSON(); string(got) != string(want) {
+		t.Errorf("the original changed: %s", got)
+	}
+	if v, ok := c.Get("kd"); !ok || v != 3 {
+		t.Errorf("the clone's index is broken: %v %v", v, ok)
+	}
+	var nilObj *Object
+	if nilObj.Clone() != nil {
+		t.Error("nil clones to nil")
+	}
+}

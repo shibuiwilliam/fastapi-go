@@ -164,6 +164,41 @@ func (o *Object) Keys() iter.Seq[string] {
 	}
 }
 
+// Clone returns a deep copy: every nested *Object and []any is copied, so the
+// result can be modified (or have its "$ref" values rewritten) without touching
+// o. Other values (strings, numbers, json.RawMessage ...) are immutable or opaque
+// and are shared. A nil *Object clones to nil. Concurrent Clone calls on an
+// object nobody mutates are safe (it only reads).
+func (o *Object) Clone() *Object {
+	if o == nil {
+		return nil
+	}
+	c := &Object{keys: make([]string, len(o.keys)), vals: make([]any, len(o.vals))}
+	copy(c.keys, o.keys)
+	for i, v := range o.vals {
+		c.vals[i] = cloneValue(v)
+	}
+	c.reindex()
+	return c
+}
+
+func cloneValue(v any) any {
+	switch x := v.(type) {
+	case *Object:
+		return x.Clone()
+	case []any:
+		if x == nil {
+			return v
+		}
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = cloneValue(e)
+		}
+		return out
+	}
+	return v
+}
+
 // SortKeys reorders the members by key (byte-wise). FastAPI sorts
 // components.schemas and similar maps this way.
 func (o *Object) SortKeys() {

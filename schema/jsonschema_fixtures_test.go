@@ -330,3 +330,52 @@ type JsTwinUser struct {
 	A JsTwinA `json:"a"`
 	B JsTwinB `json:"b"`
 }
+
+type JsOptModel struct {
+	A Opt[int]     `json:"a"`
+	B Opt[int]     `json:"b" required:"true"`
+	C Opt[JsInner] `json:"c"`
+	D Opt[JsInner] `json:"d" required:"true"`
+}
+
+// JsAnon has unnamed structs: they are described in place, as pydantic describes a
+// typed dict schema that has no ref (see _AnonQ in the generator).
+type JsAnon struct {
+	C struct {
+		Q int `json:"q"`
+	} `json:"c"`
+	D []struct {
+		Q int `json:"q"`
+	} `json:"d"`
+	E map[string]struct {
+		Q int `json:"q"`
+	} `json:"e"`
+	F *struct {
+		Q int `json:"q"`
+	} `json:"f"`
+}
+
+type JsEmbedded struct {
+	JsInner
+	Y    int    `json:"y"`
+	Skip int    `json:"-"`
+	Z    int    `json:"z,omitempty"`
+	W    string `json:"w,omitzero"`
+}
+
+type JsIntBounds struct {
+	A int     `json:"a" ge:"1.0"`
+	B int     `json:"b" gt:"2.0" le:"9.0" multiple_of:"2.0"`
+	C float64 `json:"c" ge:"1.5" le:"2"`
+	D int     `json:"d" lt:"10.0"`
+}
+
+type JsTree []JsTree
+
+type JsDict map[string]JsDict
+
+type JsTreeHolder struct {
+	T JsTree  `json:"t"`
+	D JsDict  `json:"d"`
+	O *JsTree `json:"o"`
+}

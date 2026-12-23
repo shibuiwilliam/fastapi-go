@@ -87,13 +87,25 @@ type JSONSchemaExtender interface {
 // jsonSchemaHooks returns the JSON Schema hooks of the type of t, called on a zero
 // value: the replacement schema and the extension, each nil when the type (value
 // or pointer receiver) does not have it. Types that have a built-in JSON Schema
-// (see the generator) are not exempt: a hook wins.
+// (see the generator) are not exempt: a hook wins. Whether the type has a hook is
+// decided from its method set, so a type without one (the usual case, including a
+// huge array type) is never instantiated.
 func jsonSchemaHooks(t *Type) (JSONSchemaer, JSONSchemaExtender) {
+	pt := reflect.PointerTo(t.GoType)
+	hasR, hasE := pt.Implements(typeJSONSchemaer), pt.Implements(typeJSONSchemaExtender)
+	if !hasR && !hasE {
+		return nil, nil
+	}
 	p := reflect.New(t.GoType).Interface()
 	r, _ := p.(JSONSchemaer)
 	e, _ := p.(JSONSchemaExtender)
 	return r, e
 }
+
+var (
+	typeJSONSchemaer       = reflect.TypeFor[JSONSchemaer]()
+	typeJSONSchemaExtender = reflect.TypeFor[JSONSchemaExtender]()
+)
 
 // Enum is implemented by named types that behave like a Python Enum: invalid
 // input is reported as an "enum" error and the type is placed in $defs. The

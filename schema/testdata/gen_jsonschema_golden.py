@@ -358,6 +358,53 @@ class JsFloatDefault(BaseModel):
     e: float = 0.1
 
 
+class JsOptModel(BaseModel):
+    a: Optional[int] = None
+    b: Optional[int]
+    c: Optional[JsInner] = None
+    d: Optional[JsInner]
+
+
+class _AnonQ:
+    """A model with no name: pydantic describes it in place (a typed dict schema
+    without a ref), which is how the Go unnamed struct struct{ Q int } is described."""
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source, handler):
+        return core_schema.typed_dict_schema({"q": core_schema.typed_dict_field(core_schema.int_schema())})
+
+
+class JsAnon(BaseModel):
+    c: _AnonQ
+    d: List[_AnonQ]
+    e: Dict[str, _AnonQ]
+    f: Optional[_AnonQ] = None
+
+
+class JsEmbedded(BaseModel):
+    x: int
+    y: int
+    z: int
+    w: str
+
+
+class JsIntBounds(BaseModel):
+    a: int = Field(ge=1.0)
+    b: int = Field(gt=2.0, le=9.0, multiple_of=2.0)
+    c: float = Field(ge=1.5, le=2)
+    d: int = Field(lt=10.0)
+
+
+type JsTree = list[JsTree]
+type JsDict = dict[str, JsDict]
+
+
+class JsTreeHolder(BaseModel):
+    t: JsTree
+    d: JsDict
+    o: Optional[JsTree] = None
+
+
 # collisions (create_model gives the module the class claims)
 JsDupA = create_model("JsDup", __module__="moda", x=(int, ...))
 JsDupB = create_model("JsDup", __module__="modb", y=(str, ...))
@@ -430,6 +477,13 @@ CASES = {
     "opt_int": Optional[int],
     "uuid": UUID,
     "url": AnyUrl,
+    "opt_model": JsOptModel,
+    "anon": JsAnon,
+    "embedded": JsEmbedded,
+    "int_bounds": JsIntBounds,
+    "tree": JsTree,
+    "dict_tree": JsDict,
+    "tree_holder": JsTreeHolder,
     "dup_user": JsDupUser,
     "twin_user": JsTwinUser,
 }
@@ -447,6 +501,7 @@ DEFS = {
     "collision_modes": [("a", "validation", JsDupUser), ("b", "serialization", JsDupUser)],
     "twins": [("a", "validation", JsTwinUser)],
     "recursion": [("a", "validation", JsNode), ("b", "serialization", JsNode), ("c", "validation", JsMutA)],
+    "recursive_alias": [("a", "validation", JsTreeHolder), ("b", "serialization", JsTreeHolder)],
     "fields": [("list", "validation", List[JsInner]), ("opt", "serialization", Optional[JsInner]),
                ("dict", "validation", Dict[str, JsColor]), ("int", "validation", int)],
 }

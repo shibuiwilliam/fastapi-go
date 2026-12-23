@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"os"
 	"reflect"
-	"slices"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -156,6 +156,13 @@ func goldenTypes(t testing.TB) map[string]*Type {
 		"opt_int":        compileT[*int](t),
 		"uuid":           compileT[UUID](t),
 		"url":            compileT[url.URL](t),
+		"opt_model":      compileT[JsOptModel](t),
+		"anon":           compileT[JsAnon](t),
+		"embedded":       compileT[JsEmbedded](t),
+		"int_bounds":     compileT[JsIntBounds](t),
+		"tree":           compileT[JsTree](t),
+		"dict_tree":      compileT[JsDict](t),
+		"tree_holder":    compileT[JsTreeHolder](t),
 		"dup_user":       compileT[JsDupUser](t),
 		"twin_user":      compileT[JsTwinUser](t),
 	}
@@ -185,6 +192,7 @@ func jsonText(t testing.TB, v any) string {
 }
 
 func TestJSONSchemaGolden(t *testing.T) {
+	t.Parallel()
 	g := loadJSONSchemaGolden(t)
 	types := goldenTypes(t)
 	names := make([]string, 0, len(g.Cases))
@@ -200,6 +208,7 @@ func TestJSONSchemaGolden(t *testing.T) {
 		}
 		for _, mode := range []Mode{ModeValidation, ModeSerialization} {
 			t.Run(name+"/"+modeName(mode), func(t *testing.T) {
+				t.Parallel()
 				got, err := JSONSchema(typ, mode, WithRefTemplate(goldenRefTemplate), WithNamer(newGoldenNamer()))
 				if err != nil {
 					t.Fatal(err)
@@ -218,6 +227,7 @@ func TestJSONSchemaGolden(t *testing.T) {
 }
 
 func TestJSONSchemaGoldenFastAPIBytes(t *testing.T) {
+	t.Parallel()
 	g := loadJSONSchemaGolden(t)
 	types := map[string]*Type{
 		"bytes_model": compileT[JsBytes](t),
@@ -226,6 +236,7 @@ func TestJSONSchemaGoldenFastAPIBytes(t *testing.T) {
 	for name, typ := range types {
 		for _, mode := range []Mode{ModeValidation, ModeSerialization} {
 			t.Run(name+"/"+modeName(mode), func(t *testing.T) {
+				t.Parallel()
 				got, err := JSONSchema(typ, mode, WithRefTemplate(goldenRefTemplate), WithFastAPIBytes(),
 					WithNamer(newGoldenNamer()))
 				if err != nil {
@@ -261,6 +272,7 @@ func goldenDefsInputs(t testing.TB) map[string][]defsInput {
 		"twins":           {{"a", ModeValidation, compileT[JsTwinUser](t)}},
 		"recursion": {{"a", ModeValidation, compileT[JsNode](t)}, {"b", ModeSerialization, compileT[JsNode](t)},
 			{"c", ModeValidation, compileT[JsMutA](t)}},
+		"recursive_alias": {{"a", ModeValidation, compileT[JsTreeHolder](t)}, {"b", ModeSerialization, compileT[JsTreeHolder](t)}},
 		"fields": {{"list", ModeValidation, compileT[[]JsInner](t)}, {"opt", ModeSerialization, compileT[*JsInner](t)},
 			{"dict", ModeValidation, compileT[map[string]JsColor](t)}, {"int", ModeValidation, compileT[int](t)}},
 	}
@@ -270,6 +282,7 @@ func goldenDefsInputs(t testing.TB) map[string][]defsInput {
 // (type, mode) inputs. The definitions are compared byte for byte; the roots, which
 // pydantic returns unsorted, after sorting both sides.
 func TestJSONSchemaGoldenDefinitions(t *testing.T) {
+	t.Parallel()
 	g := loadJSONSchemaGolden(t)
 	inputs := goldenDefsInputs(t)
 	for name, want := range g.Defs {
@@ -279,6 +292,7 @@ func TestJSONSchemaGoldenDefinitions(t *testing.T) {
 			continue
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			gen := NewSchemaGenerator(WithRefTemplate(goldenRefTemplate), WithNamer(newGoldenNamer()))
 			roots := map[string]*Object{}
 			for _, in := range ins {
@@ -313,75 +327,113 @@ func TestJSONSchemaGoldenDefinitions(t *testing.T) {
 	}
 }
 
-// The golden comparison is a byte comparison, so a generator that gets one of these
-// details wrong must fail it. Each mutation takes a correct output and breaks it the
-// way a bug would; the golden text must then differ.
-func TestJSONSchemaGoldenSensitivity(t *testing.T) {
+// goldenCoverage lists the features the golden file must exercise, with the least
+// number of cases that contain each one. A golden that stops covering one of them
+// no longer protects it.
+var goldenCoverage = []struct {
+	marker string
+	min    int
+}{
+	{`"anyOf"`, 20},
+	{`"required"`, 40},
+	{`-Input"`, 4},
+	{`-Output"`, 4},
+	{`__1"`, 2},
+	{`__2"`, 2},
+	{`"exclusiveMinimum"`, 3},
+	{`"exclusiveMaximum"`, 3},
+	{`"multipleOf"`, 3},
+	{`"$ref"`, 30},
+	{`"prefixItems"`, 3},
+	{`"propertyNames"`, 1},
+	{`"patternProperties"`, 0},
+	{`"const"`, 1},
+	{`"enum"`, 8},
+	{`"default":null`, 5},
+	{`"examples"`, 3},
+	{`"deprecated"`, 1},
+	{`"additionalProperties":false`, 1},
+	{`"format":"date-time"`, 3},
+	{`"format":"binary"`, 2},
+	{`"writeOnly"`, 2},
+}
+
+func TestJSONSchemaGoldenCoverage(t *testing.T) {
+	t.Parallel()
+	g := loadJSONSchemaGolden(t)
+	var all strings.Builder
+	counts := map[string]int{}
+	add := func(text string) {
+		all.WriteString(text)
+		for _, c := range goldenCoverage {
+			if strings.Contains(text, c.marker) {
+				counts[c.marker]++
+			}
+		}
+	}
+	for _, c := range g.Cases {
+		for _, text := range c {
+			add(text)
+		}
+	}
+	for _, d := range g.Defs {
+		add(d.Defs)
+	}
+	for _, c := range goldenCoverage {
+		if counts[c.marker] < c.min {
+			t.Errorf("only %d golden texts contain %s, want at least %d", counts[c.marker], c.marker, c.min)
+		}
+	}
+}
+
+// TestJSONSchemaGoldenCatchesBrokenGenerator breaks the generator itself, one detail at
+// a time, and requires the golden comparison to notice: a golden that cannot tell
+// would be decoration. The mutations are test-only switches of the generator
+// (schemaMutation); each is set on one generator, so the other tests are not affected.
+func TestJSONSchemaGoldenCatchesBrokenGenerator(t *testing.T) {
+	t.Parallel()
 	g := loadJSONSchemaGolden(t)
 	types := goldenTypes(t)
-	mutations := map[string]func(o *Object) bool{
-		"key order": func(o *Object) bool { // the properties and the object keys unsorted
-			if o.Len() < 2 {
-				return false
-			}
-			keys := slices.Collect(o.Keys())
-			slices.Reverse(keys)
-			rev := &Object{}
-			for _, k := range keys {
-				v, _ := o.Get(k)
-				rev.Set(k, v)
-			}
-			*o = *rev
-			return true
-		},
-		"required dropped": func(o *Object) bool { return o.Delete("required") },
-		"anyOf reversed": func(o *Object) bool {
-			found := false
-			var walk func(v any)
-			walk = func(v any) {
-				switch x := v.(type) {
-				case *Object:
-					if a, ok := x.Get("anyOf"); ok {
-						if l, ok := a.([]any); ok && len(l) > 1 {
-							slices.Reverse(l)
-							found = true
-						}
+	defs := goldenDefsInputs(t)
+	mutations := map[string]schemaMutation{
+		"no key sort":      {noSort: true},
+		"anyOf reversed":   {reverseAnyOf: true},
+		"required dropped": {noRequired: true},
+		"simplified names": {simpleNames: true},
+	}
+	for name, mut := range mutations {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			failures := 0
+			for cname, typ := range types {
+				for _, mode := range []Mode{ModeValidation, ModeSerialization} {
+					o, err := JSONSchema(typ, mode, WithRefTemplate(goldenRefTemplate), WithNamer(newGoldenNamer()), withMutation(mut))
+					if err != nil {
+						failures++
+						continue
 					}
-					for _, v := range x.All() {
-						walk(v)
-					}
-				case []any:
-					for _, e := range x {
-						walk(e)
+					if jsonText(t, o) != g.Cases[cname][modeName(mode)] {
+						failures++
 					}
 				}
 			}
-			walk(o)
-			return found
-		},
-		"title dropped": func(o *Object) bool { return o.Delete("title") },
-	}
-	for mname, mutate := range mutations {
-		hits := 0
-		for name, typ := range types {
-			got, err := JSONSchema(typ, ModeValidation, WithRefTemplate(goldenRefTemplate), WithNamer(newGoldenNamer()))
-			if err != nil {
-				t.Fatalf("%s: %v", name, err)
+			for dname, ins := range defs {
+				gen := NewSchemaGenerator(WithRefTemplate(goldenRefTemplate), WithNamer(newGoldenNamer()), withMutation(mut))
+				for _, in := range ins {
+					if _, err := gen.Add(in.typ, in.mode); err != nil {
+						t.Fatal(err)
+					}
+				}
+				d, err := gen.Definitions()
+				if err != nil || jsonText(t, d) != g.Defs[dname].Defs {
+					failures++
+				}
 			}
-			want := g.Cases[name]["validation"]
-			if jsonText(t, got) != want {
-				t.Fatalf("%s: the unmutated output must match the golden first", name)
+			// Each detail is used by many cases; a golden that lets a broken generator
+			// through for more than a few has lost its grip.
+			if failures < 5 {
+				t.Errorf("the golden comparison noticed %q in only %d cases", name, failures)
 			}
-			if !mutate(got) {
-				continue
-			}
-			hits++
-			if jsonText(t, got) == want {
-				t.Errorf("mutation %q of %s is not detected by the golden comparison", mname, name)
-			}
-		}
-		if hits < 5 {
-			t.Errorf("mutation %q applied to only %d cases", mname, hits)
-		}
+		})
 	}
 }
