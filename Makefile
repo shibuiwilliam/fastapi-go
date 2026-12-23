@@ -22,6 +22,12 @@ lint: ## golangci-lint run
 bench: ## Run benchmarks
 	go test -run='^$$' -bench=. -benchmem ./...
 
+bench-quick: ## Run every benchmark once-ish (smoke test, ~15s)
+	go test -run='^$$' -bench=. -benchmem -benchtime=100x ./...
+
+bench-median: ## Median of -count=6 runs (go run ./tools/bench/benchmedian)
+	go test -run='^$$' -bench=. -benchmem -count=6 ./... | go run ./tools/bench/benchmedian
+
 cover: ## Coverage report (coverage.out, coverage.html)
 	go test -race -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out -o coverage.html

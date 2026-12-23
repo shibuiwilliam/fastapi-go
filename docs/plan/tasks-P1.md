@@ -86,7 +86,7 @@
     - ファイルは 1 MiB までメモリに置き、超えたら一時ファイルに退避する。
     - 名前は UTF-8 でデコードし、失敗したら latin-1 にフォールバックする。
   - DoD: Starlette の formparsers テスト相当と fuzz テストが通る。
-- [ ] **P1-13** 基盤のベンチマーク — deps: P1-04, P1-10 — agent: `test`
+- [x] **P1-13** 基盤のベンチマーク — deps: P1-04, P1-10 — agent: `test`（2026-12-23 完了。ベースラインは HEAD f7964e1 のスナップショットで計測（負荷の高い環境）。静かな環境で再計測が必要。FastAPI との比較数値は未取得（P13-01））
   - 内容: schema のデコードと検証、およびルーティングのベンチマークを用意し、ベースラインを `docs/benchmarks.md` に記録する。
   - DoD: `make bench` で計測でき、ベースラインが記録されている。
 - [ ] **P1-14** 名前付き型・generics・埋め込み struct の schema 命名規則の決定 — deps: P1-07 — agent: `design`
