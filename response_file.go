@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/respx"
 )
@@ -33,8 +34,8 @@ var errNotRegular = errors.New("not a regular file")
 // the operating system's mime.types is not consulted), else
 // application/octet-stream. Accept-Ranges is "bytes". A non-empty Filename adds
 // Content-Disposition: `attachment; filename="name"`, or
-// `attachment; filename*=utf-8”<percent-encoded>` (RFC 5987) when the name has
-// characters urllib.parse.quote would escape; "inline" replaces "attachment"
+// a percent-encoded RFC 5987 "filename*" parameter (charset utf-8, empty
+// language) when the name has characters urllib.parse.quote would escape; "inline" replaces "attachment"
 // with ContentDispositionType. Content-Length, Last-Modified and ETag come from
 // the stat of the opened file (or Stat); the ETag is the quoted MD5 of
 // "<mtime as a Python float>-<size>", identical to Starlette's for the same
@@ -334,6 +335,13 @@ func (r *FileResponse) open() (*fileSource, fs.FileInfo, error) {
 	return s, fi, nil
 }
 
+// fileReadError marks a failure on the source side of a transfer (reading or
+// seeking the file), as opposed to a failed write to the client.
+type fileReadError struct{ err error }
+
+func (e *fileReadError) Error() string { return e.err.Error() }
+func (e *fileReadError) Unwrap() error { return e.err }
+
 // seek moves the read position to off. A file that cannot seek is read
 // through, which only works forwards; the ranges are sorted, so that is how
 // they come.
@@ -343,37 +351,91 @@ func (s *fileSource) seek(off int64) error {
 	}
 	if s.seeker != nil {
 		if _, err := s.seeker.Seek(off, io.SeekStart); err != nil {
-			return &fs.PathError{Op: "seek", Path: "", Err: err}
+			return &fileReadError{err}
 		}
 		s.pos = off
 		return nil
 	}
 	if off < s.pos {
-		return &fs.PathError{Op: "seek", Path: "", Err: errors.New("file does not support seeking backwards")}
+		return &fileReadError{errors.New("file does not support seeking backwards")}
 	}
 	n, err := io.CopyN(io.Discard, s.f, off-s.pos)
 	s.pos += n
 	if err != nil {
-		return &fs.PathError{Op: "read", Path: "", Err: err}
+		return &fileReadError{err}
 	}
 	return nil
 }
 
-// copyN sends n bytes from off to w. n < the available bytes is an error
-// (errShort).
+// readTrack records the error of a source Read, so that a failed read can be
+// told from a failed write when io.Copy reports one error for both.
+type readTrack struct {
+	r   io.Reader
+	err error
+}
+
+func (t *readTrack) Read(p []byte) (int, error) {
+	n, err := t.r.Read(p)
+	if err != nil && err != io.EOF {
+		t.err = err
+	}
+	return n, err
+}
+
+// writeTrack records the error of a destination Write.
+type writeTrack struct {
+	w   io.Writer
+	err error
+}
+
+func (t *writeTrack) Write(p []byte) (int, error) {
+	n, err := t.w.Write(p)
+	if err != nil {
+		t.err = err
+	}
+	return n, err
+}
+
+// isSourceError reports whether an error from copying an *os.File into a
+// ReaderFrom writer (the sendfile path, where neither side can be wrapped
+// without losing sendfile) is a read-side failure: the os package's read
+// errors, which are *fs.PathError, and EIO. Anything else (EPIPE, ECONNRESET,
+// net.ErrClosed, a closed connection) is the client going away.
+func isSourceError(err error) bool {
+	var pe *fs.PathError
+	return (errors.As(err, &pe) && (pe.Op == "read" || pe.Op == "seek")) || errors.Is(err, syscall.EIO)
+}
+
+// copyN sends n bytes from off to w. A failure of the source is returned as
+// *fileReadError; any other error is from w.
 func (s *fileSource) copyN(w io.Writer, off, n int64) (int64, error) {
 	if err := s.seek(off); err != nil {
 		return 0, err
 	}
-	lr := &io.LimitedReader{R: s.f, N: n}
+	_, isOS := s.f.(*os.File)
+	var rt *readTrack
+	var src io.Reader = s.f
+	if !isOS {
+		// Not an *os.File, so there is no sendfile to keep: record read errors.
+		rt = &readTrack{r: s.f}
+		src = rt
+	}
+	lr := &io.LimitedReader{R: src, N: n}
 	var got int64
 	var err error
 	if _, ok := w.(io.ReaderFrom); ok {
 		got, err = io.Copy(w, lr)
+		if err != nil && ((rt != nil && rt.err != nil) || (isOS && isSourceError(err))) {
+			err = &fileReadError{err}
+		}
 	} else {
+		wt := &writeTrack{w: w}
 		bp := fileBufPool.Get().(*[]byte)
-		got, err = io.CopyBuffer(w, lr, *bp)
+		got, err = io.CopyBuffer(wt, lr, *bp)
 		fileBufPool.Put(bp)
+		if err != nil && wt.err == nil {
+			err = &fileReadError{err}
+		}
 	}
 	s.pos += got
 	return got, err
@@ -448,9 +510,9 @@ func (r *FileResponse) writeFailed(ctx context.Context, err error) error {
 	if errors.Is(err, http.ErrContentLength) {
 		return fmt.Errorf("fastapi: file response: %w", err)
 	}
-	var pe *fs.PathError
-	if errors.As(err, &pe) && (pe.Op == "read" || pe.Op == "seek") {
-		return fmt.Errorf("fastapi: reading file at path %s: %w", r.Path, err)
+	var fre *fileReadError
+	if errors.As(err, &fre) {
+		return fmt.Errorf("fastapi: reading file at path %s: %w", r.Path, fre.err)
 	}
 	return disconnected(err)
 }

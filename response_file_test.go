@@ -12,6 +12,7 @@ import (
 	"maps"
 	"mime"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
@@ -22,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -1270,6 +1272,193 @@ func TestFileResponseSendfileShape(t *testing.T) {
 		}
 		if w.Body.String() != tc.want {
 			t.Errorf("range %q: body %q", tc.rng, w.Body)
+		}
+	}
+}
+
+// countFS counts the files opened from it and how many of them were closed,
+// and can make their reads fail.
+type countFS struct {
+	fs.FS
+	opened, closed atomic.Int32
+	// failAfter, when >= 0, makes Read return readErr once that many bytes were read.
+	failAfter int
+	readErr   error
+}
+
+type countFile struct {
+	fs.File
+	fsys *countFS
+	read int
+}
+
+func (c *countFS) Open(name string) (fs.File, error) {
+	f, err := c.FS.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	c.opened.Add(1)
+	return &countFile{File: f, fsys: c}, nil
+}
+
+func (f *countFile) Read(p []byte) (int, error) {
+	if f.fsys.failAfter >= 0 && f.read >= f.fsys.failAfter {
+		return 0, f.fsys.readErr
+	}
+	if f.fsys.failAfter >= 0 && len(p) > f.fsys.failAfter-f.read {
+		p = p[:f.fsys.failAfter-f.read]
+	}
+	n, err := f.File.Read(p)
+	f.read += n
+	return n, err
+}
+
+func (f *countFile) Seek(off int64, whence int) (int64, error) {
+	return f.File.(io.Seeker).Seek(off, whence)
+}
+
+func (f *countFile) Close() error {
+	f.fsys.closed.Add(1)
+	return f.File.Close()
+}
+
+func newCountFS() *countFS {
+	return &countFS{FS: fstest.MapFS{"a.txt": {Data: []byte(readme)}, "dir/x": {Data: []byte("x")}}, failAfter: -1}
+}
+
+// panicWriter panics in Write.
+type panicWriter struct{ http.ResponseWriter }
+
+func (panicWriter) Write([]byte) (int, error) { panic("write panic") }
+
+// Every way out of WriteResponse closes the file it opened (Starlette:
+// test_file_response_closes_on_send_error and ..._on_cancellation).
+func TestFileResponseClosesFile(t *testing.T) {
+	t.Parallel()
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name       string
+		path       string
+		method     string
+		hdr        map[string]string
+		ctx        context.Context
+		wrap       func(http.ResponseWriter) http.ResponseWriter
+		wantOpened int32
+	}{
+		{"success", "a.txt", "GET", nil, nil, nil, 1},
+		{"range", "a.txt", "GET", map[string]string{"Range": "bytes=1-5"}, nil, nil, 1},
+		{"multi range", "a.txt", "GET", map[string]string{"Range": "bytes=1-5,9-12"}, nil, nil, 1},
+		{"400", "a.txt", "GET", map[string]string{"Range": "items=1-5"}, nil, nil, 1},
+		{"416", "a.txt", "GET", map[string]string{"Range": "bytes=9999-"}, nil, nil, 1},
+		{"head", "a.txt", "HEAD", nil, nil, nil, -1},
+		{"directory", "dir", "GET", nil, nil, nil, 1},
+		{"write error", "a.txt", "GET", nil, nil, func(w http.ResponseWriter) http.ResponseWriter {
+			return &failingWriter{ResponseWriter: w, err: errors.New("broken pipe")}
+		}, 1},
+		{"write error multi", "a.txt", "GET", map[string]string{"Range": "bytes=1-5,9-12"}, nil, func(w http.ResponseWriter) http.ResponseWriter {
+			return &failingWriter{ResponseWriter: w, after: 1, err: errors.New("broken pipe")}
+		}, 1},
+		{"context cancelled", "a.txt", "GET", nil, cancelled, nil, 1},
+		{"writer panic", "a.txt", "GET", nil, nil, func(w http.ResponseWriter) http.ResponseWriter { return panicWriter{w} }, 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fsys := newCountFS()
+			req := httptest.NewRequest(tc.method, "/", nil)
+			if tc.ctx != nil {
+				req = req.WithContext(tc.ctx)
+			}
+			for k, v := range tc.hdr {
+				req.Header.Set(k, v)
+			}
+			var w http.ResponseWriter = httptest.NewRecorder()
+			if tc.wrap != nil {
+				w = tc.wrap(w)
+			}
+			func() {
+				defer func() { _ = recover() }()
+				_ = NewFileResponseFS(fsys, tc.path).WriteResponse(w, req)
+			}()
+			if got := fsys.opened.Load(); tc.wantOpened >= 0 && got != tc.wantOpened {
+				t.Errorf("opened %d files, want %d", got, tc.wantOpened)
+			}
+			if o, c := fsys.opened.Load(), fsys.closed.Load(); o != c {
+				t.Errorf("opened %d, closed %d", o, c)
+			}
+		})
+	}
+}
+
+// A failing read is not a disconnect, with a writer that takes the file
+// directly (ReaderFrom) and one that does not; a failing write is.
+func TestFileResponseReadErrorIsNotDisconnect(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("disk on fire")
+	for _, rng := range []string{"", "bytes=0-100", "bytes=0-10,300-310"} {
+		for _, readerFrom := range []bool{false, true} {
+			t.Run(fmt.Sprintf("range=%q readerFrom=%v", rng, readerFrom), func(t *testing.T) {
+				t.Parallel()
+				fsys := newCountFS()
+				fsys.failAfter, fsys.readErr = 5, boom
+				req := httptest.NewRequest(http.MethodGet, "/", nil)
+				if rng != "" {
+					req.Header.Set("Range", rng)
+				}
+				var w http.ResponseWriter = httptest.NewRecorder()
+				if readerFrom {
+					w = &readerFromWriter{ResponseRecorder: httptest.NewRecorder()}
+				}
+				err := NewFileResponseFS(fsys, "a.txt").WriteResponse(w, req)
+				if !errors.Is(err, boom) || errors.Is(err, ErrClientDisconnect) {
+					t.Errorf("err = %v", err)
+				}
+				if fsys.opened.Load() != fsys.closed.Load() {
+					t.Error("file not closed")
+				}
+			})
+		}
+	}
+}
+
+type failingReaderFrom struct {
+	*httptest.ResponseRecorder
+	err error
+}
+
+func (w *failingReaderFrom) ReadFrom(r io.Reader) (int64, error) { return 0, w.err }
+
+// A write error of a ReaderFrom writer is a disconnect.
+func TestFileResponseReaderFromWriteError(t *testing.T) {
+	t.Parallel()
+	fsys := newCountFS()
+	w := &failingReaderFrom{ResponseRecorder: httptest.NewRecorder(), err: syscall.EPIPE}
+	err := NewFileResponseFS(fsys, "a.txt").WriteResponse(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	if !errors.Is(err, ErrClientDisconnect) || !errors.Is(err, syscall.EPIPE) {
+		t.Errorf("err = %v", err)
+	}
+	if fsys.opened.Load() != fsys.closed.Load() {
+		t.Error("file not closed")
+	}
+}
+
+// isSourceError tells the read errors of *os.File from the errors of a connection.
+func TestIsSourceError(t *testing.T) {
+	t.Parallel()
+	for err, want := range map[error]bool{
+		&fs.PathError{Op: "read", Path: "f", Err: syscall.EIO}: true,
+		&fs.PathError{Op: "seek", Path: "f", Err: syscall.EIO}: true,
+		fmt.Errorf("sendfile: %w", syscall.EIO):                true,
+		syscall.EPIPE:                                          false,
+		syscall.ECONNRESET:                                     false,
+		net.ErrClosed:                                          false,
+		context.Canceled:                                       false,
+		&net.OpError{Op: "write", Err: syscall.EPIPE}:          false,
+		&fs.PathError{Op: "write", Err: syscall.EPIPE}:         false,
+	} {
+		if got := isSourceError(err); got != want {
+			t.Errorf("isSourceError(%v) = %v, want %v", err, got, want)
 		}
 	}
 }

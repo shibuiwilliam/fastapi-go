@@ -6,15 +6,12 @@ import "strings"
 // relies on the operating system's mime.types for them, which a Go binary
 // cannot count on).
 var extraMimeTypes = map[string]string{
-	".avif":        "image/avif",
-	".heic":        "image/heic",
-	".jxl":         "image/jxl",
-	".otf":         "font/otf",
-	".ttf":         "font/ttf",
-	".webmanifest": "application/manifest+json",
-	".webp":        "image/webp",
-	".woff":        "font/woff",
-	".woff2":       "font/woff2",
+	".jxl":   "image/jxl",
+	".otf":   "font/otf",
+	".ttf":   "font/ttf",
+	".webp":  "image/webp",
+	".woff":  "font/woff",
+	".woff2": "font/woff2",
 }
 
 // guessMediaType is mimetypes.guess_type(name)[0] with strict=True: the media
