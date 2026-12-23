@@ -22,8 +22,8 @@ import (
 // providers) owns a providerSet, a copy-on-write table that the request path
 // reads without a lock.
 //
-// What this file does not do: build the dependency graph, check scopes and
-// cycles (P3-02), run providers and clean up (P3-03, P3-04).
+// What this file does not do: build the dependency graph and check scopes and
+// cycles (graph.go), run providers and clean up (P3-03, P3-04).
 
 // providerKind says how a provider produces its value.
 type providerKind uint8
@@ -313,7 +313,7 @@ func (s *providerSet) add(p *provider) {
 // §5.2). The chain of a route is fixed once the App is built.
 //
 // The chain of a route that is reached through include_router is assembled with
-// the include path (P3-02, from the include chain of P2-11); App.providerChainOf
+// the include path (from the include chain of P2-11, rr.routers); App.chainOfRoute
 // is the one place that knows how.
 type providerChain []*providerSet
 

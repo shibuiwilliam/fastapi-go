@@ -8,22 +8,20 @@ import (
 	"strings"
 )
 
-// The Build check of the provider registry: every definition error of the
-// registrations, and every dependency type that nothing provides, reported
-// together.
+// The Build check of the dependencies: every definition error of the provider
+// registrations, and every problem of the dependency graph of every route (a type
+// that nothing provides, a cycle, a scope violation), reported together.
 //
-// This is the first half of the dependency analysis. It walks the dependencies of
-// every route (the input struct, the Dependencies option, and what they reach
-// through providers and struct dependencies) only to find types that cannot be
-// resolved. The dependency graph proper (cycles, scopes, the security scheme
-// propagation) is P3-02, which builds on resolveType and providerChainOf.
+// The graph itself is compiled in graph.go (App.compileGraph); this file collects
+// its problems across routes, so that a problem that many routes meet is one error
+// that names them, and finds the registries a route sees.
 
 // providerChainOf returns the registries that a route sees, innermost first.
 //
 // A route registered on the App's own router sees the App's providers. A route of
 // another router (the webhooks router) sees its own router's providers and the
 // App's. A route reached through include_router sees every router on the include
-// path: P3-02 passes the walk's stack of routers to providerChainOfStack.
+// path: chainOfRoute passes the walk's stack of routers to providerChainOfStack.
 func (a *App) providerChainOf(e *routeEntry) providerChain {
 	if e == nil || e.router == nil {
 		return providerChain{&a.router.providers}
@@ -45,7 +43,7 @@ func (a *App) providerChainOfStack(stack []*APIRouter) providerChain {
 	return append(chain, &a.router.providers)
 }
 
-// maxRequirersShown limits the routes named in a missing-provider error.
+// maxRequirersShown limits the routes named in a dependency error.
 const maxRequirersShown = 5
 
 // requirer is who needs a dependency: the field of an input struct, or an option,
@@ -64,10 +62,18 @@ func (r requirer) String() string {
 	return fmt.Sprintf("%s (%s)", r.route, r.field)
 }
 
-// finding is one distinct problem of a dependency type, with who needs it.
+// findingKey identifies one distinct problem: a missing type, an invalid struct
+// dependency, or a message (a cycle, a scope error), whichever routes meet it.
+type findingKey struct {
+	kind probKind
+	typ  reflect.Type
+	msg  string
+}
+
+// finding is one distinct problem, with who needs it.
 type finding struct {
-	typ reflect.Type
-	// err is the analysis error of a struct dependency; nil for a missing provider.
+	key findingKey
+	// err is the analysis error of a struct dependency.
 	err       error
 	requirers []requirer
 	seen      map[requirer]bool
@@ -75,22 +81,23 @@ type finding struct {
 	hints []reflect.Type
 }
 
-// depChecker walks the dependencies of the routes of one App.
+// depChecker compiles the dependency graphs of the routes of one App and
+// collects their problems.
 type depChecker struct {
 	a        *App
-	sets     []*providerSet
 	seenSet  map[*providerSet]bool
-	found    map[reflect.Type]*finding
+	found    map[findingKey]*finding
 	order    []*finding
 	registry []error
 }
 
-// checkDependencies returns the definition errors of the providers and the
-// dependency types that cannot be resolved for routes. It is run by checkRoutes.
-// entered are the routers reached through IncludeRouter: their registrations are
-// checked even if no route needs them.
+// checkDependencies returns the definition errors of the providers and of the
+// dependency graphs of routes: types nothing provides, cycles, scope violations.
+// It is run by checkRoutes, and it stores the compiled graph in each route
+// (resolvedRoute.graph). entered are the routers reached through IncludeRouter:
+// their registrations are checked even if no route needs them.
 func (a *App) checkDependencies(routes []*resolvedRoute, entered []*APIRouter) []error {
-	c := &depChecker{a: a, seenSet: map[*providerSet]bool{}, found: map[reflect.Type]*finding{}}
+	c := &depChecker{a: a, seenSet: map[*providerSet]bool{}, found: map[findingKey]*finding{}}
 	c.addSet(&a.router.providers)
 	if a.webhooks != nil {
 		c.addSet(&a.webhooks.providers)
@@ -101,14 +108,14 @@ func (a *App) checkDependencies(routes []*resolvedRoute, entered []*APIRouter) [
 	for _, rr := range routes {
 		// The route sees the routers of its include path, which differs for the
 		// same router included under different parents.
-		chain := a.providerChainOf(rr.entry)
-		if rr.routers != nil {
-			chain = a.providerChainOfStack(rr.routers)
-		}
-		for _, s := range chain {
+		for _, s := range a.chainOfRoute(rr) {
 			c.addSet(s)
 		}
-		c.route(rr, chain)
+		g, probs := a.compileGraph(rr)
+		rr.graph = g
+		for _, p := range probs {
+			c.add(p)
+		}
 	}
 
 	errs := c.registry
@@ -127,78 +134,22 @@ func (c *depChecker) addSet(s *providerSet) {
 	c.registry = append(c.registry, s.load().errs...)
 }
 
-// routeWalk is the walk of one route.
-type routeWalk struct {
-	c     *depChecker
-	chain providerChain
-	label string
-	// visited are the types already walked for this route: it keeps a shared or
-	// cyclic dependency from being walked twice (cycles are reported by P3-02).
-	visited map[reflect.Type]bool
-}
-
-func (c *depChecker) route(rr *resolvedRoute, chain providerChain) {
-	w := &routeWalk{c: c, chain: chain, label: rr.entry.label(), visited: map[reflect.Type]bool{}}
-	if rr.dep != nil {
-		w.walk(rr.dep, "")
-	}
-	for _, d := range rr.common.dependencies {
-		w.require(d.typ, "Dependencies(...)", "")
-	}
-}
-
-// walk requires every dependency field of d. via names the provider d is the
-// input of, "" for the route's own input.
-func (w *routeWalk) walk(d *dependant, via string) {
-	for _, ref := range d.deps {
-		w.require(ref.typ, ref.desc, via)
-	}
-}
-
-// require resolves t for the route and follows what it needs in turn.
-func (w *routeWalk) require(t reflect.Type, field, via string) {
-	req := requirer{route: w.label, field: field, via: via}
-	res := resolveType(&w.c.a.overrides, w.chain, t)
-	switch res.kind {
-	case resNone:
-		w.c.add(t, nil, req, w.chain)
-	case resStruct:
-		if res.err != nil {
-			w.c.add(t, res.err, req, w.chain)
-			return
-		}
-		if w.visited[t] {
-			return
-		}
-		w.visited[t] = true
-		w.walk(res.dep, via)
-	default: // override or provider
-		if w.visited[t] || res.prov.dep == nil {
-			return
-		}
-		w.visited[t] = true
-		w.walk(res.prov.dep, res.prov.describe())
-	}
-}
-
-// add records that req needs t. chain is what the route sees, to find the types
-// that were probably meant.
-func (c *depChecker) add(t reflect.Type, err error, req requirer, chain providerChain) {
-	f := c.found[t]
+// add records a problem of a route.
+func (c *depChecker) add(p depProblem) {
+	k := findingKey{kind: p.kind, typ: p.typ, msg: p.msg}
+	f := c.found[k]
 	if f == nil {
-		f = &finding{typ: t, err: err, seen: map[requirer]bool{}}
-		c.found[t] = f
+		f = &finding{key: k, err: p.err, seen: map[requirer]bool{}}
+		c.found[k] = f
 		c.order = append(c.order, f)
 	}
-	if !f.seen[req] {
-		f.seen[req] = true
-		f.requirers = append(f.requirers, req)
+	if !f.seen[p.req] {
+		f.seen[p.req] = true
+		f.requirers = append(f.requirers, p.req)
 	}
-	if err == nil {
-		for _, h := range nearTypes(chain, t) {
-			if !slices.Contains(f.hints, h) {
-				f.hints = append(f.hints, h)
-			}
+	for _, h := range p.hints {
+		if !slices.Contains(f.hints, h) {
+			f.hints = append(f.hints, h)
 		}
 	}
 }
@@ -242,7 +193,7 @@ func looksLike(want, have reflect.Type) bool {
 		want.Name() != "" && have.Name() != "" && want.ConvertibleTo(have)
 }
 
-// report is the error of a finding: one per type, naming the requirers.
+// report is the error of a finding: one per problem, naming the requirers.
 func (f *finding) report() error {
 	shown, more := f.requirers, ""
 	if len(shown) > maxRequirersShown {
@@ -250,10 +201,13 @@ func (f *finding) report() error {
 		shown = shown[:maxRequirersShown]
 	}
 	var b strings.Builder
-	if f.err != nil {
-		fmt.Fprintf(&b, "fastapi: struct dependency %s is not valid: %v", f.typ, f.err)
-	} else {
-		fmt.Fprintf(&b, "fastapi: no provider for type %s: register one with fastapi.Provide, ProvideWithCleanup or ProvideValue (on the App or a router), or make it a struct dependency", f.typ)
+	switch f.key.kind {
+	case probStruct:
+		fmt.Fprintf(&b, "fastapi: struct dependency %s is not valid: %v", f.key.typ, f.err)
+	case probMissing:
+		fmt.Fprintf(&b, "fastapi: no provider for type %s: register one with fastapi.Provide, ProvideWithCleanup or ProvideValue (on the App or a router), or make it a struct dependency", f.key.typ)
+	default:
+		fmt.Fprintf(&b, "fastapi: %s", f.key.msg)
 	}
 	b.WriteString("\n  required by:")
 	for _, r := range shown {

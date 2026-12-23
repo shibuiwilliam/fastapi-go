@@ -154,6 +154,9 @@ type resolvedRoute struct {
 	// dep is the analysis of the input struct (P2-05); nil when the analysis
 	// failed (the errors were returned by resolve).
 	dep *dependant
+	// graph is the compiled dependency graph (P3-02), set by the Build check of the
+	// dependencies; nil for a raw route and when the route has a definition error.
+	graph *depGraph
 }
 
 func (rr *resolvedRoute) deprecated() bool {

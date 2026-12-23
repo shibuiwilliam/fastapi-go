@@ -8,7 +8,7 @@
     - 型をキーに解決する。順序は overrides → ルータ → app → struct 依存。
     - struct 依存の `Resolve` / `Cleanup` フックを呼ぶ。
   - DoD: 解決順序のテストが通る。不足しているプロバイダは `Build()` のエラーにまとめて出る。
-- [ ] **P3-02** Dependant グラフの構築 — deps: P3-01 — agent: `impl`
+- [x] **P3-02** Dependant グラフの構築 — deps: P3-01 — agent: `impl`（2026-12-23 完了。循環検出・スコープ検証・グラフ API。P3-03 は compileGraph を generation ごとに呼ぶ）
   - 内容:
     - サブ依存を再帰的にたどる。
     - route / router / include / app の各レベルの `Dependencies(Dep[T]())` を、名前なしで先頭に挿入する。

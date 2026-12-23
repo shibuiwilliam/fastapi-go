@@ -21,6 +21,11 @@ import (
 // Anything else is a Build error. To have two dependencies of the same Go type,
 // give them distinct named types (type AdminUser User); this replaces
 // Annotated aliases.
+//
+// Build compiles the dependencies of every route into a graph (graph.go) and
+// reports, together with the other definition errors: a type that nothing
+// provides, a cycle (A depends on B depends on A), and a violation of the scope
+// rules of FastAPI's DependencyScopeError (see Scope).
 
 // Scope is a dependency scope (FastAPI: Depends(scope=...)).
 type Scope string
@@ -28,6 +33,12 @@ type Scope string
 // Dependency scopes. The zero value means "not set": the scope is then
 // ScopeRequest for providers that return a Cleanup and unscoped otherwise,
 // exactly like FastAPI's computed scope.
+//
+// Build rejects what FastAPI rejects with DependencyScopeError: a lifespan
+// dependency may depend only on lifespan dependencies (it has no request, so no
+// parameters or injected values either), a dependency with a Cleanup and the
+// scope request may not depend on a dependency whose scope was declared function,
+// and a lifespan dependency cannot be nocache.
 const (
 	// ScopeFunction cleans up after the handler returns, before the response
 	// is sent.
