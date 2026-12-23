@@ -13,6 +13,13 @@ import (
 // listener, and prior-knowledge h2c on a cleartext one. uvicorn has no
 // counterpart: its --http2 is a flag and an application cannot ask for it.
 //
+// The server looks for the marker on the handler it is given and, through
+// "Unwrap() http.Handler" methods (at most maxUnwrapDepth levels), on the
+// handlers it wraps, so a middleware that wraps the application and exposes
+// Unwrap does not hide it. A wrapper without Unwrap does: pass Config.HTTP2
+// explicitly then. The marker only turns HTTP/2 on: Config.HTTP2 is on whatever
+// the handler says, and RequiresHTTP2 returning false does not turn it off.
+//
 // If the TLS configuration cannot serve HTTP/2 (--ssl-ciphers without an ECDHE
 // AES-128-GCM suite, or --ssl-version below TLS 1.2) the server does not start,
 // where Config.HTTP2 alone only logs a warning and serves HTTP/1.1.
@@ -62,15 +69,34 @@ func setProtocols(srv *http.Server, tlsOn, http2 bool) {
 	srv.Protocols = &p
 }
 
+// maxUnwrapDepth bounds the walk along Unwrap, so that a handler whose Unwrap
+// returns itself cannot loop for ever.
+const maxUnwrapDepth = 32
+
+// requiresHTTP2 reports whether h, or a handler it wraps (see HTTP2Requirer),
+// requires HTTP/2.
+func requiresHTTP2(h http.Handler) bool {
+	for range maxUnwrapDepth {
+		if r, ok := h.(HTTP2Requirer); ok && r.RequiresHTTP2() {
+			return true
+		}
+		u, ok := h.(interface{ Unwrap() http.Handler })
+		if !ok {
+			return false
+		}
+		if h = u.Unwrap(); h == nil {
+			return false
+		}
+	}
+	return false
+}
+
 // planHTTP2 decides whether the server speaks HTTP/2: Config.HTTP2, or a handler
 // that requires it. tlsCfg is the TLS configuration, nil for a cleartext
 // listener. A TLS configuration that cannot do HTTP/2 turns it off with a warning,
 // or is an error when the handler requires it.
 func (c Config) planHTTP2(h http.Handler, tlsCfg *tls.Config, lg *logger) (bool, error) {
-	required := false
-	if r, ok := h.(HTTP2Requirer); ok {
-		required = r.RequiresHTTP2()
-	}
+	required := requiresHTTP2(h)
 	if !c.HTTP2 && !required {
 		return false, nil
 	}

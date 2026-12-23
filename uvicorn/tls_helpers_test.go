@@ -198,6 +198,7 @@ type pbes2Params struct {
 	prfOID    asn1.ObjectIdentifier // nil: the PRF field is left out (hmacWithSHA1)
 	keyLength int                   // 0: not written
 	iter      int                   // default 1000
+	iterRaw   *int                  // written as the iteration count instead of iter (the key is derived with 1)
 }
 
 var (
@@ -291,6 +292,9 @@ func encryptPBES2(t testing.TB, der []byte, password string, p pbes2Params) []by
 		PRF       algID `asn1:"optional"`
 	}
 	kp := pbkdf2Params{Salt: salt, Iter: p.iter}
+	if p.iterRaw != nil {
+		kp.Iter = *p.iterRaw
+	}
 	if p.keyLength != 0 {
 		kp.KeyLength = p.keyLength
 	}

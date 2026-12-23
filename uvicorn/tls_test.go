@@ -1,6 +1,7 @@
 package uvicorn
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -148,7 +149,8 @@ func TestTLSStartupErrors(t *testing.T) {
 		{"missing ca", Config{SSLCertfile: pki.CertFile, SSLKeyfile: pki.KeyFile, SSLCACerts: filepath.Join(dir, "nope-ca.pem")}, "--ssl-ca-certs", "nope-ca.pem"},
 		{"garbage ca", Config{SSLCertfile: pki.CertFile, SSLKeyfile: pki.KeyFile, SSLCACerts: garbage}, "--ssl-ca-certs", "no certificate"},
 		{"no usable cipher", Config{SSLCertfile: pki.CertFile, SSLKeyfile: pki.KeyFile, SSLCiphers: "FOO"}, "--ssl-ciphers", "no cipher"},
-		{"version 16 needs client certificates", Config{SSLCertfile: pki.CertFile, SSLKeyfile: pki.KeyFile, SSLVersion: 16}, "--ssl-version", "CERT_NONE"},
+		{"version 16 with CERT_NONE", Config{SSLCertfile: pki.CertFile, SSLKeyfile: pki.KeyFile, SSLVersion: 16}, "--ssl-version", "PROTOCOL_TLS_CLIENT"},
+		{"version 16 with CERT_REQUIRED", Config{SSLCertfile: pki.CertFile, SSLKeyfile: pki.KeyFile, SSLVersion: 16, SSLCertReqs: 2, SSLCACerts: pki.CAFile}, "--ssl-version", "PROTOCOL_TLS_CLIENT"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ln := mustListen(t)
@@ -539,5 +541,117 @@ func TestDefaultTLSConfigMapping(t *testing.T) {
 	}
 	if cfg, err := (Config{}).buildTLS(nil); cfg != nil || err != nil {
 		t.Errorf("no ssl options: %v, %v", cfg, err)
+	}
+}
+
+// logOf starts the server, stops it and returns what it logged.
+func logOf(t *testing.T, cfg Config) string {
+	t.Helper()
+	r := startTLS(t, plainHandler(), cfg)
+	stop(t, r)
+	return r.logs.String()
+}
+
+func TestTLSOldVersionsWarn(t *testing.T) {
+	pki := newTestPKI(t)
+	for _, tt := range []struct {
+		version int
+		want    string
+	}{
+		{3, `WARNING:  --ssl-version 3 allows only TLS 1.0, which is deprecated and insecure`},
+		{4, `WARNING:  --ssl-version 4 allows only TLS 1.1, which is deprecated and insecure`},
+	} {
+		cfg := pki.config()
+		cfg.SSLVersion = tt.version
+		if logs := logOf(t, cfg); !strings.Contains(logs, tt.want) {
+			t.Errorf("version %d: log lacks %q:\n%s", tt.version, tt.want, logs)
+		}
+	}
+	for _, v := range []int{0, 2, 5, 17} {
+		cfg := pki.config()
+		cfg.SSLVersion = v
+		if logs := logOf(t, cfg); strings.Contains(logs, "insecure") {
+			t.Errorf("version %d warned:\n%s", v, logs)
+		}
+	}
+}
+
+func TestTLSWeakCiphersWarn(t *testing.T) {
+	pki := newTestPKI(t)
+	cfg := pki.config()
+	cfg.SSLCiphers = "ALL"
+	logs := logOf(t, cfg)
+	const prefix = "WARNING:  --ssl-ciphers selects cipher suites that crypto/tls disables by default"
+	i := strings.Index(logs, prefix)
+	if i < 0 {
+		t.Fatalf("no warning:\n%s", logs)
+	}
+	line := logs[i : i+strings.IndexByte(logs[i:], '\n')]
+	// Static RSA (no forward secrecy) and the CBC-SHA256 suites are named; the
+	// ECDHE AEAD and ECDHE CBC-SHA1 suites are not.
+	for _, name := range []string{"AES128-GCM-SHA256", "AES256-SHA", "AES128-SHA256", "ECDHE-RSA-AES128-SHA256", "ECDHE-ECDSA-AES128-SHA256"} {
+		if !strings.Contains(line, name+",") && !strings.HasSuffix(line, name) {
+			t.Errorf("warning does not name %s: %s", name, line)
+		}
+	}
+	for _, name := range []string{"ECDHE-RSA-AES128-GCM-SHA256", "ECDHE-RSA-AES128-SHA,", "ECDHE-ECDSA-CHACHA20-POLY1305"} {
+		if strings.Contains(line, name) {
+			t.Errorf("warning names the sound suite %s: %s", name, line)
+		}
+	}
+	for _, c := range []string{"ECDHE+AESGCM", "ECDHE-RSA-AES128-SHA", ""} {
+		cfg.SSLCiphers = c
+		if logs := logOf(t, cfg); strings.Contains(logs, "disables by default") {
+			t.Errorf("%q warned:\n%s", c, logs)
+		}
+	}
+}
+
+// TestTLSOptionsWithoutCertificate: uvicorn's is_ssl is false without a key or
+// certificate file and it would serve cleartext, ignoring the other ssl options.
+func TestTLSOptionsWithoutCertificate(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		cfg  Config
+		opt  string
+	}{
+		{"cert reqs", Config{SSLCertReqs: 2}, "--ssl-cert-reqs"},
+		{"ca certs", Config{SSLCACerts: "ca.pem"}, "--ssl-ca-certs"},
+		{"ciphers", Config{SSLCiphers: "ECDHE"}, "--ssl-ciphers"},
+		{"version", Config{SSLVersion: 5}, "--ssl-version"},
+		{"password", Config{SSLKeyfilePassword: "pw"}, "--ssl-keyfile-password"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := tt.cfg.Validate()
+			var ce *ConfigError
+			if !errors.As(err, &ce) || ce.Option != tt.opt || !strings.Contains(ce.Msg, "--ssl-certfile") {
+				t.Fatalf("Validate = %v, want a *ConfigError for %s asking for --ssl-certfile", err, tt.opt)
+			}
+			// Run refuses it before it listens.
+			ln := mustListen(t)
+			tt.cfg.Listener, tt.cfg.LogWriter = ln, io.Discard
+			if err := Run(plainHandler(), tt.cfg); !errors.As(err, &ce) || ce.Option != tt.opt {
+				t.Errorf("Run = %v", err)
+			}
+		})
+	}
+	// The default version, a certificate, or a factory are fine.
+	for _, c := range []Config{
+		{SSLVersion: 17},
+		{SSLCertfile: "c.pem", SSLCertReqs: 2},
+		{SSLKeyfile: "k.pem", SSLCertfile: "c.pem", SSLCiphers: "ECDHE"},
+		{TLSConfigFactory: func(*Config, func() (*tls.Config, error)) (*tls.Config, error) { return nil, nil }, SSLCertReqs: 2},
+	} {
+		if err := c.Validate(); err != nil {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+	// The command line gets the same error.
+	var out, errOut bytes.Buffer
+	code := runMain(plainHandler(), []string{"--port", "0", "--ssl-cert-reqs", "2"}, &out, &errOut)
+	if code != 2 || !strings.Contains(errOut.String(), "--ssl-certfile") {
+		t.Errorf("code = %d, stderr = %q", code, errOut.String())
 	}
 }

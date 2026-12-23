@@ -1,6 +1,9 @@
 package uvicorn
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/pem"
@@ -250,20 +253,32 @@ func TestDecryptPrivateKeyLegacyRSA(t *testing.T) {
 }
 
 func FuzzDecryptPrivateKey(f *testing.F) {
-	for _, name := range []string{"pbes2-aes256-sha256.pem", "pbes2-des3-sha512.pem", "pbes2-scrypt.pem", "legacy-aes256.pem", "plain.ec.pem", "cryptography-best.pem"} {
+	// The limit is above the iteration counts of the seeds (2000 and 2048 in the
+	// OpenSSL / cryptography fixtures, 1000 in the generated one), so that the
+	// mutations still reach the key derivation, CBC, padding and PKCS#8 checks,
+	// while a crafted count cannot stall the fuzzer.
+	const limit = 4096
+	for _, name := range []string{"pbes2-aes256-sha256.pem", "pbes2-aes128-sha1.pem", "pbes2-des3-sha512.pem", "pbes2-scrypt.pem",
+		"legacy-aes256.pem", "plain.ec.pem", "cryptography-best.pem"} {
 		b, err := os.ReadFile(fixture(name))
 		if err != nil {
 			f.Fatal(err)
 		}
 		f.Add(b, fixturePassword)
 	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		f.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: encryptPBES2(f, der, "pw", pbes2Params{prfOID: oidHMACSHA25})}), "pw")
 	f.Add([]byte("-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----\n"), "x")
 	f.Add([]byte{}, "")
-	old := maxPBKDF2Iterations
-	maxPBKDF2Iterations = 2000 // a crafted iteration count must not stall the fuzzer
-	f.Cleanup(func() { maxPBKDF2Iterations = old })
 	f.Fuzz(func(t *testing.T, data []byte, password string) {
-		out, err := decryptPrivateKey(data, password)
+		out, err := decryptPrivateKeyLimit(data, password, limit)
 		if err != nil && out != nil {
 			t.Fatal("a key and an error")
 		}
@@ -273,4 +288,62 @@ func FuzzDecryptPrivateKey(f *testing.F) {
 			}
 		}
 	})
+}
+
+// TestFuzzSeedsReachTheKDF: the seeds of FuzzDecryptPrivateKey are accepted by
+// the limit that the fuzz function uses, which is what lets the mutations get
+// past the iteration check.
+func TestFuzzSeedsReachTheKDF(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"pbes2-aes256-sha256.pem", "pbes2-aes128-sha1.pem", "pbes2-des3-sha512.pem", "cryptography-best.pem"} {
+		b, err := os.ReadFile(fixture(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := decryptPrivateKeyLimit(b, fixturePassword, 4096); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestPBKDF2IterationBounds: the iteration count is checked before the key is
+// derived.
+func TestPBKDF2IterationBounds(t *testing.T) {
+	t.Parallel()
+	pki := newTestPKI(t)
+	der, err := x509.MarshalPKCS8PrivateKey(pki.serverKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const limit = 1000
+	for _, tt := range []struct {
+		name string
+		iter int
+		ok   bool
+	}{
+		{"zero", 0, false},
+		{"negative", -1, false},
+		{"one", 1, true},
+		{"limit", limit, true},
+		{"limit plus one", limit + 1, false},
+		{"maxPBKDF2Iterations plus one", maxPBKDF2Iterations + 1, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := pbes2Params{prfOID: oidHMACSHA25, iterRaw: &tt.iter}
+			if tt.ok {
+				// Encrypt for real: the count is used by the KDF on both sides.
+				p = pbes2Params{prfOID: oidHMACSHA25, iter: tt.iter}
+			}
+			blob := encryptPBES2(t, der, "pw", p)
+			data := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: blob})
+			_, err := decryptPrivateKeyLimit(data, "pw", limit)
+			switch {
+			case tt.ok && err != nil:
+				t.Errorf("iteration count %d refused: %v", tt.iter, err)
+			case !tt.ok && (err == nil || !strings.Contains(err.Error(), "iteration count")):
+				t.Errorf("iteration count %d: err = %v, want an out-of-range error", tt.iter, err)
+			}
+		})
+	}
 }

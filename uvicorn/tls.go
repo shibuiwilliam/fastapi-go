@@ -62,6 +62,10 @@ func (c Config) defaultTLSConfig(lg *logger) (*tls.Config, error) {
 	}
 	cfg := &tls.Config{Certificates: []tls.Certificate{cert}}
 	cfg.MinVersion, cfg.MaxVersion = sslVersionRange(c.SSLVersion)
+	if lg != nil && cfg.MaxVersion != 0 && cfg.MaxVersion < tls.VersionTLS12 {
+		lg.warnf("--ssl-version %d allows only %s, which is deprecated and insecure (Go's own minimum is TLS 1.2)",
+			c.SSLVersion, tls.VersionName(cfg.MaxVersion))
+	}
 
 	switch c.SSLCertReqs {
 	case 0: // ssl.CERT_NONE
@@ -71,11 +75,13 @@ func (c Config) defaultTLSConfig(lg *logger) (*tls.Config, error) {
 	case 2: // ssl.CERT_REQUIRED
 		cfg.ClientAuth = tls.RequireAndVerifyClientCert
 	}
-	if c.SSLVersion == 16 && c.SSLCertReqs == 0 {
-		// ssl.SSLContext(PROTOCOL_TLS_CLIENT) has check_hostname on, and Python
-		// refuses to turn verify_mode off under it.
-		return nil, &ConfigError{Option: "--ssl-version", Msg: "PROTOCOL_TLS_CLIENT (16) cannot be combined with " +
-			"CERT_NONE (--ssl-cert-reqs 0): Cannot set verify_mode to CERT_NONE when check_hostname is enabled."}
+	if c.SSLVersion == 16 {
+		// ssl.SSLContext(PROTOCOL_TLS_CLIENT) has check_hostname on. Python refuses
+		// CERT_NONE under it, and with CERT_OPTIONAL or CERT_REQUIRED the server
+		// starts but fails every handshake ("check_hostname requires
+		// server_hostname"; checked with Python 3.13). Failing at startup says so.
+		return nil, &ConfigError{Option: "--ssl-version", Msg: "PROTOCOL_TLS_CLIENT (16) is a client context and cannot serve: " +
+			"Python refuses it with CERT_NONE and fails every handshake with the other CERT_* modes; use 17 (PROTOCOL_TLS_SERVER) or 2 (PROTOCOL_TLS)"}
 	}
 	switch {
 	case c.SSLCACerts != "":
@@ -104,8 +110,35 @@ func (c Config) defaultTLSConfig(lg *logger) (*tls.Config, error) {
 			}
 		}
 		cfg.CipherSuites = ids
+		if lg != nil {
+			if weak := weakCipherSuites(ids); len(weak) > 0 {
+				lg.warnf("--ssl-ciphers selects cipher suites that crypto/tls disables by default (no forward secrecy, "+
+					"or CBC with SHA-256): %s", strings.Join(weak, ", "))
+			}
+		}
 	}
 	return cfg, nil
+}
+
+// weakCipherSuites returns the OpenSSL names of the suites among ids that
+// crypto/tls leaves out of its default list: the ones it reports in
+// tls.InsecureCipherSuites (CBC with SHA-256), and the static-RSA key exchange
+// suites, which have no forward secrecy (crypto/tls disables them by default
+// since Go 1.22). "ALL", "HIGH" and "DEFAULT" select them.
+func weakCipherSuites(ids []uint16) []string {
+	insecure := map[uint16]bool{}
+	for _, s := range tls.InsecureCipherSuites() {
+		insecure[s.ID] = true
+	}
+	var weak []string
+	for _, id := range ids {
+		for i := range cipherUniverse {
+			if cipherUniverse[i].id == id && (insecure[id] || cipherUniverse[i].kx == kxRSA) {
+				weak = append(weak, cipherUniverse[i].name)
+			}
+		}
+	}
+	return weak
 }
 
 // sslVersionRange maps ssl.PROTOCOL_* (uvicorn: --ssl-version) to the TLS

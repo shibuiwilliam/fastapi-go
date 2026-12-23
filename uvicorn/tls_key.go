@@ -42,6 +42,12 @@ var (
 // that says so: scrypt as the PBES2 key derivation function and the PKCS#12
 // PBES1 algorithms.
 func decryptPrivateKey(data []byte, password string) ([]byte, error) {
+	return decryptPrivateKeyLimit(data, password, maxPBKDF2Iterations)
+}
+
+// decryptPrivateKeyLimit is decryptPrivateKey with the largest PBKDF2 iteration
+// count it accepts spelled out, so that tests can bound the work.
+func decryptPrivateKeyLimit(data []byte, password string, maxIterations int) ([]byte, error) {
 	for {
 		var b *pem.Block
 		b, data = pem.Decode(data)
@@ -56,7 +62,7 @@ func decryptPrivateKey(data []byte, password string) ([]byte, error) {
 			if password == "" {
 				return nil, errKeyPasswordRequired
 			}
-			der, err := decryptPKCS8(b.Bytes, password)
+			der, err := decryptPKCS8(b.Bytes, password, maxIterations)
 			if err != nil {
 				return nil, err
 			}
@@ -124,14 +130,14 @@ var (
 	}
 )
 
-// maxPBKDF2Iterations bounds the work a key file can ask for (a variable so that
-// the fuzz test can lower it). OpenSSL's own defaults are in the hundreds of
-// thousands.
-var maxPBKDF2Iterations = 10_000_000
+// maxPBKDF2Iterations bounds the work a key file can ask for. OpenSSL's own
+// defaults are in the hundreds of thousands.
+const maxPBKDF2Iterations = 10_000_000
 
 // decryptPKCS8 decrypts an EncryptedPrivateKeyInfo (RFC 5958) and returns the
-// DER of the PrivateKeyInfo.
-func decryptPKCS8(der []byte, password string) ([]byte, error) {
+// DER of the PrivateKeyInfo. A PBKDF2 iteration count outside 1..maxIterations
+// is refused before any key derivation.
+func decryptPKCS8(der []byte, password string, maxIterations int) ([]byte, error) {
 	var epki encryptedPrivateKeyInfo
 	if rest, err := asn1.Unmarshal(der, &epki); err != nil || len(rest) != 0 {
 		return nil, errors.New("the ENCRYPTED PRIVATE KEY is not a valid EncryptedPrivateKeyInfo")
@@ -159,7 +165,7 @@ func decryptPKCS8(der []byte, password string) ([]byte, error) {
 	if kdf.Salt.Tag != asn1.TagOctetString || kdf.Salt.Class != asn1.ClassUniversal {
 		return nil, errors.New("unsupported PBKDF2 salt: only a specified salt is supported")
 	}
-	if kdf.IterationCount < 1 || kdf.IterationCount > maxPBKDF2Iterations {
+	if kdf.IterationCount < 1 || kdf.IterationCount > maxIterations {
 		return nil, fmt.Errorf("the PBKDF2 iteration count %d is out of range", kdf.IterationCount)
 	}
 	newHash := sha1.New

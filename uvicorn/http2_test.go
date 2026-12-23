@@ -603,3 +603,94 @@ func TestHTTP2GracefulShutdown(t *testing.T) {
 		})
 	}
 }
+
+// wrapper is a middleware-like handler that exposes what it wraps.
+type wrapper struct{ next http.Handler }
+
+func (w wrapper) ServeHTTP(rw http.ResponseWriter, r *http.Request) { w.next.ServeHTTP(rw, r) }
+func (w wrapper) Unwrap() http.Handler                              { return w.next }
+
+// opaque wraps without Unwrap.
+type opaque struct{ next http.Handler }
+
+func (o opaque) ServeHTTP(rw http.ResponseWriter, r *http.Request) { o.next.ServeHTTP(rw, r) }
+
+// loop's Unwrap returns itself.
+type loop struct{}
+
+func (l *loop) ServeHTTP(http.ResponseWriter, *http.Request) {}
+func (l *loop) Unwrap() http.Handler                         { return l }
+
+type nilUnwrap struct{}
+
+func (nilUnwrap) ServeHTTP(http.ResponseWriter, *http.Request) {}
+func (nilUnwrap) Unwrap() http.Handler                         { return nil }
+
+func TestRequiresHTTP2ThroughWrappers(t *testing.T) {
+	t.Parallel()
+	need := requirer{plainHandler(), true}
+	no := requirer{plainHandler(), false}
+	deep := http.Handler(need)
+	for range 5 {
+		deep = wrapper{deep}
+	}
+	tooDeep := http.Handler(need)
+	for range maxUnwrapDepth + 1 {
+		tooDeep = wrapper{tooDeep}
+	}
+	for _, tt := range []struct {
+		name string
+		h    http.Handler
+		want bool
+	}{
+		{"direct", need, true},
+		{"direct false", no, false},
+		{"plain handler", plainHandler(), false},
+		{"wrapped once", wrapper{need}, true},
+		{"wrapped five times", deep, true},
+		{"wrapped, false", wrapper{no}, false},
+		{"outer false, inner true", requirerWrapper{false, need}, true},
+		{"wrapper without Unwrap hides it", opaque{need}, false},
+		{"beyond the depth limit", tooDeep, false},
+		{"Unwrap returns itself", &loop{}, false},
+		{"Unwrap returns nil", nilUnwrap{}, false},
+	} {
+		if got := requiresHTTP2(tt.h); got != tt.want {
+			t.Errorf("%s: requiresHTTP2 = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// requirerWrapper is a wrapper that is itself a HTTP2Requirer.
+type requirerWrapper struct {
+	need bool
+	next http.Handler
+}
+
+func (r requirerWrapper) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	r.next.ServeHTTP(w, req)
+}
+func (r requirerWrapper) RequiresHTTP2() bool  { return r.need }
+func (r requirerWrapper) Unwrap() http.Handler { return r.next }
+
+func TestHTTP2RequiredThroughAWrapperServes(t *testing.T) {
+	r := startRun(t, wrapper{wrapper{requirer{echoTLSHandler(), true}}}, Config{})
+	resp, _ := getBody(t, h2cClient(t), r.url+"/")
+	if resp.ProtoMajor != 2 {
+		t.Errorf("HTTP/%d through the wrappers, want HTTP/2", resp.ProtoMajor)
+	}
+	stop(t, r)
+
+	// A wrapper that hides the marker leaves HTTP/1.1, unless --http2 is given.
+	r = startRun(t, opaque{requirer{echoTLSHandler(), true}}, Config{})
+	if resp, err := h2cClient(t).Get(r.url + "/"); err == nil {
+		resp.Body.Close()
+		t.Error("h2c enabled for a handler hidden behind a wrapper without Unwrap")
+	}
+	stop(t, r)
+	r = startRun(t, opaque{requirer{echoTLSHandler(), true}}, Config{HTTP2: true})
+	if resp, _ := getBody(t, h2cClient(t), r.url+"/"); resp.ProtoMajor != 2 {
+		t.Errorf("HTTP/%d with Config.HTTP2", resp.ProtoMajor)
+	}
+	stop(t, r)
+}

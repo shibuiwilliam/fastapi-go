@@ -210,7 +210,10 @@ type Config struct {
 	// without SSLCertfile is an error. Files that cannot be read or parsed, or a
 	// key that does not match the certificate, stop the server at startup with a
 	// *ConfigError naming the option. The files are read once: there is no
-	// reload of a renewed certificate.
+	// reload of a renewed certificate. Any other SSL* option (SSLKeyfilePassword,
+	// SSLVersion, SSLCertReqs, SSLCACerts, SSLCiphers) without a certificate or
+	// key file is an error (Validate), where uvicorn ignores it and serves
+	// cleartext; TLSConfigFactory counts as TLS being on.
 	SSLKeyfile  string
 	SSLCertfile string
 	// SSLKeyfilePassword decrypts SSLKeyfile (uvicorn: --ssl-keyfile-password).
@@ -219,14 +222,17 @@ type Config struct {
 	// the traditional PEM encryption ("Proc-Type: 4,ENCRYPTED"). Not supported,
 	// with an error: scrypt and the PKCS#12 PBES1 algorithms. An encrypted key
 	// without the password is an error here, where OpenSSL would prompt on the
-	// terminal.
+	// terminal. The password stays in this Config, and the decrypted key in the
+	// served *tls.Config, for the life of the process (they are not wiped).
 	SSLKeyfilePassword string
 	// SSLVersion is a Python ssl.PROTOCOL_* number (uvicorn: --ssl-version;
 	// default 17, PROTOCOL_TLS_SERVER, which is 0 here). 2 (PROTOCOL_TLS) and 17
 	// negotiate TLS 1.2 or later. 3, 4 and 5 are the version-specific methods
 	// PROTOCOL_TLSv1, _1 and _2: exactly TLS 1.0, 1.1 and 1.2, as in Python.
-	// 16 (PROTOCOL_TLS_CLIENT) behaves as 17 but needs SSLCertReqs of 1 or 2,
-	// because Python refuses CERT_NONE for it.
+	// 16 (PROTOCOL_TLS_CLIENT) is a client context: in Python it cannot serve (it
+	// refuses CERT_NONE, and fails every handshake with the other modes), so it is
+	// a startup error here. 3 and 4 (TLS 1.0 and 1.1) are accepted for uvicorn
+	// compatibility and logged as a warning.
 	SSLVersion int
 	// SSLCertReqs is a Python ssl.CERT_* number (uvicorn: --ssl-cert-reqs):
 	// 0 none (default: no client certificate is asked for), 1 optional (verified
@@ -436,6 +442,26 @@ func (c Config) Validate() error {
 	}
 	if c.SSLCertReqs < 0 || c.SSLCertReqs > 2 {
 		return &ConfigError{Option: "--ssl-cert-reqs", Msg: fmt.Sprintf("%d is not a valid VerifyMode.", c.SSLCertReqs)}
+	}
+	if !c.tlsEnabled() {
+		// uvicorn's is_ssl is false without a key or certificate file, so these
+		// options would be ignored and the server would listen in cleartext, where
+		// the caller expected TLS (client certificates, a CA, ciphers).
+		for _, o := range []struct {
+			set  bool
+			name string
+		}{
+			{c.SSLKeyfilePassword != "", "--ssl-keyfile-password"},
+			{c.SSLVersion != 0 && c.SSLVersion != defaultSSLVersion, "--ssl-version"},
+			{c.SSLCertReqs != 0, "--ssl-cert-reqs"},
+			{c.SSLCACerts != "", "--ssl-ca-certs"},
+			{c.SSLCiphers != "", "--ssl-ciphers"},
+		} {
+			if o.set {
+				return &ConfigError{Option: o.name, Msg: "--ssl-certfile (or --ssl-keyfile) is required with " + o.name +
+					": without it the server would listen without TLS and ignore the option."}
+			}
+		}
 	}
 	for _, h := range c.Headers {
 		if h[0] != "" && !isHeaderToken(h[0]) {
