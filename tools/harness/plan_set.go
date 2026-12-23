@@ -1,0 +1,190 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// SetOptions control Plan.SetStatus.
+type SetOptions struct {
+	Date  string // YYYY-MM-DD used for the completion date and 最終更新
+	Note  string // reason (blocked / dropped) or extra remark
+	Force bool   // allow doing while dependencies are unfinished
+}
+
+// Reason prefixes written into the task note for non-done terminal-ish states.
+const (
+	blockedPrefix = "ブロック: "
+	droppedPrefix = "取りやめ: "
+)
+
+var datePrefixRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} 完了(?:。|$)`)
+
+var stateLabels = [...]string{"未着手に戻す", "着手", "完了", "ブロック", "取りやめ"}
+
+// SetStatus changes the state of a task and keeps the derived parts of PLAN.md
+// consistent: the marker, the completion date in the task note, the progress
+// summary table (every row and the total) and the "最終更新" line. It returns
+// false when nothing changed.
+func (p *Plan) SetStatus(id string, to Status, opt SetOptions) (*Plan, bool, error) {
+	t := p.byID[id]
+	if t == nil {
+		return nil, false, fmt.Errorf("unknown task %s", id)
+	}
+	if !validDate(opt.Date) {
+		return nil, false, fmt.Errorf("invalid date %q (want YYYY-MM-DD)", opt.Date)
+	}
+	opt.Note = strings.TrimSpace(opt.Note)
+	if (to == StatusBlocked || to == StatusDropped) && opt.Note == "" && t.Status != to {
+		return nil, false, fmt.Errorf("--note (the reason) is required for %s", to)
+	}
+	if t.Status == to && opt.Note == "" {
+		return p, false, nil
+	}
+	if to == StatusDoing && !opt.Force {
+		if unmet := p.Unmet(t); len(unmet) > 0 {
+			return nil, false, fmt.Errorf("%s has unfinished dependencies: %s (use --force to override)", id, strings.Join(unmet, ", "))
+		}
+	}
+
+	// 1. The task line (on a copy; the receiver is left untouched).
+	cp := ParsePlan(p.String())
+	ct := cp.byID[id]
+	cp.Lines[ct.Line] = renderTaskLine(ct, to, rewriteNote(ct, to, opt))
+
+	// 2. Re-parse so that the statistics reflect the new state.
+	q := ParsePlan(cp.String())
+	q.updateSummary()
+
+	// 3. 最終更新.
+	if err := q.updateLastUpdated(id, to, opt.Date); err != nil {
+		return nil, false, err
+	}
+	return ParsePlan(q.String()), true, nil
+}
+
+func renderTaskLine(t *Task, st Status, note string) string {
+	line := fmt.Sprintf("- [%s] **%s** %s — deps: %s — agent: `%s`", st.Marker(), t.ID, t.Title, t.DepsRaw, t.AgentRaw)
+	if note != "" {
+		line += "（" + note + "）"
+	}
+	return line
+}
+
+// rewriteNote computes the trailing （...） text of the task after the change.
+// The note is composed as [date prefix] + remarks [+ "。" + reason prefix + reason].
+// The reason of a blocked / dropped task is removed as a whole when the task
+// moves to another state, so a stale reason never outlives the state it explains.
+func rewriteNote(t *Task, to Status, opt SetOptions) string {
+	rest := t.Note
+	// Strip the date written by an earlier completion.
+	if loc := datePrefixRe.FindStringIndex(rest); loc != nil {
+		rest = rest[loc[1]:]
+	}
+	sameState := t.Status == to
+	if !sameState {
+		rest = stripReason(rest)
+	}
+	// Keep the original date when a done task only receives a remark.
+	date := opt.Date
+	if sameState && to == StatusDone {
+		if d := t.DoneDate(); d != "" {
+			date = d
+		}
+	}
+
+	switch to {
+	case StatusDone:
+		return joinNote(date+" 完了", joinNote(rest, opt.Note))
+	case StatusBlocked, StatusDropped:
+		if sameState {
+			return joinNote(rest, opt.Note) // the reason is already part of rest
+		}
+		prefix := blockedPrefix
+		if to == StatusDropped {
+			prefix = droppedPrefix
+		}
+		return joinNote(rest, prefix+opt.Note)
+	}
+	return joinNote(rest, opt.Note)
+}
+
+// stripReason removes a "ブロック: ..." / "取りやめ: ..." reason, which always
+// runs to the end of the note, together with the separator before it.
+func stripReason(note string) string {
+	for _, p := range []string{blockedPrefix, droppedPrefix} {
+		if strings.HasPrefix(note, p) {
+			return ""
+		}
+		if i := strings.Index(note, "。"+p); i >= 0 {
+			return note[:i]
+		}
+	}
+	return note
+}
+
+func joinNote(a, b string) string {
+	a = strings.TrimSpace(a)
+	b = strings.TrimSpace(b)
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	}
+	return strings.TrimSuffix(a, "。") + "。" + b
+}
+
+// updateSummary rewrites every phase row and the total row from the tasks.
+func (p *Plan) updateSummary() {
+	stats := map[string]PhaseStat{}
+	totalDone, totalAll := 0, 0
+	for _, s := range p.Stats() {
+		stats[s.Phase] = s
+		totalDone += s.Done
+		totalAll += s.Total
+	}
+	for _, r := range p.Summary {
+		s, ok := stats[r.Phase]
+		if !ok {
+			continue
+		}
+		p.Lines[r.Line] = fmt.Sprintf("| %s | %s | %s | %d / %d | %s |", r.Phase, r.Name, r.Milestone, s.Done, s.Total, s.State)
+	}
+	if p.Total != nil {
+		p.Lines[p.Total.Line] = fmt.Sprintf("| **合計** | | | **%d / %d** | |", totalDone, totalAll)
+	}
+}
+
+// updateLastUpdated rewrites "- 最終更新: DATE（ID 完了）". Changes of the same
+// kind on the same day are merged: "（A・B 完了）". On a day that already lists
+// completions, other state changes leave the line as it is.
+func (p *Plan) updateLastUpdated(id string, to Status, date string) error {
+	lu := p.LastUpdated
+	if lu == nil {
+		return errors.New("no \"- 最終更新: ...\" line in the PLAN.md header")
+	}
+	label := stateLabels[to]
+	// Only a completion extends the list of tasks completed today. Any other
+	// change (start, reopen, block, drop) on the same day leaves that history
+	// alone; the date is already today's.
+	if to != StatusDone && lu.Date == date && strings.HasSuffix(lu.Note, " "+stateLabels[StatusDone]) {
+		return nil
+	}
+	note := id + " " + label
+	if lu.Date == date && strings.HasSuffix(lu.Note, " "+label) {
+		ids := strings.Split(strings.TrimSuffix(lu.Note, " "+label), "・")
+		found := false
+		for _, x := range ids {
+			found = found || x == id
+		}
+		if !found {
+			ids = append(ids, id)
+		}
+		note = strings.Join(ids, "・") + " " + label
+	}
+	p.Lines[lu.Line] = fmt.Sprintf("- 最終更新: %s（%s）", date, note)
+	return nil
+}

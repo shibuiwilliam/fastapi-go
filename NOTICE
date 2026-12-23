@@ -1,0 +1,37 @@
+fastapi-go
+
+本プロジェクトは Apache License 2.0 で配布する（LICENSE を参照）。
+
+本プロジェクトは、次の OSS の設計と挙動を参照して Go で再実装している。
+参照元のコードは逐語的にコピーしていない。挙動を移植している（CLAUDE.md §12）。
+参照実装は開発時に `.ref/` へ clone する（gitignore 済み。配布物には含まれない）。
+
+----------------------------------------------------------------------
+FastAPI
+  リポジトリ : https://github.com/fastapi/fastapi
+  版         : 0.168.4（commit 7cc661e）
+  ライセンス : MIT License
+  著作権表示 : Copyright (c) 2018 Sebastián Ramírez
+  参照範囲   : ルートパッケージ（fastapi）、openapi、security の挙動
+
+----------------------------------------------------------------------
+Starlette
+  リポジトリ : https://github.com/Kludex/starlette
+  版         : 1.10.x（commit a82d635）
+  ライセンス : BSD 3-Clause License
+  著作権表示 : Copyright © 2018, Encode OSS Ltd. All rights reserved.
+  参照範囲   : routing、Request / Response、middleware、staticfiles、templating の挙動
+
+----------------------------------------------------------------------
+uvicorn
+  リポジトリ : https://github.com/Kludex/uvicorn
+  版         : 0.54 以降（commit 2a9369d）
+  ライセンス : BSD 3-Clause License
+  著作権表示 : Copyright © 2017-present, Encode OSS Ltd. All rights reserved.
+  参照範囲   : サーバ、設定、ライフサイクル、ログ形式、proxy headers の挙動
+
+----------------------------------------------------------------------
+予定（参照取得後に版、commit、ライセンスを追記する）
+  - pydantic / pydantic-core（P0-08 で参照取得）
+  - 逐語的に移植する資産が生じた場合（例: Swagger UI 由来の oauth2-redirect ページ、P4-04）は、
+    出典とライセンスをここに記載する。

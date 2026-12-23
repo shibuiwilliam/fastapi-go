@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Wrapper for the development harness CLI (CLAUDE.md section 16).
+#
+# Builds tools/harness into .harness/bin/harness on first use and whenever a
+# source file is newer than the binary, then execs it. The harness must never
+# block development (CLAUDE.md section 16.1, principle 6): if the build fails,
+# print a warning and exit 0.
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BIN_DIR="$ROOT/.harness/bin"
+BIN="$BIN_DIR/harness"
+
+stale() {
+	[ ! -x "$BIN" ] && return 0
+	# Any harness source (including embedded templates), go.mod or this wrapper newer than the binary?
+	[ -n "$(find "$ROOT/tools/harness" "$ROOT/go.mod" -type f -newer "$BIN" -print -quit 2>/dev/null)" ]
+}
+
+if stale; then
+	mkdir -p "$BIN_DIR" || { echo "harness: warning: cannot create $BIN_DIR; skipping" >&2; exit 0; }
+	TMP="$(mktemp "$BIN_DIR/harness.XXXXXX")" || { echo "harness: warning: cannot create a temporary file; skipping" >&2; exit 0; }
+	if ! (cd "$ROOT" && go build -o "$TMP" ./tools/harness) >"$TMP.log" 2>&1; then
+		echo "harness: warning: build failed; harness command skipped (fail-open)" >&2
+		cat "$TMP.log" >&2
+		rm -f "$TMP" "$TMP.log"
+		exit 0
+	fi
+	rm -f "$TMP.log"
+	mv -f "$TMP" "$BIN"
+fi
+
+export HARNESS_ROOT="${HARNESS_ROOT:-$ROOT}"
+exec "$BIN" "$@"

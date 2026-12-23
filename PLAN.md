@@ -4,7 +4,7 @@
 
 - 状態マーカー: `[ ]` 未着手 / `[~]` 着手中 / `[x]` 完了 / `[!]` ブロック中 / `[-]` 取りやめ
 - 各タスクの書式: **ID** タイトル — `deps:` 依存タスク — `agent:` 担当区分。続く行に内容と DoD（完了条件）、ref（参照箇所）を書く。
-- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02 完了）
+- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07 完了）
 
 ### 担当区分（`agent:`）とモデル
 
@@ -32,8 +32,8 @@
 
 | Phase | 名称 | Milestone | 完了 / 総数 | 状態 |
 |---|---|---|---|---|
-| P0 | プロジェクト基盤 | M0 | 2 / 8 | 着手中 |
-| PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 2 / 12 | 着手中 |
+| P0 | プロジェクト基盤 | M0 | 4 / 8 | 着手中 |
+| PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 3 / 12 | 着手中 |
 | P1 | 基盤ライブラリ（schema / routing / internal） | M1 | 0 / 14 | 未着手 |
 | P2 | コア: App・Router・パラメータ・レスポンス | M1–M2 | 0 / 16 | 未着手 |
 | P3 | 依存性注入 | M2 | 0 / 10 | 未着手 |
@@ -47,7 +47,7 @@
 | P11 | gRPC | M6 | 0 / 10 | 未着手 |
 | P12 | オブザーバビリティ・CLI・DX | M7 | 0 / 6 | 未着手 |
 | P13 | 品質・性能・リリース | M8 | 0 / 8 | 未着手 |
-| **合計** | | | **4 / 151** | |
+| **合計** | | | **7 / 151** | |
 
 ### 現在のフォーカス
 まず開発ハーネスを立ち上げ、その後の P0 タスクをハーネス経由で進める。
@@ -97,7 +97,7 @@ P3/P4/P9 → P10, P11 → P12 → P13
 - [x] **P0-02** Makefile — deps: P0-01 — agent: `impl`（2026-12-23 完了。`compat` ターゲットは P0-06 まで未実装で、メッセージを出して失敗する。`make ref` は空のディレクトリからの取得と再実行を確認済み）
   - 内容: `test`、`lint`、`bench`、`cover`、`fmt`、`ref`（CLAUDE.md §2 の固定 commit で `.ref/` に clone または更新）、`compat` の各ターゲット。
   - DoD: すべてのターゲットが動き、`make ref` を繰り返し実行しても壊れない。
-- [ ] **P0-03** golangci-lint 設定 — deps: P0-01 — agent: `impl`
+- [x] **P0-03** golangci-lint 設定 — deps: P0-01 — agent: `impl`（2026-12-23 完了）
   - 内容:
     - `.golangci.yml` を置く。有効にするのは govet、staticcheck、errcheck、revive、gocritic、**depguard**（コアパッケージは stdlib のみ。CLAUDE.md §12）。
     - `.editorconfig` を置く。
@@ -127,7 +127,7 @@ P3/P4/P9 → P10, P11 → P12 → P13
       - Go 側の比較ヘルパー `compat/golden`: JSON を意味的に比較し、OpenAPI はキー順の比較も行う。
     - 最初のケースとして first-steps を通す。
   - DoD: `make compat` で 1 ケースの golden 生成と比較が通る。
-- [ ] **P0-07** ドキュメント骨格 — deps: P0-01 — agent: `docs`
+- [x] **P0-07** ドキュメント骨格 — deps: P0-01 — agent: `docs`（2026-12-23 完了。未割当 5 ページと pydantic v1 移行ページ（非目標）の扱いは compat.md で後続判断）
   - 内容:
     - `docs/compat.md` を作る。チュートリアルと advanced の全ページ一覧と対応タスクのマトリクス、および意図的な非互換の一覧。
     - `docs/design/README.md` を作る。
@@ -173,7 +173,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
     - `.claude/settings.json` に permissions（CLAUDE.md §16.9）と `worktree.baseRef: "head"` を書く。フックの配線は PH-05 で追加する。
     - `.gitignore` に `.harness/`、`.claude/worktrees/`、`.claude/settings.local.json` を追加する。
   - DoD: `Agent(model:…)` の deny が効くこと、`.ref/` の編集が拒否されることを確認する。
-- [ ] **PH-03** harness CLI の基盤と `plan` サブコマンド — deps: P0-01 — agent: `impl`
+- [x] **PH-03** harness CLI の基盤と `plan` サブコマンド — deps: P0-01 — agent: `impl`（2026-12-23 完了）
   - 内容:
     - `tools/harness`（package main、stdlib のみ）と `scripts/harness`（ビルドをキャッシュするラッパー）を作る。
     - PLAN.md のパーサ: タスク行（ID、状態、deps、agent）、内容と DoD、決定ログ、進捗サマリ表を読む。
@@ -1001,6 +1001,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
 | D-020 | 2026-12-23 | フックは Go（`harness hook <event>`）で実装し、fail-open にする | jq などの外部コマンドに依存しないため。ハーネス自体の不具合で開発が止まるのを避けるため |
 | D-021 | 2026-12-23 | 実行記録は `.harness/`（gitignore）に置き、永続的な判断は決定ログに書く | 記録でリポジトリが肥大化するのを避けつつ、セッションをまたいだ引き継ぎ（handoff）を可能にする |
 | D-022 | 2026-12-23 | フル ID（`claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5`）でのピン留めは有効。代替方法は不要 | PH-01 のスモークテストで、5 種すべてがシステムプロンプト上で意図どおりのモデルとして動くことを確認した（R-11 の確認項目を消化） |
+| D-023 | 2026-12-23 | harness の `plan` の解釈規則を次のとおり定める。<br>・`deps:` の `Mn` は、最後のマイルストーンが Mn 以下のフェーズの全タスクが完了したら満たされたとみなす<br>・`[-]`（取りやめ）のタスクは進捗サマリの総数から除き、依存元からは満たされたものとして扱う<br>・完了日は行末の備考の先頭（`（YYYY-MM-DD 完了。…）`）に置く | PH-03 の実装とレビューで確認した。CLAUDE.md §13 に規定がなかったため明文化する |
 
 ---
 

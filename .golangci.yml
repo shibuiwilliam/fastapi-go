@@ -1,0 +1,123 @@
+# golangci-lint v2 configuration. See CLAUDE.md §12 (coding rules, dependency policy).
+version: "2"
+
+run:
+  go: "1.25"
+  tests: true
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - revive
+    - gocritic
+    - depguard
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment # noisy; struct layout is tuned by benchmarks, not by lint
+        - shadow         # `err` shadowing is idiomatic in Go
+    errcheck:
+      check-type-assertions: false
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: error-return
+        - name: error-naming
+        - name: error-strings
+        - name: var-declaration
+        - name: indent-error-flow
+        - name: errorf
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: increment-decrement
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: unexported-return
+        - name: unreachable-code
+        - name: redefines-builtin-id
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+      disabled-checks:
+        - paramTypeCombine
+        - unnamedResult
+    depguard:
+      rules:
+        # Core packages: standard library plus this module only (CLAUDE.md §12).
+        # Applies to every file except the packages that have their own rule below.
+        core:
+          list-mode: strict
+          files:
+            - $all
+            - "!**/graphql/**"
+            - "!**/grpcx/**"
+            - "!**/telemetry/**"
+            - "!**/cmd/**"
+            - "!**/examples/**"
+          allow:
+            - $gostd
+            - github.com/shibuiwilliam/fastapi-go
+        graphql:
+          list-mode: strict
+          files:
+            - "**/graphql/**"
+          allow:
+            - $gostd
+            - github.com/shibuiwilliam/fastapi-go
+            - github.com/vektah/gqlparser/v2
+        grpcx:
+          list-mode: strict
+          files:
+            - "**/grpcx/**"
+          allow:
+            - $gostd
+            - github.com/shibuiwilliam/fastapi-go
+            - google.golang.org/grpc
+            - google.golang.org/protobuf
+        telemetry:
+          list-mode: strict
+          files:
+            - "**/telemetry/**"
+          allow:
+            - $gostd
+            - github.com/shibuiwilliam/fastapi-go
+            - go.opentelemetry.io/otel
+        # cmd/fastapi-go: minimal dependencies; extend this list when a decision
+        # log entry approves a new dependency.
+        cmd:
+          list-mode: strict
+          files:
+            - "**/cmd/**"
+          allow:
+            - $gostd
+            - github.com/shibuiwilliam/fastapi-go
+        # examples/ is deliberately absent: it may have its own go.mod and use
+        # arbitrary dependencies, so it is excluded from the "core" rule above.
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gocritic
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

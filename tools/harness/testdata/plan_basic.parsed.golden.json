@@ -1,0 +1,192 @@
+{
+  "Tasks": [
+    {
+      "ID": "P0-01",
+      "Title": "骨格",
+      "Status": "done",
+      "Phase": "P0",
+      "Agent": "impl",
+      "Deps": "なし",
+      "Note": "2026-12-19 完了。メモ（括弧入り）あり",
+      "DoneDate": "2026-12-19",
+      "Agents": [
+        "impl"
+      ],
+      "Line": 34,
+      "End": 37
+    },
+    {
+      "ID": "P0-02",
+      "Title": "Makefile",
+      "Status": "todo",
+      "Phase": "P0",
+      "Agent": "impl",
+      "Deps": "P0-01",
+      "Note": "",
+      "DoneDate": "",
+      "Agents": [
+        "impl"
+      ],
+      "Line": 38,
+      "End": 40
+    },
+    {
+      "ID": "P0-03",
+      "Title": "設計",
+      "Status": "todo",
+      "Phase": "P0",
+      "Agent": "design",
+      "Deps": "P0-01, PH-01",
+      "Note": "並列可",
+      "DoneDate": "",
+      "Agents": [
+        "design"
+      ],
+      "Line": 41,
+      "End": 43
+    },
+    {
+      "ID": "PH-01",
+      "Title": "エージェント",
+      "Status": "todo",
+      "Phase": "PH",
+      "Agent": "main",
+      "Deps": "なし",
+      "Note": "",
+      "DoneDate": "",
+      "Agents": [
+        "main"
+      ],
+      "Line": 47,
+      "End": 49
+    },
+    {
+      "ID": "PH-02",
+      "Title": "CLI",
+      "Status": "todo",
+      "Phase": "PH",
+      "Agent": "impl→docs",
+      "Deps": "P0-01",
+      "Note": "",
+      "DoneDate": "",
+      "Agents": [
+        "impl",
+        "docs"
+      ],
+      "Line": 50,
+      "End": 52
+    },
+    {
+      "ID": "P1-01",
+      "Title": "型",
+      "Status": "todo",
+      "Phase": "P1",
+      "Agent": "impl",
+      "Deps": "P0-02",
+      "Note": "",
+      "DoneDate": "",
+      "Agents": [
+        "impl"
+      ],
+      "Line": 56,
+      "End": 58
+    },
+    {
+      "ID": "P1-02",
+      "Title": "型その 2",
+      "Status": "todo",
+      "Phase": "P1",
+      "Agent": "impl",
+      "Deps": "P1-01",
+      "Note": "",
+      "DoneDate": "",
+      "Agents": [
+        "impl"
+      ],
+      "Line": 59,
+      "End": 61
+    },
+    {
+      "ID": "P1-03",
+      "Title": "統合テスト",
+      "Status": "todo",
+      "Phase": "P1",
+      "Agent": "test",
+      "Deps": "P1-01〜P1-02, M0",
+      "Note": "",
+      "DoneDate": "",
+      "Agents": [
+        "test"
+      ],
+      "Line": 62,
+      "End": 64
+    }
+  ],
+  "Summary": [
+    {
+      "Phase": "P0",
+      "Name": "基盤",
+      "Milestone": "M0",
+      "Done": 1,
+      "Total": 3,
+      "State": "着手中",
+      "Line": 10
+    },
+    {
+      "Phase": "PH",
+      "Name": "ハーネス",
+      "Milestone": "M0",
+      "Done": 0,
+      "Total": 2,
+      "State": "未着手",
+      "Line": 11
+    },
+    {
+      "Phase": "P1",
+      "Name": "ライブラリ",
+      "Milestone": "M1",
+      "Done": 0,
+      "Total": 3,
+      "State": "未着手",
+      "Line": 12
+    }
+  ],
+  "Total": {
+    "Done": 1,
+    "Total": 8,
+    "Line": 13
+  },
+  "Milestones": [
+    {
+      "ID": "M0",
+      "Name": "基盤整備",
+      "Line": 24
+    },
+    {
+      "ID": "M1",
+      "Name": "Hello",
+      "Line": 25
+    }
+  ],
+  "Decisions": [
+    {
+      "ID": "D-001",
+      "Date": "2026-12-19",
+      "Decision": "何かを決めた",
+      "Rationale": "理由",
+      "Line": 71
+    },
+    {
+      "ID": "D-002",
+      "Date": "2026-12-20",
+      "Decision": "別のこと<br>二行目",
+      "Rationale": "理由 2",
+      "Line": 72
+    }
+  ],
+  "LastUpdated": {
+    "Date": "2026-12-20",
+    "Note": "A-01 完了",
+    "Line": 2
+  }
+}
