@@ -15,6 +15,13 @@
 # other agents' unfinished packages are not checked. Without arguments the
 # behaviour is unchanged.
 #
+# The root package is a facade generated from core/... (docs/design/layout.md
+# section 2.4). When a changed file is under core/, under tools/facadegen/ or a
+# root-level .go file, go run ./tools/facadegen -check runs once as well
+# (generated files match, the root has only doc.go and the generated files,
+# every exported identifier of core/... is listed or marked, surface.txt is
+# current).
+#
 # Environment: VERIFY_QUICK_RACE=0 drops -race.
 set -u
 
@@ -64,7 +71,13 @@ done <<<"$changed"
 
 pkgs="$(printf '%s\n' "$dirs" | sed '/^$/d' | sort -u)"
 
-if [ -z "$pkgs" ]; then
+# The root facade is generated from core/... (docs/design/layout.md section 2.4).
+facade=""
+if printf '%s\n' "$changed" | grep -qE '^(core/|tools/facadegen/|[^/]+\.go$)'; then
+	facade=1
+fi
+
+if [ -z "$pkgs" ] && [ -z "$facade" ]; then
 	echo "verify-quick: no changed Go packages"
 	exit 0
 fi
@@ -129,6 +142,11 @@ while IFS= read -r d; do
 	out="$(go test $race "$pkg" 2>&1)" || fail "$d" "go test" "$out"
 	echo "done  [$d]"
 done <<<"$pkgs"
+
+if [ -n "$facade" ]; then
+	out="$(go run ./tools/facadegen -check 2>&1)" || fail "facade" "facadegen -check" "$out"
+	echo "done  [facade]"
+fi
 
 elapsed=$((SECONDS - start))
 if [ -n "$failed" ]; then

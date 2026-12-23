@@ -1,6 +1,7 @@
 package reflectx_test
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -14,10 +15,49 @@ import (
 // create a cycle). If a type is renamed or moved, DefaultInject / DefaultIsOpt
 // stop recognising it and these tests fail.
 
-func TestRootPkgMatchesModule(t *testing.T) {
+// The root package re-exports its types as aliases, so reflect reports the
+// implementation package. If a type moves (layout.md S2), the table of
+// injection packages in reflectx must follow, and this test fails until it does
+// (layout.md §3.5 T6).
+func TestInjectTypesLiveInImplementationPackage(t *testing.T) {
 	t.Parallel()
-	if got := reflect.TypeFor[fastapi.SecurityScopes]().PkgPath(); got != reflectx.RootPkg {
-		t.Errorf("RootPkg = %q, but fastapi.SecurityScopes lives in %q", reflectx.RootPkg, got)
+	for name, typ := range map[string]reflect.Type{
+		"Request":         reflect.TypeFor[fastapi.Request](),
+		"WebSocket":       reflect.TypeFor[fastapi.WebSocket](),
+		"HTTPConnection":  reflect.TypeFor[fastapi.HTTPConnection](),
+		"Response":        reflect.TypeFor[fastapi.Response](),
+		"BackgroundTasks": reflect.TypeFor[fastapi.BackgroundTasks](),
+		"SecurityScopes":  reflect.TypeFor[fastapi.SecurityScopes](),
+	} {
+		if typ.Name() != name {
+			t.Errorf("fastapi.%s is the type %q", name, typ.Name())
+		}
+		if got, want := typ.PkgPath(), reflectx.CorePkg; got != want {
+			t.Errorf("fastapi.%s lives in %q, but reflectx expects %q", name, got, want)
+		}
+	}
+	if reflectx.CorePkg != reflectx.RootPkg+"/core" {
+		t.Errorf("CorePkg = %q", reflectx.CorePkg)
+	}
+}
+
+func TestTypeStringRealTypes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		typ  reflect.Type
+		want string
+	}{
+		{reflect.TypeFor[fastapi.Cleanup](), "fastapi.Cleanup"},
+		{reflect.TypeFor[*fastapi.Request](), "*fastapi.Request"},
+		{reflect.TypeFor[fastapi.HTTPConnection](), "fastapi.HTTPConnection"},
+		{reflect.TypeFor[[]*fastapi.UploadFile](), "[]*fastapi.UploadFile"},
+		{reflect.TypeFor[schema.Opt[int]](), "schema.Opt[int]"},
+		{reflect.TypeFor[func(context.Context, *fastapi.Request) error](), "func(context.Context, *fastapi.Request) error"},
+	}
+	for _, c := range tests {
+		if got := reflectx.TypeString(c.typ); got != c.want {
+			t.Errorf("TypeString(%v) = %q, want %q", c.typ, got, c.want)
+		}
 	}
 }
 

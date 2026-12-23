@@ -8,7 +8,7 @@ UVICORN_SHA   := 2a9369d442e16d565f51f70d3520dfd7cfcbc87b
 # pydantic v2.14.4 (bundles pydantic-core 2.50.5 under pydantic-core/).
 PYDANTIC_SHA  := 1642a816171707dd8c58da6fff8061a59348402c
 
-.PHONY: help test lint bench bench-quick bench-median cover fmt ref compat fmt-check verify verify-quick harness
+.PHONY: help test lint bench bench-quick bench-median cover fmt ref compat generate facade-check fmt-check verify verify-quick harness
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -56,10 +56,16 @@ compat: ## Regenerate goldens with Python FastAPI (needs uv), then go test ./com
 	cd compat/python && uv run --frozen python -I gen.py
 	go test -race -count=1 ./compat/...
 
+generate: ## Regenerate generated sources (the root facade and tools/facadegen/surface.txt)
+	go generate ./...
+
+facade-check: ## Fail if the root facade, the root file set or the API surface snapshot is stale
+	go run ./tools/facadegen -check
+
 fmt-check: ## Fail if a Go file is not gofmt-formatted (does not rewrite)
 	@./scripts/fmt-check
 
-verify: fmt-check ## Full verification: gofmt check, vet, build, test -race, lint, plan lint
+verify: fmt-check facade-check ## Full verification: gofmt check, facade check, vet, build, test -race, lint, plan lint
 	go vet ./...
 	go build ./...
 	go test -race ./...

@@ -9,10 +9,25 @@ import (
 	"sync"
 )
 
-// RootPkg is the import path of the root fastapi package, whose Request,
-// WebSocket, HTTPConnection, Response, BackgroundTasks and SecurityScopes
-// types are injected into input structs by type (api.md §4.1).
+// RootPkg is the import path of the root fastapi package (the module path).
 const RootPkg = "github.com/shibuiwilliam/fastapi-go"
+
+// CorePkg is the import path of the implementation package core, which defines
+// the types the root package re-exports as aliases (docs/design/layout.md).
+const CorePkg = RootPkg + "/core"
+
+// injectPkg returns the import path of the package that defines the injected
+// type of the given name: Request, WebSocket, HTTPConnection, Response,
+// BackgroundTasks and SecurityScopes are injected into input structs by type
+// (api.md §4.1). A type moves to another implementation package by changing
+// this table (layout.md §3.5 T6).
+func injectPkg(name string) string {
+	switch name {
+	case "Request", "WebSocket", "HTTPConnection", "Response", "BackgroundTasks", "SecurityScopes":
+		return CorePkg
+	}
+	return ""
+}
 
 // InjectKind identifies a type that is injected without a tag.
 type InjectKind uint8
@@ -42,16 +57,23 @@ func (k InjectKind) String() string {
 	return fmt.Sprintf("InjectKind(%d)", k)
 }
 
-// DefaultInject classifies t against the root package's injection types:
+// DefaultInject classifies t against the framework's injection types:
 // *Request, *WebSocket, HTTPConnection, *Response, *BackgroundTasks and
-// SecurityScopes.
-func DefaultInject(t reflect.Type) InjectKind { return classifyInject(t, RootPkg) }
+// SecurityScopes, as defined in the implementation packages (the root package
+// only aliases them).
+func DefaultInject(t reflect.Type) InjectKind { return classifyInjectBy(t, injectPkg) }
 
+// classifyInject classifies t as DefaultInject does, with every injection type
+// taken from the package root.
 func classifyInject(t reflect.Type, root string) InjectKind {
+	return classifyInjectBy(t, func(string) string { return root })
+}
+
+func classifyInjectBy(t reflect.Type, pkgOf func(name string) string) InjectKind {
 	switch t.Kind() {
 	case reflect.Pointer:
 		e := t.Elem()
-		if e.PkgPath() != root || e.Kind() != reflect.Struct {
+		if e.Kind() != reflect.Struct || e.PkgPath() == "" || e.PkgPath() != pkgOf(e.Name()) {
 			return InjectNone
 		}
 		switch e.Name() {
@@ -65,11 +87,11 @@ func classifyInject(t reflect.Type, root string) InjectKind {
 			return InjectBackgroundTasks
 		}
 	case reflect.Interface:
-		if t.PkgPath() == root && t.Name() == "HTTPConnection" {
+		if t.Name() == "HTTPConnection" && t.PkgPath() != "" && t.PkgPath() == pkgOf(t.Name()) {
 			return InjectHTTPConnection
 		}
 	case reflect.Struct:
-		if t.PkgPath() == root && t.Name() == "SecurityScopes" {
+		if t.Name() == "SecurityScopes" && t.PkgPath() != "" && t.PkgPath() == pkgOf(t.Name()) {
 			return InjectSecurityScopes
 		}
 	}

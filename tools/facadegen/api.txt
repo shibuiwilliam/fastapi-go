@@ -7,12 +7,65 @@
 # ScopeFunction, ...). Every Name is listed once in the whole file, because it
 # becomes an identifier of the root package.
 #
-# The list is empty until P2-20 moves the implementation into core/ and fills
-# it in; while it is empty, `go run ./tools/facadegen -check` is a no-op.
 #
-# Example:
-#
-#   [app.go]
-#   core App New APIRouter NewRouter
-#   [di.go]
-#   core/di Scope Cleanup
+# Until P2-21 (layout.md S2) every identifier is defined in core. The groups
+# follow layout.md section 2.3: app.go (application, routing, options),
+# di.go (dependency injection and security), requests.go (request, websocket
+# and the data structures), responses.go (responses, exceptions).
+
+[app.go]
+# Application, routers and route registration.
+core App New APIRouter NewRouter Registrar RouteContext
+core Get Post Put Patch Delete Head Options Trace APIRoute WebSocketRoute
+# Options (the sealed option interfaces and the option constructors).
+core Option AppOption RouterOption RouteOption IncludeOption GroupOption DocOption
+core Title Version Description TermsOfService Contact License Servers RootPathInServers Debug
+core DocsURL RedocURL OpenAPIURL OpenAPITags OpenAPIExternalDocs OpenAPIExtra
+core SwaggerUIParameters SwaggerUIInitOAuth SwaggerUIOAuth2RedirectURL
+core SeparateInputOutputSchemas RedirectSlashes Lifespan Webhooks
+core MaxBodySize MaxFormFields MaxFormFiles MaxFormPartSize
+core Prefix Tags Dependencies Responses ResponseSpec Deprecated Callbacks IncludeInSchema
+core GenerateUniqueID Name Summary OperationID ParallelDependencies StrictContentType Status
+core ResponseClass ResponseDescription ResponseModel ResponseModelInclude ResponseModelExclude
+core ResponseModelExcludeUnset ResponseModelExcludeDefaults ResponseModelExcludeNone
+# Lifespan, middleware and encoding.
+core LifespanFunc ShutdownFunc Middleware HTTPMiddleware CallNext JSONableEncoder Opt
+
+[di.go]
+# Declarations of the dependency injection.
+core Scope Cleanup ResolveHook CleanupHook Dependency Dep Security DepOption UseCache DepScope
+core SecurityScopes ProvideOption ProvideScope MaxConcurrency Concurrent
+# Providers, overrides and security schemes.
+core Provide ProvideWithCleanup ProvideValue ProvideSecurity
+core Override OverrideValue OverrideWithCleanup ClearOverride
+core SecurityScheme SecuritySchemeObject
+
+[requests.go]
+# Request, connection and WebSocket.
+core Request NewRequest HTTPConnection IterJSON
+core ErrStreamConsumed ErrMultipartNotImplemented
+core WebSocket NewWebSocket WebSocketState WebSocketMode WebSocketConfig WebSocketDeflate
+core WebSocketDisconnect WithWebSocketConfig AcceptOption AcceptConfig AcceptHeaders AcceptSubprotocol
+core ErrWebSocketDisconnected ErrWebSocketMessageType ErrWebSocketUsage
+# Data structures (Starlette datastructures.py).
+core Headers NewHeaders HeadersFromHTTP QueryParams NewQueryParams ParseQueryParams QueryParamsFromValues
+core FormData FormItem NewFormData KeyValue State Address
+core URL NewURL URLReplace URLPath NoMatchFoundError PathParamError
+core UploadFile NewUploadFile UploadFileOption UploadSpoolDir UploadSpoolMax
+core ErrClientDisconnect
+
+[responses.go]
+# Response classes (Starlette responses.py).
+core Responder ResponderFunc Response NewResponse
+core JSONResponse NewJSONResponse HTMLResponse NewHTMLResponse PlainTextResponse NewPlainTextResponse
+core RedirectResponse NewRedirectResponse ResponseClassInfo ResponseClassType
+core FileResponse NewFileResponse NewFileResponseFS FileETag FileLastModified IsNotModified NewNotModifiedResponse
+core StreamingResponse NewStreamingResponse EventSourceResponse ServerSentEvent
+core StreamChan StreamChunks StreamChunksErr StreamReader StreamReaderKeepOpen StreamReaderOption
+core CookieOption CookieHTTPOnly CookiePartitioned CookieSameSite CookieSecure ValidCookieName
+core BackgroundTasks NewBackgroundTasks BackgroundError
+# Exceptions and exception handlers (FastAPI exceptions.py).
+core HTTPException NewHTTPException WebSocketException NewWebSocketException EndpointContext
+core RequestValidationError WebSocketRequestValidationError ResponseValidationError
+core DependencyScopeError BuildError
+core ExceptionHandler StatusExceptionHandler HTTPExceptionHandler RequestValidationExceptionHandler

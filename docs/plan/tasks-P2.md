@@ -123,7 +123,7 @@
 - [x] **P2-19** ルートの整理 S0: `tools/facadegen`（生成器と検査） — deps: P2-18 — agent: `impl`（2026-12-23 完了。tools/facadegen: 生成器と 4 つの検査。api.txt が空の間は実リポジトリの検査を skip（P2-20 で有効化））
   - 内容: `docs/design/layout.md` §2.4・§6 に従い、一覧 `api.txt` からエイリアスと関数ラッパを生成し、`-check`（生成物の一致、ルートの Go ファイルが 5 個だけ、公開識別子の分類、公開面のスナップショット）を持つ生成器を作る。一覧はまだ書かない。標準ライブラリのみ。
   - DoD: フィクスチャ（ジェネリック型・制約付き型パラメータ・func 型・封印 interface・定数ブロック・引数名とパッケージ名の衝突ほか）で生成結果が期待どおりで、出力が決定的である。
-- [ ] **P2-20** ルートの整理 S1: 実装を `core/` へ移し、ファサードを生成する — deps: P2-19 — agent: `impl`
+- [x] **P2-20** ルートの整理 S1: 実装を `core/` へ移し、ファサードを生成する — deps: P2-19 — agent: `impl`（2026-12-23 完了。ルートは doc.go + 生成 4 ファイル。公開識別子の名前の集合は移動の前後で同一（213）。テスト 1803→1809。hello 8 allocs/op のまま）
   - 内容: ルートの `doc.go` 以外の `*.go` と `testdata/` を `core/` へ `git mv` する（`layout.md` §6）。`api.txt` を書き `go generate` する。`reflectx.TypeString` を足してメッセージを直す。Makefile（`generate`、`facade-check`）、`scripts/verify-quick`、`.golangci.yml` の depguard（`core`、`facade-only`）を直す。**排他（他の Go のタスクを止める）**。
   - DoD: `go build ./... && go vet ./... && go test -race ./...` と `go run ./tools/facadegen -check` が通る。ルートの公開識別子の名前の集合が前後で同じ。`examples/`・`security/`・`staticfiles/` などを変更せずにコンパイルできる。テスト数とホットパスの allocs/op が変わらない。
 - [ ] **P2-21** ルートの整理 S2: `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` を切り出す — deps: P2-20 — agent: `impl`

@@ -63,6 +63,14 @@ linters:
             - "!**/telemetry/**"
             - "!**/cmd/**"
             - "!**/examples/**"
+            - "!**/security/**"
+            - "!**/middleware/**"
+            - "!**/staticfiles/**"
+            - "!**/templating/**"
+            - "!**/fastapitest/**"
+            - "!**/settings/**"
+            - "!**/uvicorn/**"
+            - "!**/compat/**"
           allow:
             - $gostd
             - github.com/shibuiwilliam/fastapi-go
@@ -100,8 +108,40 @@ linters:
           allow:
             - $gostd
             - github.com/shibuiwilliam/fastapi-go
-        # examples/ is deliberately absent: it may have its own go.mod and use
-        # arbitrary dependencies, so it is excluded from the "core" rule above.
+        # Packages that use the public API only: they import the root package
+        # (github.com/shibuiwilliam/fastapi-go), never the implementation
+        # packages under core/ (D-060; docs/design/layout.md section 4.1).
+        # graphql, grpcx, telemetry and cmd may use them. depguard applies the
+        # first rule that matches a file, so these packages are excluded from the
+        # "core" rule above and carry the same standard-library-and-module
+        # allow list here; the deny entry is the more specific match and wins.
+        facade-only:
+          list-mode: strict
+          files:
+            - "**/security/**"
+            - "**/middleware/**"
+            - "**/staticfiles/**"
+            - "**/templating/**"
+            - "**/fastapitest/**"
+            - "**/settings/**"
+            - "**/uvicorn/**"
+            - "**/compat/**"
+          allow:
+            - $gostd
+            - github.com/shibuiwilliam/fastapi-go
+          deny:
+            - pkg: github.com/shibuiwilliam/fastapi-go/core
+              desc: "import github.com/shibuiwilliam/fastapi-go (package fastapi); core/... are implementation packages"
+        # examples/ may have its own go.mod and use arbitrary dependencies, so it
+        # is not strict: it only denies core/....
+        facade-only-examples:
+          files:
+            - "**/examples/**"
+          deny:
+            - pkg: github.com/shibuiwilliam/fastapi-go/core
+              desc: "import github.com/shibuiwilliam/fastapi-go (package fastapi); core/... are implementation packages"
+        # examples/ is deliberately absent from the "core" rule: it may have its
+        # own go.mod and use arbitrary dependencies.
   exclusions:
     generated: lax
     presets:
