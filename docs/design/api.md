@@ -198,7 +198,14 @@ func (a *App) Mount(path string, h http.Handler, opts ...RouteOption)           
 
 - `Registrar` は `*App` と `*APIRouter` が実装する封印インタフェースである。Go にはジェネリックなメソッドがないので、登録関数はパッケージ関数にした。
 - `In` は struct（値型）とする。ポインタや struct 以外は Build エラー。入力がなければ `struct{}`。
-- **名前の導出**: 関数名を snake_case にする（`readItem` → `read_item`、メソッド値 `(*H).readItem-fm` → `read_item`）。summary は `Read Item`、operationId は FastAPI と同じく `re.sub(r"\W", "_", name + path) + "_" + method`（`read_item_items__item_id__get`）。クロージャは `fastapi.Name` で名前を与える（与えないときの既定名は §12 の未決事項）。
+- **名前の導出**: 関数名を snake_case にする（`readItem` → `read_item`、メソッド値 `(*H).readItem-fm` → `read_item`）。summary は `Read Item`、operationId は FastAPI と同じく `re.sub(r"\W", "_", name + pathFormat) + "_" + method`（`read_item_items__item_id__get`。`pathFormat` は convertor を除いたパス）。クロージャ（匿名関数）は名前を取れないので `fastapi.Name` が必須で、与えないと `Build()` エラーになる（メッセージに `use fastapi.Name` を含む。D-048）。
+- **`RouteContext`**: `GenerateUniqueID` が受け取る有効なルート情報。`Path` は prefix 込みで convertor を含む（`/files/{file_path:path}`）、`PathFormat` は convertor を除いたもの（`/files/{file_path}`。FastAPI の `route.path_format`）、`Methods` は大文字で先頭が既定の operationId に使われる。`OperationID` は `OperationID` オプションが無いときだけ生成関数が呼ばれるので、関数には空で渡る。
+- **ルート登録時の検査**（すべて `Build()` が `*BuildError` にまとめて返す。panic は WebSocket が受け付けないオプションと nil ハンドラ・nil `Registrar` だけ）:
+  - パスは FastAPI の `APIRoute` と同じく登録時には `/` で始まることを要求しない。`""`（include の prefix が補う）、Webhooks の名前、callback の式（`{$callback_url}/invoices/{$request.body.id}`）を許す。`/` で始まることは、include の prefix を付けた後に**ルーティングテーブルへ入るルート**にだけ要求する（Starlette の `Routed paths must start with '/'`）。include の prefix もルートのパスも空のときは include 時のエラーになる（FastAPI の `FastAPIError`）。
+  - `Status(n)` は 100〜999。ボディを持てないステータス（1xx / 204 / 205 / 304）に response model があるとエラー（`Status code N must not have a response body`）。`Out` が名前なしの空 struct `struct{}` のときは「ボディなし」（FastAPI の `-> None`）として扱い、ボディ不可のステータスでもエラーにならない。名前付きの空 struct は空オブジェクトのモデルである。
+  - `Responses` のキーは `"404"` などの 3 桁、`"4XX"`、`"default"` だけ。`Model` 付きでボディ不可のキーはエラー。
+  - `In` が struct でない、`Out` が `iter.Seq` / `iter.Seq2[T, error]` 以外の func や chan、HTTP メソッドが token でない、上限値が負、はエラー。
+  - 同じ operationId が複数あると `Build()` が警告ログを出す（エラーにはしない。FastAPI は OpenAPI 生成時に警告する）。
 - **検査の分担**（CLAUDE.md §3.7）: タグの構文エラーなど登録時に局所的に分かる誤りは panic。パスパラメータと `{name}` の不一致、プロバイダ不足、循環、スコープ違反は `Build()` が `*BuildError` にまとめて返す（依存の `In` にもパスパラメータが現れるので、パスの照合は Build でまとめて行う）。
 - API ルートは GET に HEAD を自動で付けない（D-011）。`AddRoute` は Starlette と同じく付ける。`AddRoute` の handler には `(*http.Request).PathValue` でパスパラメータが見える。
 
@@ -588,7 +595,7 @@ examples の各 main は `newApp()`（または `tutorialNNN()`）でアプリ�
 
 | 論点 | 決める時期 | 現時点の案 |
 |---|---|---|
-| クロージャ（匿名関数）の既定のルート名 | P2（ルート登録） | `Name` を推奨する。未指定時は FastAPI の `<lambda>` に倣った固定名にするか、Build エラーにするかを決める |
+| クロージャ（匿名関数）の既定のルート名 | P2（ルート登録） | **決定済み（D-048）**: `Name` が無ければ Build エラー（メッセージに `use fastapi.Name`） |
 | ルータ単位の lifespan（FastAPI の `APIRouter(lifespan=)`） | P5 以降 | 今回は `Lifespan` を `AppOption` のみにした。必要なら `RouterLifespan` を `RouterOption` として追加する |
 | `openapi` のモデル型と、それを使う AppOption（`Contact`、`License`、`Servers`、`OpenAPITags`、`OpenAPIExternalDocs`）、`(*App).OpenAPI()` | P5 | §2.6。`SecuritySchemeObject` の別名の向き先もここで変える |
 | `HTTPBearer` と `HTTPDigest` がどちらも `*HTTPAuthorizationCredentials` を供給する | P7（security） | 同じスコープで併用すると型キーが衝突する。必要ならジェネリックな版を追加する |

@@ -2,7 +2,9 @@ package fastapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"reflect"
 )
 
 // Path operations.
@@ -25,8 +27,10 @@ import (
 // In and Out are inferred from the handler, so a call reads
 // fastapi.Get(app, "/items/{item_id}", readItem). The functions panic when the
 // handler or the tags are malformed in a way that is visible locally (for
-// example an unknown tag option); errors that need the whole app (missing
-// providers, path parameter mismatches, scope violations) are reported by Build.
+// example an option that a WebSocket route does not accept); errors that need the
+// whole app (missing providers, path parameter mismatches, scope violations) and
+// the registration errors that FastAPI raises as assertions (a bad path, a
+// response model for a status without a body) are reported by Build.
 
 // Get registers a GET operation (FastAPI: @app.get).
 func Get[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption) {
@@ -70,15 +74,54 @@ func Trace[In, Out any](r Registrar, path string, h func(ctx context.Context, in
 }
 
 // APIRoute registers an operation for several methods (FastAPI: @app.api_route,
-// add_api_route). The first method is used for the default operationId.
+// add_api_route). The first method is used for the default operationId. Methods
+// are upper-cased and de-duplicated; nil or empty means GET (FastAPI:
+// methods=None).
+//
+// The route is stored on r (an *App or an *APIRouter) with the router's prefix
+// in front of path. Definition errors (a path that does not start with "/", a
+// name that cannot be derived from a closure, a response model for a status
+// without a body, ...) are reported together by Build.
 func APIRoute[In, Out any](r Registrar, path string, methods []string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption) {
-	panic(notImplemented)
+	rt, app := routerOf(r)
+	if h == nil {
+		panic(fmt.Sprintf("fastapi: APIRoute(%s): nil handler", path))
+	}
+	e := buildRouteEntry(rt, routeSpec{
+		kind:    routeAPI,
+		path:    path,
+		methods: methods,
+		handler: h,
+		inType:  reflect.TypeFor[In](),
+		outType: reflect.TypeFor[Out](),
+		opts:    opts,
+		newIn:   func() any { return new(In) },
+		call: func(ctx context.Context, in any) (any, error) {
+			return h(ctx, *in.(*In))
+		},
+	})
+	rt.register(app, e)
 }
 
 // WebSocketRoute registers a WebSocket endpoint (FastAPI: @app.websocket). In
 // works as for HTTP handlers except that there is no body; validation errors
 // close the connection with code 1008. Only Name and Dependencies are accepted
-// as options.
+// as options; any other option panics.
 func WebSocketRoute[In any](r Registrar, path string, h func(ctx context.Context, ws *WebSocket, in In) error, opts ...RouteOption) {
-	panic(notImplemented)
+	rt, app := routerOf(r)
+	if h == nil {
+		panic(fmt.Sprintf("fastapi: WebSocketRoute(%s): nil handler", path))
+	}
+	e := buildRouteEntry(rt, routeSpec{
+		kind:    routeWebSocket,
+		path:    path,
+		handler: h,
+		inType:  reflect.TypeFor[In](),
+		opts:    opts,
+		newIn:   func() any { return new(In) },
+		wsCall: func(ctx context.Context, ws *WebSocket, in any) error {
+			return h(ctx, ws, *in.(*In))
+		},
+	})
+	rt.register(app, e)
 }

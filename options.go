@@ -503,12 +503,30 @@ func ResponseModelExclude(fields ...string) RouteOption {
 // include levels are applied (FastAPI: fastapi.routing.RouteContext). It is
 // passed to GenerateUniqueID and returned by App.Routes.
 type RouteContext struct {
-	Name            string
-	Path            string
-	Methods         []string
-	Tags            []string
-	OperationID     string
-	Summary         string
-	Deprecated      bool
+	// Name is the route name: the Name option, or the snake_case handler name.
+	Name string
+	// Path is the full path as written, with convertors
+	// ("/files/{file_path:path}"), after the router and include prefixes.
+	Path string
+	// PathFormat is Path with the convertors removed ("/files/{file_path}"). The
+	// default operationId is derived from it.
+	PathFormat string
+	// Methods are the upper-case HTTP methods; the first one gives the default
+	// operationId. Empty for a WebSocket route.
+	Methods []string
+	// Tags are the tags of every level, outermost first.
+	Tags []string
+	// OperationID is the effective operationId. GenerateUniqueID functions receive
+	// it empty: they are called only when none was given with the OperationID
+	// option.
+	OperationID string
+	// Summary is the summary given with the Summary option, or empty when the
+	// default derived from Name applies.
+	Summary string
+	// Deprecated is true if the route, its router, an include call or the App
+	// marked it deprecated (the levels are OR-ed).
+	Deprecated bool
+	// IncludeInSchema is false if any level excluded the route from the OpenAPI
+	// document (the levels are AND-ed).
 	IncludeInSchema bool
 }

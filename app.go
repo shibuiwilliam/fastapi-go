@@ -135,6 +135,7 @@ func New(opts ...AppOption) *App {
 	if a.webhooks == nil {
 		a.webhooks = NewRouter()
 	}
+	a.wireRouting()
 	return a
 }
 

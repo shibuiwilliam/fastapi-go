@@ -24,7 +24,7 @@
     - `Build()`: 定義エラーを集約し、冪等にする。初回の `ServeHTTP` で自動実行する。
     - `ServeHTTP`、`App.State`、debug フラグ。
   - DoD: 全オプションの単体テストが通る。
-- [ ] **P2-04** APIRouter とルート登録 — deps: P2-03, P1-10 — agent: `impl`
+- [x] **P2-04** APIRouter とルート登録 — deps: P2-03, P1-10 — agent: `impl`（2026-12-23 完了。決定 D-048。P2-10 で entry.call を置換、P2-11 は resolveAs(resolveIncluded) を使う）
   - 内容:
     - `NewRouter(RouterOption...)`。
     - 登録関数: `Get` / `Post` / `Put` / `Patch` / `Delete` / `Options` / `Head` / `Trace` / `APIRoute(methods)`（ジェネリクス）。
