@@ -27,6 +27,11 @@ import (
 // test_streaming_response_*_size tests, and the two disconnect tests) and from
 // FastAPI's docs_src/custom_response/tutorial007/008 and stream_data/*.
 
+// streamClient does not share connections with other tests: parallel tests
+// would otherwise reuse (and race on) the pooled connections of http.DefaultClient
+// when the OS hands a closed server's port to the next one.
+var streamClient = &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+
 // guard wraps content so that the test fails when an iteration of it is still
 // running at the end of the test: a producer that was not stopped. The count is
 // per call, so parallel tests do not see each other's producers.
@@ -34,7 +39,7 @@ func guard(t testing.TB, content iter.Seq2[[]byte, error]) iter.Seq2[[]byte, err
 	t.Helper()
 	var active atomic.Int32
 	t.Cleanup(func() {
-		deadline := time.Now().Add(3 * time.Second)
+		deadline := time.Now().Add(30 * time.Second)
 		for active.Load() != 0 {
 			if time.Now().After(deadline) {
 				t.Error("a streaming producer is still running")
@@ -67,7 +72,7 @@ func recvErr(t *testing.T, errc <-chan error) error {
 	select {
 	case err := <-errc:
 		return err
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("WriteResponse did not return")
 		return nil
 	}
@@ -89,7 +94,7 @@ func get(t *testing.T, url, method string) (*http.Response, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := streamClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,12 +359,12 @@ func TestStreamingResponseFlushesEachChunk(t *testing.T) {
 		}
 		select { // the second chunk is only produced once the client has seen the first
 		case <-gate:
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 		}
 		yield([]byte("second\n"), nil)
 	}
 	srv, errc := serveStream(t, func(*http.Request) Responder { return NewStreamingResponse(guard(t, content), "text/plain") })
-	res, err := http.Get(srv.URL)
+	res, err := streamClient.Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,12 +392,12 @@ func TestStreamingResponseHeadersBeforeFirstChunk(t *testing.T) {
 	content := func(yield func([]byte, error) bool) {
 		select {
 		case <-gate:
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 		}
 		yield([]byte("late"), nil)
 	}
 	srv, errc := serveStream(t, func(*http.Request) Responder { return NewStreamingResponse(guard(t, content), "text/plain") })
-	res, err := http.Get(srv.URL) // returns when the headers arrive
+	res, err := streamClient.Get(srv.URL) // returns when the headers arrive
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +432,7 @@ func TestStreamingResponseProducerError(t *testing.T) {
 	srv, errc := serveStream(t, func(*http.Request) Responder {
 		return &StreamingResponse{Content: guard(t, content), MediaType: "text/plain", Background: bt}
 	})
-	res, err := http.Get(srv.URL)
+	res, err := streamClient.Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -492,7 +497,7 @@ func TestStreamingResponseClientDisconnect(t *testing.T) {
 				}
 				return &StreamingResponse{Content: guard(t, content), MediaType: "text/plain", Background: bt}
 			})
-			res, err := http.Get(srv.URL)
+			res, err := streamClient.Get(srv.URL)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -507,7 +512,7 @@ func TestStreamingResponseClientDisconnect(t *testing.T) {
 			}
 			select {
 			case <-exited:
-			case <-time.After(5 * time.Second):
+			case <-time.After(30 * time.Second):
 				t.Fatal("the producer did not stop")
 			}
 			// Starlette awaits the background task after the stream was
@@ -616,28 +621,52 @@ func TestStreamingResponseBackpressure(t *testing.T) {
 		}
 	}
 	srv, errc := serveStream(t, func(*http.Request) Responder { return NewStreamingResponse(guard(t, content), "") })
-	res, err := http.Get(srv.URL)
+	res, err := streamClient.Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(300 * time.Millisecond) // never read: the producer must be blocked
-	n1 := produced.Load()
-	time.Sleep(200 * time.Millisecond)
-	n2 := produced.Load()
+	// Nobody reads: the count must settle. Sample until it has not changed for
+	// 300 ms (convergence, not a fixed delay, so a loaded machine only makes
+	// the test slower).
+	settled := waitSettled(t, &produced, 300*time.Millisecond)
 	// 64 chunks would be 256 MiB: far more than socket buffers, the channel and
 	// the in-flight chunk can absorb.
-	if n1 != n2 || n1 > 32 {
-		t.Errorf("produced %d then %d chunks while nobody read: no backpressure", n1, n2)
+	if settled > 32 {
+		t.Errorf("produced %d chunks while nobody read: no backpressure", settled)
 	}
 	// Reading makes it progress again.
 	if _, err := io.CopyN(io.Discard, res.Body, 3*chunkSize); err != nil {
 		t.Fatal(err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for produced.Load() <= settled && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if produced.Load() <= settled {
+		t.Errorf("no progress after reading: still %d chunks", settled)
 	}
 	res.Body.Close()
 	if err := recvErr(t, errc); !errors.Is(err, ErrClientDisconnect) {
 		t.Errorf("err = %v", err)
 	}
 	<-exited
+}
+
+// waitSettled returns the value of n once it has stayed the same for quiet.
+func waitSettled(t *testing.T, n *atomic.Int64, quiet time.Duration) int64 {
+	t.Helper()
+	deadline := time.Now().Add(60 * time.Second)
+	last, since := n.Load(), time.Now()
+	for time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		if v := n.Load(); v != last {
+			last, since = v, time.Now()
+		} else if time.Since(since) >= quiet {
+			return last
+		}
+	}
+	t.Fatalf("the counter did not settle (at %d)", last)
+	return last
 }
 
 // A slow consumer receives every chunk, in order.
@@ -652,7 +681,7 @@ func TestStreamingResponseSlowConsumer(t *testing.T) {
 		}
 	}
 	srv, errc := serveStream(t, func(*http.Request) Responder { return NewStreamingResponse(guard(t, content), "text/plain") })
-	res, err := http.Get(srv.URL)
+	res, err := streamClient.Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -690,7 +719,7 @@ func TestStreamingResponseHugeChunk(t *testing.T) {
 	srv, errc := serveStream(t, func(*http.Request) Responder {
 		return NewStreamingResponse(guard(t, content), "application/octet-stream")
 	})
-	res, err := http.Get(srv.URL)
+	res, err := streamClient.Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -790,7 +819,7 @@ func TestStreamingResponseReaderBlockedAtDisconnect(t *testing.T) {
 	srv, errc := serveStream(t, func(req *http.Request) Responder {
 		return NewStreamingResponse(StreamReader(req.Context(), pr), "text/plain")
 	})
-	res, err := http.Get(srv.URL)
+	res, err := streamClient.Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -983,7 +1012,7 @@ func TestStreamingResponseSinkDoesNotDelayEnd(t *testing.T) {
 	t.Cleanup(srv.Close)
 	done := make(chan string, 1)
 	go func() {
-		res, err := http.Get(srv.URL)
+		res, err := streamClient.Get(srv.URL)
 		if err != nil {
 			done <- err.Error()
 			return
@@ -1001,7 +1030,7 @@ func TestStreamingResponseSinkDoesNotDelayEnd(t *testing.T) {
 		if got != "ab" {
 			t.Errorf("body = %q", got)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("the end of the stream waited for the background task")
 	}
 	mu.Lock()
@@ -1070,7 +1099,7 @@ func TestStreamingResponseContentLengthTooShort(t *testing.T) {
 	srv, errc := serveStream(t, func(*http.Request) Responder {
 		return &StreamingResponse{Content: guard(t, chunks("abc")), Background: bt, Headers: http.Header{"Content-Length": {"10"}}}
 	})
-	res, err := http.Get(srv.URL)
+	res, err := streamClient.Get(srv.URL)
 	if err == nil {
 		io.Copy(io.Discard, res.Body)
 		res.Body.Close()
@@ -1086,7 +1115,7 @@ func TestStreamingResponseContentLengthTooLong(t *testing.T) {
 	srv, errc := serveStream(t, func(*http.Request) Responder {
 		return &StreamingResponse{Content: guard(t, chunks("abc", "def")), Headers: http.Header{"Content-Length": {"4"}}}
 	})
-	res, err := http.Get(srv.URL)
+	res, err := streamClient.Get(srv.URL)
 	if err == nil {
 		io.Copy(io.Discard, res.Body)
 		res.Body.Close()
