@@ -120,7 +120,7 @@
 - [x] **P2-18** ルートパッケージの分割: 配置の設計 — deps: P2-08 — agent: `design`（2026-12-23 完了。docs/design/layout.md。D-059〜D-062）
   - 内容: ルートに Go ファイルが 103 個（非テスト 58 個、約 1.5 万行）あり読みにくい。ユーザーの指示（2026-12-23）で、ルートに置く Go ファイルを最小にする。`github.com/shibuiwilliam/fastapi-go`（`fastapi.Get(app, ...)` などの公開 API）の import パスと API は維持し、実装を責務ごとのパッケージ（`internal/` 配下など）へ移す。依存の層、ルートに残すもの（型エイリアスとジェネリック関数のラッパ）、godoc の見え方、`examples/`・`middleware/`・`staticfiles/`・`fastapitest/` などの依存元への影響、移行手順（段階とコミット単位）を決める。
   - DoD: `docs/design/layout.md` に設計を記録し、決定ログに記録し、CLAUDE.md §4.2 の更新案と実行タスク（P2-19 以降）の分割案を出す。
-- [ ] **P2-19** ルートの整理 S0: `tools/facadegen`（生成器と検査） — deps: P2-18 — agent: `impl`
+- [x] **P2-19** ルートの整理 S0: `tools/facadegen`（生成器と検査） — deps: P2-18 — agent: `impl`（2026-12-23 完了。tools/facadegen: 生成器と 4 つの検査。api.txt が空の間は実リポジトリの検査を skip（P2-20 で有効化））
   - 内容: `docs/design/layout.md` §2.4・§6 に従い、一覧 `api.txt` からエイリアスと関数ラッパを生成し、`-check`（生成物の一致、ルートの Go ファイルが 5 個だけ、公開識別子の分類、公開面のスナップショット）を持つ生成器を作る。一覧はまだ書かない。標準ライブラリのみ。
   - DoD: フィクスチャ（ジェネリック型・制約付き型パラメータ・func 型・封印 interface・定数ブロック・引数名とパッケージ名の衝突ほか）で生成結果が期待どおりで、出力が決定的である。
 - [ ] **P2-20** ルートの整理 S1: 実装を `core/` へ移し、ファサードを生成する — deps: P2-19 — agent: `impl`

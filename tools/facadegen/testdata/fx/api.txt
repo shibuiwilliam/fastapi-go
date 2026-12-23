@@ -1,0 +1,18 @@
+# Fixture API list for tools/facadegen (see docs/design/layout.md section 2.4).
+[app.go]
+core App New AppOption RouteOption Registrar Title
+core Get ResponseModel StreamChunks Noop Override Quiet
+core LifespanFunc Handler Middleware HeadersOf
+core Split Divide WithHook Inline Upper Join Fixed FixedLen Platform
+
+[di.go]
+core/di Scope Cleanup Dependency Dep MaxDepth
+core HTTPConnection SecurityScheme ProvideSecurity
+
+[requests.go]
+core/datastructures Headers URL
+core Opt Some Number Stat Pair Convert Constrained
+
+[responses.go]
+core/responses Responder JSONResponse ErrClientDisconnect Mode
+core BuildError ErrClosed ErrFirst ErrSecond

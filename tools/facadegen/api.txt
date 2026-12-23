@@ -1,0 +1,18 @@
+# The public API of package fastapi (the module root). docs/design/layout.md §2.4.
+#
+# "[file.go]" starts a generated root file. Each following line is
+# "<package directory relative to the module> <Name> <Name> ...". Declarations
+# are emitted in the listed order. A type entry also emits the exported
+# constants of the const blocks that belong to the type (Scope brings
+# ScopeFunction, ...). Every Name is listed once in the whole file, because it
+# becomes an identifier of the root package.
+#
+# The list is empty until P2-20 moves the implementation into core/ and fills
+# it in; while it is empty, `go run ./tools/facadegen -check` is a no-op.
+#
+# Example:
+#
+#   [app.go]
+#   core App New APIRouter NewRouter
+#   [di.go]
+#   core/di Scope Cleanup
