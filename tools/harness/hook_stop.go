@@ -274,13 +274,15 @@ func (c *cli) gateReport(text, role, agentType string) (*parsedReport, []string)
 }
 
 // verifyArgs selects, from the reported files, those that decide which packages
-// scripts/verify-quick checks: Go files, files below testdata/ and module files.
+// scripts/verify-quick checks: Go files, files below testdata/, module files and
+// the facade list and snapshot of tools/facadegen.
 func verifyArgs(files []string) []string {
 	var out []string
 	for _, f := range files {
 		switch base := filepath.Base(f); {
 		case strings.HasSuffix(f, ".go"), base == "go.mod", base == "go.sum", base == "go.work", base == "go.work.sum",
-			strings.HasPrefix(f, "testdata/"), strings.Contains(f, "/testdata/"):
+			strings.HasPrefix(f, "testdata/"), strings.Contains(f, "/testdata/"),
+			f == "tools/facadegen/api.txt", f == "tools/facadegen/surface.txt":
 			out = append(out, f)
 		}
 	}

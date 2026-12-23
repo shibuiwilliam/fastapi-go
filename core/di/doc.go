@@ -9,6 +9,8 @@
 // compatibility guarantee; identifiers in export.go exist only for the
 // framework's own packages and may change at any time.
 //
-// The providers, the dependency graph and the resolution live in package core,
-// which reads the declarations of this package through export.go.
+// The Provide and Override functions live in package core. The provider
+// registry and the dependency graph are in the internal package
+// internal/depgraph; both read the declarations of this package through
+// export.go.
 package di

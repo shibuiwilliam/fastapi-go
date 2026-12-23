@@ -14,6 +14,8 @@
 // Starlette data structures), core/responses (the response classes, cookies and
 // BackgroundTasks), core/exceptions (the exception types) and core/di (the
 // declarations of dependency injection: scopes, Dep, Security and the provider
-// options). Providers, overrides, the dependency graph and the exception
-// handler registration stay in this package.
+// options). The Provide and Override functions and the exception handler
+// registration stay in this package; the provider registry and the dependency
+// graph are the internal packages internal/depgraph, and the analysis and
+// binding of input structs is internal/params.
 package core
