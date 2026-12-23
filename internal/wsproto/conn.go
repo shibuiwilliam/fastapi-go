@@ -58,20 +58,54 @@ const (
 )
 
 // Extension is the hook for RFC 7692 style per-message extensions
-// (permessage-deflate). It is called by the reader goroutine and by writers,
-// possibly concurrently, so implementations must be safe for concurrent use.
+// (permessage-deflate). Decode is called by the reader goroutine and Encode by
+// writers, so implementations must be safe for concurrent use.
+//
+// Encode runs with the Conn's write lock held. That serializes the calls and
+// keeps them in wire order, which extensions with context takeover rely on,
+// but it also means that a slow Encode (compressing a large message) delays
+// every other writer, pongs and the close frame until it returns.
+//
+// An Extension that also implements io.Closer is closed once, when the
+// transport of its Conn is closed, so that it can return pooled buffers. It may
+// then be called concurrently with Encode or Decode and must cope with that;
+// after Close, Encode and Decode return ErrClosed.
 type Extension interface {
 	// RSVMask returns the RSV bits (rsv1 = 0x40, rsv2 = 0x20, rsv3 = 0x10)
 	// the extension may set on the first frame of a data message.
 	RSVMask() byte
 	// Decode transforms a received data message whose first frame carried
 	// the RSV bits rsv (never 0 here). Decoded output larger than maxSize
-	// (when maxSize >= 0) must fail with ErrMessageTooBig. Text messages are
-	// UTF-8 validated by the Conn after Decode.
+	// (when maxSize >= 0) must fail with ErrMessageTooBig, and should stop
+	// producing output as soon as the limit is crossed. Messages are decoded
+	// one at a time in wire order. Text messages are UTF-8 validated by the
+	// Conn after Decode.
+	//
+	// Errors: a *CloseError is used as the failure of the connection;
+	// ErrMessageTooBig fails it with 1009; ErrClosed means the extension was
+	// closed because the connection is already ending, so the Conn silently
+	// drops the message and keeps the error that ended the connection (it does
+	// not fail it with 1002); any other error fails it with 1002.
 	Decode(rsv byte, data []byte, maxSize int64) ([]byte, error)
 	// Encode transforms an outgoing data message and returns the RSV bits to
-	// set on its frame.
+	// set on its frame. It is called with the write lock held (see above), and
+	// the payload only has to stay valid until the next call. An error other
+	// than ErrClosed fails the connection, because the extension state is then
+	// unknown.
+	//
+	// If the caller's context ends while Encode runs, the Conn does not send
+	// the frame. It then keeps the connection only when it knows that Encode
+	// did not change any state that the peer depends on (see WriteMessage);
+	// extensions it does not know are assumed to have changed state.
 	Encode(op Opcode, data []byte) (payload []byte, rsv byte, err error)
+}
+
+// stateTracker is implemented by extensions that can tell whether an Encode
+// call that returned rsv changed state shared with the peer (a compression
+// context). The Conn uses it to decide whether a write that was abandoned
+// after Encode leaves the connection usable.
+type stateTracker interface {
+	keepsState(rsv byte) bool
 }
 
 // Options configures [Upgrade] and [NewConn]. The zero value is usable.
@@ -112,6 +146,7 @@ type Options struct {
 	// Negotiate is called with the values of the client's
 	// Sec-WebSocket-Extensions headers. It returns the extension to use and
 	// the header value for the response, or a nil Extension to decline.
+	// [DeflateNegotiator] provides permessage-deflate.
 	Negotiate func(offers []string) (ext Extension, header string, err error)
 }
 
@@ -243,18 +278,20 @@ func (c *Conn) setReadErr(err error) {
 // while waiting for the write lock) nothing is sent, ctx's error is returned
 // and the connection stays usable. If ctx ends while the frame is on the
 // wire the connection is failed, because a partial frame cannot be completed.
+//
+// With an extension, the data is encoded (compressed) after the write lock was
+// taken, so a large message delays other writers, pongs and the close frame
+// until it is encoded; ctx is not consulted while that runs. If ctx ended in
+// the meantime nothing is sent and ctx's error is returned. The connection
+// then stays usable unless the encoding changed the compression context the
+// peer must mirror (permessage-deflate with context takeover, for a message
+// that was compressed); in that case the connection is failed, because the
+// message cannot be sent any more and the contexts would diverge.
 func (c *Conn) WriteMessage(ctx context.Context, typ MessageType, data []byte) error {
 	if typ != MessageText && typ != MessageBinary {
 		return errors.New("wsproto: invalid message type")
 	}
-	var rsv byte
-	if c.ext != nil {
-		var err error
-		if data, rsv, err = c.ext.Encode(Opcode(typ), data); err != nil {
-			return err
-		}
-	}
-	return c.writeFrame(ctx, rsv, Opcode(typ), data)
+	return c.writeFrame(ctx, 0, Opcode(typ), data, c.ext)
 }
 
 // Ping sends a ping and waits for the pong carrying the same payload
@@ -284,7 +321,7 @@ func (c *Conn) ping(ctx context.Context, payload []byte) (time.Duration, error) 
 		c.mu.Unlock()
 	}()
 	start := time.Now()
-	if err := c.writeFrame(ctx, 0, OpPing, payload); err != nil {
+	if err := c.writeFrame(ctx, 0, OpPing, payload, nil); err != nil {
 		return 0, err
 	}
 	select {
@@ -357,6 +394,9 @@ func (c *Conn) closeNet() {
 		c.cancel()
 		c.nc.Close()
 		close(c.done)
+		if cl, ok := c.ext.(io.Closer); ok {
+			cl.Close()
+		}
 	})
 }
 
@@ -388,12 +428,15 @@ func (c *Conn) sendClose(code int, reason string) (sent bool, err error) {
 func (c *Conn) writeControl(op Opcode, payload []byte) error {
 	ctx, cancel := context.WithTimeout(c.ctx, c.closeTimeout)
 	defer cancel()
-	return c.writeFrame(ctx, 0, op, payload)
+	return c.writeFrame(ctx, 0, op, payload, nil)
 }
 
 // writeFrame writes one frame under the write lock. Only the close frame may
-// follow the sending of a close frame.
-func (c *Conn) writeFrame(ctx context.Context, rsv byte, op Opcode, payload []byte) error {
+// follow the sending of a close frame. When enc is not nil the payload is run
+// through enc.Encode after the lock was taken and every check that can still
+// abort the write has passed, so that a stateful extension (compression
+// context) sees exactly the messages that reach the wire, in wire order.
+func (c *Conn) writeFrame(ctx context.Context, rsv byte, op Opcode, payload []byte, enc Extension) error {
 	select {
 	case <-c.done:
 		return ErrClosed
@@ -417,6 +460,28 @@ func (c *Conn) writeFrame(ctx context.Context, rsv byte, op Opcode, payload []by
 		case <-c.closing:
 			return ErrClosed
 		default:
+		}
+	}
+
+	if enc != nil {
+		var err error
+		if payload, rsv, err = enc.Encode(op, payload); err != nil {
+			if !errors.Is(err, ErrClosed) {
+				// The extension state is unknown; nothing more can be sent.
+				c.setReadErr(&CloseError{Code: CloseInternalError, Err: err, Local: true})
+				c.closeNet()
+			}
+			return err
+		}
+		// Encoding can take long. If ctx ended meanwhile nothing has been
+		// sent; the connection is only lost when the extension's state moved
+		// on without the peer seeing the message.
+		if err := ctx.Err(); err != nil {
+			if st, ok := enc.(stateTracker); !ok || st.keepsState(rsv) {
+				c.setReadErr(&CloseError{Code: CloseAbnormal, Err: err, Local: true})
+				c.closeNet()
+			}
+			return err
 		}
 	}
 
@@ -549,6 +614,10 @@ func (c *Conn) deliver(ev event) *CloseError {
 				return ce
 			case errors.Is(err, ErrMessageTooBig):
 				return &CloseError{Code: CloseMessageTooBig, Reason: "Message exceeds the maximum size", Local: true}
+			case errors.Is(err, ErrClosed):
+				// The extension was closed because the connection is ending;
+				// the error that ended it (readErr) wins, so just drop the message.
+				return nil
 			}
 			return &CloseError{Code: CloseProtocolError, Reason: "invalid compressed message", Local: true}
 		}

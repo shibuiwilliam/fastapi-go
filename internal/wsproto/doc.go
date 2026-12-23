@@ -74,6 +74,38 @@
 // RFC 7692 style extensions plug in through [Extension]. The decoder allows
 // the RSV bits returned by [Extension.RSVMask] on the first frame of a data
 // message and passes the reassembled payload to [Extension.Decode]; outgoing
-// messages go through [Extension.Encode]. Without an extension any RSV bit is
-// a protocol error (1002).
+// messages go through [Extension.Encode], which the Conn calls with its write
+// lock held so that stateful extensions see messages in wire order. An
+// extension that implements io.Closer is closed when the transport is closed.
+// Without an extension any RSV bit is a protocol error (1002).
+//
+// # permessage-deflate
+//
+// [DeflateNegotiator] provides permessage-deflate (RFC 7692) as the
+// [Options].Negotiate hook; it corresponds to uvicorn's ws_per_message_deflate
+// (on by default there). Messages are compressed one by one with RSV1 on the
+// first frame, the 00 00 ff ff tail is removed and added back, and the
+// decompression context is carried between messages unless the peer asked
+// for no_context_takeover. Decompression is streamed and stops as soon as the
+// output exceeds [Options.MaxMessageSize], failing with 1009, so a small
+// "zip bomb" cannot allocate more than the limit. (The compressed form must
+// also fit in MaxMessageSize, because the frame layer checks it first.)
+//
+// The standard library's compress/flate has a fixed 32 KiB window, which
+// shapes the negotiation: client_max_window_bits is accepted and not echoed;
+// server_max_window_bits=N (8 to 15) is honoured by compressing only
+// messages of at most 2^N bytes, without context takeover, and sending larger
+// ones uncompressed; invalid parameters decline the offer. uvicorn's default
+// "sansio" implementation additionally pins both window sizes to 12 and uses
+// memLevel 5, which this package does not reproduce (its "legacy" and
+// "wsproto" implementations use the defaults of their libraries). Compressors
+// with context takeover cost roughly 1 MiB per connection;
+// ServerNoContextTakeover trades compression ratio and CPU for memory, and
+// compressors are pooled.
+//
+// Compression happens with the connection's write lock held. Writing one very
+// large message therefore delays other writers, pong replies and the close
+// frame until it is compressed. A context that ends during compression does
+// not abort it; the frame is then not sent, and the connection is failed only
+// if a context-takeover compressor already advanced (see [Conn.WriteMessage]).
 package wsproto
