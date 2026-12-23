@@ -79,6 +79,16 @@ func (r *RedirectResponse) DeleteCookie(name, path, domain string, opts ...Cooki
 	deleteCookie(&r.Headers, name, path, domain, opts)
 }
 
+// SetCookie adds a Set-Cookie header (Starlette: Response.set_cookie). See
+// Response.SetCookie.
+func (r *FileResponse) SetCookie(c *http.Cookie) { addCookie(&r.Headers, c) }
+
+// DeleteCookie expires a cookie (Starlette: Response.delete_cookie). See
+// Response.DeleteCookie.
+func (r *FileResponse) DeleteCookie(name, path, domain string, opts ...CookieOption) {
+	deleteCookie(&r.Headers, name, path, domain, opts)
+}
+
 // addCookie appends a Set-Cookie value to *h, allocating the map if needed.
 func addCookie(h *http.Header, c *http.Cookie) {
 	rc := respx.Cookie{

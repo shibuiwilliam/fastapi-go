@@ -3,6 +3,7 @@ package fastapi
 import (
 	"cmp"
 	"fmt"
+	"io/fs"
 	"iter"
 	"net/http"
 
@@ -261,24 +262,58 @@ func NewStreamingResponse(content iter.Seq2[[]byte, error], mediaType string) *S
 func (StreamingResponse) ResponseClass() ResponseClassInfo { return ResponseClassInfo{} }
 
 // FileResponse sends a file with Range, ETag and Last-Modified support
-// (Starlette: FileResponse).
+// (Starlette: FileResponse). See WriteResponse for the exact behaviour.
+//
+// FileResponse opens Path exactly as given. It does no path sanitising: a Path
+// built from request data must be checked by the caller (StaticFiles does that
+// for the files it serves; Starlette's FileResponse has the same contract). Use
+// NewFileResponseFS to serve a file of an fs.FS such as an embed.FS; names in
+// an fs.FS cannot leave it.
 type FileResponse struct {
-	Path       string
-	Filename   string
-	MediaType  string
+	// Path is the file to send: an operating-system path, or the
+	// slash-separated name inside FS when FS is set (Starlette: path).
+	Path string
+	// FS, when non-nil, is the file system Path is opened in. Files that
+	// implement io.Seeker (os.File, embed.FS files) support Range requests
+	// without reading the skipped bytes; other files are read through.
+	FS fs.FS
+	// Filename is the download name for Content-Disposition and the first
+	// choice for guessing the media type (Starlette: filename). Empty sends no
+	// Content-Disposition.
+	Filename string
+	// MediaType overrides the Content-Type guessed from Filename or Path, with
+	// "application/octet-stream" as the fallback (Starlette: media_type). A
+	// "text/*" type without a charset gets "; charset=utf-8".
+	MediaType string
+	// StatusCode is the status; 0 means 200. Range requests are only honoured
+	// for 200.
 	StatusCode int
-	Headers    http.Header
+	// Headers are additional headers. Content-Type, Content-Disposition,
+	// Accept-Ranges, Content-Length, Last-Modified and ETag given here win over
+	// the computed ones (Starlette: setdefault).
+	Headers http.Header
+	// Background runs after the response was sent. It does not run when a
+	// Range header is rejected with 400 or 416, as in Starlette.
 	Background *BackgroundTasks
+	// ContentDispositionType is "attachment" (the default for 0 / "") or
+	// "inline" (Starlette: content_disposition_type).
+	ContentDispositionType string
+	// Stat, when non-nil, is used for Content-Length, Last-Modified and ETag
+	// instead of stat'ing the file (Starlette: stat_result; StaticFiles passes
+	// the stat it already has). For a GET the body is still read from the
+	// opened file, at most Stat.Size() bytes.
+	Stat fs.FileInfo
 }
 
-// NewFileResponse returns a *FileResponse for path.
+// NewFileResponse returns a *FileResponse for the operating-system file path.
 func NewFileResponse(path string) *FileResponse {
 	return &FileResponse{Path: path}
 }
 
-// WriteResponse implements Responder.
-func (r *FileResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error {
-	panic(notImplemented)
+// NewFileResponseFS returns a *FileResponse for the file name inside fsys, for
+// example an embed.FS.
+func NewFileResponseFS(fsys fs.FS, name string) *FileResponse {
+	return &FileResponse{FS: fsys, Path: name}
 }
 
 // EventSourceResponse is the Server-Sent Events response class (FastAPI:

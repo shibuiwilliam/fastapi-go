@@ -20,7 +20,7 @@
 - [x] **P5-03** StreamingResponse — deps: P2-02 — agent: `impl`（2026-12-23 完了。Background は afterresp.Sink で App 層が実行（D-043、P2-08 で実装）。切断後も実行（D-044））
   - 内容: `iter.Seq[[]byte]` や `io.Reader` を受け付け、チャンクごとに Flush する。切断は ctx で検知して停止する。
   - DoD: stream-data の互換テストが通る。
-- [ ] **P5-04** FileResponse — deps: P2-02 — agent: `impl`
+- [x] **P5-04** FileResponse — deps: P2-02 — agent: `impl`（2026-12-23 完了。StaticFiles(P7)は FileResponse{Stat}・IsNotModified を使う。App の ResponseWriter ラッパーは ReadFrom を転送すること。close 検査テストは後続）
   - 内容:
     - ヘッダ: `etag`（mtime と size の md5）、`last-modified`、RFC 5987 の content-disposition、`accept-ranges`。
     - Range: 単一範囲と複数範囲（`multipart/byteranges`）、マージ、上限 100、416 / 400 の各条件、If-Range（弱い ETag は無効）、GET / HEAD のみ対象、status=200 のときのみ。
