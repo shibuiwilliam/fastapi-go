@@ -20,7 +20,7 @@
     - servers と root_path_in_servers。
     - components はソートする。
   - DoD: P2-15 の全ページで OpenAPI の golden が一致する。
-- [ ] **P4-03** ストリームと特殊な schema — deps: P4-02, P5-05, P5-06 — agent: `impl`
+- [~] **P4-03** ストリームと特殊な schema — deps: P4-02, P5-05, P5-06 — agent: `impl`
   - 内容: JSONL の `itemSchema`、SSE の itemSchema（data / event / id / retry、型付きの場合は contentSchema）、file / binary の schema。
   - DoD: stream-json-lines と server-sent-events の OpenAPI golden が一致する。
 - [x] **P4-04** ドキュメント UI — deps: P4-02 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
@@ -35,7 +35,7 @@
     - `app.SetOpenAPIFunc` で生成処理を差し替えられるようにする（extending-openapi）。
     - conditional-openapi に対応する。
   - DoD: how-to の互換テストが通る。
-- [ ] **P4-06** separate_input_output_schemas — deps: P4-02 — agent: `impl`
+- [~] **P4-06** separate_input_output_schemas — deps: P4-02 — agent: `impl`
   - 内容: `-Input` / `-Output` の分離と、False のときの挙動。
   - DoD: separate-openapi-schemas の golden が一致する。
 - [ ] **P4-07** OpenAPI golden の一括比較 — deps: P4-02, P3-10, P2-15 — agent: `test`

@@ -41,7 +41,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
     - 執筆規約（文体、見出し、admonition、コードブロック、用語集、「FastAPI との違い」欄、リンクの書式）と、ページごとの DoD。
     - `docs/` の内部文書（`design/*`・`reference/*`・`harness/*`・`plan/*`）と公開サイトの関係。**内部文書を複製せず、公開ページは要約とリンクにする。正は 1 か所**（`docs/design/doc-structure.md` の方針と同じ）。
   - DoD: `docs/design/public-docs.md` と決定ログがある。ページ設計書が互換マトリクスの全 99 行と、Go 固有の章の全ページを覆っている。
-- [ ] **P14-02** ドキュメントのツールチェーン（サイトの雛形・docsmacro） — deps: P14-01 — agent: `impl`
+- [~] **P14-02** ドキュメントのツールチェーン（サイトの雛形・docsmacro） — deps: P14-01 — agent: `impl`
   - 内容: `docs/design/public-docs.md` §3・§4・§2 に従う（D-077〜D-080）。
     - `site/`（`pyproject.toml` + `uv.lock`: mkdocs==1.6.1・mkdocs-material==9.8.2 を固定、`exclude-newer`、プラグインは組み込みの search だけ。`mkdocs.yml` の INHERIT の 2 層）、全ページの stub（付録 A のページ設計書に従う）、`.gitignore` に `site/build/`。
     - `tools/docsmacro`（stdlib のみ）: 言語ごとのビルドの staging（`stage`・`langs`・`show`・`stamp`）、取り込みディレクティブ `{* path region[...] hl[...] title["..."] *}` と golden の取り込み（`case[...]`・`path[...]`）、`{* @fastapi *}`・`{* @matrix *}` の `docs/compat.md` からの生成、未翻訳ページの英語表示 + 告知 + `noindex`、`source_hash`、`tools/internal/docsfmt`（共有）。

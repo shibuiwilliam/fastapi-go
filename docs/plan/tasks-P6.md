@@ -23,7 +23,7 @@
 - [x] **P6-05** security と OpenAPI の統合 — deps: P6-04, P4-02 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-073）
   - 内容: DFS で scheme を収集し、scopes をマージ・重複除去して、operation ごとに security を出す。
   - DoD: OpenAPI の golden が一致する。
-- [ ] **P6-06** チュートリアル互換テスト（security） — deps: P6-05 — agent: `test`
+- [~] **P6-06** チュートリアル互換テスト（security） — deps: P6-05 — agent: `test`
   - 内容: security/first-steps、get-current-user、simple-oauth2、oauth2-jwt（JWT ライブラリは examples 側の go.mod に置く）、advanced/security/*、how-to/authentication-error-status-code。
   - DoD: golden が一致する。
 - [x] **P6-07** HTTPBearer / HTTPDigest の資格情報を型パラメータにする（Q-12 案 A） — deps: P6-03 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-073）

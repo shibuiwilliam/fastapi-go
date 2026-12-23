@@ -11,7 +11,7 @@
 - [x] **P9-02** permessage-deflate（RFC 7692） — deps: P9-01 — agent: `impl`（2026-12-23 完了。Autobahn 12/13 は別タスク。window bits の方針は D-039。compat 記録待ち）
   - 内容: ネゴシエーションを実装する。stdlib の flate は窓サイズを指定できないので、その制約に対応し、compat.md に記録する。
   - DoD: Autobahn の 12.* / 13.* 相当が通る。
-- [ ] **P9-03** keepalive と shutdown — deps: P9-01 — agent: `impl`
+- [~] **P9-03** keepalive と shutdown — deps: P9-01 — agent: `impl`
   - 内容:
     - ping の間隔（RTT を考慮）と timeout（超過は 1011）。
     - shutdown 時に 1012 を送る。
