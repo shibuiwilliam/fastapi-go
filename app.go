@@ -548,6 +548,13 @@ func FrontendDir(dir string) FrontendSource {
 // FrontendFS serves the build in fsys, for example an embed.FS narrowed with fs.Sub
 // to the directory of the build. Files without a modification time (an embed.FS)
 // get the time the frontend was registered.
+//
+// SECURITY: unlike FrontendDir, which opens the directory with os.OpenRoot and refuses
+// a symbolic link that leads out of it, an fs.FS is trusted as given.
+// FrontendFS(os.DirFS(dir)) follows every symbolic link, so a link in dir exposes whatever
+// it points to ("link -> /etc"). The same caution as staticfiles.FollowSymlinks applies: do
+// not serve a directory that holds content you do not trust through os.DirFS. Prefer
+// FrontendDir, or an embed.FS.
 func FrontendFS(fsys fs.FS) FrontendSource {
 	return core.FrontendFS(fsys)
 }
@@ -578,21 +585,21 @@ const (
 // FrontendOption configures Frontend.
 type FrontendOption = core.FrontendOption
 
-// WithFallback sets what the frontend answers for a path that is not a file of the
+// WithFrontendFallback sets what the frontend answers for a path that is not a file of the
 // build (FastAPI: fallback=; the default is FallbackAuto).
-func WithFallback(f FrontendFallback) FrontendOption {
-	return core.WithFallback(f)
+func WithFrontendFallback(f FrontendFallback) FrontendOption {
+	return core.WithFrontendFallback(f)
 }
 
-// CheckFrontendDir sets whether Build checks that the build exists (FastAPI:
+// WithFrontendCheckDir sets whether Build checks that the build exists (FastAPI:
 // check_dir=): the directory must exist and an explicit fallback (FallbackIndexHTML,
 // Fallback404HTML) must be a file of it. Without this option FastAPI's "auto" applies:
 // the check is skipped, with a warning when the directory is missing, if the
 // environment variable FASTAPI_ENV is "development" (the frontend is built by another
 // process while the server runs), and made otherwise. A directory that is not there when a
 // request needs it is a server error either way.
-func CheckFrontendDir(on bool) FrontendOption {
-	return core.CheckFrontendDir(on)
+func WithFrontendCheckDir(on bool) FrontendOption {
+	return core.WithFrontendCheckDir(on)
 }
 
 // Prefix sets a path prefix (FastAPI: APIRouter(prefix=), include_router(prefix=)).

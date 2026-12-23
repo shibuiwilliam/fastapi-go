@@ -1,0 +1,334 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": 6
+    }
+  },
+  {
+    "name": "invalid-item",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "174"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": {
+          "errors": [
+            {
+              "type": "int_parsing",
+              "loc": [
+                "body",
+                1
+              ],
+              "msg": "Input should be a valid integer, unable to parse string as an integer",
+              "input": "x"
+            }
+          ],
+          "body": "[1,\"x\",3]"
+        }
+      }
+    }
+  },
+  {
+    "name": "not-a-list",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "131"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": {
+          "errors": [
+            {
+              "type": "list_type",
+              "loc": [
+                "body"
+              ],
+              "msg": "Input should be a valid list",
+              "input": {
+                "a": 1
+              }
+            }
+          ],
+          "body": "{\"a\":1}"
+        }
+      }
+    }
+  },
+  {
+    "name": "broken-json",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "186"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": {
+          "errors": [
+            {
+              "type": "json_invalid",
+              "loc": [
+                "body",
+                1
+              ],
+              "msg": "JSON decode error",
+              "input": {},
+              "ctx": {
+                "error": "Expecting property name enclosed in double quotes"
+              }
+            }
+          ],
+          "body": "{broken"
+        }
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "103"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": {
+          "errors": [
+            {
+              "type": "missing",
+              "loc": [
+                "body"
+              ],
+              "msg": "Field required",
+              "input": null
+            }
+          ],
+          "body": ""
+        }
+      }
+    }
+  },
+  {
+    "name": "text-body",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "unicode-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "172"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": {
+          "errors": [
+            {
+              "type": "int_parsing",
+              "loc": [
+                "body",
+                0
+              ],
+              "msg": "Input should be a valid integer, unable to parse string as an integer",
+              "input": "é"
+            }
+          ],
+          "body": "[\"é\"]"
+        }
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1096"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/": {
+            "post": {
+              "summary": "Sum Numbers",
+              "operationId": "sum_numbers__post",
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "items": {
+                        "type": "integer"
+                      },
+                      "type": "array",
+                      "title": "Numbers"
+                    }
+                  }
+                },
+                "required": true
+              },
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "source": "events/tutorial003",
+  "description": "a lifespan that loads a model",
+  "requests": [
+    {"name": "predict", "method": "GET", "path": "/predict?x=2"},
+    {"name": "predict-float", "method": "GET", "path": "/predict?x=0.5"},
+    {"name": "predict-zero", "method": "GET", "path": "/predict?x=0"},
+    {"name": "predict-negative", "method": "GET", "path": "/predict?x=-1.5"},
+    {"name": "predict-big", "method": "GET", "path": "/predict?x=1e300"},
+    {"name": "predict-nan", "method": "GET", "path": "/predict?x=nan"},
+    {"name": "predict-inf", "method": "GET", "path": "/predict?x=inf"},
+    {"name": "predict-text", "method": "GET", "path": "/predict?x=abc"},
+    {"name": "predict-missing", "method": "GET", "path": "/predict"},
+    {"name": "predict-int", "method": "GET", "path": "/predict?x=3"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

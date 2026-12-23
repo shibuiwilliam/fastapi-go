@@ -22,7 +22,7 @@ import (
 //	@app.get("/")
 //	async def main():
 //	    return {"message": "Hello World"}
-func hello(context.Context, struct{}) (map[string]string, error) {
+func hello(context.Context, struct{}) (any, error) {
 	return map[string]string{"message": "Hello World"}, nil
 }
 

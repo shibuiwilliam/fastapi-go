@@ -2,9 +2,11 @@ package golden
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/http/httptest"
@@ -43,7 +45,8 @@ type Entry struct {
 type Request struct {
 	Name   string `json:"name"`
 	Method string `json:"method"`
-	// Path is the request target including the query string.
+	// Path is the request target including the query string, or an absolute
+	// URL ("https://example.com/x") to choose the scheme and the host.
 	Path string `json:"path"`
 	// Headers are the request headers. A value is a string or, to send the
 	// header once per element, a list of strings.
@@ -199,8 +202,10 @@ func Do(h http.Handler, req Request) (entry Entry, err error) {
 	case len(req.JSON) > 0:
 		body = req.JSON
 	}
-	r := httptest.NewRequest(req.Method, req.Path, bytes.NewReader(body))
-	r.Host = "testserver"
+	r := httptest.NewRequest(req.Method, HTTPXTarget(req.Path), bytes.NewReader(body))
+	if !strings.Contains(req.Path, "://") {
+		r.Host = "testserver" // an absolute URL names its own scheme and host (https://example.com/)
+	}
 	r.RemoteAddr = "testclient:50000"
 	// The headers Starlette's TestClient (httpx) adds to every request; a
 	// handler that reads user-agent or accept sees the same on both sides.
@@ -228,6 +233,16 @@ func Do(h http.Handler, req Request) (entry Entry, err error) {
 	hdr := res.Header.Clone()
 	if len(data) > 0 && hdr.Get("Content-Length") == "" && !rec.Flushed {
 		hdr.Set("Content-Length", strconv.Itoa(len(data)))
+	}
+	if strings.EqualFold(hdr.Get("Content-Encoding"), "gzip") && len(data) > 0 {
+		// httpx (the TestClient) decodes a gzip body and keeps the headers: so does the
+		// recording, so that two compressors that do not produce the same bytes still
+		// compare equal (Content-Length is then listed in volatile_headers).
+		if zr, err := gzip.NewReader(bytes.NewReader(data)); err == nil {
+			if plain, err := io.ReadAll(zr); err == nil {
+				data = plain
+			}
+		}
 	}
 	if req.Method == http.MethodHead {
 		// net/http's server sends no body for HEAD (the handler's writes are
@@ -337,4 +352,42 @@ func clip(b []byte) string {
 		return string(b[:77]) + "..."
 	}
 	return string(b)
+}
+
+// HTTPXTarget is the request target httpx (the TestClient) sends for path: the dot
+// segments of the path are removed on the client side (RFC 3986 section 5.2.4, also for
+// "%2e"), so the server never sees "/static/../x". A target that is not a plain path
+// (an absolute URL) is sent as it is.
+func HTTPXTarget(target string) string {
+	if !strings.HasPrefix(target, "/") {
+		return target
+	}
+	p, q, hasQuery := strings.Cut(target, "?")
+	segs := strings.Split(p, "/") // "" first, for the leading slash
+	var out []string
+	for i, seg := range segs {
+		switch strings.ToLower(seg) {
+		case ".", "%2e":
+			if i == len(segs)-1 {
+				out = append(out, "")
+			}
+		case "..", ".%2e", "%2e.", "%2e%2e":
+			if len(out) > 1 {
+				out = out[:len(out)-1]
+			}
+			if i == len(segs)-1 {
+				out = append(out, "")
+			}
+		default:
+			out = append(out, seg)
+		}
+	}
+	p = strings.Join(out, "/")
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	if hasQuery {
+		return p + "?" + q
+	}
+	return p
 }

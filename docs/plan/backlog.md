@@ -20,3 +20,7 @@
 - [ ] P14-06 examples/encoder: golden の応答が常に `null` で変換後の値を示せない。`fastapi.JSONableEncoder` の結果を返す example/テストにする。
 - [ ] P14-06 docs: 公開ページが未確認として残した事実: `header:""` がハイフン名を導く、必須の cookie の 422、`ResponseModelInclude/Exclude` の dotted 名、`pattern` がコンパイルできないときの報告のタイミング（登録時 panic か Build か）、files/forms と JSON body の併用、pydantic の `Json` 型。python-multipart の版番号を公開してよいか。
 - [ ] P14-06 docs: Swagger UI のスクリーンショット（`site/screenshots/run.py`・`make docs-screenshots`）は未作成。first-steps・body などに入れる。
+- [ ] P7-08 core/frontend.go: `FrontendDir` は `Stat`/`Open` ごとに `os.OpenRoot` する（`BenchmarkFrontendAsset`: 137.7µs・60 allocs/リクエスト。`FrontendFS(os.DirFS)` は 32.8µs・49 allocs）。リクエストごとに root を 1 つだけ開く。
+- [ ] P9-05 core/exception_handlers.go: `webSocketCloseFor` の古い切り詰めの分岐を、`websocket_route.go` のラッパー（`webSocketClose`・`validationReason`）に畳み込む。HTTP ルートの依存に注入された `*WebSocket` を Build で検査する（今はルート自身の入力だけ）。P9-06 で `fastapitest.WebSocketConnect` を使って `test_tutorial/test_websockets`・`test_ws_router.py` を再生する。
+- [ ] P7-08 internal/fspath: ドットファイルを隠す Frontend のオプション（ビルドディレクトリが作業ディレクトリからコピーされる場合）を検討する。
+- [ ] P14-08 examples/security-simple-oauth2/main.go: チュートリアルのまま未知のユーザーで早期 return する（ページはユーザー列挙の穴と明記）。example 自体を、未知のユーザーでもダミーのハッシュ検証をする形に変えるか検討する。`site/snippets/en/constant-time-compare.md` を作り、`security/index.md` と `simple-oauth2.md` の警告を取り込みにする。Swagger UI の Authorize ダイアログのスクリーンショット。

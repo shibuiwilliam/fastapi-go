@@ -26,7 +26,7 @@
     - accept 前に HTTP レスポンスを返す denial response。
     - `WebSocketDisconnect` と、切断後の誤用を示すエラー。
   - DoD: Starlette の websockets テスト相当が通る。
-- [ ] **P9-05** WebSocket ルートと DI — deps: P9-04, P3-06 — agent: `impl`
+- [x] **P9-05** WebSocket ルートと DI — deps: P9-04, P3-06 — agent: `impl`（2026-12-24 完了。レビュー済み（承認）。WebSocket ルートと DI。D-089）
   - 内容:
     - `WebSocketRoute(r, path, h)` で path / query / header / cookie / depends / security を使えるようにする。
     - `WebSocketRequestValidationError`: 1008 で close し、reason は JSON で 123 バイト以内に収める。

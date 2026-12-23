@@ -1,6 +1,8 @@
 package golden_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -10,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -583,5 +586,76 @@ func TestCheckComparesOpenAPIBytes(t *testing.T) {
 	diffs := golden.Check(c, pseudoApp(spaced))
 	if len(diffs) != 1 || !strings.Contains(diffs[0], "the bytes differ") {
 		t.Errorf("spaced: %q", diffs)
+	}
+}
+
+func TestHTTPXTargetRemovesDotSegments(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"/a/b":                      "/a/b",
+		"/a/./b":                    "/a/b",
+		"/a/../b":                   "/b",
+		"/static/../static/x.txt":   "/static/x.txt",
+		"/a/%2e%2e/b":               "/b",
+		"/a/%2E/b":                  "/a/b",
+		"/../a":                     "/a",
+		"/a/b/..":                   "/a/",
+		"/a//b":                     "/a//b",
+		"/a/../b?x=../y":            "/b?x=../y",
+		"/a/b/":                     "/a/b/",
+		"https://example.com/a/../": "https://example.com/a/../",
+	} {
+		if got := golden.HTTPXTarget(in); got != want {
+			t.Errorf("HTTPXTarget(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestCheckVolatileHeadersAndGzip(t *testing.T) {
+	t.Parallel()
+	body := "hello hello hello"
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte(body))
+	_ = zw.Close()
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Process-Time", "0.123")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(gz.Bytes())
+	})
+	got, err := golden.Do(h, golden.Request{Method: "GET", Path: "/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the gzip body is recorded decompressed, as httpx hands it over
+	if got.Body.Type != golden.BodyText || string(got.Body.Value) != `"hello hello hello"` {
+		t.Errorf("body = %s %s", got.Body.Type, got.Body.Value)
+	}
+
+	c := &golden.Case{
+		Scenario: golden.Scenario{VolatileHeaders: []string{"X-Process-Time"}, Requests: []golden.Request{{Name: "r", Method: "GET", Path: "/"}}},
+		Entries: []golden.Entry{{Name: "r", Status: 200, Headers: map[string][]string{
+			"x-process-time":   {"<volatile>"},
+			"content-type":     {"text/plain; charset=utf-8"},
+			"content-encoding": {"gzip"},
+			"content-length":   {strconv.Itoa(len(gz.Bytes()))},
+		}, Body: golden.Body{Type: golden.BodyText, Value: json.RawMessage(`"hello hello hello"`)}}},
+		OpenAPI: []byte(pseudoOpenAPI),
+	}
+	diffs := golden.Check(c, h)
+	for _, d := range diffs {
+		if !strings.HasPrefix(d, "openapi.json") {
+			t.Errorf("unexpected diff %q", d)
+		}
+	}
+	// without the header the volatile value is a difference only if the header is missing
+	c.Scenario.VolatileHeaders = nil
+	found := false
+	for _, d := range golden.Check(c, h) {
+		found = found || strings.Contains(d, "x-process-time")
+	}
+	if !found {
+		t.Error("the volatile header would be compared by value without the scenario's list")
 	}
 }

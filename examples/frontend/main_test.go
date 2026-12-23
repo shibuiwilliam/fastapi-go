@@ -92,9 +92,9 @@ func priority(site, site404 string) *fastapi.App {
 	fastapi.Get(app, "/assets/dynamic", func(context.Context, struct{}) (any, error) {
 		return map[string]bool{"dynamic": true}, nil
 	}, fastapi.Name("read_dynamic"))
-	app.Frontend("/", fastapi.FrontendDir(site), fastapi.WithFallback(fastapi.FallbackIndexHTML))
+	app.Frontend("/", fastapi.FrontendDir(site), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML))
 	app.Frontend("/legacy", fastapi.FrontendDir(site404))
-	app.Frontend("/legacy/v2", fastapi.FrontendDir(site), fastapi.WithFallback(fastapi.FallbackNone))
+	app.Frontend("/legacy/v2", fastapi.FrontendDir(site), fastapi.WithFrontendFallback(fastapi.FallbackNone))
 	return app
 }
 
@@ -129,9 +129,9 @@ func withDependencies(site string) *fastapi.App {
 		return mark{}, nil
 	})
 	private := fastapi.NewRouter(fastapi.Dependencies(fastapi.Dep[guard]()))
-	private.Frontend("/", fastapi.FrontendDir(site), fastapi.WithFallback(fastapi.FallbackIndexHTML))
+	private.Frontend("/", fastapi.FrontendDir(site), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML))
 	public := fastapi.NewRouter()
-	public.Frontend("/", fastapi.FrontendDir(site), fastapi.WithFallback(fastapi.FallbackIndexHTML))
+	public.Frontend("/", fastapi.FrontendDir(site), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML))
 	app.IncludeRouter(private, fastapi.Prefix("/private"), fastapi.Dependencies(fastapi.Dep[mark]()))
 	app.IncludeRouter(public, fastapi.Prefix("/public"))
 	return app

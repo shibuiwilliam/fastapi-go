@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -246,6 +247,33 @@ func webSocketClose(err error) (code int, reason string, ok bool) {
 	return webSocketCloseFor(err)
 }
 
+// inputTooBig reports, without encoding it, whether v surely needs more than the
+// frame: a string longer than it, or a list or map with more elements than 61 (an
+// element takes 2 bytes at least).
+func inputTooBig(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case string:
+		return len(x) > maxCloseReason
+	case []byte:
+		return len(x) > maxCloseReason
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Slice, reflect.Array, reflect.Map:
+		return rv.Len() > maxCloseReason/2
+	case reflect.String:
+		return rv.Len() > maxCloseReason
+	case reflect.Pointer, reflect.Interface:
+		if rv.IsNil() {
+			return false
+		}
+		return inputTooBig(rv.Elem().Interface())
+	}
+	return false
+}
+
 // maxCloseReason is the most that a close frame can carry as the reason (RFC 6455
 // §5.5: 125 bytes of control frame payload, 2 of them the code).
 const maxCloseReason = 123
@@ -281,8 +309,13 @@ func validationReason(errs []schema.ErrorDetail) string {
 		return string(b)
 	}
 	fits := func(s string) bool { return s != "" && len(s) <= maxCloseReason }
-	if s := enc(errs); fits(s) {
-		return s
+	// The full form is only tried when it can fit: an error is at least 40 bytes in it, and an
+	// input that is longer than the frame is not encoded at all (a large body that failed
+	// validation must not be serialised to be thrown away).
+	if len(errs) <= 3 && !slices.ContainsFunc(errs, func(e schema.ErrorDetail) bool { return inputTooBig(e.Input) }) {
+		if s := enc(errs); fits(s) {
+			return s
+		}
 	}
 	// A prefix of the list is enough to decide for the later forms: at most as many
 	// errors as could fit even in the shortest form ("{"type":"","loc":[]}," is 19 bytes).

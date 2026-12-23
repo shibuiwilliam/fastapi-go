@@ -5,6 +5,9 @@ import (
 	"strconv"
 	"testing"
 
+	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
+
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
@@ -51,4 +54,12 @@ func TestExecutionOrder(t *testing.T) {
 			t.Fatalf("log = %v, want %v", log, want)
 		}
 	}
+}
+
+// TestGolden replays compat/cases/middleware/001 (docs_src/middleware/tutorial001.py)
+// against the real FastAPI's answers. The value of X-Process-Time changes from run to
+// run; the scenario compares that the header is there.
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "middleware", map[string]func() *fastapi.App{"001": newApp}, nil)
 }

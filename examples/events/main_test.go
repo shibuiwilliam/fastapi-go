@@ -1,8 +1,15 @@
 package main
 
 import (
+	"context"
+	"os"
+	"path/filepath"
+
 	"net/http"
 	"testing"
+
+	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
 
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
@@ -62,4 +69,48 @@ func TestStateVariant(t *testing.T) {
 	c := fastapitest.New(t, newStateApp())
 	c.Get("/state").AssertStatus(http.StatusOK).
 		AssertJSON(`{"app":"app","router":"router","who":"app"}`)
+}
+
+// started runs the lifespan of app, as the TestClient context manager does for the
+// scenarios of FastAPI; the golden replay serves the app without a server.
+func started(t *testing.T, app *fastapi.App) *fastapi.App {
+	t.Helper()
+	if err := app.Startup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
+	return app
+}
+
+// TestGolden replays compat/cases/events/* against the real FastAPI's answers: the
+// startup event (001), the shutdown event (002) and the lifespan (003).
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	tutorials := map[string]func() *fastapi.App{
+		"001": func() *fastapi.App { return started(t, tutorial001()) },
+		"002": func() *fastapi.App { return started(t, tutorial002(filepath.Join(dir, "log.txt"))) },
+		"003": func() *fastapi.App { return started(t, newApp(NewModels())) },
+	}
+	golden.RunPage(t, "../../compat", "events", tutorials, nil)
+}
+
+// TestShutdownEvent is what tests/test_tutorial/test_events/test_tutorial002.py checks:
+// the shutdown event appends to the log file.
+func TestShutdownEvent(t *testing.T) {
+	t.Parallel()
+	log := filepath.Join(t.TempDir(), "log.txt")
+	app := tutorial002(log)
+	if err := app.Startup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(log); err == nil {
+		t.Fatal("log.txt exists before the shutdown")
+	}
+	if err := app.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(log); err != nil || string(b) != "Application shutdown" {
+		t.Errorf("log.txt = %q, %v", b, err)
+	}
 }

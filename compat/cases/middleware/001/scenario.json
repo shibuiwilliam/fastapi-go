@@ -1,0 +1,13 @@
+{
+  "source": "middleware/tutorial001",
+  "description": "an HTTP middleware that adds X-Process-Time",
+  "volatile_headers": ["x-process-time"],
+  "requests": [
+    {"name": "root-404", "method": "GET", "path": "/"},
+    {"name": "post-404", "method": "POST", "path": "/x", "json": {"a":1}},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"},
+    {"name": "docs", "method": "GET", "path": "/docs"},
+    {"name": "docs-oauth2-redirect", "method": "GET", "path": "/docs/oauth2-redirect"},
+    {"name": "options", "method": "OPTIONS", "path": "/"}
+  ]
+}

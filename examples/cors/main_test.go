@@ -4,6 +4,9 @@ import (
 	"net/http"
 	"testing"
 
+	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
+
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
@@ -56,4 +59,11 @@ func TestErrorsHaveHeaders(t *testing.T) {
 		AssertStatus(http.StatusNotFound).
 		AssertHeader("Access-Control-Allow-Origin", "http://localhost:8080").
 		AssertHeader("Access-Control-Allow-Credentials", "true")
+}
+
+// TestGolden replays compat/cases/cors/001 (docs_src/cors/tutorial001.py) against the
+// real FastAPI's answers: simple and preflight requests, allowed and disallowed origins.
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "cors", map[string]func() *fastapi.App{"001": newApp}, nil)
 }

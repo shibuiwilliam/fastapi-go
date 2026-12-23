@@ -1,0 +1,9 @@
+{
+  "source": "app_testing/app_a/main",
+  "description": "app_a/main.py",
+  "requests": [
+    {"name": "root", "method": "GET", "path": "/"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

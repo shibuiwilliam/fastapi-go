@@ -1,0 +1,10 @@
+{
+  "source": "app_testing/tutorial002",
+  "description": "an app with a WebSocket route (the HTTP side)",
+  "requests": [
+    {"name": "root", "method": "GET", "path": "/"},
+    {"name": "ws-over-http", "method": "GET", "path": "/ws"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

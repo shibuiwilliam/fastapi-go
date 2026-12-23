@@ -1,0 +1,19 @@
+{
+  "source": "app_testing/app_b/main",
+  "description": "app_b/main.py: a bigger app with a header and a fake database",
+  "requests": [
+    {"name": "foo", "method": "GET", "path": "/items/foo", "headers": {"X-Token": "coneofsilence"}},
+    {"name": "foo-bad-token", "method": "GET", "path": "/items/foo", "headers": {"X-Token": "hailhydra"}},
+    {"name": "missing-item", "method": "GET", "path": "/items/baz", "headers": {"X-Token": "coneofsilence"}},
+    {"name": "no-token", "method": "GET", "path": "/items/foo"},
+    {"name": "create", "method": "POST", "path": "/items/", "headers": {"X-Token": "coneofsilence"}, "json": {"id":"foobar","title":"Foo Bar","description":"The Foo Barters"}},
+    {"name": "get-created", "method": "GET", "path": "/items/foobar", "headers": {"X-Token": "coneofsilence"}},
+    {"name": "create-bad-token", "method": "POST", "path": "/items/", "headers": {"X-Token": "hailhydra"}, "json": {"id":"bazz","title":"Bazz","description":"Drop the bazz"}},
+    {"name": "create-existing", "method": "POST", "path": "/items/", "headers": {"X-Token": "coneofsilence"}, "json": {"id":"foo","title":"The Foo ID Stealers","description":"There goes my stealer"}},
+    {"name": "create-no-description", "method": "POST", "path": "/items/", "headers": {"X-Token": "coneofsilence"}, "json": {"id":"nodesc","title":"No"}},
+    {"name": "create-invalid", "method": "POST", "path": "/items/", "headers": {"X-Token": "coneofsilence"}, "json": {"title":"x"}},
+    {"name": "create-no-token", "method": "POST", "path": "/items/", "json": {"id":"x","title":"y"}},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"},
+    {"name": "bar", "method": "GET", "path": "/items/bar", "headers": {"X-Token": "coneofsilence"}}
+  ]
+}

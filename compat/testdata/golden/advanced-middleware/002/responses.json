@@ -1,0 +1,206 @@
+[
+  {
+    "name": "example",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "subdomain",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "deep-subdomain",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "invalid",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Invalid host header"
+    }
+  },
+  {
+    "name": "only-wildcard-suffix",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Invalid host header"
+    }
+  },
+  {
+    "name": "port-ignored",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "case-insensitive",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "host-header",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "bad-host-header",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Invalid host header"
+    }
+  },
+  {
+    "name": "no-www",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Invalid host header"
+    }
+  },
+  {
+    "name": "invalid-not-found",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Invalid host header"
+    }
+  },
+  {
+    "name": "openapi-invalid",
+    "status": 400,
+    "headers": {
+      "content-length": [
+        "19"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Invalid host header"
+    }
+  }
+]

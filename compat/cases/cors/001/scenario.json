@@ -1,0 +1,20 @@
+{
+  "source": "cors/tutorial001",
+  "description": "CORSMiddleware with a list of origins, credentials, any method and header",
+  "requests": [
+    {"name": "simple", "method": "GET", "path": "/"},
+    {"name": "preflight", "method": "OPTIONS", "path": "/", "headers": {"Origin": "https://localhost.tiangolo.com", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "X-Example"}},
+    {"name": "with-origin", "method": "GET", "path": "/", "headers": {"Origin": "https://localhost.tiangolo.com"}},
+    {"name": "http-origin", "method": "GET", "path": "/", "headers": {"Origin": "http://localhost"}},
+    {"name": "port-origin", "method": "GET", "path": "/", "headers": {"Origin": "http://localhost:8080"}},
+    {"name": "not-allowed-origin", "method": "GET", "path": "/", "headers": {"Origin": "https://evil.example.com"}},
+    {"name": "preflight-not-allowed-origin", "method": "OPTIONS", "path": "/", "headers": {"Origin": "https://evil.example.com", "Access-Control-Request-Method": "GET"}},
+    {"name": "preflight-any-method", "method": "OPTIONS", "path": "/", "headers": {"Origin": "https://localhost.tiangolo.com", "Access-Control-Request-Method": "DELETE", "Access-Control-Request-Headers": "X-A, X-B"}},
+    {"name": "preflight-no-request-method", "method": "OPTIONS", "path": "/", "headers": {"Origin": "https://localhost.tiangolo.com"}},
+    {"name": "options-no-origin", "method": "OPTIONS", "path": "/"},
+    {"name": "post-with-origin", "method": "POST", "path": "/", "headers": {"Origin": "https://localhost.tiangolo.com"}},
+    {"name": "cookie-sends-vary", "method": "GET", "path": "/", "headers": {"Origin": "https://localhost.tiangolo.com", "Cookie": "a=1"}},
+    {"name": "not-found-with-origin", "method": "GET", "path": "/nope", "headers": {"Origin": "https://localhost.tiangolo.com"}},
+    {"name": "openapi-with-origin", "method": "GET", "path": "/openapi.json", "headers": {"Origin": "https://localhost.tiangolo.com"}}
+  ]
+}

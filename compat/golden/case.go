@@ -34,8 +34,18 @@ type Scenario struct {
 	KnownOpenAPIDiffs []KnownDiff `json:"known_openapi_diffs,omitempty"`
 	// OpenAPIPath is where the app serves its OpenAPI document when it is not
 	// the default OpenAPIPath (FastAPI(openapi_url=...)).
-	OpenAPIPath string    `json:"openapi_path,omitempty"`
-	Requests    []Request `json:"requests"`
+	OpenAPIPath string `json:"openapi_path,omitempty"`
+	// VolatileHeaders are response headers whose value changes from run to run
+	// (X-Process-Time, Last-Modified, ETag of a file): only their presence is
+	// compared (both sides record "<volatile>").
+	VolatileHeaders []string `json:"volatile_headers,omitempty"`
+	// The fields below are read by gen.py only: Cwd, CwdRef, CwdTmp and Env set
+	// the working directory and the environment the Python app is loaded in.
+	Cwd      string            `json:"cwd,omitempty"`
+	CwdRef   string            `json:"cwd_ref,omitempty"`
+	CwdTmp   bool              `json:"cwd_tmp,omitempty"`
+	Env      map[string]string `json:"env,omitempty"`
+	Requests []Request         `json:"requests"`
 }
 
 // KnownDiff is an accepted difference: Path is the exact JSON path of the leaf ("$.components...")
@@ -155,6 +165,11 @@ func Check(c *Case, h http.Handler, extraIgnoredHeaders ...string) []string {
 		want := c.Entries[i]
 		want.Headers = NormalizeHeaders(want.Headers, extraIgnoredHeaders...)
 		got.Headers = NormalizeHeaders(got.Headers, extraIgnoredHeaders...)
+		for _, h := range c.Scenario.VolatileHeaders {
+			if _, ok := got.Headers[strings.ToLower(h)]; ok {
+				got.Headers[strings.ToLower(h)] = []string{"<volatile>"}
+			}
+		}
 		compare := CompareEntry
 		switch {
 		case req.Unordered:

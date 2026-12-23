@@ -1,0 +1,9 @@
+{
+  "source": "debugging/tutorial001",
+  "description": "the app of the debugging tutorial (uvicorn.run under __main__ is not run)",
+  "requests": [
+    {"name": "root", "method": "GET", "path": "/"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/"}
+  ]
+}

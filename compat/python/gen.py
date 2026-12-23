@@ -41,8 +41,22 @@ FastAPI behaves like the .ref checkout:
 
 from __future__ import annotations
 
+import os
+import sys
+
+# Sets and dicts of strings iterate in an order that depends on the hash seed (Flask's
+# Allow header, for one): run with a fixed seed so that regenerating gives the same
+# golden files. `python -I` ignores PYTHONHASHSEED, so start again without -I; the
+# current directory stays out of sys.path (PYTHONSAFEPATH).
+if os.environ.get("PYTHONHASHSEED") != "0":
+    os.environ["PYTHONHASHSEED"] = "0"
+    os.environ["PYTHONSAFEPATH"] = "1"
+    os.execv(sys.executable, [sys.executable, "-B", "-s", *sys.argv])
+
 import argparse
 import base64
+import contextlib
+import tempfile
 import hashlib
 import importlib.util
 import json
@@ -119,13 +133,15 @@ def freeze_time(source: str, when: str) -> None:
     module.datetime = FrozenDatetime
 
 
-def normalize_headers(response: Any) -> dict[str, list[str]]:
+def normalize_headers(response: Any, presence_only: frozenset[str] = frozenset()) -> dict[str, list[str]]:
+    """Lower-cased headers without the volatile ones; the headers named in the
+    scenario's "volatile_headers" keep their presence only (value "<volatile>")."""
     out: dict[str, list[str]] = {}
     for key, value in response.headers.multi_items():
         name = key.lower()
         if name in VOLATILE_HEADERS:
             continue
-        out.setdefault(name, []).append(value)
+        out.setdefault(name, []).append("<volatile>" if name in presence_only else value)
     return dict(sorted(out.items()))
 
 
@@ -163,7 +179,7 @@ def body_from_parts(parts: list[dict[str, Any]]) -> bytes:
     return out
 
 
-def run_request(client: Any, req: dict[str, Any]) -> dict[str, Any]:
+def run_request(client: Any, req: dict[str, Any], presence_only: frozenset[str] = frozenset()) -> dict[str, Any]:
     unknown = set(req) - REQUEST_KEYS
     if unknown:
         raise SystemExit(f"request {req.get('name')!r}: unknown keys {sorted(unknown)}")
@@ -186,7 +202,7 @@ def run_request(client: Any, req: dict[str, Any]) -> dict[str, Any]:
     return {
         "name": req["name"],
         "status": response.status_code,
-        "headers": normalize_headers(response),
+        "headers": normalize_headers(response, presence_only),
         "body": classify_body(response.headers.get("content-type", ""), response.content),
     }
 
@@ -202,13 +218,59 @@ def case_name(case: Path) -> str:
 
 
 def generate(case: Path) -> None:
-    from starlette.testclient import TestClient
-
     scenario = json.loads((case / "scenario.json").read_text(encoding="utf-8"))
     names = [r["name"] for r in scenario["requests"]]
     if len(set(names)) != len(names):
         raise SystemExit(f"{case_name(case)}: request names must be unique")
-    app = load_app(case, scenario)
+    with workdir(case, scenario):
+        forget_sqlmodel_tables()
+        app = load_app(case, scenario)
+        write_and_run(case, scenario, app)
+
+
+def forget_sqlmodel_tables() -> None:
+    """Every sql_databases tutorial declares the table "hero" on SQLModel's default metadata:
+    forget the tables of the case before it, as tests/test_tutorial/test_sql_databases does."""
+    if "sqlmodel" in sys.modules:
+        from sqlmodel import SQLModel
+        from sqlmodel.main import default_registry
+
+        SQLModel.metadata.clear()
+        default_registry.dispose()
+
+
+@contextlib.contextmanager
+def workdir(case: Path, scenario: dict[str, Any]):
+    """The working directory and environment the app is loaded and driven in:
+    "cwd" (a directory below the case), "cwd_ref" (a directory below
+    .ref/fastapi/docs_src), "cwd_tmp" (an empty temporary directory) and "env"."""
+    previous_cwd = os.getcwd()
+    saved_env = {k: os.environ.get(k) for k in scenario.get("env", {})}
+    tmp = tempfile.TemporaryDirectory() if scenario.get("cwd_tmp") else None
+    try:
+        os.environ.update(scenario.get("env", {}))
+        if tmp is not None:
+            os.chdir(tmp.name)
+        elif "cwd" in scenario:
+            os.chdir(case / scenario["cwd"])
+        elif "cwd_ref" in scenario:
+            os.chdir(REF_FASTAPI / "docs_src" / scenario["cwd_ref"])
+        yield
+    finally:
+        os.chdir(previous_cwd)
+        for k, v in saved_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        if tmp is not None:
+            tmp.cleanup()
+
+
+def write_and_run(case: Path, scenario: dict[str, Any], app: Any) -> None:
+    from starlette.testclient import TestClient
+
+    presence_only = frozenset(h.lower() for h in scenario.get("volatile_headers", []))
     if "freeze_time" in scenario:
         if "source" not in scenario:
             raise SystemExit(f"{case_name(case)}: freeze_time needs a \"source\" tutorial")
@@ -216,7 +278,7 @@ def generate(case: Path) -> None:
     # The context manager runs the lifespan; redirects are not followed so
     # that 307s (redirect_slashes) are recorded as they are.
     with TestClient(app, raise_server_exceptions=False, follow_redirects=False) as client:
-        entries = [run_request(client, r) for r in scenario["requests"]]
+        entries = [run_request(client, r, presence_only) for r in scenario["requests"]]
         # The bytes of the OpenAPI document as FastAPI serves them.
         wire = client.get(scenario.get("openapi_path", "/openapi.json"))
         if wire.status_code != 200:

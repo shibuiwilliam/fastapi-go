@@ -34,13 +34,13 @@ The event `send` marks the moment the response is sent, which the test records b
 
 A request to `/chain` creates A, then B, then C. The handler runs and the response is sent. After that, the cleanups run in the order C, B, A:
 
-{* compat/testdata/golden/dependencies-with-yield/008-chain/responses.json case[chain,chain-log] show[response] *}
+{* compat/testdata/golden/dependencies-with-yield/008-chain/responses.json case[chain,chain-log] *}
 
 ## Use the error in a cleanup { #use-the-error-in-a-cleanup }
 
 When a request fails, each cleanup receives the error, and the cleanups run before the error response is sent. In the next request, the handler returns an error, and every cleanup in the chain sees it, as `exit(error)`:
 
-{* compat/testdata/golden/dependencies-with-yield/008-chain/responses.json case[chain-error,chain-error-log] show[response] *}
+{* compat/testdata/golden/dependencies-with-yield/008-chain/responses.json case[chain-error,chain-error-log] *}
 
 A cleanup can also change the error. If it returns an error, that error replaces the current one. This provider turns an `OwnerError` from the handler into a `400` response:
 
@@ -84,11 +84,19 @@ To see the order, the example has another app that records the events of the pro
 
 With `scope=function`, the cleanup runs before `send`:
 
-{* compat/testdata/golden/dependencies-with-yield/008e-scopes/responses.json case[function-scope-log] show[response] *}
+{* compat/testdata/golden/dependencies-with-yield/008e-scopes/responses.json case[function-scope,function-scope-log] *}
 
 With the default scope, it runs after `send`:
 
-{* compat/testdata/golden/dependencies-with-yield/008e-scopes/responses.json case[request-scope-log] show[response] *}
+{* compat/testdata/golden/dependencies-with-yield/008e-scopes/responses.json case[request-scope,request-scope-log] *}
+
+A request-scoped cleanup also waits for the [background tasks](../background-tasks.md) of the request. This route adds a task that records `task`:
+
+{* examples/dependencies-with-yield/events.go region[background-route] hl[7] *}
+
+The task runs after the response, and the cleanup runs after the task:
+
+{* compat/testdata/golden/dependencies-with-yield/008e-scopes/responses.json case[request-scope-background,request-scope-background-log] *}
 
 The tests of the example check the orders of the other cases in the same way:
 
@@ -105,12 +113,12 @@ The tests of the example check the orders of the other cases in the same way:
 Use `function` scope when the dependency must be released early, for example a lock that the response does not need. Use the default when the response, such as a streamed body, still reads from the resource.
 
 /// warning | A cleanup after the response cannot change the response
-A `request`-scoped cleanup runs after the response has been sent. If it returns an error, the framework logs the error, and the response stays as it was. A `function`-scoped cleanup runs before the response is sent, so its error becomes the response.
+On a successful request, a request-scoped cleanup runs after the response has been sent. If it returns an error, the framework logs the error and the response stays as it was. When the request has already failed, every cleanup runs before the error response and can replace the error. A `function`-scoped cleanup runs before the response is sent, so its error becomes the response.
 ///
 
 The next two responses come from a provider whose cleanup returns an `HTTPException`. With `scope=function`, the response is the error. With the default scope, the client already has the `200`:
 
-{* compat/testdata/golden/dependencies-with-yield/008e-scopes/responses.json case[exit-raises-http-function,exit-raises-http-request] show[response] *}
+{* compat/testdata/golden/dependencies-with-yield/008e-scopes/responses.json case[exit-raises-http-function,exit-raises-http-request] *}
 
 A dependency with a `request`-scoped cleanup cannot depend on a dependency that you explicitly scoped to `function`, because the inner cleanup would run first. `Build` reports this as an error when the app starts.
 
@@ -120,7 +128,7 @@ Some dependencies are expensive to create and are safe to share, for example an 
 
 {* examples/dependencies-with-yield/main.go region[lifespan-provider] hl[7] *}
 
-The server calls `Startup` of the app when it starts, and `Shutdown` when it stops, and `fastapitest.New` does the same in tests. A dependency with the scope `lifespan` is created by `Startup`, before the functions of your [lifespan](../../advanced/lifespan.md) run. Its cleanup runs by `Shutdown`, after your shutdown function.
+The server calls `Startup` of the app when it starts, and `Shutdown` when it stops, and `fastapitest.New` does the same in tests. A dependency with the scope `lifespan` is created by `Startup`, before the functions of your [lifespan](../../advanced/lifespan.md) run. Its cleanup runs in `Shutdown`, after your shutdown function.
 
 A lifespan dependency has these limits:
 

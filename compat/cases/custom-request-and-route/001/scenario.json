@@ -1,0 +1,19 @@
+{
+  "source": "custom_request_and_route/tutorial001",
+  "description": "a route class that gunzips the request body",
+  "requests": [
+    {"name": "plain", "method": "POST", "path": "/sum", "json": [1,2,3]},
+    {"name": "gzip", "method": "POST", "path": "/sum", "body_parts": [{"base64": "H4sIAAAAAAACE4s21DHSMY4FAOmzbf0HAAAA"}], "headers": {"Content-Type": "application/json", "Content-Encoding": "gzip"}},
+    {"name": "gzip-empty-list", "method": "POST", "path": "/sum", "body_parts": [{"base64": "H4sIAAAAAAACE4uOBQApu0wNAgAAAA=="}], "headers": {"Content-Type": "application/json", "Content-Encoding": "gzip"}},
+    {"name": "gzip-invalid-items", "method": "POST", "path": "/sum", "body_parts": [{"base64": "H4sIAAAAAAACE4s21FGqUIoFAApBGJUHAAAA"}], "headers": {"Content-Type": "application/json", "Content-Encoding": "gzip"}},
+    {"name": "gzip-bad-data", "method": "POST", "path": "/sum", "text": "not gzip", "headers": {"Content-Type": "application/json", "Content-Encoding": "gzip"}},
+    {"name": "gzip-header-plain-body", "method": "POST", "path": "/sum", "text": "[1,2]", "headers": {"Content-Type": "application/json", "Content-Encoding": "gzip"}},
+    {"name": "identity-encoding", "method": "POST", "path": "/sum", "text": "[4,5]", "headers": {"Content-Type": "application/json", "Content-Encoding": "identity"}},
+    {"name": "gzip-in-list", "method": "POST", "path": "/sum", "body_parts": [{"base64": "H4sIAAAAAAACE4s2NNAxMogFAH80LtUHAAAA"}], "headers": {"Content-Type": "application/json", "Content-Encoding": "br, gzip"}},
+    {"name": "gzip-no-content-type", "method": "POST", "path": "/sum", "body_parts": [{"base64": "H4sIAAAAAAACE4s2jAUAuDIvTAMAAAA="}], "headers": {"Content-Encoding": "gzip"}},
+    {"name": "gzip-twice-header", "method": "POST", "path": "/sum", "body_parts": [{"base64": "H4sIAAAAAAACE4s2jwUAPpV1GgMAAAA="}], "headers": {"Content-Type": "application/json", "Content-Encoding": ["gzip", "identity"]}},
+    {"name": "method-not-allowed", "method": "GET", "path": "/sum"},
+    {"name": "no-body", "method": "POST", "path": "/sum"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

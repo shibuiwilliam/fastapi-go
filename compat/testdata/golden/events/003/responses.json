@@ -1,0 +1,334 @@
+[
+  {
+    "name": "predict",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "result": 84.0
+      }
+    }
+  },
+  {
+    "name": "predict-float",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "15"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "result": 21.0
+      }
+    }
+  },
+  {
+    "name": "predict-zero",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "14"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "result": 0.0
+      }
+    }
+  },
+  {
+    "name": "predict-negative",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "result": -63.0
+      }
+    }
+  },
+  {
+    "name": "predict-big",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "34"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "result": 4.2000000000000003e+301
+      }
+    }
+  },
+  {
+    "name": "predict-nan",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "predict-inf",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "predict-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "146"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "float_parsing",
+            "loc": [
+              "query",
+              "x"
+            ],
+            "msg": "Input should be a valid number, unable to parse string as a number",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "predict-missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "87"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "x"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "predict-int",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "16"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "result": 126.0
+      }
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1060"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/predict": {
+            "get": {
+              "summary": "Predict",
+              "operationId": "predict_predict_get",
+              "parameters": [
+                {
+                  "name": "x",
+                  "in": "query",
+                  "required": true,
+                  "schema": {
+                    "type": "number",
+                    "title": "X"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  }
+]

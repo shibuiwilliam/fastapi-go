@@ -1,0 +1,24 @@
+{
+  "source": "templates/tutorial002",
+  "description": "Jinja2Templates with url_for(...).path",
+  "cwd_ref": "templates",
+  "volatile_headers": ["last-modified", "etag"],
+  "requests": [
+    {"name": "item", "method": "GET", "path": "/items/foo"},
+    {"name": "item-space", "method": "GET", "path": "/items/a%20b", "skip": "intentional: html/template escapes by context, so the id in the href attribute is percent-encoded (and unicode and quotes differ), where Jinja2 only escapes the HTML characters"},
+    {"name": "item-html", "method": "GET", "path": "/items/%3Cscript%3Ealert(1)%3C%2Fscript%3E"},
+    {"name": "item-quotes", "method": "GET", "path": "/items/%22%27%26", "skip": "intentional: html/template escapes by context, so the id in the href attribute is percent-encoded (and unicode and quotes differ), where Jinja2 only escapes the HTML characters"},
+    {"name": "item-unicode", "method": "GET", "path": "/items/caf%C3%A9", "skip": "intentional: html/template escapes by context, so the id in the href attribute is percent-encoded (and unicode and quotes differ), where Jinja2 only escapes the HTML characters"},
+    {"name": "item-slash", "method": "GET", "path": "/items/a%2Fb"},
+    {"name": "item-number", "method": "GET", "path": "/items/42"},
+    {"name": "item-empty", "method": "GET", "path": "/items/"},
+    {"name": "item-head", "method": "HEAD", "path": "/items/foo"},
+    {"name": "css", "method": "GET", "path": "/static/styles.css"},
+    {"name": "static-missing", "method": "GET", "path": "/static/nope.css", "skip": "BUG: a mounted staticfiles.Handler answers 404 in plain text; in FastAPI StaticFiles raises HTTPException, so the app writes JSON {\"detail\": \"Not Found\"}"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/foo"},
+    {"name": "host-header", "method": "GET", "path": "/items/foo", "headers": {"Host": "example.org"}},
+    {"name": "https", "method": "GET", "path": "https://secure.example.com/items/foo"},
+    {"name": "port", "method": "GET", "path": "http://testserver:8000/items/foo"}
+  ]
+}

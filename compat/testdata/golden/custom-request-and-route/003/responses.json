@@ -1,0 +1,136 @@
+[
+  {
+    "name": "not-timed",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "23"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Not timed"
+      }
+    }
+  },
+  {
+    "name": "timed",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "38"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "x-response-time": [
+        "<volatile>"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "It's the time of my life"
+      }
+    }
+  },
+  {
+    "name": "timed-method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "416"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/": {
+            "get": {
+              "summary": "Not Timed",
+              "operationId": "not_timed__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/timed": {
+            "get": {
+              "summary": "Timed",
+              "operationId": "timed_timed_get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+]

@@ -8,6 +8,10 @@ The `fastapi.Dependencies` option that the previous page passed to a route also 
 
 {* examples/dependencies-global-dependencies/main.go region[app] hl[2] *}
 
+/// tip | Placeholders
+The fixed strings and the `!=` comparison keep the example short. A real key is read from your configuration and compared with `crypto/subtle.ConstantTimeCompare` (see [Security](../security/index.md#the-schemes-in-the-security-package)).
+///
+
 The two routes do not declare anything. Both run the checks before their handlers, in the order you list them.
 
 ## Try it { #try-it }

@@ -1,0 +1,15 @@
+{
+  "source": "custom_request_and_route/tutorial002",
+  "description": "a route class that logs the body of a validation error",
+  "requests": [
+    {"name": "ok", "method": "POST", "path": "/", "json": [1,2,3]},
+    {"name": "invalid-item", "method": "POST", "path": "/", "json": [1,"x",3]},
+    {"name": "not-a-list", "method": "POST", "path": "/", "json": {"a":1}},
+    {"name": "broken-json", "method": "POST", "path": "/", "text": "{broken", "headers": {"Content-Type": "application/json"}},
+    {"name": "no-body", "method": "POST", "path": "/"},
+    {"name": "text-body", "method": "POST", "path": "/", "text": "hello", "headers": {"Content-Type": "text/plain"}, "skip": "intentional: exc.errors() holds the bytes of a body that is not JSON, which Python cannot serialize in the detail (a 500); the input is a string in Go, so the error is a 422"},
+    {"name": "unicode-body", "method": "POST", "path": "/", "text": "[\"é\"]", "headers": {"Content-Type": "application/json"}},
+    {"name": "method-not-allowed", "method": "GET", "path": "/"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

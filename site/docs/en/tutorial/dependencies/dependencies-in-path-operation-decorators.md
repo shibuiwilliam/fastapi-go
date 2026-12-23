@@ -16,6 +16,10 @@ To run the checks for a route, pass `fastapi.Dependencies` as an option of the r
 
 {* examples/dependencies-in-path-operation-decorators/main.go region[app] hl[6] *}
 
+/// tip | Placeholders
+The fixed strings and the `!=` comparison keep the example short. A real key is read from your configuration and compared with `crypto/subtle.ConstantTimeCompare` (see [Security](../security/index.md#the-schemes-in-the-security-package)).
+///
+
 The handler has an empty input struct, because it does not use the dependencies. They run before it, in the order you list them.
 
 /// tip
@@ -61,7 +65,7 @@ When the options are set at several levels, the dependencies run in this order: 
 ## Recap { #recap }
 
 - Use `fastapi.Dependencies(fastapi.Dep[T]())` to run a dependency for its side effect.
-- A check is a struct with tagged fields and a `Resolve(ctx) error` method, or any type that a provider returns.
+- A check is a struct with tagged fields and a `Resolve(ctx) error` method.
 - The value is dropped, errors stop the request, and the parameters are validated and documented.
 
 ## Differences from FastAPI { #differences-from-fastapi }

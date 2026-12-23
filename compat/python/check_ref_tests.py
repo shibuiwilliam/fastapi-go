@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -23,6 +24,7 @@ REF_FASTAPI = Path(os.environ.get("FASTAPI_REF") or COMPAT.parent / ".ref" / "fa
 
 # docs_src package -> directory of tests/test_tutorial, where the names differ.
 TEST_DIRS = {
+    "app_testing": "test_testing",
     "path_operation_configuration": "test_path_operation_configurations",
     "dependency_testing": "test_testing_dependencies",
 }
@@ -53,9 +55,15 @@ def main() -> int:
             return 2
         dirs.append(str(d))
     print(f"{len(dirs)} tutorial pages: {', '.join(Path(d).name for d in dirs)}")
-    return int(
-        pytest.main(["-q", "-p", "no:cacheprovider", "--rootdir", str(REF_FASTAPI), *dirs])
-    )
+    # Some tutorial tests work in the current directory (they copy ./docs_src/templates and
+    # create ./static): run them in a scratch directory that sees docs_src, so that the
+    # reference checkout is not written to.
+    with tempfile.TemporaryDirectory() as scratch:
+        os.symlink(REF_FASTAPI / "docs_src", Path(scratch) / "docs_src")
+        os.chdir(scratch)
+        return int(
+            pytest.main(["-q", "-p", "no:cacheprovider", "--rootdir", str(REF_FASTAPI), *dirs])
+        )
 
 
 if __name__ == "__main__":

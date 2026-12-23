@@ -76,10 +76,10 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [x] **P14-06** チュートリアル 1: リクエストとレスポンスの基本 — deps: P14-03, P2-15, P5-09 — agent: `docs`（2026-12-24 完了。tutorial 27 ページ中 26 ページ（T41 schema-extra-example は P14-32 の example 待ち）。docscheck・mkdocs --strict が通る）
   - 内容: first-steps、path-params、query-params、body、query-params-str-validations、path-params-numeric-validations、query-param-models、body-multiple-params、body-fields、body-nested-models、schema-extra-example、extra-data-types、cookie-params、header-params、cookie-param-models、header-param-models、response-model、extra-models、response-status-code、request-forms、request-form-models、request-files、request-forms-and-files、handling-errors、path-operation-configuration、encoder、body-updates（互換マトリクスの対応行）。
   - DoD: 全ページが `examples/` を取り込み、`docscheck` が通る。互換マトリクスの「状態」と近似・非対応（`set`・`date`・`EmailStr`・`HttpUrl` など。P1-22）を、該当ページの「FastAPI との違い」に書いている。レビュー済み。
-- [ ] **P14-07** チュートリアル 2: 依存性注入 — deps: P14-03, P3-10 — agent: `docs`
+- [x] **P14-07** チュートリアル 2: 依存性注入 — deps: P14-03, P3-10 — agent: `docs`（2026-12-24 完了。DI 6 ページ。事実確認を通過（cleanup の順序は golden と一致））
   - 内容: dependencies/index、classes-as-dependencies、sub-dependencies、dependencies-in-path-operation-decorators、global-dependencies、dependencies-with-yield（`Provide`・struct 依存・`Cleanup`・スコープ・`Override`・`MaxConcurrency`・lifespan スコープ）。
   - DoD: P14-06 と同じ。
-- [ ] **P14-08** チュートリアル 3: セキュリティ — deps: P14-03, P6-06 — agent: `docs`
+- [x] **P14-08** チュートリアル 3: セキュリティ — deps: P14-03, P6-06 — agent: `docs`（2026-12-24 完了。security 5 ページ。事実確認で見つかった警告の不足（HTTPS・ログイン制限・失効・ログ）を反映済み）
   - 内容: security/index、first-steps、get-current-user、simple-oauth2、oauth2-jwt。**資格情報の比較（`subtle.ConstantTimeCompare` と空文字の落とし穴）、ログへの秘密の混入、`Validate`** の注意を明記する。
   - DoD: P14-06 と同じ。セキュリティ上の記述はレビューで特に確認する。
 - [ ] **P14-09** チュートリアル 4: アプリの構成・運用 — deps: P14-03, P7-12, P5-09, P12-04, P12-05, P12-06 — agent: `docs`

@@ -1,0 +1,11 @@
+{
+  "source": "using_request_directly/tutorial001",
+  "description": "the Request object in a path operation",
+  "requests": [
+    {"name": "foo", "method": "GET", "path": "/items/foo"},
+    {"name": "other", "method": "GET", "path": "/items/Foo%20Bar"},
+    {"name": "not-found", "method": "GET", "path": "/items/"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/foo"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

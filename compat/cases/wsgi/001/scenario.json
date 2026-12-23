@@ -1,0 +1,15 @@
+{
+  "source": "wsgi/tutorial001",
+  "description": "a Flask app mounted at /v1 with WSGIMiddleware",
+  "requests": [
+    {"name": "v2", "method": "GET", "path": "/v2"},
+    {"name": "flask", "method": "GET", "path": "/v1/"},
+    {"name": "flask-name", "method": "GET", "path": "/v1/?name=Rick"},
+    {"name": "flask-escape", "method": "GET", "path": "/v1/?name=%3Cb%3Ebold%3C%2Fb%3E"},
+    {"name": "flask-not-found", "method": "GET", "path": "/v1/nope"},
+    {"name": "v1-redirect", "method": "GET", "path": "/v1"},
+    {"name": "flask-post", "method": "POST", "path": "/v1/"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"},
+    {"name": "flask-unicode", "method": "GET", "path": "/v1/?name=%E3%81%82"}
+  ]
+}

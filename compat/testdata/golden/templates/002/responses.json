@@ -1,0 +1,386 @@
+[
+  {
+    "name": "item",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "181"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<html>\n<head>\n    <title>Item Details</title>\n    <link href=\"/static/styles.css\" rel=\"stylesheet\">\n</head>\n<body>\n    <h1><a href=\"/items/foo\">Item ID: foo</a></h1>\n</body>\n</html>"
+    }
+  },
+  {
+    "name": "item-space",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "181"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<html>\n<head>\n    <title>Item Details</title>\n    <link href=\"/static/styles.css\" rel=\"stylesheet\">\n</head>\n<body>\n    <h1><a href=\"/items/a b\">Item ID: a b</a></h1>\n</body>\n</html>"
+    }
+  },
+  {
+    "name": "item-html",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "item-quotes",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "205"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<html>\n<head>\n    <title>Item Details</title>\n    <link href=\"/static/styles.css\" rel=\"stylesheet\">\n</head>\n<body>\n    <h1><a href=\"/items/&#34;&#39;&amp;\">Item ID: &#34;&#39;&amp;</a></h1>\n</body>\n</html>"
+    }
+  },
+  {
+    "name": "item-unicode",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "185"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<html>\n<head>\n    <title>Item Details</title>\n    <link href=\"/static/styles.css\" rel=\"stylesheet\">\n</head>\n<body>\n    <h1><a href=\"/items/café\">Item ID: café</a></h1>\n</body>\n</html>"
+    }
+  },
+  {
+    "name": "item-slash",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "item-number",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "179"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<html>\n<head>\n    <title>Item Details</title>\n    <link href=\"/static/styles.css\" rel=\"stylesheet\">\n</head>\n<body>\n    <h1><a href=\"/items/42\">Item ID: 42</a></h1>\n</body>\n</html>"
+    }
+  },
+  {
+    "name": "item-empty",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "item-head",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  },
+  {
+    "name": "css",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "text/css; charset=utf-8"
+      ],
+      "etag": [
+        "<volatile>"
+      ],
+      "last-modified": [
+        "<volatile>"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "h1 {\n    color: green;\n}\n"
+    }
+  },
+  {
+    "name": "static-missing",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "1079"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/items/{id}": {
+            "get": {
+              "summary": "Read Item",
+              "operationId": "read_item_items__id__get",
+              "parameters": [
+                {
+                  "name": "id",
+                  "in": "path",
+                  "required": true,
+                  "schema": {
+                    "type": "string",
+                    "title": "Id"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "text/html": {
+                      "schema": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "host-header",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "181"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<html>\n<head>\n    <title>Item Details</title>\n    <link href=\"/static/styles.css\" rel=\"stylesheet\">\n</head>\n<body>\n    <h1><a href=\"/items/foo\">Item ID: foo</a></h1>\n</body>\n</html>"
+    }
+  },
+  {
+    "name": "https",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "181"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<html>\n<head>\n    <title>Item Details</title>\n    <link href=\"/static/styles.css\" rel=\"stylesheet\">\n</head>\n<body>\n    <h1><a href=\"/items/foo\">Item ID: foo</a></h1>\n</body>\n</html>"
+    }
+  },
+  {
+    "name": "port",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "181"
+      ],
+      "content-type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "<html>\n<head>\n    <title>Item Details</title>\n    <link href=\"/static/styles.css\" rel=\"stylesheet\">\n</head>\n<body>\n    <h1><a href=\"/items/foo\">Item ID: foo</a></h1>\n</body>\n</html>"
+    }
+  }
+]

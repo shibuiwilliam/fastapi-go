@@ -20,7 +20,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
-func hello(context.Context, struct{}) (map[string]string, error) {
+func hello(context.Context, struct{}) (any, error) {
 	return map[string]string{"message": "Hello World"}, nil
 }
 
@@ -58,7 +58,7 @@ func tutorial002() *fastapi.App {
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	app.AddMiddleware(middleware.GZip(middleware.GZipMinimumSize(1000), middleware.GZipCompressLevel(5)))
-	fastapi.Get(app, "/", func(context.Context, struct{}) (string, error) {
+	fastapi.Get(app, "/", func(context.Context, struct{}) (any, error) {
 		return "somebigcontent", nil
 	}, fastapi.Name("main"))
 	return app

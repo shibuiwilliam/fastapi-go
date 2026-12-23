@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -816,5 +817,36 @@ func TestWebSocketRoutePanicBeforeAcceptIs500(t *testing.T) {
 	defer col.mu.Unlock()
 	if len(col.errs) != 1 {
 		t.Fatalf("reported %d errors, want 1", len(col.errs))
+	}
+}
+
+// A large input of a failed validation is not serialised to build the reason.
+func TestValidationReasonSkipsLargeInputs(t *testing.T) {
+	t.Parallel()
+	big := make([]int, 2_000_000)
+	for name, in := range map[string]any{
+		"slice":   big,
+		"string":  strings.Repeat("x", 10<<20),
+		"pointer": &big,
+		"map":     map[int]int{},
+	} {
+		if name == "map" {
+			m := make(map[int]int, 100)
+			for i := 0; i < 100; i++ {
+				m[i] = i
+			}
+			in = m
+		}
+		errs := []schema.ErrorDetail{{Type: "int_parsing", Loc: schema.Loc{"body"}, Msg: "bad", Input: in}}
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		got := validationReason(errs)
+		runtime.ReadMemStats(&after)
+		if got != `[{"type":"int_parsing","loc":["body"],"msg":"bad"}]` {
+			t.Errorf("%s: reason = %s", name, got)
+		}
+		if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 1<<20 {
+			t.Errorf("%s: %d bytes allocated: the input was encoded", name, alloc)
+		}
 	}
 }

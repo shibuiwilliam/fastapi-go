@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
+
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
@@ -82,4 +85,11 @@ func TestSubDocsAreNotTheMainApps(t *testing.T) {
 	// /app is not in the sub-application and /sub is not in the main one.
 	c.Get("/subapi/app").AssertStatus(http.StatusNotFound)
 	c.Get("/sub").AssertStatus(http.StatusNotFound)
+}
+
+// TestGolden replays compat/cases/sub-applications/001 against the real FastAPI's
+// answers, the sub application's /openapi.json, docs and redirects included.
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "sub-applications", map[string]func() *fastapi.App{"001": newApp}, nil)
 }

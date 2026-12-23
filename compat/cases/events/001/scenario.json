@@ -1,0 +1,12 @@
+{
+  "source": "events/tutorial001",
+  "description": "on_event('startup') fills items",
+  "requests": [
+    {"name": "foo", "method": "GET", "path": "/items/foo"},
+    {"name": "bar", "method": "GET", "path": "/items/bar"},
+    {"name": "missing", "method": "GET", "path": "/items/baz"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/foo"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

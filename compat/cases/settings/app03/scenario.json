@@ -1,0 +1,12 @@
+{
+  "source": "settings/app03/main",
+  "description": "settings from a .env file (compat/cases/settings/app03/fixtures/.env)",
+  "cwd": "fixtures",
+  "requests": [
+    {"name": "info", "method": "GET", "path": "/info"},
+    {"name": "info-trailing-slash", "method": "GET", "path": "/info/"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/info"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

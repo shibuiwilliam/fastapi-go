@@ -1,0 +1,12 @@
+{
+  "source": "settings/app01/main",
+  "description": "settings in a config module",
+  "env": {"ADMIN_EMAIL": "admin@example.com"},
+  "requests": [
+    {"name": "info", "method": "GET", "path": "/info"},
+    {"name": "info-trailing-slash", "method": "GET", "path": "/info/"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/info"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

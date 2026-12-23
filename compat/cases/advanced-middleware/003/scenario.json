@@ -1,0 +1,17 @@
+{
+  "source": "advanced_middleware/tutorial003",
+  "description": "GZipMiddleware(minimum_size=1000, compresslevel=5)",
+  "volatile_headers": ["content-length"],
+  "requests": [
+    {"name": "small", "method": "GET", "path": "/", "headers": {"Accept-Encoding": "gzip"}},
+    {"name": "small-no-gzip", "method": "GET", "path": "/"},
+    {"name": "small-identity", "method": "GET", "path": "/", "headers": {"Accept-Encoding": "identity"}},
+    {"name": "openapi-gzip", "method": "GET", "path": "/openapi.json", "headers": {"Accept-Encoding": "gzip"}},
+    {"name": "docs-gzip", "method": "GET", "path": "/docs", "headers": {"Accept-Encoding": "gzip"}},
+    {"name": "not-found", "method": "GET", "path": "/nope", "headers": {"Accept-Encoding": "gzip"}},
+    {"name": "gzip-deflate", "method": "GET", "path": "/openapi.json", "headers": {"Accept-Encoding": "gzip, deflate"}},
+    {"name": "gzip-q0", "method": "GET", "path": "/openapi.json", "headers": {"Accept-Encoding": "gzip;q=0"}},
+    {"name": "brotli-only", "method": "GET", "path": "/openapi.json", "headers": {"Accept-Encoding": "br"}},
+    {"name": "upper-gzip", "method": "GET", "path": "/openapi.json", "headers": {"Accept-Encoding": "GZIP"}}
+  ]
+}

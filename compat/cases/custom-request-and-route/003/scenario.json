@@ -1,0 +1,12 @@
+{
+  "source": "custom_request_and_route/tutorial003",
+  "description": "a router whose route class adds X-Response-Time",
+  "volatile_headers": ["x-response-time"],
+  "requests": [
+    {"name": "not-timed", "method": "GET", "path": "/"},
+    {"name": "timed", "method": "GET", "path": "/timed"},
+    {"name": "timed-method-not-allowed", "method": "POST", "path": "/timed"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

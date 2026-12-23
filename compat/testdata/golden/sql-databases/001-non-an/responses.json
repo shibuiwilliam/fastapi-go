@@ -1,0 +1,971 @@
+[
+  {
+    "name": "empty-list",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "2"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": []
+    }
+  },
+  {
+    "name": "create-1",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "63"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "secret_name": "Dive Wilson",
+        "name": "Deadpond",
+        "id": 1,
+        "age": 48
+      }
+    }
+  },
+  {
+    "name": "create-2",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "72"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "secret_name": "Pedro Parqueador",
+        "name": "Spider-Boy",
+        "id": 2,
+        "age": null
+      }
+    }
+  },
+  {
+    "name": "create-with-id",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "secret_name": "Dive Wilson",
+        "name": "Dead Pond",
+        "id": 9000,
+        "age": 30
+      }
+    }
+  },
+  {
+    "name": "list",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "206"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "secret_name": "Dive Wilson",
+          "name": "Deadpond",
+          "id": 1,
+          "age": 48
+        },
+        {
+          "secret_name": "Pedro Parqueador",
+          "name": "Spider-Boy",
+          "id": 2,
+          "age": null
+        },
+        {
+          "secret_name": "Dive Wilson",
+          "name": "Dead Pond",
+          "id": 9000,
+          "age": 30
+        }
+      ]
+    }
+  },
+  {
+    "name": "list-limit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "65"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "secret_name": "Dive Wilson",
+          "name": "Deadpond",
+          "id": 1,
+          "age": 48
+        }
+      ]
+    }
+  },
+  {
+    "name": "list-offset",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "142"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "secret_name": "Pedro Parqueador",
+          "name": "Spider-Boy",
+          "id": 2,
+          "age": null
+        },
+        {
+          "secret_name": "Dive Wilson",
+          "name": "Dead Pond",
+          "id": 9000,
+          "age": 30
+        }
+      ]
+    }
+  },
+  {
+    "name": "list-offset-limit",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "74"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "secret_name": "Pedro Parqueador",
+          "name": "Spider-Boy",
+          "id": 2,
+          "age": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "list-limit-0",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "2"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": []
+    }
+  },
+  {
+    "name": "list-limit-101",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "144"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "less_than_equal",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be less than or equal to 100",
+            "input": "101",
+            "ctx": {
+              "le": 100
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "list-limit-100",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "206"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "secret_name": "Dive Wilson",
+          "name": "Deadpond",
+          "id": 1,
+          "age": 48
+        },
+        {
+          "secret_name": "Pedro Parqueador",
+          "name": "Spider-Boy",
+          "id": 2,
+          "age": null
+        },
+        {
+          "secret_name": "Dive Wilson",
+          "name": "Dead Pond",
+          "id": 9000,
+          "age": 30
+        }
+      ]
+    }
+  },
+  {
+    "name": "list-bad-offset",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "150"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "query",
+              "offset"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "read-1",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "63"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "secret_name": "Dive Wilson",
+        "name": "Deadpond",
+        "id": 1,
+        "age": 48
+      }
+    }
+  },
+  {
+    "name": "read-2",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "72"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "secret_name": "Pedro Parqueador",
+        "name": "Spider-Boy",
+        "id": 2,
+        "age": null
+      }
+    }
+  },
+  {
+    "name": "read-missing",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Hero not found"
+      }
+    }
+  },
+  {
+    "name": "read-bad-id",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "152"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "path",
+              "hero_id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "create-no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "delete-1",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "11"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "ok": true
+      }
+    }
+  },
+  {
+    "name": "delete-1-again",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Hero not found"
+      }
+    }
+  },
+  {
+    "name": "read-deleted",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Hero not found"
+      }
+    }
+  },
+  {
+    "name": "list-after-delete",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "142"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "secret_name": "Pedro Parqueador",
+          "name": "Spider-Boy",
+          "id": 2,
+          "age": null
+        },
+        {
+          "secret_name": "Dive Wilson",
+          "name": "Dead Pond",
+          "id": 9000,
+          "age": 30
+        }
+      ]
+    }
+  },
+  {
+    "name": "delete-missing",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Hero not found"
+      }
+    }
+  },
+  {
+    "name": "put-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "openapi",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "2997"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/heroes/": {
+            "post": {
+              "summary": "Create Hero",
+              "operationId": "create_hero_heroes__post",
+              "requestBody": {
+                "required": true,
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Hero"
+                    }
+                  }
+                }
+              },
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/Hero"
+                      }
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "get": {
+              "summary": "Read Heroes",
+              "operationId": "read_heroes_heroes__get",
+              "parameters": [
+                {
+                  "name": "offset",
+                  "in": "query",
+                  "required": false,
+                  "schema": {
+                    "type": "integer",
+                    "default": 0,
+                    "title": "Offset"
+                  }
+                },
+                {
+                  "name": "limit",
+                  "in": "query",
+                  "required": false,
+                  "schema": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "default": 100,
+                    "title": "Limit"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Hero"
+                        },
+                        "title": "Response Read Heroes Heroes  Get"
+                      }
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/heroes/{hero_id}": {
+            "get": {
+              "summary": "Read Hero",
+              "operationId": "read_hero_heroes__hero_id__get",
+              "parameters": [
+                {
+                  "name": "hero_id",
+                  "in": "path",
+                  "required": true,
+                  "schema": {
+                    "type": "integer",
+                    "title": "Hero Id"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/Hero"
+                      }
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "delete": {
+              "summary": "Delete Hero",
+              "operationId": "delete_hero_heroes__hero_id__delete",
+              "parameters": [
+                {
+                  "name": "hero_id",
+                  "in": "path",
+                  "required": true,
+                  "schema": {
+                    "type": "integer",
+                    "title": "Hero Id"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                },
+                "422": {
+                  "description": "Validation Error",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/HTTPValidationError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "HTTPValidationError": {
+              "properties": {
+                "detail": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationError"
+                  },
+                  "type": "array",
+                  "title": "Detail"
+                }
+              },
+              "type": "object",
+              "title": "HTTPValidationError"
+            },
+            "Hero": {
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Id"
+                },
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                },
+                "age": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Age"
+                },
+                "secret_name": {
+                  "type": "string",
+                  "title": "Secret Name"
+                }
+              },
+              "type": "object",
+              "required": [
+                "name",
+                "secret_name"
+              ],
+              "title": "Hero"
+            },
+            "ValidationError": {
+              "properties": {
+                "loc": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Location"
+                },
+                "msg": {
+                  "type": "string",
+                  "title": "Message"
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Error Type"
+                },
+                "input": {
+                  "title": "Input"
+                },
+                "ctx": {
+                  "type": "object",
+                  "title": "Context"
+                }
+              },
+              "type": "object",
+              "required": [
+                "loc",
+                "msg",
+                "type"
+              ],
+              "title": "ValidationError"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "create-missing-secret",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "create-missing-name",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "create-bad-age",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "57"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "secret_name": "secret",
+        "name": "x",
+        "id": 9001,
+        "age": "old"
+      }
+    }
+  },
+  {
+    "name": "create-empty",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "create-null-name",
+    "status": 500,
+    "headers": {
+      "content-length": [
+        "21"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Internal Server Error"
+    }
+  },
+  {
+    "name": "create-extra-field",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "55"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "secret_name": "s",
+        "name": "Extra",
+        "id": 9002,
+        "age": null
+      }
+    }
+  },
+  {
+    "name": "list-last",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "256"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "secret_name": "Pedro Parqueador",
+          "name": "Spider-Boy",
+          "id": 2,
+          "age": null
+        },
+        {
+          "secret_name": "Dive Wilson",
+          "name": "Dead Pond",
+          "id": 9000,
+          "age": 30
+        },
+        {
+          "secret_name": "secret",
+          "name": "x",
+          "id": 9001,
+          "age": "old"
+        },
+        {
+          "secret_name": "s",
+          "name": "Extra",
+          "id": 9002,
+          "age": null
+        }
+      ]
+    }
+  }
+]

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/compat/golden"
+
 	fastapi "github.com/shibuiwilliam/fastapi-go"
 	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
@@ -57,4 +59,11 @@ func TestTutorial003(t *testing.T) {
 
 	// "somebigcontent" is 16 bytes with the quotes: under minimum_size=1000, it is not compressed.
 	c.Get("/").AssertStatus(http.StatusOK).AssertJSON(`"somebigcontent"`)
+}
+
+// TestGolden replays compat/cases/advanced-middleware/* against the real FastAPI's
+// answers. A gzip body is compared decompressed (the compressors differ).
+func TestGolden(t *testing.T) {
+	t.Parallel()
+	golden.RunPage(t, "../../compat", "advanced-middleware", tutorials, nil)
 }

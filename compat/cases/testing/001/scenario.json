@@ -1,0 +1,10 @@
+{
+  "source": "app_testing/tutorial001",
+  "description": "the app of the testing tutorial",
+  "requests": [
+    {"name": "root", "method": "GET", "path": "/"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

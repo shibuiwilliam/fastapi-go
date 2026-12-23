@@ -1,0 +1,411 @@
+[
+  {
+    "name": "simple",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "preflight",
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-headers": [
+        "X-Example"
+      ],
+      "access-control-allow-methods": [
+        "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, QUERY"
+      ],
+      "access-control-allow-origin": [
+        "https://localhost.tiangolo.com"
+      ],
+      "access-control-max-age": [
+        "600"
+      ],
+      "content-length": [
+        "2"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ],
+      "vary": [
+        "Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "OK"
+    }
+  },
+  {
+    "name": "with-origin",
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-origin": [
+        "https://localhost.tiangolo.com"
+      ],
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "http-origin",
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-origin": [
+        "http://localhost"
+      ],
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "port-origin",
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-origin": [
+        "http://localhost:8080"
+      ],
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "not-allowed-origin",
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "preflight-not-allowed-origin",
+    "status": 400,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-methods": [
+        "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, QUERY"
+      ],
+      "access-control-max-age": [
+        "600"
+      ],
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ],
+      "vary": [
+        "Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "Disallowed CORS origin"
+    }
+  },
+  {
+    "name": "preflight-any-method",
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-headers": [
+        "X-A, X-B"
+      ],
+      "access-control-allow-methods": [
+        "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, QUERY"
+      ],
+      "access-control-allow-origin": [
+        "https://localhost.tiangolo.com"
+      ],
+      "access-control-max-age": [
+        "600"
+      ],
+      "content-length": [
+        "2"
+      ],
+      "content-type": [
+        "text/plain; charset=utf-8"
+      ],
+      "vary": [
+        "Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network"
+      ]
+    },
+    "body": {
+      "type": "text",
+      "value": "OK"
+    }
+  },
+  {
+    "name": "preflight-no-request-method",
+    "status": 405,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-origin": [
+        "https://localhost.tiangolo.com"
+      ],
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "options-no-origin",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "post-with-origin",
+    "status": 405,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-origin": [
+        "https://localhost.tiangolo.com"
+      ],
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "cookie-sends-vary",
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-origin": [
+        "https://localhost.tiangolo.com"
+      ],
+      "content-length": [
+        "25"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Hello World"
+      }
+    }
+  },
+  {
+    "name": "not-found-with-origin",
+    "status": 404,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-origin": [
+        "https://localhost.tiangolo.com"
+      ],
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  },
+  {
+    "name": "openapi-with-origin",
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": [
+        "true"
+      ],
+      "access-control-allow-origin": [
+        "https://localhost.tiangolo.com"
+      ],
+      "content-length": [
+        "234"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "vary": [
+        "Origin"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "FastAPI",
+          "version": "0.1.0"
+        },
+        "paths": {
+          "/": {
+            "get": {
+              "summary": "Main",
+              "operationId": "main__get",
+              "responses": {
+                "200": {
+                  "description": "Successful Response",
+                  "content": {
+                    "application/json": {
+                      "schema": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+]

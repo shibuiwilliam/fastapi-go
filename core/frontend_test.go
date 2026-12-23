@@ -140,7 +140,7 @@ func TestFrontendFallbacks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			a := New()
-			a.Frontend("/", FrontendDir(feDir(t, tc.files)), WithFallback(tc.fallback), CheckFrontendDir(false))
+			a.Frontend("/", FrontendDir(feDir(t, tc.files)), WithFrontendFallback(tc.fallback), WithFrontendCheckDir(false))
 			for _, c := range []struct {
 				name string
 				hdr  []string
@@ -160,7 +160,7 @@ func strconvItoa(n int) string { return itoa(n) }
 func TestFrontendIndexFallbackNeedsAnAcceptableNavigation(t *testing.T) {
 	t.Parallel()
 	a := New()
-	a.Frontend("/", FrontendDir(feDir(t, feFiles{"index.html": "INDEX"})), WithFallback(FallbackIndexHTML))
+	a.Frontend("/", FrontendDir(feDir(t, feFiles{"index.html": "INDEX"})), WithFrontendFallback(FallbackIndexHTML))
 	for accept, want := range map[string]int{
 		"text/html":                            200,
 		"application/xhtml+xml":                200,
@@ -235,7 +235,7 @@ func TestFrontendOtherMethods(t *testing.T) {
 func TestFrontendIsLowPriority(t *testing.T) {
 	t.Parallel()
 	a := New()
-	a.Frontend("/", FrontendDir(feDir(t, feFiles{"index.html": "INDEX", "api/items": "a file", "slash/index.html": "S"})), WithFallback(FallbackIndexHTML))
+	a.Frontend("/", FrontendDir(feDir(t, feFiles{"index.html": "INDEX", "api/items": "a file", "slash/index.html": "S"})), WithFrontendFallback(FallbackIndexHTML))
 	Get(a, "/api/items", func(context.Context, struct{}) (map[string]string, error) {
 		return map[string]string{"from": "api"}, nil
 	}, Name("items"))
@@ -299,7 +299,7 @@ func TestFrontendOfARouterAndIncludes(t *testing.T) {
 	t.Parallel()
 	a := New()
 	r := NewRouter(Prefix("/ui"))
-	r.Frontend("/", FrontendDir(feDir(t, feSite)), WithFallback(FallbackIndexHTML))
+	r.Frontend("/", FrontendDir(feDir(t, feSite)), WithFrontendFallback(FallbackIndexHTML))
 	r.Frontend("/legacy", FrontendDir(feDir(t, feFiles{"index.html": "LEGACY"})))
 	a.IncludeRouter(r, Prefix("/v1"))
 	feWant(t, feGet(a, "/v1/ui/"), 200, "<h1>index</h1>")
@@ -479,7 +479,7 @@ func TestFrontendRegistrationErrors(t *testing.T) {
 		{"relative path", func() { New().Frontend("app", good) }, "must start with '/'"},
 		{"no source", func() { New().Frontend("/", FrontendSource{}) }, "FrontendDir or FrontendFS"},
 		{"two sources", func() { New().Frontend("/", FrontendSource{dir: "x", fsys: fstest.MapFS{}}) }, "FrontendDir or FrontendFS"},
-		{"bad fallback", func() { New().Frontend("/", good, WithFallback(99)) }, "invalid fallback"},
+		{"bad fallback", func() { New().Frontend("/", good, WithFrontendFallback(99)) }, "invalid fallback"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -505,12 +505,12 @@ func TestFrontendBuildErrors(t *testing.T) {
 		{"missing directory", func(a *App) { a.Frontend("/", FrontendDir(missing)) }, "Frontend directory"},
 		{"a file", func(a *App) { a.Frontend("/", FrontendDir(filepath.Join(feDir(t, feSite), "index.html"))) }, "Frontend directory"},
 		{"missing index.html", func(a *App) {
-			a.Frontend("/", FrontendDir(feDir(t, feFiles{"a.txt": "a"})), WithFallback(FallbackIndexHTML))
+			a.Frontend("/", FrontendDir(feDir(t, feFiles{"a.txt": "a"})), WithFrontendFallback(FallbackIndexHTML))
 		}, `Frontend fallback file "index.html" does not exist`},
 		{"missing 404.html", func(a *App) {
-			a.Frontend("/", FrontendDir(feDir(t, feFiles{"index.html": "a"})), WithFallback(Fallback404HTML))
+			a.Frontend("/", FrontendDir(feDir(t, feFiles{"index.html": "a"})), WithFrontendFallback(Fallback404HTML))
 		}, `Frontend fallback file "404.html" does not exist`},
-		{"explicit check", func(a *App) { a.Frontend("/", FrontendDir(missing), CheckFrontendDir(true)) }, "Frontend directory"},
+		{"explicit check", func(a *App) { a.Frontend("/", FrontendDir(missing), WithFrontendCheckDir(true)) }, "Frontend directory"},
 		{"path parameter", func(a *App) { a.Frontend("/{x}", FrontendDir(feDir(t, feSite))) }, "cannot have path parameters"},
 		{"fs without root", func(a *App) { a.Frontend("/", FrontendFS(fstest.MapFS{})) }, ""},
 	} {
@@ -543,10 +543,10 @@ func TestFrontendCheckDirOffAndDevelopment(t *testing.T) {
 		opts []FrontendOption
 		ok   bool
 	}{
-		{"off", "", []FrontendOption{CheckFrontendDir(false)}, true},
+		{"off", "", []FrontendOption{WithFrontendCheckDir(false)}, true},
 		{"auto, production", "", nil, false},
 		{"auto, development", "development", nil, true},
-		{"explicit on, development", "development", []FrontendOption{CheckFrontendDir(true)}, false},
+		{"explicit on, development", "development", []FrontendOption{WithFrontendCheckDir(true)}, false},
 		{"auto, other env", "staging", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -674,7 +674,7 @@ func TestFrontendFallbackFileThatVanishedIsAServerError(t *testing.T) {
 	t.Parallel()
 	dir := feDir(t, feFiles{"404.html": "P"})
 	a := New()
-	a.Frontend("/", FrontendDir(dir), WithFallback(Fallback404HTML))
+	a.Frontend("/", FrontendDir(dir), WithFrontendFallback(Fallback404HTML))
 	if err := os.Remove(filepath.Join(dir, "404.html")); err != nil {
 		t.Fatal(err)
 	}
@@ -685,5 +685,46 @@ func TestFrontendFallbackFileThatVanishedIsAServerError(t *testing.T) {
 	var he *exceptions.HTTPException
 	if errors.As(c.errs[0], &he) {
 		t.Fatalf("an HTTPException: %v", he)
+	}
+}
+
+// FrontendDir refuses a symbolic link that leads out of the directory; FrontendFS(os.DirFS)
+// trusts the file system it is given and follows it (documented on FrontendFS).
+func TestFrontendSymlinkOutsideDirVersusDirFS(t *testing.T) {
+	t.Parallel()
+	parent := feDir(t, feFiles{"secret.txt": "SECRET", "dist/index.html": "INDEX"})
+	dist := filepath.Join(parent, "dist")
+	if err := os.Symlink(filepath.Join(parent, "secret.txt"), filepath.Join(dist, "link.txt")); err != nil {
+		t.Skip("symlinks: ", err)
+	}
+	a := New()
+	a.Frontend("/dir", FrontendDir(dist))
+	a.Frontend("/fs", FrontendFS(os.DirFS(dist)))
+	feWant(t, feGet(a, "/dir/link.txt"), 404, feNotFound)
+	feWant(t, feGet(a, "/fs/link.txt"), 200, "SECRET")
+	feWant(t, feGet(a, "/dir/index.html"), 200, "INDEX")
+}
+
+// BenchmarkFrontendAsset serves one file of a build: FrontendDir opens the directory (an
+// os.Root) for every Stat and Open, FrontendFS(os.DirFS) does not.
+func BenchmarkFrontendAsset(b *testing.B) {
+	dist := feDir(b, feSite)
+	for name, src := range map[string]FrontendSource{"dir": FrontendDir(dist), "dirfs": FrontendFS(os.DirFS(dist))} {
+		b.Run(name, func(b *testing.B) {
+			a := New()
+			a.Frontend("/", src)
+			if err := a.Build(); err != nil {
+				b.Fatal(err)
+			}
+			req := httptest.NewRequest("GET", "/assets/app.js", nil)
+			b.ReportAllocs()
+			for b.Loop() {
+				rec := httptest.NewRecorder()
+				a.ServeHTTP(rec, req)
+				if rec.Code != 200 {
+					b.Fatalf("status %d", rec.Code)
+				}
+			}
+		})
 	}
 }

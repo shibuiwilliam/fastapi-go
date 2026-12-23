@@ -39,7 +39,7 @@
     - 条件付き GET（304）。
     - パストラバーサルを防ぐ。シンボリックリンクの扱いを選べる。
   - DoD: Starlette の staticfiles テスト相当と static-files の互換テストが通る。
-- [ ] **P7-08** `app.Frontend()`（SPA 配信） — deps: P7-07 — agent: `impl`
+- [x] **P7-08** `app.Frontend()`（SPA 配信） — deps: P7-07 — agent: `impl`（2026-12-24 完了。レビュー済み（承認）。Frontend。9 ケースの golden が一致。D-089）
   - 内容: fallback（`404.html` / `index.html` / `auto` / なし）、Accept による判定、優先度の低いルート、ルータの依存の実行。
   - DoD: tutorial/frontend が一致する。
 - [x] **P7-09** templating — deps: P2-02 — agent: `impl`（2026-12-23 完了。url_for は $ か request を明示。e2e テストはルーティング完成後（P7-12）。fastapitest が DebugReceiver を実装する（P2-13））
@@ -54,6 +54,9 @@
 - [x] **P7-11** settings パッケージ — deps: P1-03 — agent: `impl`（2026-12-23 完了。Secret 含有型の入力を伏せる。制約検証は P1-05 で schema に置き換え予定（TODO）。.env は Starlette 方言）
   - 内容: `settings.Load[T]()`。環境変数と `.env` から読み込み、prefix を付けられる。検証は schema を使う。Starlette の Config の `.env` 規則に合わせる。
   - DoD: advanced/settings 相当が通る。
-- [ ] **P7-12** チュートリアル互換テスト（バッチ 3） — deps: P7-01〜P7-11 — agent: `test`
+- [x] **P7-12** チュートリアル互換テスト（バッチ 3） — deps: P7-01〜P7-11 — agent: `test`（2026-12-24 完了。14 ページ・35 ケース・428 リクエストが一致。バグ（StaticFiles の 404・405）は P7-13）
   - 内容: cors、static-files、templates、behind-a-proxy、using-request-directly、wsgi（http.Handler のマウントで代替）、how-to/custom-request-and-route（ルートクラスによる拡張の代替手段を設計して記録する）、how-to/general。
   - DoD: golden が一致し、代替した箇所を compat.md に記録している。
+- [ ] **P7-13** マウントした StaticFiles の 404・405 を app の例外ハンドラに渡す — deps: P7-07, P7-12 — agent: `impl`
+  - 内容: P7-12 で見つかったバグ。`App.Mount("/static", staticfiles.New(...))` した `staticfiles.Handler` が 404 と 405 を text/plain で自分で返す。FastAPI（Starlette の `StaticFiles`）は `HTTPException` を投げ、app の例外ハンドラが `{"detail":"Not Found"}`（JSON）と 405 の `Allow: GET, HEAD` を書く。マウントされたハンドラから app の例外処理に `HTTPException` を渡す仕組み（例: `fastapi.RaiseHTTP(w, r, status, ...)` が `conninfo` の App のハンドラを使う。`staticfiles` は root `fastapi` だけを import する）を設計して実装し、`compat/cases/static-files/001`・`templates/001`・`templates/002` の skip（404・405 の 13 リクエスト）を外して golden が一致すること。`GET /static//sample.txt`（`//` を含むパス）は厳格なルールを保つ意図的な差として scenario に理由つきで残す。
+  - DoD: skip が外れ golden が一致する。

@@ -1,0 +1,21 @@
+{
+  "source": "sub_applications/tutorial001",
+  "description": "a sub application mounted at /subapi",
+  "requests": [
+    {"name": "app", "method": "GET", "path": "/app"},
+    {"name": "sub", "method": "GET", "path": "/subapi/sub"},
+    {"name": "main-openapi", "method": "GET", "path": "/openapi.json"},
+    {"name": "sub-openapi", "method": "GET", "path": "/subapi/openapi.json"},
+    {"name": "sub-docs", "method": "GET", "path": "/subapi/docs"},
+    {"name": "main-docs", "method": "GET", "path": "/docs"},
+    {"name": "sub-redoc", "method": "GET", "path": "/subapi/redoc"},
+    {"name": "sub-not-found", "method": "GET", "path": "/subapi/nope"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "sub-slash", "method": "GET", "path": "/subapi/sub/"},
+    {"name": "mount-redirect", "method": "GET", "path": "/subapi"},
+    {"name": "mount-slash", "method": "GET", "path": "/subapi/"},
+    {"name": "sub-method-not-allowed", "method": "POST", "path": "/subapi/sub"},
+    {"name": "sub-oauth2-redirect", "method": "GET", "path": "/subapi/docs/oauth2-redirect"},
+    {"name": "main-sub-path", "method": "GET", "path": "/sub"}
+  ]
+}

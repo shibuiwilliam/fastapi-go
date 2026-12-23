@@ -1,0 +1,12 @@
+{
+  "source": "settings/app02/main",
+  "description": "get_settings with lru_cache as a dependency",
+  "env": {"ADMIN_EMAIL": "admin@example.com", "APP_NAME": "ChimichangApp", "ITEMS_PER_USER": "7"},
+  "requests": [
+    {"name": "info", "method": "GET", "path": "/info"},
+    {"name": "info-trailing-slash", "method": "GET", "path": "/info/"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/info"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

@@ -28,7 +28,7 @@ core SwaggerUIHTML SwaggerUIConfig SwaggerUIDefaultParameters ReDocHTML ReDocCon
 core SeparateInputOutputSchemas RedirectSlashes Lifespan Webhooks BackgroundWorkers
 core MaxBodySize MaxFormFields MaxFormFiles MaxFormPartSize SafeLimits
 # A static frontend build, served by (*App).Frontend and (*APIRouter).Frontend as low-priority routes.
-core FrontendSource FrontendDir FrontendFS FrontendFallback FrontendOption WithFallback CheckFrontendDir
+core FrontendSource FrontendDir FrontendFS FrontendFallback FrontendOption WithFrontendFallback WithFrontendCheckDir
 core Prefix Tags Dependencies Responses ResponseSpec Deprecated Callbacks IncludeInSchema
 core GenerateUniqueID Name Summary OperationID ParallelDependencies StrictContentType Status
 core ResponseClass ResponseDescription ResponseModel ResponseModelInclude ResponseModelExclude

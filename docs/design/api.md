@@ -100,7 +100,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 | マウント・URL 生成 | `(*App).Mount / Host / URLPathFor`、`(*APIRouter).Mount / Host`、`URLPath`、`NoMatchFoundError`、`PathParamError`、`(*Request).RootPath`、`(*WebSocket).RootPath` | `core/mount.go`（Mount / Host）、`core/url_path.go`（`URLPathFor`）、`core/datastructures/url_path.go`（`URLPath`、`NoMatchFoundError` と `PathParamError` は `internal/routing` の型の別名）、`core/request.go`、`core/websocket.go` |
 | ルータ | `APIRouter`、`NewRouter`、`Registrar`、`(*APIRouter).IncludeRouter / Mount / AddRoute` | `core/router.go`（`APIRouter`、`NewRouter`、`Registrar`、`AddRoute`）、`core/include.go`（`IncludeRouter`）、`core/mount.go`（`Mount`） |
 | ルート登録 | `Get`、`Post`、`Put`、`Patch`、`Delete`、`Head`、`Options`、`Trace`、`APIRoute`、`WebSocketRoute` | `core/routes.go` |
-| フロントエンド配信（P7-08） | `(*App).Frontend`、`(*APIRouter).Frontend`、`FrontendSource`、`FrontendDir`、`FrontendFS`、`FrontendFallback`（`FallbackAuto` / `FallbackIndexHTML` / `Fallback404HTML` / `FallbackNone`）、`FrontendOption`、`WithFallback`、`CheckFrontendDir` | `core/frontend.go`（パスの規則は `internal/fspath`） |
+| フロントエンド配信（P7-08） | `(*App).Frontend`、`(*APIRouter).Frontend`、`FrontendSource`、`FrontendDir`、`FrontendFS`、`FrontendFallback`（`FallbackAuto` / `FallbackIndexHTML` / `Fallback404HTML` / `FallbackNone`）、`FrontendOption`、`WithFrontendFallback`、`WithFrontendCheckDir` | `core/frontend.go`（パスの規則は `internal/fspath`） |
 | DI | `Provide`、`ProvideWithCleanup`、`ProvideValue`、`ProvideSecurity`、`Override`、`OverrideWithCleanup`、`OverrideValue`、`ClearOverride`、`Dep`、`Security`、`Dependency`、`DepOption`、`UseCache`、`DepScope`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`、`Scope`（`ScopeFunction` / `ScopeRequest` / `ScopeLifespan`）、`Cleanup`、`ResolveHook`、`CleanupHook`、`SecurityScheme[T]`、`SecuritySchemeObject`、`SecurityScopes` | `core/di.go`（`Provide` 系、`Override` 系、`SecurityScheme[T]`、`SecuritySchemeObject`）、`core/di/di.go`（それ以外の宣言型と関数） |
 | オプション | `AppOption`、`RouterOption`、`RouteOption`、`IncludeOption`、`Option`、`GroupOption`、`DocOption` と各オプション関数（§8）、`ResponseSpec`、`RouteContext` | `core/options.go` |
 | リクエスト | `Request`、`NewRequest`、`HTTPConnection`、`State`、`Address`、`Headers`、`QueryParams`、`KeyValue`、`URL`、`URLReplace`、`FormData`、`FormItem`、`UploadFile`、`UploadFileOption`（`UploadSpoolMax` / `UploadSpoolDir`）、`ErrClientDisconnect`、`ErrStreamConsumed`、`ErrMultipartNotImplemented`（非推奨。もう返さない） | `core/request.go`（`Request`、`NewRequest`、`HTTPConnection`、`ErrStreamConsumed`、`ErrMultipartNotImplemented`）、`core/datastructures/datastructures.go`（`State`、`Address`、`Headers`、`QueryParams`、`KeyValue`、`FormData`、`FormItem`）、`core/datastructures/url.go`（`URL`、`URLReplace`）、`core/datastructures/uploadfile.go`（`UploadFile`、`UploadFileOption`、`UploadSpoolMax`、`UploadSpoolDir`）、`core/responses/response_stream.go`（`ErrClientDisconnect`） |
@@ -1082,19 +1082,19 @@ func WithWebSocketConfig(r *http.Request, cfg WebSocketConfig) *http.Request // 
 
 ```go
 app.Frontend("/", fastapi.FrontendDir("dist"))                                            // FastAPI: app.frontend("/", directory="dist")
-router.Frontend("/", fastapi.FrontendFS(build), fastapi.WithFallback(fastapi.FallbackIndexHTML)) // router.frontend(..., fallback="index.html")
+router.Frontend("/", fastapi.FrontendFS(build), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML)) // router.frontend(..., fallback="index.html")
 func FrontendDir(dir string) FrontendSource; func FrontendFS(fsys fs.FS) FrontendSource
-func WithFallback(f FrontendFallback) FrontendOption        // FallbackAuto（既定）/ FallbackIndexHTML / Fallback404HTML / FallbackNone
-func CheckFrontendDir(on bool) FrontendOption               // check_dir。無指定は "auto"（FASTAPI_ENV=development なら検査を飛ばし、無ければ警告）
+func WithFrontendFallback(f FrontendFallback) FrontendOption        // FallbackAuto（既定）/ FallbackIndexHTML / Fallback404HTML / FallbackNone
+func WithFrontendCheckDir(on bool) FrontendOption               // check_dir。無指定は "auto"（FASTAPI_ENV=development なら検査を飛ばし、無ければ警告）
 ```
 
 静的なフロントエンドのビルド（SPA）を**優先度の低いルート**として配信する。ルータは、登録順に通常のルート（とマウント）を試し、パスだけが合って別のメソッドなら 405、続いて `redirect_slashes` を試し、**それでも無いときに初めて**フロントエンドを見る（最後が 404）。API ルート・マウント・docs が常に勝ち、登録の順は関係ない。複数のフロントエンドが合えば、パスが最も長いもの（同じなら先に登録したもの）。WebSocket のハンドシェイクと OpenAPI には関係しない。
 
-- **配信**: GET と HEAD。ファイルは `StaticFiles` と同じ（`Content-Type`・`ETag`・`Last-Modified`・Range・304）。ディレクトリは `index.html`（ディレクトリ URL に `/` が無ければ 307 でスラッシュ付きへ。クエリは保つ）。他のメソッドは、ビルドにそのファイルがあれば 405（`Allow` なし）、無ければ 404（どちらも `HTTPException` なので `ExceptionHandler` が答える）。ファイル名は `staticfiles` と同じ規則で厳しく検査する（`..`・`//`・NUL・`\`・不正な UTF-8 は「無い」扱い）。シンボリックリンクはディレクトリの外へ出るものを辿らない。`FrontendDir` はリクエストごとに開き直す（新しいビルドがすぐ見える）。
+- **配信**: GET と HEAD。ファイルは `StaticFiles` と同じ（`Content-Type`・`ETag`・`Last-Modified`・Range・304）。ディレクトリは `index.html`（ディレクトリ URL に `/` が無ければ 307 でスラッシュ付きへ。クエリは保つ）。他のメソッドは、ビルドにそのファイルがあれば 405（`Allow` なし）、無ければ 404（どちらも `HTTPException` なので `ExceptionHandler` が答える）。ファイル名は `staticfiles` と同じ規則で厳しく検査する（`..`・`//`・NUL・`\`・不正な UTF-8 は「無い」扱い）。`FrontendDir` はシンボリックリンクがディレクトリの外へ出るものを辿らない（`os.OpenRoot`）。**`FrontendFS(os.DirFS(dir))` はシンボリックリンクを辿る**（`fs.FS` は渡されたとおりに信頼する。`staticfiles.FollowSymlinks` と同じ注意で、信頼できない内容のディレクトリには使わない）。`FrontendDir` はリクエストごとに開き直す（新しいビルドがすぐ見える）。
 - **fallback**: ビルドに無いパスの答え。`Auto` は `404.html` があればそれを 404 で、無ければ index.html（ナビゲーションのときだけ）、それも無ければ通常の 404。`IndexHTML` はナビゲーションに index.html を **200** で（それ以外は 404）、`404HTML` は 404.html を 404 で、`None` は通常の 404（`{"detail":"Not Found"}`）。ナビゲーションは `Accept` に `text/html` か `application/xhtml+xml` が q≠0 であること（`*/*` と `text/*` は含まない）。fallback のファイルも条件付きリクエストには 304。
 - **依存**: app、router、include の `Dependencies` が GET と HEAD で走る（検証エラーは 422、依存のエラーはそのまま）。依存の `*Response` のヘッダーは応答に足され、`*BackgroundTasks` は応答の後に走る。他のメソッドでは走らない。**差**: function スコープの cleanup は応答を書く前に走る（FastAPI は応答を送った後）。
-- **登録時の検査**: パスが空・`/` で始まらない・ソースが不正・fallback が不正は panic。ディレクトリが無い、明示した fallback のファイル（`index.html` / `404.html`）が無い、パスに `{}` がある、は Build のエラー（`CheckFrontendDir(false)` と、`FASTAPI_ENV=development` の既定ではディレクトリの検査をしない。その場合に無いままリクエストが来れば 500）。
-- **公開名**: FastAPI の `fallback=` / `check_dir=` / `directory=` は、`WithFallback` / `CheckFrontendDir` / `FrontendDir`・`FrontendFS`（`core` は `staticfiles` を import できないので、配信は `core` に実装し、パスの規則だけ `internal/fspath` を `staticfiles` と共有する）。
+- **登録時の検査**: パスが空・`/` で始まらない・ソースが不正・fallback が不正は panic。ディレクトリが無い、明示した fallback のファイル（`index.html` / `404.html`）が無い、パスに `{}` がある、は Build のエラー（`WithFrontendCheckDir(false)` と、`FASTAPI_ENV=development` の既定ではディレクトリの検査をしない。その場合に無いままリクエストが来れば 500）。
+- **公開名**: FastAPI の `fallback=` / `check_dir=` / `directory=` は、`WithFrontendFallback` / `WithFrontendCheckDir` / `FrontendDir`・`FrontendFS`（`core` は `staticfiles` を import できないので、配信は `core` に実装し、パスの規則だけ `internal/fspath` を `staticfiles` と共有する）。
 
 ---
 

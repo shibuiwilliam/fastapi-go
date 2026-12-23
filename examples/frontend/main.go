@@ -28,14 +28,14 @@ func tutorial001(dist string) *fastapi.App {
 // tutorial002: fallback="index.html", for client-side routing.
 func tutorial002(dist string) *fastapi.App {
 	app := fastapi.New()
-	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFallback(fastapi.FallbackIndexHTML))
+	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML))
 	return app
 }
 
 // tutorial003: fallback="404.html".
 func tutorial003(dist string) *fastapi.App {
 	app := fastapi.New()
-	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFallback(fastapi.Fallback404HTML))
+	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFrontendFallback(fastapi.Fallback404HTML))
 	return app
 }
 
@@ -44,7 +44,7 @@ func tutorial004(dist string) *fastapi.App {
 	app := fastapi.New()
 	router := fastapi.NewRouter()
 
-	router.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFallback(fastapi.FallbackIndexHTML))
+	router.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML))
 	app.IncludeRouter(router, fastapi.Prefix("/app"))
 	return app
 }
@@ -52,14 +52,14 @@ func tutorial004(dist string) *fastapi.App {
 // tutorial005: fallback=None.
 func tutorial005(dist string) *fastapi.App {
 	app := fastapi.New()
-	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFallback(fastapi.FallbackNone))
+	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFrontendFallback(fastapi.FallbackNone))
 	return app
 }
 
 // tutorial006: check_dir=False, for a build that is made after the app was created.
 func tutorial006(dist string) *fastapi.App {
 	app := fastapi.New()
-	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.CheckFrontendDir(false))
+	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFrontendCheckDir(false))
 	return app
 }
 

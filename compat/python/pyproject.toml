@@ -10,6 +10,12 @@ dependencies = [
     "httpx2==2.16.2",
     "python-multipart",
     "email-validator",
+    "jinja2",
+    "a2wsgi",
+    "flask",
+    "pydantic-settings",
+    "sqlmodel",
+    "uvicorn",
     "pwdlib[argon2]>=0.2.1",
     "pyjwt>=2.9.0",
 ]

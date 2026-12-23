@@ -1,0 +1,19 @@
+{
+  "source": "advanced_middleware/tutorial002",
+  "description": "TrustedHostMiddleware allowed_hosts=[example.com, *.example.com]",
+  "openapi_path": "http://example.com/openapi.json",
+  "requests": [
+    {"name": "example", "method": "GET", "path": "http://example.com/"},
+    {"name": "subdomain", "method": "GET", "path": "http://subdomain.example.com/"},
+    {"name": "deep-subdomain", "method": "GET", "path": "http://a.b.example.com/"},
+    {"name": "invalid", "method": "GET", "path": "http://invalidhost/"},
+    {"name": "only-wildcard-suffix", "method": "GET", "path": "http://example.com.evil.com/"},
+    {"name": "port-ignored", "method": "GET", "path": "http://example.com:8080/"},
+    {"name": "case-insensitive", "method": "GET", "path": "http://EXAMPLE.com/"},
+    {"name": "host-header", "method": "GET", "path": "/", "headers": {"Host": "example.com"}},
+    {"name": "bad-host-header", "method": "GET", "path": "/", "headers": {"Host": "nope.example.org"}},
+    {"name": "no-www", "method": "GET", "path": "http://xexample.com/"},
+    {"name": "invalid-not-found", "method": "GET", "path": "http://invalidhost/nope"},
+    {"name": "openapi-invalid", "method": "GET", "path": "http://invalidhost/openapi.json"}
+  ]
+}

@@ -88,6 +88,13 @@ func FrontendDir(dir string) FrontendSource { return FrontendSource{dir: dir} }
 // FrontendFS serves the build in fsys, for example an embed.FS narrowed with fs.Sub
 // to the directory of the build. Files without a modification time (an embed.FS)
 // get the time the frontend was registered.
+//
+// SECURITY: unlike FrontendDir, which opens the directory with os.OpenRoot and refuses
+// a symbolic link that leads out of it, an fs.FS is trusted as given.
+// FrontendFS(os.DirFS(dir)) follows every symbolic link, so a link in dir exposes whatever
+// it points to ("link -> /etc"). The same caution as staticfiles.FollowSymlinks applies: do
+// not serve a directory that holds content you do not trust through os.DirFS. Prefer
+// FrontendDir, or an embed.FS.
 func FrontendFS(fsys fs.FS) FrontendSource { return FrontendSource{fsys: fsys} }
 
 func (s FrontendSource) valid() bool { return s.dir != "" || s.fsys != nil }
@@ -104,20 +111,20 @@ type frontendOption func(c *frontendConfig)
 
 func (o frontendOption) applyFrontend(c *frontendConfig) { o(c) }
 
-// WithFallback sets what the frontend answers for a path that is not a file of the
+// WithFrontendFallback sets what the frontend answers for a path that is not a file of the
 // build (FastAPI: fallback=; the default is FallbackAuto).
-func WithFallback(f FrontendFallback) FrontendOption {
+func WithFrontendFallback(f FrontendFallback) FrontendOption {
 	return frontendOption(func(c *frontendConfig) { c.fallback = f })
 }
 
-// CheckFrontendDir sets whether Build checks that the build exists (FastAPI:
+// WithFrontendCheckDir sets whether Build checks that the build exists (FastAPI:
 // check_dir=): the directory must exist and an explicit fallback (FallbackIndexHTML,
 // Fallback404HTML) must be a file of it. Without this option FastAPI's "auto" applies:
 // the check is skipped, with a warning when the directory is missing, if the
 // environment variable FASTAPI_ENV is "development" (the frontend is built by another
 // process while the server runs), and made otherwise. A directory that is not there when a
 // request needs it is a server error either way.
-func CheckFrontendDir(on bool) FrontendOption {
+func WithFrontendCheckDir(on bool) FrontendOption {
 	return frontendOption(func(c *frontendConfig) { c.check, c.setCk = on, true })
 }
 
@@ -140,7 +147,7 @@ func (r *APIRouter) Frontend(path string, src FrontendSource, opts ...FrontendOp
 // that is a file of the build is served as StaticFiles serves it (Content-Type,
 // ETag, Last-Modified, Range, 304); a directory is served as its index.html, with a
 // 307 to the URL with a trailing "/" when the request had none. What is not a file
-// is answered as the fallback says (WithFallback; the default FallbackAuto): the
+// is answered as the fallback says (WithFrontendFallback; the default FallbackAuto): the
 // 404.html of the build with status 404, or index.html with status 200 for a
 // navigation request (an Accept with text/html or application/xhtml+xml, quality
 // not 0), or the 404 of the app ({"detail":"Not Found"}). Any other method is 405
@@ -158,7 +165,7 @@ func (r *APIRouter) Frontend(path string, src FrontendSource, opts ...FrontendOp
 // Misuse that is visible locally panics: a path that is empty or does not start with
 // "/", a source made by neither FrontendDir nor FrontendFS, an invalid fallback.
 // The rest (a path with a parameter, a directory that is missing, unless the check
-// is off, see CheckFrontendDir) is reported by Build.
+// is off, see WithFrontendCheckDir) is reported by Build.
 func (a *App) Frontend(path string, src FrontendSource, opts ...FrontendOption) {
 	a.router.Frontend(path, src, opts...)
 }

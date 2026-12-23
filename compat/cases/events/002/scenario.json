@@ -1,0 +1,11 @@
+{
+  "source": "events/tutorial002",
+  "description": "on_event('shutdown') writes log.txt",
+  "cwd_tmp": true,
+  "requests": [
+    {"name": "items", "method": "GET", "path": "/items/"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/items/"},
+    {"name": "openapi", "method": "GET", "path": "/openapi.json"}
+  ]
+}

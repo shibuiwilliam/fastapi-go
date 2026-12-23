@@ -1,0 +1,15 @@
+{
+  "source": "advanced_middleware/tutorial001",
+  "description": "HTTPSRedirectMiddleware",
+  "openapi_path": "https://testserver/openapi.json",
+  "requests": [
+    {"name": "https", "method": "GET", "path": "https://testserver/"},
+    {"name": "http-redirect", "method": "GET", "path": "http://testserver/"},
+    {"name": "http-redirect-query", "method": "GET", "path": "http://testserver/?a=1&b=2"},
+    {"name": "http-port", "method": "GET", "path": "http://testserver:8000/"},
+    {"name": "https-other-path", "method": "GET", "path": "https://testserver/nope"},
+    {"name": "http-other-path", "method": "GET", "path": "http://testserver/nope?x=1"},
+    {"name": "http-post", "method": "POST", "path": "http://testserver/"},
+    {"name": "http-openapi", "method": "GET", "path": "http://testserver/openapi.json"}
+  ]
+}

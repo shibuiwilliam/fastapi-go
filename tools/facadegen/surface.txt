@@ -44,7 +44,6 @@ func BackgroundWorkers(n int) AppOption
 func BodyExamples(examples *openapi.Map[*openapi.Example]) RouteOption
 type CallNext func(ctx context.Context, r *Request) (*responses.StreamingResponse, error)
 func Callbacks(routers ...*APIRouter) Option
-func CheckFrontendDir(on bool) FrontendOption
 func ClearOverride[T any](app *App)
 func Contact(c openapi.Contact) AppOption
 func Debug(debug bool) AppOption
@@ -294,7 +293,8 @@ func WebSocketRoute[In any](r Registrar, path string, h func(ctx context.Context
 type WebSocketState int
 method (WebSocketState) String() string
 func Webhooks(r *APIRouter) AppOption
-func WithFallback(f FrontendFallback) FrontendOption
+func WithFrontendCheckDir(on bool) FrontendOption
+func WithFrontendFallback(f FrontendFallback) FrontendOption
 func WithWebSocketConfig(r *http.Request, cfg WebSocketConfig) *http.Request
 
 package core/datastructures
