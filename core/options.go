@@ -339,7 +339,8 @@ func Summary(s string) DocOption {
 
 // Description sets the OpenAPI info description (on New) or the operation
 // description (on a route). Go has no docstrings, so there is no implicit
-// operation description.
+// operation description. As in FastAPI, an operation description stops at the first
+// form feed ("\f") and is stripped.
 func Description(s string) DocOption {
 	return docOption(func(c *docConfig) { c.description = s })
 }
@@ -489,7 +490,10 @@ func ResponseDescription(s string) RouteOption {
 	return routeOption(func(c *routeConfig) { c.responseDescription = s })
 }
 
-// OpenAPIExtra is deep-merged into the OpenAPI operation (FastAPI: openapi_extra=).
+// OpenAPIExtra is deep-merged into the OpenAPI operation (FastAPI: openapi_extra=):
+// dicts are merged recursively, lists are concatenated and any other value replaces.
+// The keys of a Go map are taken in sorted order; give an *openapi.Map[any] as a value
+// to control the order of the keys in the document.
 func OpenAPIExtra(m map[string]any) RouteOption {
 	return routeOption(func(c *routeConfig) { c.openAPIExtra = m })
 }

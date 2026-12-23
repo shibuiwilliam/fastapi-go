@@ -1,23 +1,18 @@
 package main
 
 import (
-	"encoding/json"
-	"net/http/httptest"
-	"strings"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
 func put(t *testing.T, tutorial, target, body string) (int, map[string]any) {
 	t.Helper()
-	req := httptest.NewRequest("PUT", target, strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	tutorials[tutorial]().ServeHTTP(rec, req)
+	r := fastapitest.New(t, tutorials[tutorial]()).Put(target,
+		fastapitest.Body([]byte(body), "application/json"))
 	var got map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("%s: %v (%q)", target, err, rec.Body)
-	}
-	return rec.Code, got
+	r.JSON(&got)
+	return r.StatusCode, got
 }
 
 // test_tutorial/test_body_multiple_params of FastAPI.

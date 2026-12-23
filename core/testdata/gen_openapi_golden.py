@@ -1,0 +1,1095 @@
+#!/usr/bin/env python3
+"""Generate core/testdata/openapi_golden.json.gz: the OpenAPI document real FastAPI builds.
+
+Development only (outside the core dependency policy). Run from the repository root:
+
+    cd compat/python && PYTHONHASHSEED=0 uv run --frozen python -I ../../core/testdata/gen_openapi_golden.py ../../core/testdata/openapi_golden.json.gz
+
+Every case is a small FastAPI 0.168.4 app. The script records json.dumps(app.openapi()) with
+the separators and ensure_ascii of Starlette's JSONResponse (what GET /openapi.json answers),
+so a byte comparison also checks the order of every key. A case that has a root_path also
+records what GET /openapi.json answers with that root_path (the servers rule of
+FastAPI.setup).
+
+The Go test (openapi_golden_test.go) declares the same apps, by case name, with typed
+handlers and compares App.OpenAPIJSON with the recorded bytes. Every route of a case has one
+method only: FastAPI keeps the methods in a set, so the order of several methods is not
+defined.
+
+The output is gzip with modification time 0, so regenerating gives the same bytes.
+"""
+import gzip
+import io
+import json
+import sys
+import warnings
+from enum import Enum
+from collections.abc import AsyncIterable
+from typing import Annotated, Any, Literal
+
+sys.dont_write_bytecode = True
+
+from fastapi import (  # noqa: E402
+    APIRouter,
+    Body,
+    Cookie,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    Path,
+    Query,
+    Response,
+    UploadFile,
+)
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.sse import EventSourceResponse, ServerSentEvent  # noqa: E402
+from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
+from starlette.testclient import TestClient  # noqa: E402
+
+warnings.simplefilter("ignore")
+
+
+# ---- models -----------------------------------------------------------------
+
+
+class Item(BaseModel):
+    name: str
+    description: str | None = None
+    price: float
+    tax: float | None = None
+
+
+class User(BaseModel):
+    username: str
+    full_name: str | None = None
+
+
+class Message(BaseModel):
+    message: str
+
+
+class Image(BaseModel):
+    url: str
+    name: str
+
+
+class Offer(BaseModel):
+    name: str
+    description: str | None = None
+    price: float
+    items: list[Item]
+
+
+class FieldItem(BaseModel):
+    name: str
+    description: str | None = Field(default=None, title="The description of the item", max_length=300)
+    price: float = Field(gt=0, description="The price must be greater than zero")
+    tax: float | None = None
+
+
+class ItemD(BaseModel):
+    name: str
+    tax: float = 10.5
+    tags: list[str] = []
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    limit: int = Field(100, gt=0, le=100)
+    offset: int = Field(0, ge=0)
+    tags: list[str] = []
+
+
+class Documented(BaseModel):
+    """A documented model.
+
+    Only the first paragraph... \f this is cut"""
+
+    name: str
+
+
+class ModelName(str, Enum):
+    alexnet = "alexnet"
+    resnet = "resnet"
+    lenet = "lenet"
+
+
+class Choice(str, Enum):
+    a = "a"
+    b = "b"
+
+
+class Page(BaseModel):
+    items: list[Item]
+    total: int
+
+
+class QueryModel(BaseModel):
+    q: str | None = None
+    limit: int = Field(100, gt=0, le=100)
+    tags: list[str] = []
+
+
+class HeaderModel(BaseModel):
+    host: str
+    save_data: bool
+    if_modified_since: str | None = None
+    x_tag: list[str] = []
+
+
+class CookieModel(BaseModel):
+    session_id: str
+    fatebook_tracker: str | None = None
+    googall_tracker: str | None = None
+
+
+class FormModel(BaseModel):
+    username: str
+    password: str
+
+
+class Invoice(BaseModel):
+    id: str
+    title: str | None = None
+    customer: str
+    total: float
+
+
+class InvoiceEvent(BaseModel):
+    description: str
+    paid: bool
+
+
+class InvoiceEventReceived(BaseModel):
+    ok: bool
+
+
+class Subscription(BaseModel):
+    username: str
+    monthly_fee: float
+    start_date: str
+
+
+class Tree(BaseModel):
+    name: str
+    children: list["Tree"] = []
+
+
+# ---- the cases ------------------------------------------------------------------
+
+cases: dict[str, Any] = {}
+
+
+def case(fn):
+    cases[fn.__name__] = fn
+    return fn
+
+
+@case
+def basic():
+    app = FastAPI()
+
+    @app.get("/")
+    async def root():
+        return {"message": "Hello World"}
+
+    @app.post("/items/")
+    async def create_item(item: Item) -> Item:
+        return item
+
+    return app
+
+
+@case
+def info():
+    app = FastAPI(
+        title="ChimichangApp",
+        summary="Deadpool's favorite app. Nuff said.",
+        description="ChimichangApp API helps you do awesome stuff. :rocket:",
+        version="0.0.1",
+        terms_of_service="http://example.com/terms/",
+        contact={"name": "Deadpoolio the Amazing", "url": "http://x-force.example.com/contact/", "email": "dp@x-force.example.com"},
+        license_info={"name": "Apache 2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0.html"},
+        openapi_tags=[
+            {"name": "users", "description": "Operations with users. The **login** logic is also here."},
+            {"name": "items", "description": "Manage items. So _fancy_ they have their own docs.",
+             "externalDocs": {"description": "Items external docs", "url": "https://fastapi.tiangolo.com/"}},
+        ],
+        openapi_external_docs={"description": "More docs", "url": "https://example.com/docs"},
+        servers=[
+            {"url": "https://stag.example.com", "description": "Staging environment"},
+            {"url": "https://prod.example.com", "description": "Production environment"},
+        ],
+    )
+
+    @app.get("/users/", tags=["users"])
+    async def read_users():
+        return [{"name": "Harry"}]
+
+    @app.get("/items/", tags=["items"])
+    async def read_items():
+        return [{"name": "Wand"}]
+
+    return app
+
+
+@case
+def path_params():
+    app = FastAPI()
+
+    @app.get("/items/{item_id}")
+    async def read_item(item_id: int):
+        return {}
+
+    @app.get("/files/{file_path:path}")
+    async def read_file(file_path: str):
+        return {}
+
+    @app.get("/models/{model_name}")
+    async def get_model(model_name: ModelName):
+        return {}
+
+    @app.get("/validated/{item_id}")
+    async def read_validated(
+        item_id: Annotated[int, Path(title="The ID of the item to get", description="An id", ge=1, le=1000)],
+    ):
+        return {}
+
+    @app.get("/floats/{size}")
+    async def read_float(size: Annotated[float, Path(gt=0, lt=10.5)]):
+        return {}
+
+    @app.get("/users/{user_id}/items/{item_id}")
+    async def read_user_item(user_id: int, item_id: str, q: str | None = None, short: bool = False):
+        return {}
+
+    return app
+
+
+@case
+def query_params():
+    app = FastAPI()
+
+    @app.get("/items/")
+    async def read_items(skip: int = 0, limit: int = 10):
+        return {}
+
+    @app.get("/optional/")
+    async def read_optional(q: str | None = None, needy: str = Query(), flag: bool = False):
+        return {}
+
+    @app.get("/validated/")
+    async def read_validated(
+        q: Annotated[
+            str | None,
+            Query(
+                alias="item-query",
+                title="Query string",
+                description="Query string for the items to search in the database that have a good match",
+                min_length=3,
+                max_length=50,
+                pattern="^fixedquery$",
+                deprecated=True,
+            ),
+        ] = None,
+        hidden_query: Annotated[str | None, Query(include_in_schema=False)] = None,
+    ):
+        return {}
+
+    @app.get("/lists/")
+    async def read_lists(
+        required_list: Annotated[list[str], Query(min_length=1)],
+        q: Annotated[list[str] | None, Query()] = None,
+        ids: Annotated[list[int], Query()] = [],
+    ):
+        return {}
+
+    @app.get("/numbers/")
+    async def read_numbers(
+        a: Annotated[int, Query(ge=1, le=10)] = 5,
+        b: Annotated[float, Query(gt=0.5, lt=9.5, multiple_of=0.5)] = 1.0,
+        c: Annotated[int | None, Query(gt=0)] = None,
+        examples: Annotated[str, Query(examples=["foo", "bar"])] = "x",
+        choice: Choice = Choice.a,
+        tag: Annotated[str, Query(max_length=5)] = "abc",
+        mode: Literal["fast", "slow"] = "fast",
+        when: Annotated[str | None, Query(json_schema_extra={"format": "date-time"})] = None,
+    ):
+        return {}
+
+    return app
+
+
+@case
+def header_cookie_params():
+    app = FastAPI()
+
+    @app.get("/headers/")
+    async def read_headers(
+        required_header: Annotated[str, Header()],
+        user_agent: Annotated[str | None, Header()] = None,
+        x_token: Annotated[list[str] | None, Header()] = None,
+        strange_header: Annotated[str | None, Header(convert_underscores=False)] = None,
+        explicit: Annotated[str, Header(alias="X-Explicit", description="explicit alias")] = "d",
+    ):
+        return {}
+
+    @app.get("/cookies/")
+    async def read_cookies(
+        needed: Annotated[str, Cookie(title="Needed cookie")],
+        ads_id: Annotated[str | None, Cookie()] = None,
+        session: Annotated[int, Cookie(ge=0)] = 0,
+    ):
+        return {}
+
+    return app
+
+
+@case
+def param_models():
+    app = FastAPI()
+
+    @app.get("/query/")
+    async def read_query(q: Annotated[QueryModel, Query()]):
+        return {}
+
+    @app.get("/header/")
+    async def read_header(h: Annotated[HeaderModel, Header()]):
+        return {}
+
+    @app.get("/cookie/")
+    async def read_cookie(c: Annotated[CookieModel, Cookie()]):
+        return {}
+
+    @app.get("/strict/")
+    async def read_strict(s: Annotated[Strict, Query()]):
+        return {}
+
+    @app.get("/optional/")
+    async def read_optional(q: Annotated[QueryModel | None, Query()] = None, extra: str = "x"):
+        return {}
+
+    return app
+
+
+@case
+def body_single():
+    app = FastAPI()
+
+    @app.post("/items/", response_model=Item)
+    async def create_item(item: Item):
+        return item
+
+    @app.put("/items/{item_id}")
+    async def update_item(item_id: int, item: Item, q: str | None = None):
+        return {}
+
+    @app.post("/optional/")
+    async def optional_body(item: Item | None = None):
+        return {}
+
+    @app.post("/list/")
+    async def list_body(images: list[Image]):
+        return {}
+
+    @app.post("/weights/")
+    async def dict_body(weights: dict[str, float]):
+        return {}
+
+    @app.post("/scalar/")
+    async def scalar_body(ids: Annotated[list[int], Body(min_length=1)]):
+        return {}
+
+    @app.post("/offers/")
+    async def create_offer(offer: Offer):
+        return offer
+
+    @app.post("/fields/")
+    async def create_field_item(item: FieldItem):
+        return item
+
+    @app.post("/trees/")
+    async def create_tree(tree: Tree):
+        return tree
+
+    @app.post("/documented/")
+    async def create_documented(doc: Documented):
+        return doc
+
+    return app
+
+
+@case
+def body_multiple():
+    app = FastAPI()
+
+    @app.put("/items/{item_id}")
+    async def update_item(item_id: int, item: Item, user: User):
+        return {}
+
+    @app.put("/singular/{item_id}")
+    async def update_singular(item_id: int, item: Item, user: User, importance: Annotated[int, Body()]):
+        return {}
+
+    @app.put("/embed/{item_id}")
+    async def update_embed(item_id: int, item: Annotated[Item, Body(embed=True)]):
+        return {}
+
+    @app.put("/optional/{item_id}")
+    async def update_optional(
+        item_id: int, item: Item | None = None, user: User | None = None, q: str | None = None
+    ):
+        return {}
+
+    @app.put("/mixed/{item_id}")
+    async def update_mixed(
+        item: Item,
+        importance: Annotated[int, Body(gt=0, description="how important", title="Importance")],
+        note: Annotated[str | None, Body()] = None,
+    ):
+        return {}
+
+    return app
+
+
+@case
+def forms_files():
+    app = FastAPI()
+
+    @app.post("/login/")
+    async def login(username: Annotated[str, Form()], password: Annotated[str, Form()]):
+        return {}
+
+    @app.post("/form-model/")
+    async def form_model(data: Annotated[FormModel, Form()]):
+        return {}
+
+    @app.post("/files/")
+    async def create_file(file: Annotated[bytes, File()]):
+        return {}
+
+    @app.post("/files-many/")
+    async def create_files(files: Annotated[list[bytes], File(description="Multiple files as bytes")]):
+        return {}
+
+    @app.post("/uploadfile/")
+    async def create_upload_file(file: UploadFile):
+        return {}
+
+    @app.post("/uploadfile-described/")
+    async def create_upload_file_described(
+        file: Annotated[UploadFile, File(description="A file read as UploadFile")]
+    ):
+        return {}
+
+    @app.post("/uploadfiles/")
+    async def create_upload_files(files: list[UploadFile]):
+        return {}
+
+    @app.post("/optional-file/")
+    async def optional_file(file: UploadFile | None = None):
+        return {}
+
+    @app.post("/form-and-file/")
+    async def form_and_file(
+        file: Annotated[bytes, File()], fileb: Annotated[UploadFile, File()], token: Annotated[str, Form()]
+    ):
+        return {}
+
+    @app.post("/form-defaults/")
+    async def form_defaults(
+        name: Annotated[str, Form(min_length=2)] = "xx", tags: Annotated[list[str], Form()] = []
+    ):
+        return {}
+
+    return app
+
+
+@case
+def responses():
+    app = FastAPI()
+
+    @app.get("/items/", response_model=list[Item])
+    async def read_items():
+        return []
+
+    @app.get("/items/{item_id}", response_model=Item)
+    async def read_item(item_id: int):
+        return {}
+
+    @app.get("/typed/")
+    async def read_typed() -> Page:
+        return Page(items=[], total=0)
+
+    @app.get("/scalars/")
+    async def read_scalar() -> int:
+        return 1
+
+    @app.get("/dict/")
+    async def read_dict() -> dict[str, int]:
+        return {}
+
+    @app.get("/none/", response_model=None)
+    async def read_none():
+        return {}
+
+    @app.post("/created/", status_code=201)
+    async def created():
+        return {}
+
+    @app.delete("/deleted/{item_id}", status_code=204)
+    async def deleted(item_id: int):
+        return None
+
+    @app.get("/described/", response_model=Message, response_description="The message")
+    async def described():
+        return {}
+
+    @app.get("/not-modified/", status_code=304)
+    async def not_modified():
+        return None
+
+    @app.get("/range/", status_code=206)
+    async def partial():
+        return {}
+
+    return app
+
+
+@case
+def responses_extra():
+    app = FastAPI()
+
+    @app.get(
+        "/items/{item_id}",
+        response_model=Item,
+        responses={
+            404: {"model": Message, "description": "The item was not found"},
+            403: {"description": "Forbidden"},
+            "4XX": {"model": Message},
+            "default": {"description": "Anything else"},
+            200: {"description": "Item requested by ID", "content": {"image/png": {}}},
+        },
+    )
+    async def read_item(item_id: str):
+        return {}
+
+    @app.get("/plain/", responses={404: {"model": Message}, 500: {"model": list[Message]}})
+    async def read_plain():
+        return {}
+
+    @app.get("/override-422/{item_id}", responses={422: {"description": "My validation error"}})
+    async def override_422(item_id: int):
+        return {}
+
+    @app.get("/range-422/{item_id}", responses={"4XX": {"description": "Client error"}})
+    async def range_422(item_id: int):
+        return {}
+
+    @app.get("/status-text/", responses={301: {"description": ""}, 418: {}, 413: {}, 422: {}, 299: {}})
+    async def status_text():
+        return {}
+
+    @app.get(
+        "/extra-content/",
+        responses={
+            200: {"content": {"application/json": {"example": {"id": "bar"}}}},
+            201: {"headers": {"X-Rate": {"schema": {"type": "integer"}}}, "description": "Created"},
+        },
+    )
+    async def extra_content():
+        return {}
+
+    return app
+
+
+@case
+def operation_config():
+    app = FastAPI()
+
+    @app.post(
+        "/items/",
+        response_model=Item,
+        tags=["items", "write"],
+        summary="Create an item",
+        description="Create an item with all the information:\n\n- **name**\n- **price**\n\f\nthis part is cut",
+        response_description="The created item",
+        operation_id="create-it",
+        deprecated=True,
+    )
+    async def create_item(item: Item):
+        return item
+
+    @app.get("/plain/", tags=["items"])
+    async def read_plain_items():
+        return []
+
+    @app.get("/internal/", include_in_schema=False)
+    async def internal():
+        return {}
+
+    @app.get("/same/{item_id}")
+    async def same_path_get(item_id: int):
+        return {}
+
+    @app.put("/same/{item_id}")
+    async def same_path_put(item_id: int):
+        return {}
+
+    return app
+
+
+@case
+def routers():
+    app = FastAPI(responses={500: {"description": "App error"}})
+
+    users = APIRouter(prefix="/users", tags=["users"], responses={404: {"description": "Not found"}})
+
+    @users.get("/")
+    async def read_users():
+        return []
+
+    @users.get("/{username}", tags=["detail"], responses={404: {"model": Message}})
+    async def read_user(username: str):
+        return {}
+
+    items = APIRouter(deprecated=True)
+
+    @items.post("/", response_model=Item)
+    async def create_item(item: Item):
+        return item
+
+    hidden = APIRouter()
+
+    @hidden.get("/hidden/")
+    async def read_hidden():
+        return {}
+
+    admin = APIRouter()
+
+    @admin.get("/")
+    async def admin_root():
+        return {}
+
+    @admin.post("/", include_in_schema=False)
+    async def admin_hidden():
+        return {}
+
+    app.include_router(users)
+    app.include_router(items, prefix="/items", tags=["items"], responses={418: {"description": "Teapot"}})
+    app.include_router(hidden, include_in_schema=False)
+    app.include_router(admin, prefix="/admin", tags=["admin"], responses={500: {"description": "Inner error"}})
+
+    return app
+
+
+def common_parameters(q: str | None = None, skip: int = 0, limit: int = 100):
+    return {"q": q, "skip": skip, "limit": limit}
+
+
+def verify_token(x_token: Annotated[str, Header()]):
+    return x_token
+
+
+def another_commons(q: Annotated[str, Query(description="required here")], page: int = 1):
+    return q
+
+
+class CommonQueryParams:
+    def __init__(self, q: str | None = None, skip: int = 0, limit: int = 100):
+        self.q = q
+        self.skip = skip
+        self.limit = limit
+
+
+def sub_dependency(token: Annotated[str, Header()], commons: Annotated[dict, Depends(common_parameters)]):
+    return token
+
+
+@case
+def dependencies():
+    app = FastAPI()
+
+    @app.get("/items/")
+    async def read_items(commons: Annotated[dict, Depends(common_parameters)]):
+        return commons
+
+    @app.get("/users/")
+    async def read_users(commons: Annotated[dict, Depends(common_parameters)], extra: int = 1):
+        return commons
+
+    @app.get("/classes/")
+    async def read_classes(commons: Annotated[CommonQueryParams, Depends()]):
+        return {}
+
+    @app.get("/with-dependencies/", dependencies=[Depends(verify_token)])
+    async def with_dependencies():
+        return {}
+
+    @app.get("/nested/")
+    async def nested(token: Annotated[str, Depends(sub_dependency)]):
+        return token
+
+    @app.get("/duplicate/")
+    async def duplicate(
+        a: Annotated[dict, Depends(common_parameters)], b: Annotated[str, Depends(another_commons)]
+    ):
+        return {}
+
+    @app.get("/duplicate-reversed/")
+    async def duplicate_reversed(
+        b: Annotated[str, Depends(another_commons)], a: Annotated[dict, Depends(common_parameters)]
+    ):
+        return {}
+
+    @app.get("/twice/")
+    async def twice(
+        a: Annotated[dict, Depends(common_parameters)],
+        b: Annotated[dict, Depends(common_parameters, use_cache=False)],
+    ):
+        return {}
+
+    return app
+
+
+@case
+def app_dependencies():
+    app = FastAPI(dependencies=[Depends(verify_token)])
+
+    @app.get("/items/")
+    async def read_items(q: str | None = None):
+        return {}
+
+    @app.get("/plain/")
+    async def read_plain():
+        return {}
+
+    return app
+
+
+def invoice_callback_router():
+    router = APIRouter()
+
+    @router.post("{$callback_url}/invoices/{$request.body.id}")
+    def invoice_notification(body: InvoiceEvent):
+        pass
+
+    return router
+
+
+@case
+def callbacks():
+    invoices_callback_router = APIRouter()
+
+    @invoices_callback_router.post("{$callback_url}/invoices/{$request.body.id}", response_model=InvoiceEventReceived)
+    def invoice_notification(body: InvoiceEvent):
+        pass
+
+    @invoices_callback_router.get("{$callback_url}/status/{$request.body.id}", include_in_schema=False)
+    def hidden_status():
+        pass
+
+    app = FastAPI()
+
+    @app.post("/invoices/", callbacks=invoices_callback_router.routes)
+    def create_invoice(invoice: Invoice, callback_url: str | None = None):
+        return {"msg": "Invoice received"}
+
+    @app.get("/plain/")
+    def plain():
+        return {}
+
+    return app
+
+
+@case
+def webhooks():
+    app = FastAPI()
+
+    @app.webhooks.post("new-subscription")
+    def new_subscription(body: Subscription):
+        """
+        When a new user subscribes to your service we'll send you a POST request with this
+        data to the URL that you register for the event in the admin dashboard.
+        """
+
+    @app.webhooks.get("ping", tags=["health"], summary="Ping")
+    def ping(token: Annotated[str, Header()]):
+        pass
+
+    @app.get("/users/")
+    def read_users():
+        return ["Rick", "Morty"]
+
+    return app
+
+
+@case
+def openapi_extra():
+    app = FastAPI()
+
+    @app.get(
+        "/items/",
+        openapi_extra={
+            "x-aperture-labs-portal": "blue",
+            "tags": ["extra"],
+            "responses": {"200": {"description": "Overwritten"}, "X-custom": {"description": "c"}},
+        },
+    )
+    async def read_items():
+        return []
+
+    @app.post(
+        "/yaml/",
+        openapi_extra={
+            "requestBody": {
+                "content": {"application/x-yaml": {"schema": {"required": ["name", "tags"], "type": "object"}}},
+                "required": True,
+            }
+        },
+    )
+    async def yaml_items():
+        return {}
+
+    @app.post(
+        "/merge/",
+        tags=["a"],
+        openapi_extra={"tags": ["b"], "parameters": [{"in": "query", "name": "x", "schema": {"type": "string"}}]},
+    )
+    async def merge(q: str | None = None, item: Item | None = None):
+        return {}
+
+    return app
+
+
+@case
+def response_classes():
+    app = FastAPI()
+
+    @app.get("/html/", response_class=HTMLResponse)
+    async def html():
+        return "<p>x</p>"
+
+    @app.get("/text/", response_class=PlainTextResponse)
+    async def text():
+        return "x"
+
+    @app.get("/raw/", response_class=Response)
+    async def raw():
+        return Response(content="x")
+
+    @app.get("/json/", response_class=JSONResponse, response_model=Item)
+    async def json_response():
+        return {}
+
+    @app.get("/html-model/", response_class=HTMLResponse, response_model=Item)
+    async def html_model():
+        return {}
+
+    return app
+
+
+@case
+def streams():
+    app = FastAPI()
+
+    @app.get("/jsonl/")
+    async def jsonl() -> AsyncIterable[Item]:
+        yield Item(name="a", price=1.0)
+
+    @app.get("/jsonl-untyped/")
+    async def jsonl_untyped():
+        yield {"a": 1}
+
+    @app.get("/sse/", response_class=EventSourceResponse)
+    async def sse() -> AsyncIterable[Item]:
+        yield Item(name="a", price=1.0)
+
+    @app.get("/sse-untyped/", response_class=EventSourceResponse)
+    async def sse_untyped():
+        yield "x"
+
+    @app.get("/sse-events/", response_class=EventSourceResponse)
+    async def sse_events() -> AsyncIterable[ServerSentEvent]:
+        yield ServerSentEvent(data="x")
+
+    @app.get("/raw-stream/", response_class=StreamingResponse)
+    async def raw_stream():
+        yield b"x"
+
+    @app.post("/sse-post/", response_class=EventSourceResponse)
+    async def sse_post(item: Item) -> AsyncIterable[Message]:
+        yield Message(message="x")
+
+    return app
+
+
+@case
+def get_with_body():
+    app = FastAPI()
+
+    @app.get("/get-body/")
+    async def get_body(item: Item):
+        return {}
+
+    @app.delete("/delete-body/")
+    async def delete_body(item: Item):
+        return {}
+
+    @app.head("/head-body/")
+    async def head_body(item: Item):
+        return {}
+
+    @app.options("/options-body/")
+    async def options_body(item: Item):
+        return {}
+
+    @app.trace("/trace-body/")
+    async def trace_body(item: Item):
+        return {}
+
+    @app.patch("/patch-body/")
+    async def patch_body(item: Item):
+        return {}
+
+    return app
+
+
+@case
+def unique_id():
+    def custom_generate_unique_id(route):
+        return f"{route.tags[0]}-{route.name}"
+
+    app = FastAPI(generate_unique_id_function=custom_generate_unique_id)
+
+    @app.post("/items/", response_model=Item, tags=["items"])
+    async def create_item(item: Item):
+        return item
+
+    @app.get("/items/", tags=["items"], response_model=list[Item])
+    async def get_items():
+        return []
+
+    @app.post("/users/", tags=["users"], response_model=User)
+    async def create_user(user: User, other: Item):
+        return user
+
+    return app
+
+
+@case
+def separate_true():
+    app = FastAPI()
+
+    @app.post("/items/", response_model=ItemD)
+    async def create_item(item: ItemD):
+        return item
+
+    @app.get("/items/", response_model=list[ItemD])
+    async def read_items():
+        return []
+
+    return app
+
+
+@case
+def separate_false():
+    app = FastAPI(separate_input_output_schemas=False)
+
+    @app.post("/items/", response_model=ItemD)
+    async def create_item(item: ItemD):
+        return item
+
+    @app.get("/items/", response_model=list[ItemD])
+    async def read_items():
+        return []
+
+    return app
+
+
+@case
+def same_param_twice():
+    app = FastAPI()
+
+    @app.get("/items/{item_id}")
+    async def read_item(
+        item_id: int,
+        dup: Annotated[dict, Depends(common_parameters)],
+        other: Annotated[str, Depends(another_commons)],
+    ):
+        return {}
+
+    return app
+
+
+@case
+def hidden_params_only():
+    app = FastAPI()
+
+    @app.get("/hidden/")
+    async def hidden(q: Annotated[str | None, Query(include_in_schema=False)] = None):
+        return {}
+
+    @app.get("/none/")
+    async def none():
+        return {}
+
+    return app
+
+
+@case
+def paths_merge():
+    app = FastAPI()
+
+    @app.get("/a/{x}")
+    async def get_a(x: int):
+        return {}
+
+    @app.post("/a/{x}")
+    async def post_a(x: int, item: Item):
+        return {}
+
+    @app.get("/a/{y}")
+    async def get_a_other(y: str):
+        return {}
+
+    return app
+
+
+# ---- recording ------------------------------------------------------------------
+
+ROOT_PATH_CASES = {"info": "/api/v1", "basic": "/proxy/", "path_params": ""}
+
+
+def dump(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, allow_nan=False, indent=None, separators=(",", ":"))
+
+
+def main(out_path: str) -> None:
+    import fastapi
+
+    out = []
+    for name, fn in cases.items():
+        app = fn()
+        entry: dict[str, Any] = {"name": name, "openapi": dump(app.openapi())}
+        root = ROOT_PATH_CASES.get(name)
+        if root is not None:
+            client = TestClient(app, root_path=root)
+            resp = client.get("/openapi.json")
+            entry["root_path"] = root
+            entry["root_path_openapi"] = resp.text
+        out.append(entry)
+    data = dump({"fastapi": fastapi.__version__, "cases": out}).encode()
+    buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0, compresslevel=9) as gz:
+        gz.write(data)
+    with open(out_path, "wb") as fh:
+        fh.write(buf.getvalue())
+    print(f"{len(out)} cases -> {out_path}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "openapi_golden.json.gz")

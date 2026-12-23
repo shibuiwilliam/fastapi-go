@@ -82,11 +82,26 @@ func fromGo(v any, depth int) (any, error) {
 		return nil, ErrTooDeep
 	}
 	switch x := v.(type) {
-	case nil, bool, string, int64, float64, *big.Int, *jsonx.Object:
+	case nil, bool, string, int64, float64, *big.Int:
 		if f, ok := x.(float64); ok && (math.IsNaN(f) || math.IsInf(f, 0)) {
 			return nil, &DecodeError{Msg: "out of range float values are not JSON compliant"}
 		}
 		return x, nil
+	case *jsonx.Object:
+		// An object built by a generator (a JSON Schema) can hold any Go number
+		// type, so its values are converted like those of a *Map[any].
+		if x == nil {
+			return nil, nil
+		}
+		o := jsonx.NewObject()
+		for k, e := range x.All() {
+			c, err := fromGo(e, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			o.Set(k, c)
+		}
+		return o, nil
 	case int:
 		return int64(x), nil
 	case int8:

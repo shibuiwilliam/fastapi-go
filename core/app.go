@@ -262,10 +262,3 @@ func (a *App) State() datastructures.State { return a.state }
 func (a *App) Routes() iter.Seq[RouteContext] {
 	panic(notImplemented)
 }
-
-// OpenAPIJSON returns the OpenAPI document as JSON with FastAPI's key order
-// (FastAPI: json.dumps(app.openapi())). A typed accessor returning the openapi
-// package's document model is added with the openapi package (P5).
-func (a *App) OpenAPIJSON() ([]byte, error) {
-	panic(notImplemented)
-}

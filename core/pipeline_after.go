@@ -20,35 +20,39 @@ import (
 // The pipeline installs the sink only for a response that has tasks (withAfterState,
 // so a request without them pays nothing). When WriteResponse has returned, runAfter
 // starts one tracked goroutine that runs what the sink collected, in order. A failure
-// is reported, never answered: the response is long sent. Request-scoped cleanups (P3)
-// are to run in that goroutine after the tasks.
+// is reported, never answered: the response is long sent. The request-scoped cleanups
+// of the dependencies run in that goroutine after the tasks (pipeline_cleanup.go).
 //
 // A response that is written by something other than the pipeline (a raw http.Handler
 // that writes a *Response with Background) finds no sink and runs its tasks itself,
 // synchronously, as response_write.go documents.
 
-// runAfter runs what the sink of st collected. st is nil when the response had no
-// tasks.
-func (a *App) runAfter(r *http.Request, st *afterState) {
+// runAfter runs what the sink of st collected, and then the request-scoped cleanups of
+// the request (pipeline_cleanup.go), on a tracked goroutine. st is nil when the response
+// had no tasks: there is nothing to wait for, and the request-scoped cleanups run when
+// ServeHTTP returns.
+//
+// The cleanups see the first failure of a task as the error in flight (FastAPI: the
+// exception of `await response(...)` reaches the exit of request_astack), and may replace
+// it; whatever they return is only reported, the response is long sent. The uploaded
+// files of the form stay open until the last task is done: they may read them.
+func (a *App) runAfter(r *http.Request, st *afterState, iv *injectValues) {
 	if st == nil || len(st.runs) == 0 {
 		return
 	}
 	runs := st.runs
-	// The uploaded files stay open until the last task is done (FastAPI closes them
-	// on the middleware's exit stack, after the background tasks).
-	fc := formCleanupOf(r)
-	if fc != nil {
-		fc.handed = true
-	}
+	end := iv.detach()
 	a.tasks.spawn(r.Context(), func(ctx context.Context) {
-		if fc != nil {
-			defer func() { _ = fc.req.Close() }()
-		}
+		var terr error
 		for _, run := range runs {
 			if err := run(ctx); err != nil {
 				a.reportBackground(r, err)
-				return // the first failure stops the remaining tasks
+				terr = err
+				break // the first failure stops the remaining tasks
 			}
+		}
+		if changed, err := end.finishRequest(ctx, terr); changed {
+			a.reportCleanup(r, err)
 		}
 	})
 }

@@ -266,7 +266,8 @@ func (a *analyzer) paramModel(p *Param, f *reflectx.Field, fld *schema.Field) bo
 		mp := &Param{
 			goName: mf.GoName, slot: slot{mf.Index}, Source: p.Source, Alias: mf.Name,
 			typ: mf.Type, goType: mf.Type.GoType, required: mf.Required, meta: mf.Meta,
-			Desc: fmt.Sprintf("%s: member %s.%s", p.Desc, label, mf.GoName),
+			Desc:   fmt.Sprintf("%s: member %s.%s", p.Desc, label, mf.GoName),
+			parent: p,
 		}
 		mp.multi, mp.pick = valueRule(p.Source, mp.typ)
 		switch shapeOf(mp.typ) {

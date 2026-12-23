@@ -13,6 +13,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
+	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
 // The provider registry (docs/design/api.md §5; FastAPI has no counterpart, it
@@ -58,7 +59,7 @@ type SecurityProvider struct {
 	// Name is SecuritySchemeName(), the key under components.securitySchemes.
 	Name string
 	// Object is OpenAPISecurityScheme(), taken when the scheme is registered.
-	Object map[string]any
+	Object openapi.SecurityScheme
 	// Authenticate calls Authenticate with the value boxed; conn is the
 	// HTTPConnection of the request (package core does not export the type to
 	// this package, so it is an any here).
@@ -223,7 +224,7 @@ type SecurityScheme struct {
 	Value any
 	// Describe returns SecuritySchemeName() and OpenAPISecurityScheme(). It is
 	// not called when Value is nil or holds a nil pointer.
-	Describe func() (name string, object map[string]any)
+	Describe func() (name string, object openapi.SecurityScheme)
 	// Authenticate calls Authenticate with the HTTPConnection conn and boxes the
 	// result.
 	Authenticate func(ctx context.Context, conn any) (any, error)
@@ -251,7 +252,7 @@ func NewSecurityProvider(key reflect.Type, s SecurityScheme, opts []di.ProvideOp
 		p.Name = "a security scheme"
 		p.failf("SecuritySchemeName must not be empty: it is the key under components.securitySchemes")
 	}
-	if p.Sec.Object == nil {
+	if isNilValue(p.Sec.Object) {
 		p.failf("OpenAPISecurityScheme must not return nil")
 	}
 	return p

@@ -12,6 +12,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
+	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
 // Expectations come from the reference implementation:
@@ -1207,7 +1208,7 @@ type pvSchemeT struct{ name string }
 func (s pvSchemeT) Authenticate(context.Context, HTTPConnection) (grTok, error) { return "t", nil }
 func (s pvSchemeT) SecuritySchemeName() string                                  { return s.name }
 func (s pvSchemeT) OpenAPISecurityScheme() SecuritySchemeObject {
-	return SecuritySchemeObject{"type": "http", "scheme": "bearer"}
+	return &openapi.HTTPBase{Scheme: "bearer"}
 }
 
 // ---- the route's body --------------------------------------------------------

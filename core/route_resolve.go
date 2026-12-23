@@ -283,7 +283,8 @@ func (e *routeEntry) resolveAs(mode resolveMode, prefix string, parents ...commo
 	}
 
 	rr.status = e.cfg.status
-	rr.description = e.cfg.doc.description
+	// FastAPI cuts the description at the first form feed and strips it.
+	rr.description = strings.TrimSpace(oaCutForm(e.cfg.doc.description))
 	rr.responseDescription = e.cfg.responseDescription
 	if rr.responseDescription == "" {
 		rr.responseDescription = "Successful Response"

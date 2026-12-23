@@ -398,9 +398,9 @@ func TestAddField(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		`{"type":"string","minLength":2,"default":"abc","description":"search","deprecated":true}`,
+		`{"type":"string","minLength":2,"description":"search","deprecated":true,"default":"abc"}`,
 		`{"type":"integer","minimum":1}`,
-		`{"anyOf":[{"$ref":"#/components/schemas/JsInner"},{"type":"null"}],"default":null,"description":"inner"}`,
+		`{"anyOf":[{"$ref":"#/components/schemas/JsInner"},{"type":"null"}],"description":"inner","default":null}`,
 	}
 	for i, r := range roots {
 		if got := jsonText(t, r); got != want[i] {

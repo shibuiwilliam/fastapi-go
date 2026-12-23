@@ -196,17 +196,25 @@ func ClearOverride[T any](app *App) {
 	core.ClearOverride[T](app)
 }
 
-// SecurityScheme is implemented by security schemes (FastAPI: SecurityBase).
+// SecurityScheme is implemented by security schemes (FastAPI: SecurityBase and
+// its subclasses, which are also the callable dependency).
+//
 // Authenticate extracts the credential T from the request or WebSocket
-// handshake; it returns an *HTTPException (normally 401) when the credential is
-// missing and the scheme reports errors automatically.
+// handshake; it returns an *HTTPException (normally 401, with a WWW-Authenticate
+// header) when the credential is missing and the scheme reports errors
+// automatically (FastAPI: auto_error). SecuritySchemeName and OpenAPISecurityScheme
+// carry the OpenAPI metadata (FastAPI: scheme_name and model): routes that
+// depend on T, directly or indirectly, are documented with the scheme.
+//
+// The schemes of package security implement it. A scheme must be safe for
+// concurrent use and report the same name and object on every call.
 //
 // See [core.SecurityScheme] for the methods.
 type SecurityScheme[T any] = core.SecurityScheme[T]
 
-// SecuritySchemeObject is the OpenAPI Security Scheme Object of a scheme.
-//
-// It is a placeholder for openapi.SecurityScheme, which is introduced with the
-// openapi package model (P5). The alias target changes then; only scheme
-// implementations are affected.
+// SecuritySchemeObject is the OpenAPI Security Scheme Object of a scheme
+// (FastAPI: openapi.models.SecurityBase and its subclasses). It is an alias of
+// openapi.SecurityScheme: *openapi.APIKey, *openapi.HTTPBase, *openapi.HTTPBearer,
+// *openapi.OAuth2 and *openapi.OpenIdConnect, which marshal their members in the
+// order FastAPI writes them.
 type SecuritySchemeObject = core.SecuritySchemeObject

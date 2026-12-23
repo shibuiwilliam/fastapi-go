@@ -1,20 +1,17 @@
 package main
 
 import (
-	"encoding/json"
-	"net/http/httptest"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
 func get(t *testing.T, tutorial, target string) (int, map[string]any) {
 	t.Helper()
-	rec := httptest.NewRecorder()
-	tutorials[tutorial]().ServeHTTP(rec, httptest.NewRequest("GET", target, nil))
+	rec := fastapitest.New(t, tutorials[tutorial]()).Get(target)
 	var got map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("%s: %v (%q)", target, err, rec.Body)
-	}
-	return rec.Code, got
+	rec.JSON(&got)
+	return rec.StatusCode, got
 }
 
 // test_tutorial/test_query_params_str_validations of FastAPI.

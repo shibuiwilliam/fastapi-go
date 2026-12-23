@@ -1,13 +1,13 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
 type part struct{ name, filename, content, ctype string }
@@ -32,15 +32,10 @@ func multipartBody(parts ...part) (string, string) {
 func upload(t *testing.T, tutorial, target string, parts ...part) (int, map[string]any) {
 	t.Helper()
 	ct, body := multipartBody(parts...)
-	req := httptest.NewRequest("POST", target, strings.NewReader(body))
-	req.Header.Set("Content-Type", ct)
-	rec := httptest.NewRecorder()
-	tutorials[tutorial]().ServeHTTP(rec, req)
+	rec := fastapitest.New(t, tutorials[tutorial]()).Post(target, fastapitest.Body([]byte(body), ct))
 	var got map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("%s: %v (%q)", target, err, rec.Body)
-	}
-	return rec.Code, got
+	rec.JSON(&got)
+	return rec.StatusCode, got
 }
 
 // test_tutorial/test_request_files/test_tutorial001 of FastAPI.
@@ -122,11 +117,8 @@ func TestSaveUploadSanitizesTheFileName(t *testing.T) {
 	app := saveApp(dir)
 	send := func(name string) (int, string) {
 		ct, body := multipartBody(part{"file", name, "data", "text/plain"})
-		req := httptest.NewRequest("POST", "/save/", strings.NewReader(body))
-		req.Header.Set("Content-Type", ct)
-		rec := httptest.NewRecorder()
-		app.ServeHTTP(rec, req)
-		return rec.Code, rec.Body.String()
+		rec := fastapitest.New(t, app).Post("/save/", fastapitest.Body([]byte(body), ct))
+		return rec.StatusCode, rec.Text()
 	}
 	for name, want := range map[string]string{
 		"../../etc/passwd": "passwd", `..\..\boot.ini`: "boot.ini", "/abs/path.txt": "path.txt", "plain.txt": "plain.txt",

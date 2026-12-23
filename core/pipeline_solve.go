@@ -47,7 +47,7 @@ import (
 //
 // The solver is sequential (D-030, Q-03). Seams for the tasks that build on it:
 //
-//   - P3-04 runs the cleanups that hold() collects (see pendingCleanup).
+//   - pipeline_cleanup.go runs the cleanups that hold() collects (see pendingCleanup).
 //   - P3-05 gives lifespan-scoped nodes their startup value; until then they are
 //     solved per request like any other node (use is where a lifespan node would read
 //     the app's cache instead of running).
@@ -61,11 +61,10 @@ import (
 // pendingCleanup is the teardown of a dependency that ran, waiting for the cleanup
 // phase of the request.
 //
-// P3-04 extension point: the solver pushes in the order the dependencies were
-// resolved, so running the list backwards is the LIFO order that FastAPI's exit
-// stacks give. node.Computed says when the cleanup runs (function: before the
-// response is sent; request: after). Until P3-04 nothing reads the list: the
-// cleanups are held, not called.
+// The solver pushes in the order the dependencies were resolved, so running the list
+// backwards is the LIFO order that FastAPI's exit stacks give. node.Computed says when
+// the cleanup runs (function: before the response is written; request: after). The
+// cleanup phase is pipeline_cleanup.go.
 type pendingCleanup struct {
 	fn   di.Cleanup
 	node *depgraph.Node

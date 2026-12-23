@@ -3,11 +3,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
 func multipart(fields ...[4]string) (string, string) {
@@ -27,20 +27,18 @@ func multipart(fields ...[4]string) (string, string) {
 	return "multipart/form-data; boundary=B", b.String()
 }
 
-func post(app *fastapi.App, fields ...[4]string) (int, map[string]any) {
+func post(t *testing.T, app *fastapi.App, fields ...[4]string) (int, map[string]any) {
+	t.Helper()
 	ct, body := multipart(fields...)
-	req := httptest.NewRequest("POST", "/files/", strings.NewReader(body))
-	req.Header.Set("Content-Type", ct)
-	rec := httptest.NewRecorder()
-	app.ServeHTTP(rec, req)
+	rec := fastapitest.New(t, app).Post("/files/", fastapitest.Body([]byte(body), ct))
 	var got map[string]any
-	_ = json.Unmarshal(rec.Body.Bytes(), &got)
-	return rec.Code, got
+	_ = json.Unmarshal(rec.Body, &got)
+	return rec.StatusCode, got
 }
 
 // test_tutorial/test_request_forms_and_files/test_tutorial001 of FastAPI.
 func TestPostFormsAndFiles(t *testing.T) {
-	code, got := post(newApp(),
+	code, got := post(t, newApp(),
 		[4]string{"file", "a.bin", "abcd", "application/octet-stream"},
 		[4]string{"fileb", "b.txt", "xy", "text/plain"},
 		[4]string{"token", "", "Foo", ""})
@@ -50,7 +48,7 @@ func TestPostFormsAndFiles(t *testing.T) {
 }
 
 func TestMissingParts(t *testing.T) {
-	code, got := post(newApp())
+	code, got := post(t, newApp())
 	if code != 422 || len(got["detail"].([]any)) != 3 {
 		t.Fatalf("= %d %v", code, got)
 	}
@@ -69,7 +67,7 @@ func TestFormLimits(t *testing.T) {
 	base := [][4]string{{"file", "a", "1", ""}, {"fileb", "b", "2", ""}, {"token", "", "t", ""}}
 	with := func(extra ...[4]string) [][4]string { return append(append([][4]string{}, base...), extra...) }
 
-	if code, got := post(app, base...); code != 200 {
+	if code, got := post(t, app, base...); code != 200 {
 		t.Fatalf("within the limits = %d %v", code, got)
 	}
 	for _, tc := range []struct {
@@ -81,7 +79,7 @@ func TestFormLimits(t *testing.T) {
 		{"fields", with([4]string{"x", "", "1", ""}, [4]string{"y", "", "2", ""}, [4]string{"z", "", "3", ""}), "Too many fields. Maximum number of fields is 3."},
 		{"part size", with([4]string{"x", "", "0123456789", ""}), "Part exceeded maximum size of 0KB."},
 	} {
-		code, got := post(app, tc.fields...)
+		code, got := post(t, app, tc.fields...)
 		if code != 400 || got["detail"] != tc.detail {
 			t.Errorf("%s: = %d %v", tc.name, code, got)
 		}

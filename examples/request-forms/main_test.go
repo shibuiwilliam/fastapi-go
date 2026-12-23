@@ -1,25 +1,17 @@
 package main
 
 import (
-	"encoding/json"
-	"net/http/httptest"
-	"strings"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
 func post(t *testing.T, tutorial, target, contentType, body string) (int, map[string]any) {
 	t.Helper()
-	req := httptest.NewRequest("POST", target, strings.NewReader(body))
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-	rec := httptest.NewRecorder()
-	tutorials[tutorial]().ServeHTTP(rec, req)
+	rec := fastapitest.New(t, tutorials[tutorial]()).Post(target, fastapitest.Body([]byte(body), contentType))
 	var got map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("%s: %v (%q)", target, err, rec.Body)
-	}
-	return rec.Code, got
+	rec.JSON(&got)
+	return rec.StatusCode, got
 }
 
 const form = "application/x-www-form-urlencoded"

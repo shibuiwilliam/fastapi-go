@@ -19,6 +19,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
+	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
 // Unit tests of the dependency solver (pipeline_solve.go) for what the golden test
@@ -422,7 +423,7 @@ func (s slScheme) Authenticate(_ context.Context, conn HTTPConnection) (slToken,
 }
 func (slScheme) SecuritySchemeName() string { return "slScheme" }
 func (slScheme) OpenAPISecurityScheme() SecuritySchemeObject {
-	return SecuritySchemeObject{"type": "http", "scheme": "bearer"}
+	return &openapi.HTTPBase{Scheme: "bearer"}
 }
 
 type slToken string

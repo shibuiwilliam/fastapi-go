@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"runtime/debug"
 	"sync"
 )
@@ -110,6 +111,9 @@ func (s *Stack) Closed() bool {
 // raised in an exit callback replaces the current one. Close never stops
 // early.
 //
+// A callback that returns the very error it was given (errors that cannot be
+// compared excepted) changed nothing: it is not a failure of its own.
+//
 // The returned error is errors.Join of only the errors produced by the
 // callbacks, newest first (nil if there were none); err itself is not
 // included because the caller already has it.
@@ -142,18 +146,47 @@ func (s *Stack) Close(ctx context.Context, err error) error {
 	defer close(done)
 
 	ctx = context.WithValue(context.WithoutCancel(ctx), closingKey{s}, struct{}{})
+	return unwind(ctx, fns, err)
+}
+
+// Unwind runs fns in reverse order, the way [Stack.Close] runs a stack, without the
+// stack: it is for a caller that already holds the callbacks in registration order and
+// closes them once (the pipeline of a request keeps its dependencies' cleanups in a
+// slice, so that a request that has none pays nothing). err is the error in flight; it
+// is passed to the first callback and evolves as described for Close: a callback that
+// fails (or panics, as a [*PanicError]) makes errors.Join(new, previous) the error of the
+// next ones. A callback that returns the error it was given has changed nothing: it is
+// not a failure and the next callback gets the same error (Python: "finally: raise"). The
+// result is errors.Join of the failures only, newest first, nil if there were none. fns is
+// not modified. Callbacks get ctx without its cancellation.
+func Unwind(ctx context.Context, fns []func(ctx context.Context, err error) error, err error) error {
+	if len(fns) == 0 {
+		return nil
+	}
+	return unwind(context.WithoutCancel(ctx), fns, err)
+}
+
+func unwind(ctx context.Context, fns []func(ctx context.Context, err error) error, err error) error {
 	inFlight := err
 	var failures error
 	for i := len(fns) - 1; i >= 0; i-- {
 		cerr := runCleanup(ctx, fns[i], inFlight)
-		fns[i] = nil
-		if cerr == nil {
+		if cerr == nil || sameError(cerr, inFlight) {
 			continue
 		}
 		failures = errors.Join(cerr, failures)
 		inFlight = errors.Join(cerr, inFlight)
 	}
 	return failures
+}
+
+// sameError reports whether a and b are the same error value. An error whose type cannot
+// be compared is never the same: comparing would panic.
+func sameError(a, b error) bool {
+	if a == nil || b == nil || !reflect.TypeOf(a).Comparable() || !reflect.TypeOf(b).Comparable() {
+		return false
+	}
+	return a == b
 }
 
 func runCleanup(ctx context.Context, fn func(context.Context, error) error, err error) (out error) {

@@ -189,6 +189,9 @@ type trackedWriter struct {
 	// snap is a copy of the headers when the first inner layer asked for them;
 	// nil when there were none.
 	snap http.Header
+	// closers are the requests whose uploaded files are closed when the layer is
+	// released, after it answered (see deferClose).
+	closers []*Request
 
 	pool *sync.Pool
 	self any
@@ -231,7 +234,7 @@ func wrapWriter(w http.ResponseWriter) (tw *trackedWriter, out http.ResponseWrit
 		tw.pool = &poolPlain
 	}
 	tw.ResponseWriter = w
-	tw.started, tw.hijacked, tw.snapped, tw.snap = false, false, false, nil
+	tw.started, tw.hijacked, tw.snapped, tw.snap, tw.closers = false, false, false, nil, nil
 	return tw, out
 }
 
@@ -244,8 +247,19 @@ func wrapWriterNoSnap(w http.ResponseWriter) (tw *trackedWriter, out http.Respon
 	return tw, out
 }
 
+// deferClose makes the layer close the uploaded files of req when it is released,
+// which is after it answered a failure of the request (FastAPI: the file_stack of
+// AsyncExitStackMiddleware is outside of the handlers for exceptions).
+func (t *trackedWriter) deferClose(req *Request) bool {
+	t.closers = append(t.closers, req)
+	return true
+}
+
 func (t *trackedWriter) release() {
-	t.ResponseWriter, t.snap = nil, nil
+	for _, req := range t.closers {
+		_ = req.Close()
+	}
+	t.ResponseWriter, t.snap, t.closers = nil, nil, nil
 	t.pool.Put(t.self)
 }
 

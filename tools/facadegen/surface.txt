@@ -23,6 +23,7 @@ method (*App) Debug() bool
 method (*App) Host(pattern string, h http.Handler, opts ...RouteOption)
 method (*App) IncludeRouter(r *APIRouter, opts ...IncludeOption)
 method (*App) Mount(path string, h http.Handler, opts ...RouteOption)
+method (*App) OpenAPI() (*openapi.Document, error)
 method (*App) OpenAPIJSON() ([]byte, error)
 method (*App) Routes() iter.Seq[RouteContext]
 method (*App) ServeHTTP(w http.ResponseWriter, r *http.Request)
@@ -30,6 +31,7 @@ method (*App) Shutdown(ctx context.Context) error
 method (*App) Startup(ctx context.Context) error
 method (*App) State() datastructures.State
 method (*App) URLPathFor(name string, params map[string]string) (datastructures.URLPath, error)
+method (*App) WaitBackground(ctx context.Context) error
 method (*App) Webhooks() *APIRouter
 type AppOption interface sealed
 type CallNext func(ctx context.Context, r *Request) (*responses.StreamingResponse, error)
@@ -167,7 +169,7 @@ type SecurityScheme[T any] interface
 imethod SecurityScheme.Authenticate(ctx context.Context, conn HTTPConnection) (T, error)
 imethod SecurityScheme.SecuritySchemeName() string
 imethod SecurityScheme.OpenAPISecurityScheme() SecuritySchemeObject
-type SecuritySchemeObject = map[string]any
+type SecuritySchemeObject = openapi.SecurityScheme
 func SeparateInputOutputSchemas(enabled bool) AppOption
 func Servers(servers ...openapi.Server) AppOption
 type ShutdownFunc func(ctx context.Context) error

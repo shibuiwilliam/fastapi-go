@@ -6,6 +6,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
+	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
 // Dependency injection.
@@ -78,7 +79,7 @@ func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...di.Provide
 	addProvider(r, depgraph.NewSecurityProvider(reflect.TypeFor[T](), depgraph.SecurityScheme{
 		Value: s,
 		// Describe is not called for a nil scheme (typed nil included).
-		Describe: func() (string, map[string]any) {
+		Describe: func() (string, SecuritySchemeObject) {
 			return s.SecuritySchemeName(), s.OpenAPISecurityScheme()
 		},
 		Authenticate: func(ctx context.Context, conn any) (any, error) {
@@ -138,23 +139,32 @@ func ClearOverride[T any](app *App) {
 	app.overrides.Delete(reflect.TypeFor[T]())
 }
 
-// SecurityScheme is implemented by security schemes (FastAPI: SecurityBase).
+// SecurityScheme is implemented by security schemes (FastAPI: SecurityBase and
+// its subclasses, which are also the callable dependency).
+//
 // Authenticate extracts the credential T from the request or WebSocket
-// handshake; it returns an *HTTPException (normally 401) when the credential is
-// missing and the scheme reports errors automatically.
+// handshake; it returns an *HTTPException (normally 401, with a WWW-Authenticate
+// header) when the credential is missing and the scheme reports errors
+// automatically (FastAPI: auto_error). SecuritySchemeName and OpenAPISecurityScheme
+// carry the OpenAPI metadata (FastAPI: scheme_name and model): routes that
+// depend on T, directly or indirectly, are documented with the scheme.
+//
+// The schemes of package security implement it. A scheme must be safe for
+// concurrent use and report the same name and object on every call.
 type SecurityScheme[T any] interface {
 	Authenticate(ctx context.Context, conn HTTPConnection) (T, error)
 	// SecuritySchemeName is the key under components.securitySchemes
-	// (FastAPI: scheme_name, default the class name).
+	// (FastAPI: scheme_name, default the class name). It must not be empty.
 	SecuritySchemeName() string
 	// OpenAPISecurityScheme is the OpenAPI Security Scheme Object (FastAPI:
-	// SecurityBase.model).
+	// SecurityBase.model). It must not be nil; it is read once, when the scheme
+	// is registered.
 	OpenAPISecurityScheme() SecuritySchemeObject
 }
 
-// SecuritySchemeObject is the OpenAPI Security Scheme Object of a scheme.
-//
-// It is a placeholder for openapi.SecurityScheme, which is introduced with the
-// openapi package model (P5). The alias target changes then; only scheme
-// implementations are affected.
-type SecuritySchemeObject = map[string]any
+// SecuritySchemeObject is the OpenAPI Security Scheme Object of a scheme
+// (FastAPI: openapi.models.SecurityBase and its subclasses). It is an alias of
+// openapi.SecurityScheme: *openapi.APIKey, *openapi.HTTPBase, *openapi.HTTPBearer,
+// *openapi.OAuth2 and *openapi.OpenIdConnect, which marshal their members in the
+// order FastAPI writes them.
+type SecuritySchemeObject = openapi.SecurityScheme

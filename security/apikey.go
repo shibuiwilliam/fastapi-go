@@ -4,27 +4,58 @@ import (
 	"context"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
-// APIKeyHeader reads an API key from the header Name (FastAPI: APIKeyHeader).
+// APIKeyHeader reads an API key from the header Name (FastAPI: APIKeyHeader). T
+// is the credential type provided to dependants: the key as sent, not trimmed.
+//
+// An absent or empty header is not authenticated: the dependency fails with 401
+// {"detail":"Not authenticated"} and WWW-Authenticate: APIKey (the header is not
+// standardized for API keys, FastAPI sends this custom challenge), or, when
+// DisableAutoError is set, provides the zero value of T (FastAPI: None).
 type APIKeyHeader[T ~string] struct {
-	Name             string
-	SchemeName       string // default "APIKeyHeader"
-	Description      string
+	Name        string // the header, for example "X-API-Key"
+	SchemeName  string // default "APIKeyHeader"
+	Description string
+	// DisableAutoError provides the zero value instead of failing (FastAPI:
+	// auto_error=False).
 	DisableAutoError bool
+	// NotAuthenticatedError builds the error returned when the key is missing and
+	// DisableAutoError is not set; nil means the default 401. See
+	// [HTTPBearer.NotAuthenticatedError].
+	NotAuthenticatedError func() *fastapi.HTTPException
+}
+
+// MakeNotAuthenticatedError returns the error of a request without a key
+// (FastAPI: make_not_authenticated_error): NotAuthenticatedError() when set, else
+// 401 "Not authenticated" with WWW-Authenticate: APIKey.
+func (s APIKeyHeader[T]) MakeNotAuthenticatedError() *fastapi.HTTPException {
+	if s.NotAuthenticatedError != nil {
+		return s.NotAuthenticatedError()
+	}
+	return notAuthenticated("APIKey")
 }
 
 // Authenticate implements fastapi.SecurityScheme.
 func (s APIKeyHeader[T]) Authenticate(ctx context.Context, conn fastapi.HTTPConnection) (T, error) {
-	panic(notImplemented)
+	key := headerValue(conn, s.Name)
+	if key == "" {
+		if s.DisableAutoError {
+			return "", nil
+		}
+		return "", s.MakeNotAuthenticatedError()
+	}
+	return T(key), nil
 }
 
 // SecuritySchemeName implements fastapi.SecurityScheme.
-func (s APIKeyHeader[T]) SecuritySchemeName() string { panic(notImplemented) }
+func (s APIKeyHeader[T]) SecuritySchemeName() string { return schemeName(s.SchemeName, "APIKeyHeader") }
 
-// OpenAPISecurityScheme implements fastapi.SecurityScheme.
+// OpenAPISecurityScheme implements fastapi.SecurityScheme: {"type": "apiKey",
+// "in": "header", "name": Name} (FastAPI: openapi.models.APIKey).
 func (s APIKeyHeader[T]) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
-	panic(notImplemented)
+	return &openapi.APIKey{Description: s.Description, In: openapi.APIKeyInHeader, Name: s.Name}
 }
 
 // APIKeyQuery reads an API key from the query parameter Name (FastAPI:

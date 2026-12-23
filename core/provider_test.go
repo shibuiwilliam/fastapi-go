@@ -14,6 +14,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
+	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
 // Expectations come from docs/design/api.md §5 (D-030) and from the reference
@@ -438,7 +439,7 @@ type pvScheme struct{ name string }
 func (s pvScheme) Authenticate(context.Context, HTTPConnection) (pvToken, error) { return "t", nil }
 func (s pvScheme) SecuritySchemeName() string                                    { return s.name }
 func (s pvScheme) OpenAPISecurityScheme() SecuritySchemeObject {
-	return SecuritySchemeObject{"type": "http", "scheme": "bearer"}
+	return &openapi.HTTPBase{Scheme: "bearer"}
 }
 
 func TestProvideSecurityKeepsTheMetadata(t *testing.T) {
@@ -453,7 +454,7 @@ func TestProvideSecurityKeepsTheMetadata(t *testing.T) {
 	if p == nil || p.Kind != depgraph.ProvSecurity || p.Sec == nil {
 		t.Fatalf("provider: %+v", p)
 	}
-	if p.Sec.Name != "Bearer" || p.Sec.Object["scheme"] != "bearer" {
+	if h, _ := p.Sec.Object.(*openapi.HTTPBase); p.Sec.Name != "Bearer" || h == nil || h.Scheme != "bearer" {
 		t.Errorf("metadata: %+v", p.Sec)
 	}
 	v, err := p.Sec.Authenticate(context.Background(), nil)
@@ -1017,7 +1018,7 @@ type pvPtrScheme struct{}
 func (*pvPtrScheme) Authenticate(context.Context, HTTPConnection) (pvToken, error) { return "", nil }
 func (*pvPtrScheme) SecuritySchemeName() string                                    { return "x" }
 func (*pvPtrScheme) OpenAPISecurityScheme() SecuritySchemeObject {
-	return SecuritySchemeObject{"type": "http"}
+	return &openapi.HTTPBase{Scheme: "http"}
 }
 
 func TestProvideSecurityTypedNilIsABuildError(t *testing.T) {

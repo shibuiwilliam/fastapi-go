@@ -272,7 +272,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 	switch p.kind {
 	case planResponder, planAny:
 		if resp, ok := p.responderOf(out); ok {
-			p.writeResponder(w, r, resp, iv.bg)
+			p.writeResponder(w, r, resp, iv)
 			return
 		}
 		if p.kind == planResponder {
@@ -293,7 +293,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 	if status != 0 && !bodyAllowedForStatus(status) && p.model == nil {
 		// Nothing to validate and nothing to send. The headers of the class stay
 		// (FastAPI sends Content-Type: application/json with a 204).
-		p.writeOutgoing(w, r, &o)
+		p.writeOutgoing(w, r, &o, iv)
 		return
 	}
 
@@ -307,7 +307,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 		}
 		*bp = b
 		o.Body = b
-		p.writeOutgoing(w, r, &o)
+		p.writeOutgoing(w, r, &o, iv)
 	case classText, classRaw:
 		v, err := p.value(out)
 		if err != nil {
@@ -322,7 +322,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 			panic(fmt.Errorf("fastapi: %s: a route with the response class %s must return a string (or []byte), not %s",
 				p.label, p.class.name, reflectx.TypeString(reflect.TypeOf(v))))
 		}
-		p.writeOutgoing(w, r, &o)
+		p.writeOutgoing(w, r, &o, iv)
 	case classCustom:
 		content, err := p.jsonValue(out)
 		if err != nil {
@@ -338,7 +338,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 		if len(o.Headers) > 0 {
 			resp = headerResponder{resp, o.Headers}
 		}
-		p.writeResponder(w, r, resp, iv.bg)
+		p.writeResponder(w, r, resp, iv)
 	default:
 		panic(fmt.Errorf("fastapi: %s: the response class %s cannot render the handler's result (it needs an iter.Seq, P5-06)",
 			p.label, p.class.name))
@@ -347,7 +347,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 
 // writeOutgoing writes a response the pipeline built itself. The background tasks
 // are handed to the after-response sink, so they run after the handler returned.
-func (p *routePlan) writeOutgoing(w http.ResponseWriter, r *http.Request, o *responses.Outgoing) {
+func (p *routePlan) writeOutgoing(w http.ResponseWriter, r *http.Request, o *responses.Outgoing, iv *injectValues) {
 	var st *afterState
 	if o.Background != nil && len(responses.Tasks(o.Background)) > 0 {
 		st, r = withAfterState(r)
@@ -355,51 +355,56 @@ func (p *routePlan) writeOutgoing(w http.ResponseWriter, r *http.Request, o *res
 	if err := checkFinalStatus(o.Status); err != nil {
 		panic(err)
 	}
+	// The response is built: the function-scoped cleanups run before it is written.
+	iv.beforeSend(r.Context())
 	if err := responses.WriteOut(w, r, o); err != nil {
 		// The status was checked, so this is a write (or flush) that failed: the
 		// client is gone.
-		p.writeFailed(w, r, st, errTransport{err})
+		p.writeFailed(w, r, st, errTransport{err}, iv)
 		return
 	}
-	p.app.runAfter(r, st)
+	p.app.runAfter(r, st, iv)
 }
 
 // writeResponder writes a Responder result and attaches the request's background
 // tasks to it (FastAPI: raw_response.background = solved_result.background_tasks
 // when the response has none).
-func (p *routePlan) writeResponder(w http.ResponseWriter, r *http.Request, resp responses.Responder, bg *responses.BackgroundTasks) {
+func (p *routePlan) writeResponder(w http.ResponseWriter, r *http.Request, resp responses.Responder, iv *injectValues) {
+	bg := iv.bg
 	resp, handled := attachBackground(resp, bg)
 	var st *afterState
 	if bgOf(resp) != nil || (bg != nil && len(responses.Tasks(bg)) > 0) {
 		st, r = withAfterState(r)
 	}
+	// The response is built: the function-scoped cleanups run before it is written.
+	iv.beforeSend(r.Context())
 	err := resp.WriteResponse(w, r)
 	if err == nil && !handled && bg != nil && len(responses.Tasks(bg)) > 0 {
 		// A Responder that has no Background field: the tasks run after it.
 		err = responses.RunBackground(w, r, bg)
 	}
 	if err != nil {
-		p.writeFailed(w, r, st, err)
+		p.writeFailed(w, r, st, err, iv)
 		return
 	}
-	p.app.runAfter(r, st)
+	p.app.runAfter(r, st, iv)
 }
 
 // writeFailed handles the error of WriteResponse (the contract is on Responder):
 // a disconnect and a failed background task are not failures of the response; any
 // other error is a server error, which the server-error layer answers with a 500 if
 // nothing was written yet and by aborting the connection otherwise.
-func (p *routePlan) writeFailed(w http.ResponseWriter, r *http.Request, st *afterState, err error) {
+func (p *routePlan) writeFailed(_ http.ResponseWriter, r *http.Request, st *afterState, err error, iv *injectValues) {
 	var be *responses.BackgroundError
 	switch {
 	case errors.As(err, &be):
 		p.app.reportBackground(r, err)
-		p.app.runAfter(r, st)
+		p.app.runAfter(r, st, iv)
 	case isTransportError(err), r.Context().Err() != nil:
 		// The client is gone (or the write failed because it is): nothing to answer.
 		// Background tasks still run after a disconnect (D-044); they were handed to
 		// the sink already.
-		p.app.runAfter(r, st)
+		p.app.runAfter(r, st, iv)
 	default:
 		panic(err)
 	}

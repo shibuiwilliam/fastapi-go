@@ -476,3 +476,35 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **TLS の設定エラー**は `Run` が `*ConfigError`（`--ssl-*`）を返す。`Main` は `Error: Invalid value for '--ssl-...'` と終了コード 1。証明書のホットリロード（SIGHUP）は対象外。
 - **HTTP/2**: 既定はオフ（TLS でも。uvicorn と同じ）。`--http2` か `HTTP2Requirer`（D-063）で、TLS は ALPN の h2、平文は prior knowledge の h2c（Go の拡張。uvicorn は zttp 限定）。`Upgrade: h2c` は非対応。TLS が h2 を許さない設定では、`--http2` は警告して HTTP/1.1 に落ち、`HTTP2Requirer` は起動エラー。設定は `MaxConcurrentStreams` 250、`MaxReadFrameSize` 1 MiB、`SendPingTimeout` 30 秒、`PingTimeout` 15 秒（ping のタイムアウトは Go の追加）。`http.Hijacker` は HTTP/2 では使えない。
 - **`httpguard` と HTTP/2**: `Content-Length` 超過は HTTP/1.1 と同じエラーとログ。500 に `Connection: close` を付けない（付けると接続が閉じる）。early hints（103）と trailers は 4 構成（h1、h2c、TLS-h1、TLS-h2）で確認済み。103 だけで戻ると 500。
+
+### 4.33 OpenAPI の生成（P4-02。参照: `.ref/fastapi/fastapi/openapi/utils.py`）
+- `Description` は最初の改ページ（`\f`）で切って strip する。components の定義の description も同様。
+- Go の map に順序が無いので、`OpenAPIExtra` と `ResponseSpec` の `Content` / `Extra` のキーはソートする。順序が要るときは `*openapi.Map[any]` を渡す（FastAPI がパス項目をそのまま保つ箇所でだけ差が出る）。
+- 複数メソッドのルートの operation は登録順（FastAPI は `set` なので順序は不定）。
+- パラメータとボディの `style` / `explode` / `openapi_examples` は未対応（タグが無い）。multi-parameter のボディに含まれる form model は `$ref` のプロパティとして書く（FastAPI の `_apply_form_body_schema` は未移植）。`include_in_schema=false` のモデルフィールドは未対応。`ResponseClass[RedirectResponse]`（既定 307）は表現できない（`RedirectResponse` が `ResponseClassType` でない）。
+- 生成は Build 時（`OpenAPIURL` が空でないとき）なので、生成できないスキーマは Build エラー（FastAPI は最初の `/openapi.json` で失敗）。`OpenAPIURL("")` のときは最初の `OpenAPI()` で遅延生成。
+- `root_path` があり `servers` が無いとき、FastAPI はドキュメントの末尾に `servers` を足す。`openAPIForRootPath` が JSON のバイト列で同じ順序を再現する。
+- コールバックのルートは 422 の定義と security scheme を落とし、隠したコールバックのルートも空のパス項目として残る（FastAPI と同じ）。header パラメータの title: 単独の header は `User-Agent` のようにハイフン付きの別名、param model のメンバーは snake_case の名前。フィールドのスキーマのキー順は pydantic に合わせて `default` を最後にする。
+- 実物の FastAPI の 27 アプリ（キー順まで byte 一致）で検証。P2-15 の全ページとの比較は、P2-15 が終わってから P4-07 で行う。
+
+### 4.34 セキュリティの基盤（P6-01。参照: `.ref/fastapi/fastapi/security/`）
+- Go にはサブクラスが無いので、`make_not_authenticated_error` の上書きは各スキームの `NotAuthenticatedError func() *HTTPException` フィールドで表す（403 に戻す how-to などを再現できる）。
+- `DisableAutoError` のとき `APIKeyHeader` はゼロ値の `T`（`""`）を渡す（None の代わり）。FastAPI も空のヘッダを欠損として扱うので観測できる挙動は同じ。スキームの description が空文字（非 nil）のとき OpenAPI では省略する（Go は `""` と None を区別できない）。
+- Authorization ヘッダの値は Go の文字列（バイト）として扱い、latin-1 でデコードしない。生の 0xA0 バイト（latin-1 の NBSP）は `GetAuthorizationSchemeParam` で strip されない（UTF-8 の NBSP などは Python と同じ）。
+- OpenAPI の `security` と `securitySchemes` は、Override なしでコンパイルしたグラフから作る（FastAPI の文書は `dependency_overrides` を無視する）。同じスキーム名を 2 つの異なるスキームが使うと最後が残る（FastAPI と同じ。Build の警告は P6-05 で検討）。
+- `core.SecuritySchemeObject` のエイリアス先は `map[string]any` から `openapi.SecurityScheme` に変わった（キー順のため）。
+
+### 4.35 yield 依存のクリーンアップ（P3-04。参照: `.ref/fastapi/fastapi/dependencies/utils.py`、`routing.py`）
+- **握りつぶせない（C-3）**: FastAPI は yield 依存が `HTTPException` を握りつぶすと `UnboundLocalError` で 500 になる。Go では握りつぶせないので元の `HTTPException` で応える（golden の `/y/swallow_http` は 404）。握りつぶした一般の例外は両方とも 500。
+- **cleanup が受け取るもの**: 成功なら nil、失敗ならそのエラー（panic 値が error ならそのまま、それ以外は `*srverr.PanicError`）。クライアントの切断では `ErrClientDisconnect`。Background が失敗したら最初の失敗。**返したエラー**が別のものなら元のエラーを置き換える（例外層は新しいエラーだけを見る。メッセージには置き換えた元のエラーが残る）。nil か同じエラーなら何も変えない。
+- **実行の時点**: function スコープは本文を書く直前、request スコープは書き込みと flush の後（Background があれば最後のタスクの後）。失敗時は `ServeHTTP` の defer で両方を、例外層が応答する前に実行する。アップロードされたファイルは request スコープの cleanup の後に閉じる（失敗時は例外ハンドラが応答した後。P5-01 レビューの項目を解消）。
+- **Background が無いときの request スコープ**は、ハンドラの goroutine で同期的に実行する（flush は Content-Length のあるレスポンスだけ）。keep-alive の次のリクエストか chunked の終端はその cleanup を待つ（uvicorn はレスポンスが先に完了する）。
+- 1 つの段の中で後の cleanup が見るのは `errors.Join(new, old)`（`errors.As` で古いエラーも見つかる）。Python では後の exit は最新の例外だけを見る。
+- 送信後の request スコープ cleanup の失敗は報告・ログされ、接続は中止しない。書き込み中の切断では cleanup は nil を受け取る（uvicorn は切断後の送信を無視する）。lifespan スコープの依存は P3-05 まで、request スコープとして扱う。WebSocket ルートはまだ依存を解決しない。
+
+### 4.36 TestClient（P2-13。参照: `.ref/starlette/starlette/testclient.py`）
+- lifespan は `fastapitest.New` で**既定で動く**（Starlette は `with TestClient(app)` のときだけ）。`NoLifespan()` で止められる。同じ App のクライアントは lifespan を共有する（最初の `New` が起動、最後の `Close` が停止。`App.Startup` が二重呼び出しをエラーにするため）。
+- サーバ例外は再送出でなく `t.Fatalf`（スタック付き）。テストの goroutine から呼ぶ必要がある。`RaiseServerExceptions(false)` なら 500 を返し `Response.ServerErrors` で見られる。
+- Cookie の `Domain=testserver.local` は Go の cookiejar が拒否する（Python の `http.cookiejar` は RFC 2965 の `.local` 付加で受理）。`testserver` は受理し、`localhost` と `example.com` は拒否（Starlette と同じ）。
+- マルチパートのヘッダ値のエスケープは httpx に合わせる（`"` は `%22`、`\` は `\\`、制御文字は `%XX`。ESC もエスケープする）。ハンドラが何も書かずに戻ると空の 200（Starlette は "did not receive any response" で失敗）。`Content-Length` と `Date` は自動で付けない。`Content-Type` は net/http と同じくスニッフする。
+- `App.WaitBackground(ctx)`（新しい公開 API）は App 全体のタスクを待つ（Starlette はそのリクエスト自身のタスクだけ）。WebSocket のクライアントは P9-06 まで `t.Fatalf` のスタブ。

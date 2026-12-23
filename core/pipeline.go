@@ -154,8 +154,12 @@ type injectValues struct {
 	response *responses.Response
 	bg       *responses.BackgroundTasks
 	// cleanups are the teardowns of the dependencies that ran, in the order they were
-	// resolved (see pendingCleanup; P3-04 runs them).
+	// resolved (see pendingCleanup). pipeline_cleanup.go runs them.
 	cleanups []pendingCleanup
+	// fnDone: the function-scoped cleanups ran (or none was held when the response was
+	// written). handed: the request-scoped ones were handed to the goroutine of the
+	// background tasks (detach).
+	fnDone, handed bool
 }
 
 // ServeHTTP runs the pipeline for one request (FastAPI: the app function of
@@ -163,17 +167,21 @@ type injectValues struct {
 func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	req := NewRequest(r)
 	req.routeLimits = p.formLimits
-	// The uploaded files of the form are closed when the request is done, unless
-	// runAfter takes that over to run it after the background tasks.
-	var fc *formCleanup
-	defer func() {
-		if fc == nil || !fc.handed {
-			_ = req.Close()
-		}
-	}()
 	pg := p.graphFor()
 	var iv injectValues
 	iv.request = req
+	// endErr is the error with which a request ends without answering (the client is
+	// gone), for the cleanups.
+	var endErr error
+	// The cleanup phase (pipeline_cleanup.go): the cleanups of the dependencies that ran
+	// and the uploaded files of the form, on every way out. A request that has neither
+	// pays nothing: the panic that goes through is not even recovered.
+	defer func() {
+		if iv.handed || (len(iv.cleanups) == 0 && req.form == nil) {
+			return
+		}
+		p.finishDeferred(w, r, &iv, endErr, recover())
+	}()
 	if pg.needResp {
 		// FastAPI: the sub-response of solve_dependencies, a Response without a status.
 		// The handler and every dependency share it.
@@ -186,10 +194,8 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The body is read before any dependency runs (FastAPI order), so a body that
 	// cannot be read or parsed answers before anything else is looked at.
 	res, err := p.buildInput(r.Context(), pg, req, &iv)
-	if req.form != nil {
-		r, fc = withFormCleanup(r, req)
-	}
 	if err != nil {
+		endErr = err
 		p.fail(w, r, err)
 		return
 	}
@@ -199,12 +205,8 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	out, err := p.entry.call(r.Context(), res.In.Addr().Interface())
-	if fc == nil && req.form != nil {
-		// The handler parsed the form itself (Request.FormData): its files are the
-		// request's too, and a background task may read them.
-		r, fc = withFormCleanup(r, req)
-	}
 	if err != nil {
+		endErr = err
 		p.fail(w, r, err)
 		return
 	}

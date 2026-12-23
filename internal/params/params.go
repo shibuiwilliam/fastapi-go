@@ -151,6 +151,9 @@ type Param struct {
 	// bind is what the request binder compiled for the parameter (bind.go); nil
 	// until Dependant.Prepare has run.
 	bind *paramBind
+	// parent is the param model a member belongs to; nil for any other parameter.
+	// The OpenAPI generator reads it (see openapi.go).
+	parent *Param
 }
 
 // hasDefault reports whether a default tag is present.

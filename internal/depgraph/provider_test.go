@@ -9,6 +9,7 @@ import (
 	ttemplate "text/template"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
 // These tests need no App: a provider is built with NewFuncProvider /
@@ -227,7 +228,7 @@ func TestSecurityProviderOfANilScheme(t *testing.T) {
 	var typed *scheme
 	p := NewSecurityProvider(pvTypeOf[pvConf](), SecurityScheme{
 		Value:    typed,
-		Describe: func() (string, map[string]any) { panic("must not be called for a nil scheme") },
+		Describe: func() (string, openapi.SecurityScheme) { panic("must not be called for a nil scheme") },
 	}, nil)
 	if len(p.Errs) != 1 || !strings.Contains(p.Errs[0].Error(), "the security scheme is a nil") {
 		t.Fatalf("errs = %v", p.Errs)

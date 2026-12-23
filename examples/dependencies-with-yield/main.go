@@ -20,6 +20,11 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+// trace is called with the name of each step of the dependencies of the chained
+// example. The tests set it to see the order; the page prints from these places
+// ("Dependencies with yield" shows the order with print statements).
+var trace = func(string) {}
+
 // DBSession stands in for a database session.
 type DBSession struct{}
 
@@ -39,7 +44,9 @@ func (*DBSession) Close() {}
 // which is what "finally" does.
 func getDB(ctx context.Context, _ struct{}) (*DBSession, fastapi.Cleanup, error) {
 	db := &DBSession{}
+	trace("start db")
 	return db, func(ctx context.Context, err error) error {
+		trace("close db")
 		db.Close()
 		return nil
 	}, nil
@@ -56,15 +63,18 @@ type (
 
 func dependencyA(ctx context.Context, _ struct{}) (*DepA, fastapi.Cleanup, error) {
 	a := &DepA{}
-	return a, func(ctx context.Context, err error) error { return nil }, nil
+	trace("start A")
+	return a, func(ctx context.Context, err error) error { trace("exit A"); return nil }, nil
 }
 
 func dependencyB(ctx context.Context, in struct {
 	A *DepA `depends:""`
 }) (*DepB, fastapi.Cleanup, error) {
 	b := &DepB{}
+	trace("start B")
 	return b, func(ctx context.Context, err error) error {
 		_ = in.A // the cleanup can still use A
+		trace("exit B")
 		return nil
 	}, nil
 }
@@ -73,8 +83,10 @@ func dependencyC(ctx context.Context, in struct {
 	B *DepB `depends:""`
 }) (*DepC, fastapi.Cleanup, error) {
 	c := &DepC{}
+	trace("start C")
 	return c, func(ctx context.Context, err error) error {
 		_ = in.B // the cleanup can still use B
+		trace("exit C")
 		return nil
 	}, nil
 }
@@ -234,6 +246,7 @@ type Session struct {
 
 // Cleanup implements fastapi.CleanupHook.
 func (s *Session) Cleanup(ctx context.Context, err error) error {
+	trace("exit session")
 	return nil
 }
 
@@ -247,6 +260,7 @@ func chained() *fastapi.App {
 		C       *DepC   `depends:""`
 		Session Session `depends:""`
 	}) (any, error) {
+		trace("handler")
 		return map[string]string{"status": "ok"}, nil
 	}, fastapi.Name("chain"))
 	return app

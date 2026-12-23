@@ -1,0 +1,142 @@
+{
+ "fastapi": "0.168.4",
+ "operations": {
+  "/none": null,
+  "/plain": [
+   {
+    "S1": []
+   }
+  ],
+  "/scoped": [
+   {
+    "S1": [
+     "a",
+     "b"
+    ]
+   }
+  ],
+  "/nested": [
+   {
+    "S2": [
+     "me",
+     "o",
+     "i"
+    ]
+   }
+  ],
+  "/two": [
+   {
+    "S1": []
+   },
+   {
+    "S2": []
+   }
+  ],
+  "/two-reversed": [
+   {
+    "S2": []
+   },
+   {
+    "S1": []
+   }
+  ],
+  "/merge": [
+   {
+    "S1": [
+     "a",
+     "b"
+    ]
+   }
+  ],
+  "/dup": [
+   {
+    "S1": []
+   }
+  ],
+  "/route-deps": [
+   {
+    "S1": [
+     "z"
+    ]
+   },
+   {
+    "S2": []
+   }
+  ],
+  "/shared": [
+   {
+    "S1": [
+     "q",
+     "x",
+     "r"
+    ]
+   }
+  ],
+  "/nocache": [
+   {
+    "S1": []
+   }
+  ],
+  "/order": [
+   {
+    "S1": [
+     "b",
+     "a"
+    ]
+   }
+  ],
+  "/mid": [
+   {
+    "S1": [
+     "m",
+     "x"
+    ]
+   }
+  ],
+  "/inherit": [
+   {
+    "S1": [
+     "p"
+    ]
+   }
+  ],
+  "/all": [
+   {
+    "S3": []
+   },
+   {
+    "S1": []
+   },
+   {
+    "S2": []
+   }
+  ]
+ },
+ "schemes": {
+  "S1": "{\"type\":\"http\",\"scheme\":\"bearer\"}",
+  "S2": "{\"type\":\"apiKey\",\"in\":\"header\",\"name\":\"X-S2\"}",
+  "S3": "{\"type\":\"http\",\"description\":\"third\",\"scheme\":\"bearer\",\"bearerFormat\":\"JWT\"}"
+ },
+ "scheme_order": [
+  "S1",
+  "S2",
+  "S3"
+ ],
+ "path_order": [
+  "/none",
+  "/plain",
+  "/scoped",
+  "/nested",
+  "/two",
+  "/two-reversed",
+  "/merge",
+  "/dup",
+  "/route-deps",
+  "/shared",
+  "/nocache",
+  "/order",
+  "/mid",
+  "/inherit",
+  "/all"
+ ]
+}

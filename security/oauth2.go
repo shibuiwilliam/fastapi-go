@@ -131,13 +131,6 @@ func (f *OAuth2PasswordRequestFormStrict) Resolve(ctx context.Context) error {
 	return nil
 }
 
-// GetAuthorizationSchemeParam splits an Authorization header value into scheme
-// and parameter (FastAPI: fastapi.security.utils.get_authorization_scheme_param).
-func GetAuthorizationSchemeParam(authorization string) (scheme, param string) {
-	scheme, param, _ = strings.Cut(authorization, " ")
-	return scheme, strings.TrimSpace(param)
-}
-
 var (
 	_ fastapi.SecurityScheme[string] = OAuth2PasswordBearer[string]{}
 	_ fastapi.SecurityScheme[string] = OAuth2AuthorizationCodeBearer[string]{}

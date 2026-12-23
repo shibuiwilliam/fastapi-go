@@ -681,12 +681,6 @@ func (g *SchemaGenerator) fieldSchema(f *Field, mode Mode, byName bool) (*Object
 	if err != nil {
 		return nil, err
 	}
-	// default_schema
-	if d, ok, err := g.fieldDefault(f); err != nil {
-		return nil, err
-	} else if ok {
-		s.Set("default", d)
-	}
 	// the json_schema_updates of the field (pydantic: _common_field_schema)
 	m := &f.Meta
 	if m.Title != nil {
@@ -708,6 +702,14 @@ func (g *SchemaGenerator) fieldSchema(f *Field, mode Mode, byName bool) (*Object
 	// json_schema_extra={"format": ...}
 	if m.Format != nil {
 		s.Set("format", *m.Format)
+	}
+	// default_schema. pydantic's order of the keys is the metadata updates (title,
+	// description, deprecated, examples, the json_schema_extra format), then default;
+	// the order shows in the roots that FastAPI puts into the document unsorted.
+	if d, ok, err := g.fieldDefault(f); err != nil {
+		return nil, err
+	} else if ok {
+		s.Set("default", d)
 	}
 	if byName {
 		if _, has := s.Get("title"); !has && g.titleShouldBeSet(f.Type) {

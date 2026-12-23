@@ -2,10 +2,9 @@ package main
 
 import (
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
 // The tests of FastAPI's docs_src/bigger_applications
@@ -15,27 +14,16 @@ import (
 // the rule that an exception of a dependency wins over the validation errors that
 // were collected before it.
 
-// do sends the request through the app and follows a redirect, as the TestClient of
-// FastAPI does by default ("/users?token=..." is redirected to "/users/?token=...").
-func do(t *testing.T, method, target string, hdr ...string) *httptest.ResponseRecorder {
+// do sends the request through the app. The client follows a redirect, as the
+// TestClient of FastAPI does by default ("/users?token=..." is redirected to
+// "/users/?token=...").
+func do(t *testing.T, method, target string, hdr ...string) *fastapitest.Response {
 	t.Helper()
-	app := newApp()
-	for range 2 {
-		req := httptest.NewRequest(method, target, nil)
-		for i := 0; i+1 < len(hdr); i += 2 {
-			req.Header.Set(hdr[i], hdr[i+1])
-		}
-		rec := httptest.NewRecorder()
-		app.ServeHTTP(rec, req)
-		if rec.Code != http.StatusTemporaryRedirect {
-			return rec
-		}
-		target = rec.Header().Get("Location")
-		target = target[strings.Index(target, "//")+2:]
-		target = target[strings.Index(target, "/"):]
+	var opts []fastapitest.RequestOption
+	for i := 0; i+1 < len(hdr); i += 2 {
+		opts = append(opts, fastapitest.Header(hdr[i], hdr[i+1]))
 	}
-	t.Fatal("too many redirects")
-	return nil
+	return fastapitest.New(t, newApp()).Request(method, target, opts...)
 }
 
 const (
@@ -86,8 +74,8 @@ func TestBiggerApplications(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := do(t, tc.method, tc.target, tc.hdr...)
 			// The Python tests compare the parsed JSON: a Go map has no insertion order.
-			if rec.Code != tc.status || !sameJSON(rec.Body.Bytes(), tc.body) {
-				t.Fatalf("= %d %q, want %d %q", rec.Code, rec.Body, tc.status, tc.body)
+			if rec.StatusCode != tc.status || !sameJSON(rec.Body, tc.body) {
+				t.Fatalf("= %d %q, want %d %q", rec.StatusCode, rec.Body, tc.status, tc.body)
 			}
 		})
 	}

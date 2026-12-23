@@ -3,12 +3,12 @@ package main
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/fastapitest"
 )
 
 // The security schemes of package security are P6 (the scheme of newApp panics until
@@ -34,14 +34,13 @@ func testApp() *fastapi.App {
 	return app
 }
 
-func serve(app *fastapi.App, target, token string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest("GET", target, nil)
+func serve(t *testing.T, app *fastapi.App, target, token string) *fastapitest.Response {
+	t.Helper()
+	var opts []fastapitest.RequestOption
 	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+		opts = append(opts, fastapitest.Header("Authorization", "Bearer "+token))
 	}
-	rec := httptest.NewRecorder()
-	app.ServeHTTP(rec, req)
-	return rec
+	return fastapitest.New(t, app).Get(target, opts...)
 }
 
 func TestCurrentUserChain(t *testing.T) {
@@ -49,23 +48,23 @@ func TestCurrentUserChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := serve(testApp(), "/users/me/", token)
+	rec := serve(t, testApp(), "/users/me/", token)
 	want := `{"username":"johndoe","email":"johndoe@example.com","full_name":"John Doe","disabled":false}`
-	if rec.Code != http.StatusOK || rec.Body.String() != want {
-		t.Fatalf("= %d %q, want %q", rec.Code, rec.Body, want)
+	if rec.StatusCode != http.StatusOK || rec.Text() != want {
+		t.Fatalf("= %d %q, want %q", rec.StatusCode, rec.Body, want)
 	}
-	rec = serve(testApp(), "/users/me/items/", token)
-	if rec.Code != http.StatusOK || rec.Body.String() != `[{"item_id":"Foo","owner":"johndoe"}]` {
-		t.Fatalf("= %d %q", rec.Code, rec.Body)
+	rec = serve(t, testApp(), "/users/me/items/", token)
+	if rec.StatusCode != http.StatusOK || rec.Text() != `[{"item_id":"Foo","owner":"johndoe"}]` {
+		t.Fatalf("= %d %q", rec.StatusCode, rec.Body)
 	}
 }
 
 func TestInvalidTokenIs401(t *testing.T) {
 	for _, token := range []string{"", "notatoken", "a.b.c"} {
-		rec := serve(testApp(), "/users/me/", token)
-		if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != "Bearer" ||
-			rec.Body.String() != `{"detail":"Could not validate credentials"}` {
-			t.Fatalf("token %q: %d %v %q", token, rec.Code, rec.Header(), rec.Body)
+		rec := serve(t, testApp(), "/users/me/", token)
+		if rec.StatusCode != http.StatusUnauthorized || rec.Header.Get("WWW-Authenticate") != "Bearer" ||
+			rec.Text() != `{"detail":"Could not validate credentials"}` {
+			t.Fatalf("token %q: %d %v %q", token, rec.StatusCode, rec.Header, rec.Body)
 		}
 	}
 }
@@ -75,9 +74,9 @@ func TestUnknownUserIs401(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := serve(testApp(), "/users/me/", token)
-	if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != "Bearer" {
-		t.Fatalf("= %d %v %q", rec.Code, rec.Header(), rec.Body)
+	rec := serve(t, testApp(), "/users/me/", token)
+	if rec.StatusCode != http.StatusUnauthorized || rec.Header.Get("WWW-Authenticate") != "Bearer" {
+		t.Fatalf("= %d %v %q", rec.StatusCode, rec.Header, rec.Body)
 	}
 }
 
@@ -94,9 +93,9 @@ func TestDisabledUserIs400(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := serve(testApp(), "/users/me/", token)
-	if rec.Code != http.StatusBadRequest || rec.Body.String() != `{"detail":"Inactive user"}` {
-		t.Fatalf("= %d %q", rec.Code, rec.Body)
+	rec := serve(t, testApp(), "/users/me/", token)
+	if rec.StatusCode != http.StatusBadRequest || rec.Text() != `{"detail":"Inactive user"}` {
+		t.Fatalf("= %d %q", rec.StatusCode, rec.Body)
 	}
 }
 
