@@ -37,14 +37,14 @@ func benchStack(b *testing.B, nMiddleware int) {
 }
 
 // BenchmarkServeHTTPStack measures the middleware skeleton (server-error layer,
-// connInfo, 404 placeholder) with user middleware in front of the router.
+// conninfo.Info, 404 placeholder) with user middleware in front of the router.
 func BenchmarkServeHTTPStack(b *testing.B) {
 	b.Run("middlewares=0", func(b *testing.B) { benchStack(b, 0) })
 	b.Run("middlewares=5", func(b *testing.B) { benchStack(b, 5) })
 }
 
 // BenchmarkServeHTTPTerminal isolates the cost of the skeleton itself: the
-// connInfo setup and the server-error layer around a handler that writes nothing.
+// conninfo.Info setup and the server-error layer around a handler that writes nothing.
 func BenchmarkServeHTTPTerminal(b *testing.B) {
 	a := New()
 	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) {}))

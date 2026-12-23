@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 )
 
 // benchRouterApp has 100 static routes, 50 routes with parameters and a few
@@ -29,7 +31,7 @@ func benchRouterApp(b testing.TB) *App {
 }
 
 // BenchmarkDispatch runs requests through the whole stack (server-error layer,
-// connInfo, router) with a writer that discards. The P2-03 placeholder stack
+// conninfo.Info, router) with a writer that discards. The P2-03 placeholder stack
 // answered a 404 in 5 allocs/op (BenchmarkServeHTTPStack/middlewares=0).
 func BenchmarkDispatch(b *testing.B) {
 	a := benchRouterApp(b)
@@ -52,7 +54,7 @@ func BenchmarkDispatch(b *testing.B) {
 	}
 }
 
-// BenchmarkDispatcher isolates the router: a connInfo is installed once and
+// BenchmarkDispatcher isolates the router: a conninfo.Info is installed once and
 // reset for every iteration. The request is reused, so the "param hit" of a raw
 // route does not pay for the map that (*http.Request).SetPathValue creates (it
 // keeps it between iterations); "param hit, fresh request" builds a request for
@@ -69,13 +71,13 @@ func BenchmarkDispatcher(b *testing.B) {
 		{"404", "GET", "/nothing/here"},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			ci := &connInfo{}
-			req := withConnInfo(httptest.NewRequest(tc.method, tc.target, nil), ci)
+			ci := &conninfo.Info{}
+			req := conninfo.With(httptest.NewRequest(tc.method, tc.target, nil), ci)
 			w := &discardWriter{h: http.Header{}}
 			b.ReportAllocs()
 			for b.Loop() {
 				clear(w.h)
-				*ci = connInfo{}
+				*ci = conninfo.Info{}
 				d.ServeHTTP(w, req)
 			}
 		})
@@ -94,8 +96,8 @@ func BenchmarkDispatcherFreshRequest(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		clear(w.h)
-		ci := &connInfo{}
-		req := withConnInfo(&http.Request{Method: "GET", URL: u, Host: "example.com", Header: h}, ci)
+		ci := &conninfo.Info{}
+		req := conninfo.With(&http.Request{Method: "GET", URL: u, Host: "example.com", Header: h}, ci)
 		d.ServeHTTP(w, req)
 	}
 }

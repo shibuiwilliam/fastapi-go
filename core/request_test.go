@@ -19,6 +19,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 )
 
 // Expected values are taken from Starlette's tests/test_requests.py.
@@ -90,22 +91,22 @@ func TestRequestSchemeIgnoresUpgrade(t *testing.T) {
 		t.Errorf("AbsoluteURL = %q", got)
 	}
 	hr := r.Request
-	if got := absoluteURLOf(hr, nil, true).String(); got != "ws://testserver/ws" {
+	if got := conninfo.AbsoluteURL(hr, nil, true).String(); got != "ws://testserver/ws" {
 		t.Errorf("websocket URL = %q", got)
 	}
 	hr.TLS = &tls.ConnectionState{}
-	if got := absoluteURLOf(hr, nil, true).String(); got != "wss://testserver/ws" {
+	if got := conninfo.AbsoluteURL(hr, nil, true).String(); got != "wss://testserver/ws" {
 		t.Errorf("websocket TLS URL = %q", got)
 	}
 }
 
 // A router that strips a mount prefix from r.URL.Path must not change the URL:
-// connInfo.path holds the original scope["path"].
+// conninfo.Info.path holds the original scope["path"].
 func TestRequestAbsoluteURLOriginalPath(t *testing.T) {
 	t.Parallel()
 	r := newTestRequest("GET", "http://testserver/sub/items?a=1", "")
 	r.URL.Path = "/items" // stripped by a mount
-	r = r.withConn(&connInfo{path: "/sub/items"})
+	r = r.withConn(&conninfo.Info{Path: "/sub/items"})
 	if got := r.AbsoluteURL().String(); got != "http://testserver/sub/items?a=1" {
 		t.Errorf("AbsoluteURL = %q", got)
 	}
@@ -119,13 +120,13 @@ func TestRequestBaseURL(t *testing.T) {
 	}
 	// With a root path the base URL ends with it (and "/"), no query.
 	r = newTestRequest("GET", "http://testserver/api/v1/items/1?a=b", "")
-	r = r.withConn(&connInfo{rootPath: "/api/v1"})
+	r = r.withConn(&conninfo.Info{RootPath: "/api/v1"})
 	if got := r.BaseURL().String(); got != "http://testserver/api/v1/" {
 		t.Errorf("BaseURL = %q", got)
 	}
 	// Inside a mount the base URL still uses the top level app root path.
 	r = newTestRequest("GET", "http://testserver/root/mnt/items", "")
-	r = r.withConn(&connInfo{rootPath: "/root/mnt", appRootPath: "/root"})
+	r = r.withConn(&conninfo.Info{RootPath: "/root/mnt", AppRootPath: "/root"})
 	if got := r.BaseURL().String(); got != "http://testserver/root/" {
 		t.Errorf("BaseURL = %q", got)
 	}
@@ -137,9 +138,9 @@ func TestRequestURLFor(t *testing.T) {
 	if _, err := r.URLFor("homepage", nil); err == nil || !strings.Contains(err.Error(), "url_for") {
 		t.Errorf("URLFor outside an app = %v", err)
 	}
-	r = r.withConn(&connInfo{
-		rootPath: "/root",
-		urlPathFor: func(name string, params map[string]string) (datastructures.URLPath, error) {
+	r = r.withConn(&conninfo.Info{
+		RootPath: "/root",
+		URLPathFor: func(name string, params map[string]string) (datastructures.URLPath, error) {
 			if name != "item" {
 				return datastructures.URLPath{}, errors.New("no route")
 			}
@@ -227,7 +228,7 @@ func TestRequestClient(t *testing.T) {
 	}
 	// A proxy-headers middleware overrides the client (uvicorn: scope["client"]).
 	r = newTestRequest("GET", "/", "")
-	r = r.withConn(&connInfo{client: &datastructures.Address{Host: "203.0.113.9", Port: 0}})
+	r = r.withConn(&conninfo.Info{Client: &datastructures.Address{Host: "203.0.113.9", Port: 0}})
 	if got := r.Client(); got != (datastructures.Address{Host: "203.0.113.9", Port: 0}) {
 		t.Errorf("Client = %+v", got)
 	}
@@ -490,7 +491,7 @@ func TestRequestState(t *testing.T) {
 	// A server-provided state is a shallow copy of the lifespan state.
 	r = newTestRequest("GET", "/", "")
 	life := datastructures.State{"db": "pool"}
-	r = r.withConn(&connInfo{state: life.Clone()})
+	r = r.withConn(&conninfo.Info{State: life.Clone()})
 	r.State()["new"] = "v"
 	if _, ok := life["new"]; ok {
 		t.Error("request state leaked into the lifespan state")
@@ -514,7 +515,7 @@ func TestRequestPathParamsAndApp(t *testing.T) {
 		t.Error("App without a server must be nil")
 	}
 	app := &App{}
-	r = r.withConn(&connInfo{app: app, pathParams: map[string]string{"id": "5"}})
+	r = r.withConn(&conninfo.Info{App: app, PathParams: map[string]string{"id": "5"}})
 	if r.PathParams()["id"] != "5" || r.App() != app {
 		t.Errorf("PathParams = %v, App = %v", r.PathParams(), r.App())
 	}
@@ -639,27 +640,27 @@ func TestRequestFormOtherContentType(t *testing.T) {
 
 func TestRequestFormLimits(t *testing.T) {
 	t.Parallel()
-	mk := func(body string, li formLimits) (*datastructures.FormData, error) {
+	mk := func(body string, li conninfo.FormLimits) (*datastructures.FormData, error) {
 		r := newTestRequest("POST", "/", body)
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		r = r.withConn(&connInfo{formLimits: li})
+		r = r.withConn(&conninfo.Info{FormLimits: li})
 		return r.FormData()
 	}
-	_, err := mk("a=1&b=2&c=3", formLimits{maxFields: 2, maxFiles: 1000, maxPartSize: 1 << 20})
+	_, err := mk("a=1&b=2&c=3", conninfo.FormLimits{MaxFields: 2, MaxFiles: 1000, MaxPartSize: 1 << 20})
 	var he *exceptions.HTTPException
 	if !errors.As(err, &he) || he.StatusCode != 400 || he.Detail != "Too many fields. Maximum number of fields is 2." {
 		t.Errorf("max_fields: %#v", err)
 	}
-	_, err = mk("a=1&b=2", formLimits{maxFields: 2, maxFiles: 1000, maxPartSize: 1 << 20})
+	_, err = mk("a=1&b=2", conninfo.FormLimits{MaxFields: 2, MaxFiles: 1000, MaxPartSize: 1 << 20})
 	if err != nil {
 		t.Errorf("exactly max_fields must pass: %v", err)
 	}
-	_, err = mk("a="+strings.Repeat("x", 2048), formLimits{maxFields: 1000, maxFiles: 1000, maxPartSize: 1024})
+	_, err = mk("a="+strings.Repeat("x", 2048), conninfo.FormLimits{MaxFields: 1000, MaxFiles: 1000, MaxPartSize: 1024})
 	if !errors.As(err, &he) || he.StatusCode != 400 || he.Detail != "Field exceeded maximum size of 1KB." {
 		t.Errorf("max_part_size: %#v", err)
 	}
 	// The limit applies to name + value together, and also to a name alone.
-	_, err = mk(strings.Repeat("n", 2048)+"=1", formLimits{maxFields: 1000, maxFiles: 1000, maxPartSize: 1024})
+	_, err = mk(strings.Repeat("n", 2048)+"=1", conninfo.FormLimits{MaxFields: 1000, MaxFiles: 1000, MaxPartSize: 1024})
 	if !errors.As(err, &he) || he.Detail != "Field exceeded maximum size of 1KB." {
 		t.Errorf("long name: %#v", err)
 	}

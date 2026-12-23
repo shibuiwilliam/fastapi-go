@@ -15,6 +15,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 )
 
 // Expectations come from starlette/routing.py (Mount, Host, Router.app,
@@ -212,7 +213,7 @@ func TestMountedAppRoutesWebSocketAndAPIRoutes(t *testing.T) {
 	}, Name("read_item"))
 	var wsPath, wsRoot string
 	sub.AddRoute("/ws", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wsPath, wsRoot = scopePath(r, connInfoOf(r)), NewRequest(r).RootPath()
+		wsPath, wsRoot = scopePath(r, conninfo.Of(r)), NewRequest(r).RootPath()
 		w.WriteHeader(http.StatusTeapot)
 	}))
 	app := New()
@@ -510,7 +511,7 @@ func TestURLForInsideMountedApp(t *testing.T) {
 	app := New()
 	app.AddRoute("/", nil, dpText("home"), Name("home"))
 	app.Mount("/sub", sub, Name("sub"))
-	req := withConnInfo(httptest.NewRequest("GET", "https://www.example.org/proxy/sub/item", nil), &connInfo{rootPath: "/proxy"})
+	req := conninfo.With(httptest.NewRequest("GET", "https://www.example.org/proxy/sub/item", nil), &conninfo.Info{RootPath: "/proxy"})
 	app.ServeHTTP(httptest.NewRecorder(), req)
 	want := map[string]string{
 		"item":     "err",
@@ -534,12 +535,12 @@ func TestRequestRootPath(t *testing.T) {
 	app := New()
 	app.AddRoute("/top", nil, s.handler())
 	app.Mount("/a", s.handler())
-	req := withConnInfo(httptest.NewRequest("GET", "/base/top", nil), &connInfo{rootPath: "/base"})
+	req := conninfo.With(httptest.NewRequest("GET", "/base/top", nil), &conninfo.Info{RootPath: "/base"})
 	app.ServeHTTP(httptest.NewRecorder(), req)
 	if s.root != "/base" {
 		t.Errorf("RootPath of a route = %q", s.root)
 	}
-	req = withConnInfo(httptest.NewRequest("GET", "/base/a/b", nil), &connInfo{rootPath: "/base"})
+	req = conninfo.With(httptest.NewRequest("GET", "/base/a/b", nil), &conninfo.Info{RootPath: "/base"})
 	app.ServeHTTP(httptest.NewRecorder(), req)
 	if s.root != "/base/a" || s.path != "/b" || s.base != "http://example.com/base/" {
 		t.Errorf("RootPath in the mount = %q, path %q, base %q", s.root, s.path, s.base)

@@ -16,6 +16,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -111,34 +112,34 @@ func TestMiddlewareOrderLastAddedIsOutermost(t *testing.T) {
 func TestConnInfoInstalled(t *testing.T) {
 	t.Parallel()
 	a := New(MaxFormFields(5), MaxFormFiles(6), MaxFormPartSize(7))
-	var got *connInfo
+	var got *conninfo.Info
 	var req *Request
 	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) {
-		got = connInfoOf(r)
+		got = conninfo.Of(r)
 		req = NewRequest(r)
 	}))
 	do(a, "GET", "/")
 	if got == nil {
-		t.Fatal("no connInfo in the request context")
+		t.Fatal("no conninfo.Info in the request context")
 	}
 	if req.App() != a {
 		t.Fatal("Request.App() is not the app")
 	}
-	if got.formLimits != (formLimits{}).withFields(5).withFiles(6).withPartSize(7) {
-		t.Fatalf("formLimits = %+v", got.formLimits)
+	if got.FormLimits != (conninfo.FormLimits{}).WithFields(5).WithFiles(6).WithPartSize(7) {
+		t.Fatalf("formLimits = %+v", got.FormLimits)
 	}
-	if got.appRootPath != "" || got.rootPath != "" {
-		t.Fatalf("root paths = %q %q", got.rootPath, got.appRootPath)
+	if got.AppRootPath != "" || got.RootPath != "" {
+		t.Fatalf("root paths = %q %q", got.RootPath, got.AppRootPath)
 	}
 }
 
 func TestConnInfoZeroFormLimitsMeanDefaults(t *testing.T) {
 	t.Parallel()
 	a := New()
-	var got formLimits
-	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) { got = connInfoOf(r).formLimits }))
+	var got conninfo.FormLimits
+	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) { got = conninfo.Of(r).FormLimits }))
 	do(a, "GET", "/")
-	if got != (formLimits{}) {
+	if got != (conninfo.FormLimits{}) {
 		t.Fatalf("formLimits = %+v, want the zero value (Starlette defaults)", got)
 	}
 }
@@ -183,19 +184,19 @@ func TestConnInfoPerRequestStateIsShallowCopy(t *testing.T) {
 func TestConnInfoReusesOuterOverrides(t *testing.T) {
 	t.Parallel()
 	a := New()
-	var got *connInfo
-	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) { got = connInfoOf(r) }))
-	outer := &connInfo{scheme: "https", rootPath: "/api", client: &datastructures.Address{Host: "1.2.3.4", Port: 9}}
-	req := withConnInfo(httptest.NewRequest("GET", "/", nil), outer)
+	var got *conninfo.Info
+	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) { got = conninfo.Of(r) }))
+	outer := &conninfo.Info{Scheme: "https", RootPath: "/api", Client: &datastructures.Address{Host: "1.2.3.4", Port: 9}}
+	req := conninfo.With(httptest.NewRequest("GET", "/", nil), outer)
 	a.ServeHTTP(httptest.NewRecorder(), req)
-	if got == nil || got.app != a {
-		t.Fatalf("connInfo = %+v", got)
+	if got == nil || got.App != a {
+		t.Fatalf("conninfo.Info = %+v", got)
 	}
-	if got.scheme != "https" || got.rootPath != "/api" || got.client == nil || got.client.Host != "1.2.3.4" {
+	if got.Scheme != "https" || got.RootPath != "/api" || got.Client == nil || got.Client.Host != "1.2.3.4" {
 		t.Fatalf("outer overrides lost: %+v", got)
 	}
-	if got.appRootPath != "/api" {
-		t.Fatalf("appRootPath = %q, want the outer rootPath", got.appRootPath)
+	if got.AppRootPath != "/api" {
+		t.Fatalf("appRootPath = %q, want the outer rootPath", got.AppRootPath)
 	}
 }
 
@@ -218,21 +219,21 @@ func TestNestedAppKeepsOuterConnInfoIntact(t *testing.T) {
 		t.Fatal("the mounted app must see itself as the app")
 	}
 	if outerAfter != outer {
-		t.Fatal("the outer request's connInfo was modified by the mounted app")
+		t.Fatal("the outer request's conninfo.Info was modified by the mounted app")
 	}
 }
 
 func TestNestedAppMergesFormLimitsPerKey(t *testing.T) {
 	t.Parallel()
 	inner := New(MaxFormFiles(2))
-	var got formLimits
-	inner.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) { got = connInfoOf(r).formLimits }))
+	var got conninfo.FormLimits
+	inner.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) { got = conninfo.Of(r).FormLimits }))
 	outer := New(MaxFormFields(10), MaxFormFiles(20))
 	outer.AddMiddleware(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { inner.ServeHTTP(w, r) })
 	})
 	do(outer, "GET", "/")
-	if got.maxFields != 10 || got.maxFiles != 2 || got.maxPartSize != 0 {
+	if got.MaxFields != 10 || got.MaxFiles != 2 || got.MaxPartSize != 0 {
 		t.Fatalf("formLimits = %+v, want fields from outer and files from inner", got)
 	}
 }
@@ -788,17 +789,17 @@ func TestFlushOnUnsupportedWriterDoesNotStartTheResponse(t *testing.T) {
 func TestFormLimitsExplicitZeroSurvivesTheStack(t *testing.T) {
 	t.Parallel()
 	inner := New(MaxFormFiles(0))
-	var got formLimits
-	inner.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) { got = connInfoOf(r).formLimits }))
+	var got conninfo.FormLimits
+	inner.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) { got = conninfo.Of(r).FormLimits }))
 	outer := New(MaxFormFiles(50), MaxFormFields(10))
 	outer.AddMiddleware(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { inner.ServeHTTP(w, r) })
 	})
 	do(outer, "GET", "/")
-	if !got.hasFiles() || got.maxFiles != 0 || got.maxFields != 10 {
+	if !got.HasFiles() || got.MaxFiles != 0 || got.MaxFields != 10 {
 		t.Fatalf("formLimits = %+v, want files=0 (explicit) and fields=10", got)
 	}
-	if d := got.withDefaults(); d.maxFiles != 0 || d.maxFields != 10 || d.maxPartSize != defaultMaxPartSize {
+	if d := got.WithDefaults(); d.MaxFiles != 0 || d.MaxFields != 10 || d.MaxPartSize != conninfo.DefaultMaxPartSize {
 		t.Fatalf("withDefaults = %+v", d)
 	}
 }

@@ -66,7 +66,7 @@ func (md *multiDict) has(name string) bool {
 
 func (md *multiDict) path(name string) (string, bool) {
 	if ci := md.req.info(); ci != nil {
-		return ci.pathParam(name)
+		return ci.PathParam(name)
 	}
 	if v := md.req.PathValue(name); v != "" {
 		return v, true

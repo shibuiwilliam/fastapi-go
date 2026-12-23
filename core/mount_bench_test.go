@@ -4,17 +4,19 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 )
 
 // BenchmarkMountDispatch measures the router with mounts: the request goes through
-// the router of the App only (a connInfo is installed once and reset, as in
+// the router of the App only (a conninfo.Info is installed once and reset, as in
 // BenchmarkDispatcher), so the numbers are the cost of the mount and not of the
 // stack around it. "raw route" is the comparison: the same path served by AddRoute.
 //
 //   - "net/http handler" pays for the request copy that gives the handler the rest
 //     of the path (two allocations), and for the root path;
 //   - "sub-app" hands the request to an App as it is, which builds its own
-//     connInfo (the cost of a sub-application, not of the mount);
+//     conninfo.Info (the cost of a sub-application, not of the mount);
 //   - "host" matches the Host header only.
 func BenchmarkMountDispatch(b *testing.B) {
 	nop := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
@@ -42,8 +44,8 @@ func BenchmarkMountDispatch(b *testing.B) {
 		{"redirect to the slash", "/static", ""},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			ci := &connInfo{}
-			req := withConnInfo(httptest.NewRequest("GET", tc.target, nil), ci)
+			ci := &conninfo.Info{}
+			req := conninfo.With(httptest.NewRequest("GET", tc.target, nil), ci)
 			if tc.host != "" {
 				req.Host = tc.host
 			}
@@ -51,7 +53,7 @@ func BenchmarkMountDispatch(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				clear(w.h)
-				*ci = connInfo{}
+				*ci = conninfo.Info{}
 				d.ServeHTTP(w, req)
 			}
 		})

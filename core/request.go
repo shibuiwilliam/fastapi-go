@@ -17,6 +17,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/urlx"
 )
@@ -79,7 +80,7 @@ type HTTPConnection interface {
 type Request struct {
 	*http.Request
 
-	conn     *connInfo
+	conn     *conninfo.Info
 	connDone bool
 
 	headers     datastructures.Headers
@@ -109,13 +110,13 @@ func NewRequest(r *http.Request) *Request { return &Request{Request: r} }
 
 // withConn returns a new Request over a copy of the http.Request whose context
 // carries ci. Used by the server and by tests.
-func (r *Request) withConn(ci *connInfo) *Request {
-	return NewRequest(withConnInfo(r.Request, ci))
+func (r *Request) withConn(ci *conninfo.Info) *Request {
+	return NewRequest(conninfo.With(r.Request, ci))
 }
 
-func (r *Request) info() *connInfo {
+func (r *Request) info() *conninfo.Info {
 	if !r.connDone {
-		r.conn, r.connDone = connInfoOf(r.Request), true
+		r.conn, r.connDone = conninfo.Of(r.Request), true
 	}
 	return r.conn
 }
@@ -127,7 +128,8 @@ func (r *Request) HTTPRequest() *http.Request { return r.Request }
 // an App.
 func (r *Request) App() *App {
 	if ci := r.info(); ci != nil {
-		return ci.app
+		app, _ := ci.App.(*App)
+		return app
 	}
 	return nil
 }
@@ -136,10 +138,10 @@ func (r *Request) App() *App {
 // the request's own; changes are visible to everything that handles the request.
 func (r *Request) State() datastructures.State {
 	if ci := r.info(); ci != nil {
-		if ci.state == nil {
-			ci.state = datastructures.State{}
+		if ci.State == nil {
+			ci.State = datastructures.State{}
 		}
-		return ci.state
+		return ci.State
 	}
 	if r.state == nil {
 		r.state = datastructures.State{}
@@ -150,7 +152,7 @@ func (r *Request) State() datastructures.State {
 // Client implements HTTPConnection (Starlette: request.client). The zero Address
 // means unknown (for example a unix socket peer). A proxy-headers layer may
 // override the address of the TCP peer.
-func (r *Request) Client() datastructures.Address { return requestClient(r.Request, r.info()) }
+func (r *Request) Client() datastructures.Address { return conninfo.RequestClient(r.Request, r.info()) }
 
 // URLFor implements HTTPConnection (Starlette: request.url_for): the path of the
 // named route joined to BaseURL. It fails outside an App unless a router was
@@ -174,7 +176,7 @@ func (r *Request) URLFor(name string, params map[string]string) (datastructures.
 // without the root path is what the mounted handler routes by.
 func (r *Request) RootPath() string {
 	if ci := r.info(); ci != nil {
-		return ci.rootPath
+		return ci.RootPath
 	}
 	return ""
 }
@@ -191,7 +193,7 @@ func (r *Request) RootPath() string {
 // middleware.
 func (r *Request) AbsoluteURL() datastructures.URL {
 	if !r.absDone {
-		r.absURL, r.absDone = absoluteURLOf(r.Request, r.info(), false), true
+		r.absURL, r.absDone = conninfo.AbsoluteURL(r.Request, r.info(), false), true
 	}
 	return r.absURL
 }
@@ -200,7 +202,7 @@ func (r *Request) AbsoluteURL() datastructures.URL {
 // root path plus a trailing slash, without a query. Used by URLFor.
 func (r *Request) BaseURL() datastructures.URL {
 	if !r.baseDone {
-		r.baseURL, r.baseDone = baseURLOf(r.Request, r.info(), false), true
+		r.baseURL, r.baseDone = conninfo.BaseURL(r.Request, r.info(), false), true
 	}
 	return r.baseURL
 }
@@ -209,7 +211,7 @@ func (r *Request) BaseURL() datastructures.URL {
 // as in ASGI; see [datastructures.Headers] for the decoding rules.
 func (r *Request) Headers() datastructures.Headers {
 	if !r.headersDone {
-		r.headers, r.headersDone = headersOf(r.Request), true
+		r.headers, r.headersDone = conninfo.Headers(r.Request), true
 	}
 	return r.headers
 }
@@ -219,7 +221,7 @@ func (r *Request) Headers() datastructures.Headers {
 // value of a key and GetList all of them. Use URLValues for a url.Values.
 func (r *Request) QueryParams() datastructures.QueryParams {
 	if !r.queryDone {
-		r.query, r.queryDone = queryOf(r.Request), true
+		r.query, r.queryDone = conninfo.Query(r.Request), true
 	}
 	return r.query
 }
@@ -228,7 +230,7 @@ func (r *Request) QueryParams() datastructures.QueryParams {
 // be modified.
 func (r *Request) PathParams() map[string]string {
 	if ci := r.info(); ci != nil {
-		if m := ci.pathParamMap(); m != nil {
+		if m := ci.PathParamMap(); m != nil {
 			return m
 		}
 	}
@@ -245,7 +247,7 @@ func (r *Request) PathParams() map[string]string {
 // escapes are decoded. The map must not be modified.
 func (r *Request) CookieMap() map[string]string {
 	if r.cookies == nil {
-		r.cookies = cookiesOf(r.Headers())
+		r.cookies = conninfo.Cookies(r.Headers())
 	}
 	return r.cookies
 }
@@ -436,11 +438,11 @@ func (r *Request) FormData() (*datastructures.FormData, error) {
 	case "multipart/form-data":
 		return nil, ErrMultipartNotImplemented
 	case "application/x-www-form-urlencoded":
-		var limits formLimits
+		var limits conninfo.FormLimits
 		if ci := r.info(); ci != nil {
-			limits = ci.formLimits
+			limits = ci.FormLimits
 		}
-		p := urlencodedParser{limits: limits.withDefaults()}
+		p := urlencodedParser{limits: limits.WithDefaults()}
 		for chunk, err := range r.Stream() {
 			if err != nil {
 				return nil, err
@@ -482,7 +484,7 @@ func (r *Request) IsDisconnected() bool {
 // the first "=" splits name and value, empty segments are skipped, names and
 // values are latin-1 decoded and then unquote_plus-ed.
 type urlencodedParser struct {
-	limits formLimits
+	limits conninfo.FormLimits
 
 	state  uint8 // 0: before a field, 1: in the name, 2: in the value
 	name   []byte
@@ -494,12 +496,12 @@ type urlencodedParser struct {
 
 func (p *urlencodedParser) tooLarge() error {
 	return exceptions.NewHTTPException(http.StatusBadRequest,
-		fmt.Sprintf("Field exceeded maximum size of %dKB.", p.limits.maxPartSize/1024))
+		fmt.Sprintf("Field exceeded maximum size of %dKB.", p.limits.MaxPartSize/1024))
 }
 
 func (p *urlencodedParser) add(dst *[]byte, seg []byte) error {
 	p.size += len(seg)
-	if p.size > p.limits.maxPartSize {
+	if p.size > p.limits.MaxPartSize {
 		return p.tooLarge()
 	}
 	*dst = append(*dst, seg...)
@@ -508,9 +510,9 @@ func (p *urlencodedParser) add(dst *[]byte, seg []byte) error {
 
 func (p *urlencodedParser) endField() error {
 	p.fields++
-	if p.fields > p.limits.maxFields {
+	if p.fields > p.limits.MaxFields {
 		return exceptions.NewHTTPException(http.StatusBadRequest,
-			fmt.Sprintf("Too many fields. Maximum number of fields is %d.", p.limits.maxFields))
+			fmt.Sprintf("Too many fields. Maximum number of fields is %d.", p.limits.MaxFields))
 	}
 	p.items = append(p.items, datastructures.FormItem{
 		Key:   urlx.Unquote(urlx.Latin1(string(p.name)), true),

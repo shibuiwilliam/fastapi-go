@@ -16,6 +16,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -26,7 +27,7 @@ type builtApp struct {
 	// err is the aggregated definition error (a *BuildError).
 	err error
 	// formLimits are the app-level form limits installed in every request.
-	formLimits formLimits
+	formLimits conninfo.FormLimits
 	// logged is set once the error has been logged by ServeHTTP.
 	logged atomic.Bool
 }
@@ -256,15 +257,15 @@ func (c *appConfig) docsPaths() (p docsPaths) {
 // given stays unset (the Starlette default); a limit given as 0 is recorded as
 // an explicit 0, which for MaxFormFiles means that no file is accepted. There is
 // no "unlimited": use a large value.
-func (c *appConfig) formLimits() (l formLimits) {
+func (c *appConfig) formLimits() (l conninfo.FormLimits) {
 	if c.common.maxFormFiles != nil {
-		l = l.withFiles(*c.common.maxFormFiles)
+		l = l.WithFiles(*c.common.maxFormFiles)
 	}
 	if c.common.maxFormFields != nil {
-		l = l.withFields(*c.common.maxFormFields)
+		l = l.WithFields(*c.common.maxFormFields)
 	}
 	if c.common.maxFormPartSize != nil {
-		l = l.withPartSize(int(min(*c.common.maxFormPartSize, math.MaxInt)))
+		l = l.WithPartSize(int(min(*c.common.maxFormPartSize, math.MaxInt)))
 	}
 	return l
 }

@@ -129,7 +129,7 @@
 - [x] **P2-21** ルートの整理 S2: `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` を切り出す — deps: P2-20 — agent: `impl`（2026-12-23 完了。core/datastructures・core/responses・core/exceptions・core/di を切り出し。//fastapi:internal は 14 個。公開名 213 は不変。テスト 1809→1814）
   - 内容: `layout.md` §3.2 の L1 の 4 パッケージ。アクセサと受け渡し用の struct は `export.go`。P2-09（例外）の前に行う。**排他**。
   - DoD: P2-20 と同じ。
-- [ ] **P2-22** ルートの整理 S3: `internal/conninfo` を切り出す — deps: P2-21 — agent: `impl`
+- [x] **P2-22** ルートの整理 S3: `internal/conninfo` を切り出す — deps: P2-21 — agent: `impl`（2026-12-23 完了。internal/conninfo。Info.App/Route は any。公開名 213 不変。テスト 1814→1824）
   - 内容: `request_conn.go` を移す。`Info.App` / `Info.Route` を `any` にする。**排他**。
   - DoD: P2-20 と同じ。
 - [ ] **P2-23** ルートの整理 S4: `internal/params` を切り出す — deps: P2-22 — agent: `impl`

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -81,7 +82,7 @@ func FuzzBindInput(f *testing.F) {
 			r.Header.Add("X-A", header)
 			r.Header.Add("X-B", header)
 			r.Header.Add("Cookie", cookie)
-			req := NewRequest(r).withConn(&connInfo{pathParams: map[string]string{"id": header}})
+			req := NewRequest(r).withConn(&conninfo.Info{PathParams: map[string]string{"id": header}})
 			for _, lenient := range []bool{false, true} {
 				res, err := bindInput(req, d, bindOptions{lenientContentType: lenient})
 				if err != nil {

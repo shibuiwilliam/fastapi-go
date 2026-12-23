@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 )
 
 // This file replays testdata/mount_golden.json, which testdata/gen_mount_golden.py
@@ -163,7 +164,7 @@ func (e *mgEnv) take() map[string]any {
 // echo_ws and echo_asgi of the generator).
 func mgBody(conn HTTPConnection, root string, kind, name, label string) map[string]any {
 	r := conn.HTTPRequest()
-	ci := connInfoOf(r)
+	ci := conninfo.Of(r)
 	body := map[string]any{
 		"kind":        kind,
 		"path":        scopePath(r, ci),
@@ -174,7 +175,7 @@ func mgBody(conn HTTPConnection, root string, kind, name, label string) map[stri
 		body["name"] = name
 	} else {
 		body["label"] = label
-		body["app_root_path"] = ci.appRoot()
+		body["app_root_path"] = ci.AppRoot()
 	}
 	return body
 }
@@ -271,11 +272,11 @@ func mgServe(app *App, r mgRequest) *httptest.ResponseRecorder {
 		req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
 	}
 	if r.Scheme == "https" || r.RootPath != "" {
-		ci := &connInfo{rootPath: r.RootPath}
+		ci := &conninfo.Info{RootPath: r.RootPath}
 		if r.Scheme == "https" {
-			ci.scheme = "https"
+			ci.Scheme = "https"
 		}
-		req = withConnInfo(req, ci)
+		req = conninfo.With(req, ci)
 	}
 	rec := httptest.NewRecorder()
 	app.ServeHTTP(rec, req)

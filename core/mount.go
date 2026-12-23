@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
 
@@ -18,7 +19,7 @@ import (
 // grows, with scope["app_root_path"] set once, by the first mount, to the root
 // path the top level app was given):
 //
-//   - the whole path is in the connInfo, so Request.AbsoluteURL, URLFor and a
+//   - the whole path is in the conninfo.Info, so Request.AbsoluteURL, URLFor and a
 //     redirect built from them keep the prefix, and routing in a mounted *App (a
 //     sub-application) starts from it;
 //   - the prefix is added to the root path (Request.RootPath).
@@ -286,16 +287,16 @@ type strippedRequest struct {
 // mountEnter is the enter function of a mount item (see app_router.go): it moves
 // the matched prefix into the root path and, for a handler that does not route by
 // the whole path itself, returns a copy of the request with the rest of the path.
-func mountEnter(h http.Handler) func(r *http.Request, ci *connInfo, routePath, remaining string) *http.Request {
+func mountEnter(h http.Handler) func(r *http.Request, ci *conninfo.Info, routePath, remaining string) *http.Request {
 	routesByWholePath := isApp(h)
-	return func(r *http.Request, ci *connInfo, routePath, remaining string) *http.Request {
-		if !ci.hasAppRoot() {
+	return func(r *http.Request, ci *conninfo.Info, routePath, remaining string) *http.Request {
+		if !ci.HasAppRoot() {
 			// app_root_path is set once, by the first mount, to the root path the
 			// request came in with.
-			ci.appRootPath, ci.appRootSet = ci.rootPath, true
+			ci.AppRootPath, ci.AppRootSet = ci.RootPath, true
 		}
 		matched, rest := routing.MountSplit(routePath, remaining)
-		ci.rootPath += matched
+		ci.RootPath += matched
 		if routesByWholePath || r.URL == nil {
 			return nil
 		}

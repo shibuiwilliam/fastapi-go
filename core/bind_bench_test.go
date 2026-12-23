@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 )
 
 type benchBody struct {
@@ -58,7 +60,7 @@ func benchRequest(method, target, body string, hdr ...string) func() *Request {
 }
 
 func withPath(r *Request, params map[string]string) *Request {
-	return r.withConn(&connInfo{pathParams: params})
+	return r.withConn(&conninfo.Info{PathParams: params})
 }
 
 func BenchmarkBindQueryOnly(b *testing.B) {

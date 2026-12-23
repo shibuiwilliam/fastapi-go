@@ -10,15 +10,15 @@ import (
 // A dispatchItem of kind itemMount or itemHost is built by Mount and Host
 // registration. For a mount the dispatcher, after a full match:
 //
-//   - stores the mount's path parameters in the connInfo, without the "path"
+//   - stores the mount's path parameters in the conninfo.Info, without the "path"
 //     parameter that Mount.matches pops;
-//   - sets ci.path to the whole scope path if it is not set yet (scope["path"]
+//   - sets ci.Path to the whole scope path if it is not set yet (scope["path"]
 //     stays whole, as in Starlette; only root_path grows), so that URLFor,
 //     AbsoluteURL and further routing keep seeing the full path;
 //   - calls item.enter(r, ci, routePath, remaining) and serves the request that
 //     enter returns (the original one when it returns nil).
 //
-// enter moves the matched prefix into ci.rootPath (and ci.appRootPath once, at
+// enter moves the matched prefix into ci.RootPath (and ci.AppRootPath once, at
 // the top level) and returns the request for the mounted handler. If the handler
 // should see only the rest of the path, as a foreign http.Handler expects (the
 // way http.StripPrefix does), enter returns a shallow copy of r with a cloned

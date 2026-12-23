@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
 
@@ -358,7 +359,7 @@ func TestDispatchRedirectSlashesWithRootPath(t *testing.T) {
 	}
 	withRoot := func(root, target string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", target, nil)
-		req = withConnInfo(req, &connInfo{rootPath: root})
+		req = conninfo.With(req, &conninfo.Info{RootPath: root})
 		rec := httptest.NewRecorder()
 		a.ServeHTTP(rec, req)
 		return rec
@@ -383,7 +384,7 @@ func TestDispatchRedirectSlashesWithRootPath(t *testing.T) {
 	// route path is "/".
 	b := New()
 	b.AddRoute("/", nil, dpText("root"))
-	req := withConnInfo(httptest.NewRequest("GET", "/api", nil), &connInfo{rootPath: "/api"})
+	req := conninfo.With(httptest.NewRequest("GET", "/api", nil), &conninfo.Info{RootPath: "/api"})
 	rec = httptest.NewRecorder()
 	b.ServeHTTP(rec, req)
 	if rec.Code != 307 || rec.Header().Get("Location") != "http://example.com/api/" {
@@ -396,7 +397,7 @@ func TestDispatchRedirectScheme(t *testing.T) {
 	a := New()
 	a.AddRoute("/items/", nil, dpText("items"))
 	req := httptest.NewRequest("GET", "https://secure.test/items", nil)
-	req = withConnInfo(req, &connInfo{scheme: "https"})
+	req = conninfo.With(req, &conninfo.Info{Scheme: "https"})
 	rec := httptest.NewRecorder()
 	a.ServeHTTP(rec, req)
 	if rec.Code != 307 || rec.Header().Get("Location") != "https://secure.test/items/" {
@@ -516,20 +517,23 @@ func TestDispatchWebSocketAndHTTPOnTheSamePath(t *testing.T) {
 func TestDispatchMatchInContext(t *testing.T) {
 	t.Parallel()
 	a := New()
-	var seen *connInfo
-	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen = connInfoOf(r) })
+	var seen *conninfo.Info
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen = conninfo.Of(r) })
 	a.AddRoute("/u/{a}/{b:int}", nil, h, Name("named"))
 	dpGet(a, "GET", "/u/x/5")
-	if seen == nil || seen.route == nil || seen.route.rr == nil || seen.route.rr.name != "named" {
+	if seen == nil {
+		t.Fatal("no conn info")
+	}
+	if it, _ := seen.Route.(*dispatchItem); it == nil || it.rr == nil || it.rr.name != "named" {
 		t.Fatalf("route not recorded: %+v", seen)
 	}
-	if got := seen.pathParamMap(); len(got) != 2 || got["a"] != "x" || got["b"] != "5" {
+	if got := seen.PathParamMap(); len(got) != 2 || got["a"] != "x" || got["b"] != "5" {
 		t.Fatalf("path params = %v", got)
 	}
-	if v, ok := seen.pathParam("b"); !ok || v != "5" {
+	if v, ok := seen.PathParam("b"); !ok || v != "5" {
 		t.Fatalf("pathParam(b) = %q, %v", v, ok)
 	}
-	if _, ok := seen.pathParam("zzz"); ok {
+	if _, ok := seen.PathParam("zzz"); ok {
 		t.Fatal("pathParam(zzz) found")
 	}
 }
@@ -548,10 +552,10 @@ func TestDispatcherMountItem(t *testing.T) {
 	})
 	pat := mustMountPattern(t, "/static/{v}")
 	d, err := newDispatcher([]dispatchItem{
-		{kind: itemMount, pattern: pat, handler: h, enter: func(r *http.Request, ci *connInfo, routePath, remaining string) *http.Request {
+		{kind: itemMount, pattern: pat, handler: h, enter: func(r *http.Request, ci *conninfo.Info, routePath, remaining string) *http.Request {
 			calls = append(calls, call{remaining, routePath})
-			if ci.path == "" {
-				t.Error("ci.path is not set when enter is called")
+			if ci.Path == "" {
+				t.Error("ci.Path is not set when enter is called")
 			}
 			// The contract: give the mount a request with a cloned URL.
 			nr := r.Clone(r.Context())
@@ -570,7 +574,7 @@ func TestDispatcherMountItem(t *testing.T) {
 	}))
 	h2 := h
 	h = func(w http.ResponseWriter, r *http.Request) {
-		seenInHandler = r.URL.Path + "|" + connInfoOf(r).path
+		seenInHandler = r.URL.Path + "|" + conninfo.Of(r).Path
 		h2.ServeHTTP(w, r)
 	}
 	d.items[0].handler = h
@@ -758,7 +762,7 @@ func TestDispatchBehindMiddleware(t *testing.T) {
 	a.AddMiddleware(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r)
-			seenRoute = fmt.Sprint(connInfoOf(r) != nil)
+			seenRoute = fmt.Sprint(conninfo.Of(r) != nil)
 		})
 	})
 	if rec := dpGet(a, "GET", "/x"); rec.Body.String() != "x" {

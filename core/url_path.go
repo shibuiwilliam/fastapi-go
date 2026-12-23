@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
 
@@ -222,18 +223,18 @@ func paramText(v any) string {
 // urlFor is url_for of a connection (Starlette: HTTPConnection.url_for): the path
 // of the named route, looked up in the router the request entered first, joined to
 // the base URL.
-func urlFor(ci *connInfo, base datastructures.URL, name string, params map[string]string) (datastructures.URL, error) {
+func urlFor(ci *conninfo.Info, base datastructures.URL, name string, params map[string]string) (datastructures.URL, error) {
 	var p datastructures.URLPath
 	switch {
-	case ci != nil && ci.urlPathFor != nil:
+	case ci != nil && ci.URLPathFor != nil:
 		var err error
-		if p, err = ci.urlPathFor(name, params); err != nil {
+		if p, err = ci.URLPathFor(name, params); err != nil {
 			return datastructures.URL{}, err
 		}
-	case ci != nil && (ci.rootApp != nil || ci.app != nil):
-		app := ci.rootApp
+	case ci != nil && (ci.RootApp != nil || ci.App != nil):
+		app, _ := ci.RootApp.(*App)
 		if app == nil {
-			app = ci.app
+			app, _ = ci.App.(*App)
 		}
 		var err error
 		if p, err = app.URLPathFor(name, params); err != nil {

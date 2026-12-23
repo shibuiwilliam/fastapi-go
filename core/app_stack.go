@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -70,7 +71,7 @@ func (a *App) exitStackLayer() Middleware { return nil }
 // bodyLimitLayer is FastAPI's AppBodyLimitMiddleware. Placeholder (P5-02).
 func (a *App) bodyLimitLayer() Middleware { return nil }
 
-// withConn returns r with the connInfo of this app installed (the part of the
+// withConn returns r with the conninfo.Info of this app installed (the part of the
 // ASGI scope that net/http does not carry).
 //
 // Normally r has none, and a new one is created. If an outer layer installed one
@@ -80,27 +81,27 @@ func (a *App) bodyLimitLayer() Middleware { return nil }
 // sub-application with scope["app"] replaced.
 func (a *App) withConn(r *http.Request, b *builtApp) *http.Request {
 	ls := a.lifespan.state()
-	outer := connInfoOf(r)
+	outer := conninfo.Of(r)
 	if outer == nil {
-		ci := &connInfo{app: a, rootApp: a, formLimits: b.formLimits}
+		ci := &conninfo.Info{App: a, RootApp: a, FormLimits: b.formLimits}
 		if len(ls) > 0 {
-			ci.state = ls.Clone()
+			ci.State = ls.Clone()
 		}
-		return withConnInfo(r, ci)
+		return conninfo.With(r, ci)
 	}
 	ci := *outer
-	ci.app = a
-	if ci.rootApp == nil {
-		ci.rootApp = a
+	ci.App = a
+	if ci.RootApp == nil {
+		ci.RootApp = a
 	}
-	if ci.state == nil && len(ls) > 0 {
-		ci.state = ls.Clone()
+	if ci.State == nil && len(ls) > 0 {
+		ci.State = ls.Clone()
 	}
-	if !ci.hasAppRoot() {
-		ci.appRootPath, ci.appRootSet = ci.rootPath, true
+	if !ci.HasAppRoot() {
+		ci.AppRootPath, ci.AppRootSet = ci.RootPath, true
 	}
-	ci.formLimits = ci.formLimits.override(b.formLimits)
-	return withConnInfo(r, &ci)
+	ci.FormLimits = ci.FormLimits.Override(b.formLimits)
+	return conninfo.With(r, &ci)
 }
 
 // ---------------------------------------------------------------------------

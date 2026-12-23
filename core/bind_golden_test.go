@@ -20,6 +20,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/multipart"
 	"github.com/shibuiwilliam/fastapi-go/schema"
@@ -285,7 +286,7 @@ func bgRequest(t *testing.T, s bgSent) *Request {
 	}
 	req := NewRequest(r)
 	if len(s.PathParams) > 0 {
-		req = req.withConn(&connInfo{pathParams: s.PathParams})
+		req = req.withConn(&conninfo.Info{PathParams: s.PathParams})
 	}
 	return req
 }

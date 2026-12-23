@@ -17,6 +17,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -425,7 +426,7 @@ func TestBindFormLimitsAndMultipart(t *testing.T) {
 	})
 	t.Run("form limit is the Starlette 400", func(t *testing.T) {
 		t.Parallel()
-		req := form("a=1&b=2", "application/x-www-form-urlencoded").withConn(&connInfo{formLimits: formLimits{}.withFields(1)})
+		req := form("a=1&b=2", "application/x-www-form-urlencoded").withConn(&conninfo.Info{FormLimits: conninfo.FormLimits{}.WithFields(1)})
 		_, _, err := btBind[btFormIn](t, req)
 		var he *exceptions.HTTPException
 		if !errors.As(err, &he) || he.StatusCode != 400 || he.Detail != "Too many fields. Maximum number of fields is 1." {
@@ -688,11 +689,11 @@ type btPathIn struct {
 
 func TestBindPathParameters(t *testing.T) {
 	t.Parallel()
-	req := btReq("GET", "/items/5", "").withConn(&connInfo{pathParams: map[string]string{"id": "5"}})
+	req := btReq("GET", "/items/5", "").withConn(&conninfo.Info{PathParams: map[string]string{"id": "5"}})
 	if in := btMust[btPathIn](t, req); in.ID != 5 {
 		t.Errorf("ID = %d", in.ID)
 	}
-	req = btReq("GET", "/items/0", "").withConn(&connInfo{pathParams: map[string]string{"id": "0"}})
+	req = btReq("GET", "/items/0", "").withConn(&conninfo.Info{PathParams: map[string]string{"id": "0"}})
 	_, errs, _ := btBind[btPathIn](t, req)
 	if got, want := btLocs(errs), []string{"greater_than_equal [path id]"}; !slices.Equal(got, want) {
 		t.Errorf("errors = %q, want %q", got, want)
@@ -836,7 +837,7 @@ func TestBindConcurrentUse(t *testing.T) {
 				r.Header.Set("Content-Type", "application/json")
 				r.Header.Set("X-H", fmt.Sprint(n))
 				r.Header.Set("Cookie", "c=k")
-				req := NewRequest(r).withConn(&connInfo{pathParams: map[string]string{"id": fmt.Sprint(n + 1)}})
+				req := NewRequest(r).withConn(&conninfo.Info{PathParams: map[string]string{"id": fmt.Sprint(n + 1)}})
 				res, err := bindInput(req, dep, bindOptions{})
 				if err != nil || len(res.Errs) > 0 {
 					t.Errorf("n=%d: err=%v errs=%v", n, err, res.Errs)

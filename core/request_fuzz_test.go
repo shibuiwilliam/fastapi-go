@@ -5,10 +5,11 @@ import (
 	"testing"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 )
 
-func parseURLEncoded(chunks [][]byte, li formLimits) ([]datastructures.FormItem, error) {
-	p := urlencodedParser{limits: li.withDefaults()}
+func parseURLEncoded(chunks [][]byte, li conninfo.FormLimits) ([]datastructures.FormItem, error) {
+	p := urlencodedParser{limits: li.WithDefaults()}
 	for _, c := range chunks {
 		if err := p.write(c); err != nil {
 			return nil, err
@@ -23,7 +24,7 @@ func parseURLEncoded(chunks [][]byte, li formLimits) ([]datastructures.FormItem,
 func TestURLEncodedParserChunking(t *testing.T) {
 	t.Parallel()
 	body := []byte("a=1&&b=%E2%82%AC&flag&c=x=y&=v&d=+&")
-	whole, err := parseURLEncoded([][]byte{body}, formLimits{})
+	whole, err := parseURLEncoded([][]byte{body}, conninfo.FormLimits{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func TestURLEncodedParserChunking(t *testing.T) {
 		t.Fatalf("items = %+v", whole)
 	}
 	for i := 0; i <= len(body); i++ {
-		got, err := parseURLEncoded([][]byte{body[:i], body[i:]}, formLimits{})
+		got, err := parseURLEncoded([][]byte{body[:i], body[i:]}, conninfo.FormLimits{})
 		if err != nil || !reflect.DeepEqual(got, whole) {
 			t.Errorf("split at %d: %+v, %v", i, got, err)
 		}
@@ -53,7 +54,7 @@ func FuzzURLEncodedParser(f *testing.F) {
 		if maxFields < 1 || maxFields > 50 {
 			maxFields = 1000
 		}
-		li := formLimits{maxFields: maxFields, maxPartSize: 64}
+		li := conninfo.FormLimits{MaxFields: maxFields, MaxPartSize: 64}
 		whole, errWhole := parseURLEncoded([][]byte{body}, li)
 		if cut < 0 {
 			cut = -cut

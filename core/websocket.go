@@ -16,6 +16,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/wsproto"
 )
@@ -349,7 +350,7 @@ func AcceptConfig(cfg WebSocketConfig) AcceptOption {
 
 // ---- HTTPConnection
 
-func (ws *WebSocket) info() *connInfo { return connInfoOf(ws.req) }
+func (ws *WebSocket) info() *conninfo.Info { return conninfo.Of(ws.req) }
 
 // HTTPRequest implements HTTPConnection (the handshake request).
 func (ws *WebSocket) HTTPRequest() *http.Request { return ws.req }
@@ -358,7 +359,8 @@ func (ws *WebSocket) HTTPRequest() *http.Request { return ws.req }
 // by an App.
 func (ws *WebSocket) App() *App {
 	if ci := ws.info(); ci != nil {
-		return ci.app
+		app, _ := ci.App.(*App)
+		return app
 	}
 	return nil
 }
@@ -367,10 +369,10 @@ func (ws *WebSocket) App() *App {
 func (ws *WebSocket) State() datastructures.State {
 	ws.stateOnce.Do(func() {
 		if ci := ws.info(); ci != nil {
-			if ci.state == nil {
-				ci.state = datastructures.State{}
+			if ci.State == nil {
+				ci.State = datastructures.State{}
 			}
-			ws.state = ci.state
+			ws.state = ci.State
 			return
 		}
 		ws.state = datastructures.State{}
@@ -379,42 +381,44 @@ func (ws *WebSocket) State() datastructures.State {
 }
 
 // Client implements HTTPConnection.
-func (ws *WebSocket) Client() datastructures.Address { return requestClient(ws.req, ws.info()) }
+func (ws *WebSocket) Client() datastructures.Address {
+	return conninfo.RequestClient(ws.req, ws.info())
+}
 
 // Headers implements HTTPConnection.
 func (ws *WebSocket) Headers() datastructures.Headers {
-	ws.headersOnce.Do(func() { ws.headers = headersOf(ws.req) })
+	ws.headersOnce.Do(func() { ws.headers = conninfo.Headers(ws.req) })
 	return ws.headers
 }
 
 // QueryParams implements HTTPConnection.
 func (ws *WebSocket) QueryParams() datastructures.QueryParams {
-	ws.queryOnce.Do(func() { ws.query = queryOf(ws.req) })
+	ws.queryOnce.Do(func() { ws.query = conninfo.Query(ws.req) })
 	return ws.query
 }
 
 // CookieMap implements HTTPConnection.
 func (ws *WebSocket) CookieMap() map[string]string {
-	ws.cookieOnce.Do(func() { ws.cookies = cookiesOf(ws.Headers()) })
+	ws.cookieOnce.Do(func() { ws.cookies = conninfo.Cookies(ws.Headers()) })
 	return ws.cookies
 }
 
 // AbsoluteURL implements HTTPConnection (scheme ws or wss).
 func (ws *WebSocket) AbsoluteURL() datastructures.URL {
-	ws.urlOnce.Do(func() { ws.absURL = absoluteURLOf(ws.req, ws.info(), true) })
+	ws.urlOnce.Do(func() { ws.absURL = conninfo.AbsoluteURL(ws.req, ws.info(), true) })
 	return ws.absURL
 }
 
 // BaseURL implements HTTPConnection.
 func (ws *WebSocket) BaseURL() datastructures.URL {
-	ws.baseOnce.Do(func() { ws.baseURL = baseURLOf(ws.req, ws.info(), true) })
+	ws.baseOnce.Do(func() { ws.baseURL = conninfo.BaseURL(ws.req, ws.info(), true) })
 	return ws.baseURL
 }
 
 // PathParams implements HTTPConnection.
 func (ws *WebSocket) PathParams() map[string]string {
 	if ci := ws.info(); ci != nil {
-		if m := ci.pathParamMap(); m != nil {
+		if m := ci.PathParamMap(); m != nil {
 			return m
 		}
 	}
@@ -434,7 +438,7 @@ func (ws *WebSocket) URLFor(name string, params map[string]string) (datastructur
 // connection (Starlette: scope["root_path"]). See Request.RootPath.
 func (ws *WebSocket) RootPath() string {
 	if ci := ws.info(); ci != nil {
-		return ci.rootPath
+		return ci.RootPath
 	}
 	return ""
 }

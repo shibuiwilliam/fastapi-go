@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Benchmarks of the whole request path (server-error layer, connInfo, router,
+// Benchmarks of the whole request path (server-error layer, conninfo.Info, router,
 // pipeline) with a writer that discards. The target of P2-08 is a hello world
 // answered in 10 allocs/op or fewer; the dispatcher alone costs 5.
 
