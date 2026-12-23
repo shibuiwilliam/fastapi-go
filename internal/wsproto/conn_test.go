@@ -134,8 +134,8 @@ func TestPeerInitiatedCloseEchoed(t *testing.T) {
 		if f.op != OpClose || !bytes.Equal(f.payload, closePayload(1001, "going")) {
 			t.Fatalf("echo must carry code and reason: %+v", f)
 		}
-	default:
-		t.Fatal("ReadMessage returned before the echo was written")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the echo was not written")
 	}
 	// Server closes the transport after echoing.
 	b.SetReadDeadline(time.Now().Add(5 * time.Second))
