@@ -4,34 +4,22 @@ import (
 	"net/http"
 )
 
-// Provisional request handlers of API and WebSocket routes. They call the
-// type-erased handler closures of the route entry with a zero In and write the
-// result, so that the router can be exercised end to end. The real request
-// pipeline (parameter extraction, dependencies, validation, response model,
-// exception handling) replaces them in P2-08, P2-09 and P9-05; until then an
-// error of a handler travels to the server-error layer as a panic, the way an
-// unhandled error does.
+// Request handlers of API and WebSocket routes. The API handler is the request
+// pipeline of pipeline.go (P2-08). The WebSocket handler is still provisional: it
+// calls the type-erased closure of the route entry with a zero In, and P9-05
+// replaces it; until then an error of a handler travels to the server-error layer
+// as a panic, the way an unhandled error does.
 
-// apiHandler serves the operation rr.
-func (a *App) apiHandler(rr *resolvedRoute) http.Handler {
-	e := rr.entry
-	status := rr.status
-	if status == 0 {
-		status = http.StatusOK
+// apiHandler compiles the request pipeline of the operation rr (pipeline.go). A
+// definition error that only the compilation can find (a response model that
+// schema cannot compile, a response class that cannot render) is returned; Build
+// reports it.
+func (a *App) apiHandler(rr *resolvedRoute) (http.Handler, error) {
+	p, err := a.newRoutePlan(rr)
+	if err != nil {
+		return nil, err
 	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		out, err := e.call(r.Context(), e.newIn())
-		if err != nil {
-			panic(err)
-		}
-		resp, ok := out.(Responder)
-		if !ok {
-			resp = NewJSONResponse(status, out)
-		}
-		if err := resp.WriteResponse(w, r); err != nil {
-			panic(err)
-		}
-	})
+	return p, nil
 }
 
 // webSocketHandler serves the WebSocket endpoint rr.

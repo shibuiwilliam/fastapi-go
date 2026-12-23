@@ -420,3 +420,14 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **環境変数**: `WEB_CONCURRENCY=""` は未設定扱い（Python の `int("")` は例外）。`--env-file` は設定済みの変数を上書きしない（空でも。python-dotenv の `override=False`）。`--env-file` 内の `UVICORN_*` はオプションの解析に効かない（uvicorn は先に解析するため）。`--env-file` の方言は python-dotenv（`settings` の Starlette 方言とは別実装）。
 - **受理して無視するフラグ**: `--loop`、`--http`、`--app-dir`、`--factory`、`--reset-contextvars`（Python 固有）。`--interface wsgi` は拒否。
 - **未実装のオプション**は起動時にエラー（黙って無視しない）: `--reload`、`--workers` が 1 超、`--http2`、`--ssl-*`、`--limit-concurrency`、`--limit-max-requests`、`--timeout-lame-duck`、`--limit-connection-max-age`。実物の uvicorn は `--reload --workers 2` で reloader を起動するが、Go では `--reload` のみで未実装を報告する。
+
+### 4.27 リクエストのパイプライン（P2-08。参照: `.ref/fastapi/fastapi/routing.py`）
+- **204 / 304 / 205**: 204 と 304 はレスポンスクラスの `Content-Type`（JSON なら `application/json`）を出し、`Content-Length` は付けない（FastAPI の実際の挙動）。205 は本文を空にして `Content-Length: 0`（FastAPI は捨てた本文の元のサイズを `Content-Length` に残す）。
+- **不正な UTF-8 の生本文**が 422 の `input` になるとき: Go は U+FFFD に置換して 422 を返す。FastAPI は `jsonable_encoder` が decode できず 500 になる（fuzz で発見）。
+- **レスポンスの検証**（`respValidate`）: 制約タグ・enum タグ・`Validate` を持つ型は、JSON に書き出して decoder に通し直す。このため `Opt` の未設定や `omitempty` 付きの必須フィールドで誤検出の可能性がある。制約もフックも無く型が同じなら検証しない（コストゼロ）。
+- **ステータス**: 100〜199（101 以外）、範囲外（< 100、> 999）は、書き込み前に 500。
+- **`HTTPException` の既定 detail**は Python の `http.HTTPStatus` の phrase（413 `Content Too Large`、414、416、418 `I'm a Teapot`、422 `Unprocessable Content` は net/http と異なる）。
+- **413**: 暫定で `{"detail":"Content Too Large"}`。本実装は P5-02。
+- **`response_model` のオプション**（include / exclude / exclude_*）は、response model が無いときは無視される（FastAPI と同じ）。
+- **本文が UTF-16 の BOM で始まる JSON**: Python は UTF-16 と判定して 422 `json_invalid`、Go は 400（`bind_body.go` の対応が必要。followup）。
+- **`iter.Seq` の結果**は未実装（P5-06）。現状は 500 とエラー報告。

@@ -2,6 +2,7 @@ package fastapi
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"net/http"
 	"sync"
@@ -60,6 +61,9 @@ type App struct {
 	// built is the result of the last Build; nil means "not built yet" (or
 	// invalidated by a later registration).
 	built atomic.Pointer[builtApp]
+	// tasks tracks the goroutines that run BackgroundTasks after the response (see
+	// pipeline_after.go); Shutdown waits for them.
+	tasks taskRegistry
 	// dispatch is the router of the last compilation (see routerHandler), used by
 	// URLPathFor.
 	dispatch atomic.Pointer[dispatcher]
@@ -188,7 +192,10 @@ func (a *App) Startup(ctx context.Context) error {
 // does nothing when the app has not been started or was already shut down, so it
 // is safe to call it unconditionally. The app can be started again afterwards.
 func (a *App) Shutdown(ctx context.Context) error {
-	return a.lifespan.stop(ctx)
+	err := a.lifespan.stop(ctx)
+	// The server waits for the background tasks that are still running (api.md §6);
+	// when ctx ends first they are cancelled.
+	return errors.Join(err, a.waitBackground(ctx))
 }
 
 // IncludeRouter includes r (FastAPI: app.include_router). Inclusion is live:

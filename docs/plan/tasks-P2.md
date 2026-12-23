@@ -55,7 +55,7 @@
       - パースの失敗 → 400 "There was an error parsing the body"
       - body が object でない場合の `missing`
   - DoD: body 系の golden が一致する。
-- [ ] **P2-08** リクエストハンドラのパイプライン — deps: P2-07 — agent: `impl`
+- [x] **P2-08** リクエストハンドラのパイプライン — deps: P2-07 — agent: `impl`（2026-12-23 完了。hello world 8 allocs/op。golden 93 リクエストが実物の FastAPI と一致。例外の公開型は P2-09 で差し替え）
   - 内容:
     - ハンドラを実行し、シリアライズする（response model、Responder の素通し、`any`）。
     - ステータスの優先順位と、注入した `*Response` のヘッダと Cookie のマージを実装する。

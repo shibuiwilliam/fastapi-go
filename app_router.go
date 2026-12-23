@@ -1,6 +1,7 @@
 package fastapi
 
 import (
+	"errors"
 	"net/http"
 )
 
@@ -60,13 +61,13 @@ func (a *App) routeItems() ([]dispatchItem, error) {
 	w := routerWalk{enter: a.watch, visit: func(v routeVisit) {
 		// The definition errors were reported by the build check.
 		if rr, _ := v.entry.resolveAs(v.mode, v.prefix, v.parent); rr != nil {
-			items = append(items, a.itemOf(rr))
+			it, ierr := a.itemOf(rr)
+			err = errors.Join(err, ierr)
+			items = append(items, it)
 		}
 	}, mount: func(mv mountVisit) {
 		it, merr := a.mountItem(mv)
-		if merr != nil && err == nil {
-			err = merr
-		}
+		err = errors.Join(err, merr)
 		items = append(items, it)
 	}}
 	w.walk(a.router, resolveTable, "", a.cfg.common, nil)
@@ -74,7 +75,7 @@ func (a *App) routeItems() ([]dispatchItem, error) {
 }
 
 // itemOf is the router item of a resolved route.
-func (a *App) itemOf(rr *resolvedRoute) dispatchItem {
+func (a *App) itemOf(rr *resolvedRoute) (dispatchItem, error) {
 	e := rr.entry
 	it := dispatchItem{rr: rr, pattern: rr.pattern, methods: e.methods, name: rr.name}
 	switch e.kind {
@@ -88,7 +89,11 @@ func (a *App) itemOf(rr *resolvedRoute) dispatchItem {
 		it.pathValues = true
 	default:
 		it.kind = itemRoute
-		it.handler = a.apiHandler(rr)
+		h, err := a.apiHandler(rr)
+		if err != nil {
+			return it, err
+		}
+		it.handler = h
 	}
-	return it
+	return it, nil
 }

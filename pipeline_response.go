@@ -1,0 +1,603 @@
+package fastapi
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"reflect"
+	"strings"
+	"sync"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/afterresp"
+	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
+	"github.com/shibuiwilliam/fastapi-go/schema"
+)
+
+// Building the response of a handler result (FastAPI: the part of
+// get_request_handler after the endpoint ran, serialize_response and
+// _build_response_args). docs/design/api.md §6 is the contract:
+//
+//   - A result that is a Responder is written as is (FastAPI: isinstance(raw_response,
+//     Response)). The injected *Response is not merged into it, its status is not
+//     applied; the request's BackgroundTasks become its Background if it has none.
+//   - Otherwise the result is validated and serialized by the response model (when
+//     there is one), the status is the injected Response's, else the route's, else
+//     200, the headers and cookies of the injected Response are added after the
+//     response class's own, and the body is dropped for 1xx, 204, 205 and 304.
+
+// respMode says what the response model does to a result.
+type respMode uint8
+
+const (
+	// respDirect: the result already has the model's type and the type has no
+	// constraint or Validate hook; it is serialized as it is (no validation cost).
+	respDirect respMode = iota + 1
+	// respValidate: the result has the model's type, which has constraints or a
+	// Validate hook; the result is validated, then serialized as it is.
+	respValidate
+	// respConvert: the result is another type (a parent model, any, a map); it is
+	// validated into the model and the model value is serialized (the data filter of
+	// FastAPI's response_model).
+	respConvert
+)
+
+// respModel is the response model of a route.
+type respModel struct {
+	typ  reflect.Type // the model type, a top-level pointer removed
+	mode respMode
+	// dec validates into typ; nil in respDirect unless Out is a pointer, whose nil
+	// is reported through it.
+	dec *schema.Decoder
+	// ptrOut: Out is *T, so a nil result is not a T (docs/design/api.md §6).
+	ptrOut bool
+	// opts are the dump options of the route (include, exclude, exclude_unset,
+	// exclude_defaults, exclude_none, and Python's float format for an explicit
+	// response class); nil when there are none. One DumpSettings, so a call is
+	// allocation free.
+	opts []schema.DumpOption
+}
+
+// classKind is how a response class renders a result that is not a Responder.
+type classKind uint8
+
+const (
+	// classJSON renders JSON: the default (no response class) and JSONResponse.
+	classJSON classKind = iota + 1
+	// classText renders a string: HTMLResponse and PlainTextResponse.
+	classText
+	// classRaw renders a string or bytes: Response.
+	classRaw
+	// classCustom renders with ResponseClassInfo.Render.
+	classCustom
+	// classNone cannot render a value (StreamingResponse and EventSourceResponse
+	// need an iter.Seq, P5-06).
+	classNone
+)
+
+// classPlan is the compiled response class of a route.
+type classPlan struct {
+	kind classKind
+	name string
+	// explicit: a response class was set (FastAPI: not a DefaultPlaceholder). With a
+	// response model, JSON is then written the way json.dumps writes floats.
+	explicit bool
+	// contentType is the complete Content-Type value ("" for none).
+	contentType string
+	render      func(status int, content any) (Responder, error)
+}
+
+var (
+	jsonResponseType      = reflect.TypeFor[JSONResponse]()
+	htmlResponseType      = reflect.TypeFor[HTMLResponse]()
+	plainTextResponseType = reflect.TypeFor[PlainTextResponse]()
+	responseType          = reflect.TypeFor[Response]()
+	streamingResponseType = reflect.TypeFor[StreamingResponse]()
+)
+
+// compileClass resolves the response class of a route.
+func compileClass(t reflect.Type) (*classPlan, error) {
+	if t == nil {
+		return &classPlan{kind: classJSON, contentType: "application/json"}, nil
+	}
+	base := t
+	for base.Kind() == reflect.Pointer {
+		base = base.Elem()
+	}
+	c := &classPlan{explicit: true, name: base.Name()}
+	switch base {
+	case jsonResponseType:
+		c.kind, c.contentType = classJSON, "application/json"
+		return c, nil
+	case htmlResponseType:
+		c.kind, c.contentType = classText, mediaTypeHeader("text/html")
+		return c, nil
+	case plainTextResponseType:
+		c.kind, c.contentType = classText, mediaTypeHeader("text/plain")
+		return c, nil
+	case responseType:
+		c.kind = classRaw
+		return c, nil
+	case streamingResponseType, eventSourceType:
+		c.kind = classNone
+		return c, nil
+	}
+	rc, ok := reflect.New(base).Interface().(ResponseClassType)
+	if !ok {
+		return nil, fmt.Errorf("the response class %s does not implement ResponseClassType", t)
+	}
+	info := rc.ResponseClass()
+	c.contentType = mediaTypeHeader(info.MediaType)
+	switch {
+	case info.Render != nil:
+		c.kind, c.render = classCustom, info.Render
+	case isJSONMediaType(info.MediaType):
+		// A class that embeds JSONResponse and only changes the media type
+		// (FastAPI: class X(JSONResponse): media_type = ...).
+		c.kind = classJSON
+	case strings.HasPrefix(info.MediaType, "text/"):
+		c.kind = classText
+	default:
+		return nil, fmt.Errorf("the response class %s has no Render function and its media type %q is neither JSON nor text",
+			t, info.MediaType)
+	}
+	return c, nil
+}
+
+func isJSONMediaType(mt string) bool {
+	mt, _, _ = strings.Cut(mt, ";")
+	mt = strings.ToLower(strings.TrimSpace(mt))
+	return mt == "application/json" || strings.HasSuffix(mt, "+json")
+}
+
+// compileResponse decides the response class and the response model of the plan.
+func (p *routePlan) compileResponse() error {
+	c, err := compileClass(p.rr.common.responseClass)
+	if err != nil {
+		return fmt.Errorf("fastapi: %s: %w", p.label, err)
+	}
+	p.class = c
+	t := p.rr.responseModel
+	if t == nil || p.kind == planResponder || p.kind == planSeq {
+		// A Responder result is never validated; streams are P5-06.
+		return nil
+	}
+	m, err := p.newRespModel(t)
+	if err != nil {
+		return fmt.Errorf("fastapi: %s: response model %s: %w", p.label, t, err)
+	}
+	p.model = m
+	return nil
+}
+
+func (p *routePlan) newRespModel(t reflect.Type) (*respModel, error) {
+	node, err := schema.Compile(t)
+	if err != nil {
+		return nil, err
+	}
+	m := &respModel{typ: t, mode: respConvert}
+	out := p.entry.out
+	if p.kind == planModel {
+		m.ptrOut = out.typ.Kind() == reflect.Pointer
+		if derefType(out.typ) == t {
+			m.mode = respDirect
+			if hasChecks(node, map[*schema.Type]bool{}) {
+				m.mode = respValidate
+			}
+		}
+	}
+	if m.mode != respDirect || m.ptrOut {
+		if m.dec, err = node.Decoder(); err != nil {
+			return nil, err
+		}
+	}
+	cfg := p.entry.cfg
+	var dopts []schema.DumpOption
+	if cfg.excludeUnset {
+		dopts = append(dopts, schema.ExcludeUnset())
+	}
+	if cfg.excludeDefaults {
+		dopts = append(dopts, schema.ExcludeDefaults())
+	}
+	if cfg.excludeNone {
+		dopts = append(dopts, schema.ExcludeNone())
+	}
+	if len(cfg.include) > 0 {
+		dopts = append(dopts, schema.Include(cfg.include...))
+	}
+	if len(cfg.exclude) > 0 {
+		dopts = append(dopts, schema.Exclude(cfg.exclude...))
+	}
+	if p.class.explicit {
+		dopts = append(dopts, schema.PythonFloats())
+	}
+	if len(dopts) > 0 {
+		m.opts = []schema.DumpOption{schema.NewDumpSettings(dopts...)}
+	}
+	// Warm the encoder cache, so that the first request does not pay for it. A
+	// failure is not reported: it may be the zero value that cannot be written.
+	if p.kind == planModel {
+		_, _ = schema.AppendJSON(nil, reflect.Zero(out.typ).Interface())
+	}
+	return m, nil
+}
+
+// hasChecks reports whether a value of type t can violate something the type
+// declares: a constraint tag, an enum tag or a Validate method, anywhere in it.
+// Only such types are validated when the result has the model's own type; the
+// others cannot be wrong, so they cost nothing.
+func hasChecks(t *schema.Type, seen map[*schema.Type]bool) bool {
+	if t == nil || seen[t] {
+		return false
+	}
+	seen[t] = true
+	if t.Constraints != nil || t.Literal != nil || t.Hooks.Validate {
+		return true
+	}
+	if hasChecks(t.Elem, seen) || hasChecks(t.Key, seen) {
+		return true
+	}
+	for _, f := range t.Fields {
+		if hasChecks(f.Type, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+// bodyBufs holds the buffers that JSON bodies are serialized into.
+var bodyBufs = sync.Pool{New: func() any { b := make([]byte, 0, 1024); return &b }}
+
+const maxPooledBody = 256 << 10
+
+func getBodyBuf() *[]byte {
+	bp := bodyBufs.Get().(*[]byte)
+	*bp = (*bp)[:0]
+	return bp
+}
+
+func putBodyBuf(bp *[]byte) {
+	if cap(*bp) <= maxPooledBody {
+		bodyBufs.Put(bp)
+	}
+}
+
+// respond writes the response for the handler result out.
+func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv *injectValues) {
+	switch p.kind {
+	case planResponder, planAny:
+		if resp, ok := p.responderOf(out); ok {
+			p.writeResponder(w, r, resp, iv.bg)
+			return
+		}
+		if p.kind == planResponder {
+			panic(fmt.Errorf("fastapi: %s: the handler returned a nil Responder", p.label))
+		}
+	case planSeq:
+		panic(fmt.Errorf("fastapi: %s: streaming results (iter.Seq) are not implemented yet (P5-06)", p.label))
+	}
+
+	status := p.status
+	if iv.response != nil && iv.response.StatusCode != 0 {
+		status = iv.response.StatusCode
+	}
+	o := outgoing{status: status, contentType: p.class.contentType, background: iv.bg}
+	if iv.response != nil {
+		o.headers = iv.response.Headers
+	}
+	if status != 0 && !bodyAllowedForStatus(status) && p.model == nil {
+		// Nothing to validate and nothing to send. The headers of the class stay
+		// (FastAPI sends Content-Type: application/json with a 204).
+		p.writeOutgoing(w, r, &o)
+		return
+	}
+
+	switch p.class.kind {
+	case classJSON:
+		bp := getBodyBuf()
+		defer putBodyBuf(bp)
+		b, err := p.encodeJSON(*bp, out)
+		if err != nil {
+			panic(err)
+		}
+		*bp = b
+		o.body = b
+		p.writeOutgoing(w, r, &o)
+	case classText, classRaw:
+		v, err := p.value(out)
+		if err != nil {
+			panic(err)
+		}
+		switch s := v.(type) {
+		case string:
+			o.text = s
+		case []byte:
+			o.body = s
+		default:
+			panic(fmt.Errorf("fastapi: %s: a route with the response class %s must return a string (or []byte), not %T",
+				p.label, p.class.name, v))
+		}
+		p.writeOutgoing(w, r, &o)
+	case classCustom:
+		content, err := p.jsonValue(out)
+		if err != nil {
+			panic(err)
+		}
+		resp, err := p.class.render(max(status, 0), content)
+		if err != nil {
+			panic(fmt.Errorf("fastapi: %s: rendering the response class %s: %w", p.label, p.class.name, err))
+		}
+		if resp == nil {
+			panic(fmt.Errorf("fastapi: %s: the response class %s rendered no response", p.label, p.class.name))
+		}
+		if len(o.headers) > 0 {
+			resp = headerResponder{resp, o.headers}
+		}
+		p.writeResponder(w, r, resp, iv.bg)
+	default:
+		panic(fmt.Errorf("fastapi: %s: the response class %s cannot render the handler's result (it needs an iter.Seq, P5-06)",
+			p.label, p.class.name))
+	}
+}
+
+// writeOutgoing writes a response the pipeline built itself. The background tasks
+// are handed to the after-response sink, so they run after the handler returned.
+func (p *routePlan) writeOutgoing(w http.ResponseWriter, r *http.Request, o *outgoing) {
+	var st *afterState
+	if o.background != nil && len(o.background.tasks) > 0 {
+		st, r = withAfterState(r)
+	}
+	if err := writeOut(w, r, o); err != nil {
+		p.writeFailed(w, r, st, err)
+		return
+	}
+	p.app.runAfter(r, st)
+}
+
+// writeResponder writes a Responder result and attaches the request's background
+// tasks to it (FastAPI: raw_response.background = solved_result.background_tasks
+// when the response has none).
+func (p *routePlan) writeResponder(w http.ResponseWriter, r *http.Request, resp Responder, bg *BackgroundTasks) {
+	resp, handled := attachBackground(resp, bg)
+	var st *afterState
+	if bgOf(resp) != nil || (bg != nil && len(bg.tasks) > 0) {
+		st, r = withAfterState(r)
+	}
+	err := resp.WriteResponse(w, r)
+	if err == nil && !handled && bg != nil && len(bg.tasks) > 0 {
+		// A Responder that has no Background field: the tasks run after it.
+		err = runBackground(w, r, bg)
+	}
+	if err != nil {
+		p.writeFailed(w, r, st, err)
+		return
+	}
+	p.app.runAfter(r, st)
+}
+
+// writeFailed handles the error of WriteResponse (the contract is on Responder):
+// a disconnect and a failed background task are not failures of the response; any
+// other error is a server error, which the server-error layer answers with a 500 if
+// nothing was written yet and by aborting the connection otherwise.
+func (p *routePlan) writeFailed(w http.ResponseWriter, r *http.Request, st *afterState, err error) {
+	var be *BackgroundError
+	switch {
+	case errors.As(err, &be):
+		p.app.reportBackground(r, err)
+		p.app.runAfter(r, st)
+	case isDisconnect(err), r.Context().Err() != nil:
+		// The client is gone (or the write failed because it is): nothing to answer.
+		// Background tasks still run after a disconnect (D-044); they were handed to
+		// the sink already.
+		p.app.runAfter(r, st)
+	default:
+		panic(err)
+	}
+}
+
+// responderOf returns the Responder that the result is, if it is one.
+func (p *routePlan) responderOf(out any) (Responder, bool) {
+	if p.boxResponder != nil {
+		rv := reflect.New(p.boxResponder)
+		rv.Elem().Set(reflect.ValueOf(out))
+		return rv.Interface().(Responder), true
+	}
+	resp, ok := out.(Responder)
+	if ok && isNilPointer(resp) {
+		return nil, false
+	}
+	return resp, ok
+}
+
+// isNilPointer reports whether v is a nil pointer in an interface.
+func isNilPointer(v any) bool {
+	rv := reflect.ValueOf(v)
+	return rv.Kind() == reflect.Pointer && rv.IsNil()
+}
+
+// headerResponder adds headers to the response of another Responder (the headers of
+// the injected Response, for a response class that renders itself).
+type headerResponder struct {
+	Responder
+	hdr http.Header
+}
+
+func (h headerResponder) WriteResponse(w http.ResponseWriter, r *http.Request) error {
+	dst := w.Header()
+	for k, vs := range h.hdr {
+		ck := http.CanonicalHeaderKey(k)
+		dst[ck] = append(dst[ck], vs...)
+	}
+	return h.Responder.WriteResponse(w, r)
+}
+
+// attachBackground sets the request's background tasks as the Background of the
+// response when the response has a Background field that is nil (FastAPI:
+// "if raw_response.background is None"). The response is copied, because a handler
+// may return a value that it shares between requests. handled is false for a
+// Responder that has no Background field.
+func attachBackground(resp Responder, bg *BackgroundTasks) (Responder, bool) {
+	if bg == nil || len(bg.tasks) == 0 {
+		return resp, true
+	}
+	switch x := resp.(type) {
+	case *Response:
+		if x.Background == nil {
+			c := *x
+			c.Background = bg
+			return &c, true
+		}
+	case *JSONResponse:
+		if x.Background == nil {
+			c := *x
+			c.Background = bg
+			return &c, true
+		}
+	case *HTMLResponse:
+		if x.Background == nil {
+			c := *x
+			c.Background = bg
+			return &c, true
+		}
+	case *PlainTextResponse:
+		if x.Background == nil {
+			c := *x
+			c.Background = bg
+			return &c, true
+		}
+	case *RedirectResponse:
+		if x.Background == nil {
+			c := *x
+			c.Background = bg
+			return &c, true
+		}
+	case *StreamingResponse:
+		if x.Background == nil {
+			c := *x
+			c.Background = bg
+			return &c, true
+		}
+	case *FileResponse:
+		if x.Background == nil {
+			c := *x
+			c.Background = bg
+			return &c, true
+		}
+	default:
+		return resp, false
+	}
+	return resp, true // the response has its own Background
+}
+
+// bgOf returns the Background of a built-in response, or nil.
+func bgOf(resp Responder) *BackgroundTasks {
+	var b *BackgroundTasks
+	switch x := resp.(type) {
+	case *Response:
+		b = x.Background
+	case *JSONResponse:
+		b = x.Background
+	case *HTMLResponse:
+		b = x.Background
+	case *PlainTextResponse:
+		b = x.Background
+	case *RedirectResponse:
+		b = x.Background
+	case *StreamingResponse:
+		b = x.Background
+	case *FileResponse:
+		b = x.Background
+	}
+	if b == nil || len(b.tasks) == 0 {
+		return nil
+	}
+	return b
+}
+
+// encodeJSON appends the JSON of the result to dst: through the response model when
+// there is one (FastAPI: field.validate and field.serialize, written in pydantic's
+// format, or in json.dumps's when a response class was set), or through
+// jsonable_encoder and JSONResponse when there is none. Options such as include and
+// exclude only apply to a response model, as in FastAPI.
+func (p *routePlan) encodeJSON(dst []byte, out any) ([]byte, error) {
+	m := p.model
+	if m == nil {
+		return schema.AppendJSONable(dst, out)
+	}
+	v, err := p.value(out)
+	if err != nil {
+		return dst, err
+	}
+	return schema.AppendJSON(dst, v, m.opts...)
+}
+
+// value applies the response model to the result: it returns the result itself, or
+// the value of the model type that the result was converted to, or a
+// *responseValidationError.
+func (p *routePlan) value(out any) (any, error) {
+	m := p.model
+	if m == nil {
+		return out, nil
+	}
+	if m.mode == respDirect && (!m.ptrOut || !isNilPointer(out)) {
+		return out, nil
+	}
+	dst, err := p.validate(out)
+	if err != nil {
+		return nil, err
+	}
+	if m.mode == respConvert {
+		return dst.Interface(), nil
+	}
+	return out, nil
+}
+
+// validate checks the result against the response model: it is serialized and read
+// back through the model's decoder, which is what pydantic's validation of the
+// response content does (FastAPI: field.validate(response_content, loc=("response",))).
+// The error is a *responseValidationError, a server error.
+func (p *routePlan) validate(out any) (reflect.Value, error) {
+	m := p.model
+	var tree any
+	if out != nil && (!m.ptrOut || !isNilPointer(out)) {
+		b, err := schema.DumpJSON(out)
+		if err != nil {
+			return reflect.Value{}, err
+		}
+		if tree, err = schema.ParseJSON(b); err != nil {
+			return reflect.Value{}, err
+		}
+	}
+	dst := reflect.New(m.typ).Elem()
+	if errs := m.dec.Decode(dst, tree, schema.Loc{"response"}); len(errs) > 0 {
+		return reflect.Value{}, &responseValidationError{errs: errs, body: out, endpoint: p.endpoint}
+	}
+	return dst, nil
+}
+
+// jsonValue is the result as a JSON-compatible value (FastAPI: the content that
+// serialize_response returns, which a response class is given).
+func (p *routePlan) jsonValue(out any) (any, error) {
+	if p.model == nil {
+		return schema.JSONable(out)
+	}
+	b, err := p.encodeJSON(nil, out)
+	if err != nil {
+		return nil, err
+	}
+	return jsonx.Parse(b)
+}
+
+// withAfterState returns r with an after-response sink in its context and the state
+// that collects what the sink is given.
+func withAfterState(r *http.Request) (*afterState, *http.Request) {
+	st := &afterState{}
+	return st, r.WithContext(afterresp.WithSink(r.Context(), st.add))
+}
+
+// afterState collects the work that the response classes hand to the sink.
+type afterState struct {
+	runs []func(ctx context.Context) error
+}
+
+func (s *afterState) add(run func(ctx context.Context) error) { s.runs = append(s.runs, run) }
