@@ -38,8 +38,8 @@
 | P2 | コア: App・Router・パラメータ・レスポンス | M1–M2 | 24 / 27 | 着手中 |
 | P3 | 依存性注入 | M2 | 8 / 10 | 着手中 |
 | P4 | OpenAPI・ドキュメント UI | M1–M2 | 4 / 8 | 着手中 |
-| P5 | リクエスト / レスポンス拡張（form・file・stream・SSE） | M3 | 4 / 10 | 着手中 |
-| P6 | セキュリティ | M3 | 4 / 6 | 着手中 |
+| P5 | リクエスト / レスポンス拡張（form・file・stream・SSE） | M3 | 4 / 11 | 着手中 |
+| P6 | セキュリティ | M3 | 4 / 7 | 着手中 |
 | P7 | ミドルウェア・静的ファイル・テンプレート・lifespan | M3 | 8 / 12 | 着手中 |
 | P8 | uvicorn サーバ | M4 | 8 / 13 | 着手中 |
 | P9 | WebSocket | M3 | 3 / 8 | 着手中 |
@@ -48,7 +48,7 @@
 | P12 | オブザーバビリティ・CLI・DX | M7 | 0 / 6 | 未着手 |
 | P13 | 品質・性能・リリース | M8 | 0 / 7 | 未着手 |
 | P14 | 公開ドキュメント | M8 | 0 / 29 | 未着手 |
-| **合計** | | | **93 / 199** | |
+| **合計** | | | **93 / 201** | |
 
 ### 現在のフォーカス
 M1（REST の最小動作）と M2 の大半は到達済みで、チュートリアル 24 ページを実物の FastAPI と比較できる状態。次の順に進める。
@@ -58,7 +58,7 @@ M1（REST の最小動作）と M2 の大半は到達済みで、チュートリ
 3. **型の穴埋め**: P1-18〜P1-21（union）、P1-22（set・date・time・EmailStr・HttpUrl）、P2-27（順序付きオブジェクトの jsonable ほか）、P1-14/15。
 4. **サーバ**: P8-09（reload・proxy headers）、P8-10（supervisor）、P8-12。
 5. **WebSocket**（P9-03 以降）、**GraphQL**（P10）、**gRPC**（P11）、**CLI・otel・vet**（P12）、**性能・fuzz・リリース**（P13）。
-6. **ユーザー確認が溜まっている項目**（`docs/plan/risks.md`、決定ログの「暫定」）: Q-11（union の公開 API）、Q-12（HTTPBearer/HTTPDigest の資格情報型）、Q-13（フォーム上限）、`Opt` の API 名、OpenAPI の公開 API、`DepMaxConcurrency`、TrustedHost の panic（D-070）。
+6. **ユーザー確認が溜まっている項目**（`docs/plan/risks.md`、決定ログの「暫定」）: `Opt` の API 名（D-068）、OpenAPI の公開 API、`DepMaxConcurrency` と TrustedHost の panic（D-070）、HTTP/2 の既定（D-063）、SECURITY の連絡先。Q-11〜Q-13 は D-073 で確定済み（実装は P6-07・P5-11）。
 
 ---
 

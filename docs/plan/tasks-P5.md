@@ -61,3 +61,6 @@
 - [ ] **P5-10** `[]byte` の base64 JSON 表現 — deps: P1-08 — agent: `impl`
   - 内容: Pydantic の `val_json_bytes` / `ser_json_bytes` に相当するタグ（`format:"base64"`）を実装し、schema に `contentEncoding` を出す。
   - DoD: json-base64-bytes が一致する。
+- [ ] **P5-11** `SafeLimits()`（opt-in の安全な上限） — deps: P5-02, P5-01 — agent: `impl`
+  - 内容: `fastapi.SafeLimits()` を `App` のオプションとして提供する（D-073）。既定（FastAPI と同じ無制限）は変えない。設定する値の案: `MaxBodySize` 100 MiB、`MaxFormFiles`/`MaxFormFields` の引き下げ、1 パートあたりのサイズ。`schema`・`core` のどの上限に効くかを一覧にして `docs/design/api.md` に記載する。アップロードの例（`examples/`）に `SafeLimits()` の使い方を載せ、`docs/compat.md` に「FastAPI にない拡張」として記録する。
+  - DoD: 上限を超えたときの応答（413・422 の形）が FastAPI の既存の上限（P5-02）と同じ形式でテストされている。`SafeLimits()` を使わないときの挙動が変わらない（golden 不変）。レビュー済み。
