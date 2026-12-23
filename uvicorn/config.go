@@ -1,0 +1,570 @@
+package uvicorn
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config is the server configuration (uvicorn: Config, and the options of the
+// uvicorn command line). It has one field for every uvicorn option that means
+// something to a Go server; docs/reference/uvicorn.md section 1 lists them all
+// and the table in config_test.go checks the defaults against that list.
+//
+// # Zero value
+//
+// The zero value of every field is uvicorn's default, so Config{} is a valid
+// configuration and a struct literal names only what it changes. DefaultConfig
+// returns the same configuration with the defaults spelled out. Options that
+// default to true in uvicorn are expressed as No* fields named after the
+// "--no-..." flag (NoAccessLog, NoProxyHeaders, NoServerHeader, NoDateHeader,
+// NoWSPerMessageDeflate).
+//
+// Where the zero value of a field collides with a value that uvicorn accepts,
+// the field is built so that both stay expressible:
+//
+//   - Port: 0 means 8000. uvicorn's "--port 0" (an available port) is
+//     EphemeralPort, an explicit field, so that Port: 8000 and Port: 0 stay
+//     the obvious spellings. Ephemeral ports are also what Listener is for.
+//   - FD is a *int: file descriptor 0 is meaningful (supervisord passes
+//     "--fd 0") and cannot be the "unset" value.
+//   - UseColors is a *bool: uvicorn distinguishes "auto" (None), true and false.
+//   - Durations that are int seconds in uvicorn and where 0 is a real value
+//     (TimeoutKeepAlive, TimeoutGracefulShutdown, LimitConnectionMaxAge,
+//     TimeoutWorkerHealthcheck, ReloadDelay): the zero Duration is the
+//     default, and any negative Duration means 0 seconds. For example
+//     TimeoutKeepAlive: -1 closes a connection right after its response and
+//     TimeoutGracefulShutdown: -1 does not wait for requests at all, while
+//     TimeoutGracefulShutdown: 0 waits for ever (uvicorn: None).
+//   - WSPingInterval and WSPingTimeout: 0 is the default (20s) and a negative
+//     value disables the ping (uvicorn: None, which only the API can set).
+//   - LimitConcurrency and LimitMaxRequests: 0 means unlimited (uvicorn: None).
+//     uvicorn's literal 0 would answer 503 to everything or exit at once, which
+//     nobody asks for.
+//
+// # Validation
+//
+// Validate checks a Config the way uvicorn's Config.__init__ and its click
+// options do, with the same messages. Run, NewServer and ParseFlags callers
+// get the errors without asking; Validate is for code that wants them earlier.
+//
+// # Not here
+//
+// Options that only make sense for a Python process are accepted by the command
+// line (so that uvicorn command lines keep working) and have no field: --loop,
+// --http, --interface, --app-dir, --factory, --reset-contextvars (docs/compat.md).
+type Config struct {
+	// Host to bind (uvicorn: --host; default "127.0.0.1"). A ":" in the host
+	// selects IPv6.
+	Host string
+	// Port to bind (uvicorn: --port; default 8000). See EphemeralPort for
+	// "--port 0".
+	Port int
+	// EphemeralPort binds any available port, as uvicorn does for "--port 0";
+	// the port that was chosen is logged. Port must be 0.
+	EphemeralPort bool
+	// UDS binds a Unix domain socket instead of Host and Port (uvicorn:
+	// --uds). Like uvicorn, FD wins over UDS and UDS wins over Host and Port;
+	// none of this is an error.
+	UDS string
+	// FD serves the inherited file descriptor (uvicorn: --fd, for example
+	// "--fd 0" under supervisord). nil means not set.
+	FD *int
+	// Backlog is the listen backlog (uvicorn: --backlog; default 2048).
+	Backlog int
+
+	// HTTP2 enables HTTP/2: h2 over TLS and prior-knowledge h2c in cleartext
+	// (uvicorn: --http2). Unlike uvicorn it does not depend on another HTTP
+	// implementation being selected.
+	HTTP2 bool
+	// WS selects the WebSocket implementation (uvicorn: --ws). "auto" (the
+	// default) enables WebSockets; "none" disables the upgrade, and the
+	// remaining uvicorn names ("websockets", "websockets-sansio", "wsproto")
+	// are accepted for compatibility and all mean the Go implementation.
+	WS string
+	// Lifespan is "auto" (default), "on" or "off" (uvicorn: --lifespan).
+	Lifespan string
+
+	// WSMaxSize is the largest WebSocket message in bytes (uvicorn:
+	// --ws-max-size; default 16777216).
+	WSMaxSize int64
+	// WSMaxQueue is the WebSocket message queue length (uvicorn:
+	// --ws-max-queue; default 32).
+	WSMaxQueue int
+	// WSPingInterval is the WebSocket ping interval (uvicorn:
+	// --ws-ping-interval; default 20s, negative disables).
+	WSPingInterval time.Duration
+	// WSPingTimeout is how long to wait for the pong (uvicorn:
+	// --ws-ping-timeout; default 20s, negative disables).
+	WSPingTimeout time.Duration
+	// NoWSPerMessageDeflate turns permessage-deflate off (uvicorn:
+	// --ws-per-message-deflate false).
+	NoWSPerMessageDeflate bool
+	// H11MaxIncompleteEventSize limits the bytes buffered for an incomplete
+	// event such as the request headers (uvicorn: --h11-max-incomplete-event-size;
+	// default: h11's 16 KiB, here net/http's header limit when 0).
+	H11MaxIncompleteEventSize int
+	// LimitConcurrency answers 503 once this many connections or requests are
+	// open (uvicorn: --limit-concurrency; 0 is unlimited).
+	LimitConcurrency int
+	// LimitMaxRequests shuts the server down after this many requests
+	// (uvicorn: --limit-max-requests; 0 is unlimited).
+	LimitMaxRequests int
+	// LimitMaxRequestsJitter adds a random 0..jitter to LimitMaxRequests, once
+	// per server (uvicorn: --limit-max-requests-jitter; default 0).
+	LimitMaxRequestsJitter int
+	// LimitConnectionMaxAge closes a connection after the response to the
+	// first request that arrives once the connection is this old, minus up to
+	// 10% jitter (uvicorn: --limit-connection-max-age; 0 is unlimited, a
+	// negative value means 0 seconds).
+	LimitConnectionMaxAge time.Duration
+
+	// TimeoutKeepAlive closes idle keep-alive connections (uvicorn:
+	// --timeout-keep-alive; default 5s, negative means 0s).
+	TimeoutKeepAlive time.Duration
+	// TimeoutGracefulShutdown bounds the graceful shutdown (uvicorn:
+	// --timeout-graceful-shutdown; 0 waits for ever, uvicorn's None, and a
+	// negative value means 0s).
+	TimeoutGracefulShutdown time.Duration
+	// TimeoutLameDuck keeps accepting connections for this long at shutdown
+	// while each one closes after its next response (uvicorn:
+	// --timeout-lame-duck; default 0, which is off).
+	TimeoutLameDuck time.Duration
+	// TimeoutWorkerHealthcheck is how long a worker may take to answer the
+	// supervisor's ping (uvicorn: --timeout-worker-healthcheck; default 5s).
+	TimeoutWorkerHealthcheck time.Duration
+	// TimeoutNotify is the heartbeat interval of CallbackNotify (uvicorn:
+	// timeout_notify; default 30s). Programmatic only.
+	TimeoutNotify time.Duration
+	// CallbackNotify, when non-nil, is called every TimeoutNotify while the
+	// server runs (uvicorn: callback_notify, the gunicorn heartbeat).
+	// Programmatic only.
+	CallbackNotify func(ctx context.Context) error
+
+	// LogConfig is the path of a logging configuration file (uvicorn:
+	// --log-config). Empty is the default configuration.
+	LogConfig string
+	// LogLevel is "critical", "error", "warning", "info", "debug" or "trace"
+	// (uvicorn: --log-level; default "info"). The names are case-insensitive
+	// here, as they are in uvicorn's API.
+	LogLevel string
+	// NoAccessLog disables the access log (uvicorn: --no-access-log).
+	NoAccessLog bool
+	// UseColors forces colored logs on or off (uvicorn: --use-colors /
+	// --no-use-colors). nil colors when the output is a terminal.
+	UseColors *bool
+
+	// NoProxyHeaders disables X-Forwarded-For and X-Forwarded-Proto handling
+	// (uvicorn: --no-proxy-headers).
+	NoProxyHeaders bool
+	// ForwardedAllowIPs lists the proxies that may set the headers (uvicorn:
+	// --forwarded-allow-ips): IP addresses, CIDR networks and literals such as
+	// UNIX socket paths. "*" as the only element trusts everything. nil means
+	// $FORWARDED_ALLOW_IPS, then "127.0.0.1" and "::1".
+	ForwardedAllowIPs []string
+	// RootPath is the root_path of an application mounted below a URL prefix
+	// (uvicorn: --root-path).
+	RootPath string
+	// NoServerHeader omits "server: uvicorn" (uvicorn: --no-server-header).
+	NoServerHeader bool
+	// NoDateHeader omits the Date header (uvicorn: --no-date-header).
+	NoDateHeader bool
+	// Headers are extra default response headers (uvicorn: --header
+	// Name:Value). The value is kept as given, including leading blanks.
+	Headers [][2]string
+
+	// SSLKeyfile and SSLCertfile enable TLS (uvicorn: --ssl-keyfile,
+	// --ssl-certfile). The key may be in SSLCertfile, so SSLCertfile alone is
+	// enough; SSLKeyfile without SSLCertfile is an error.
+	SSLKeyfile  string
+	SSLCertfile string
+	// SSLKeyfilePassword decrypts SSLKeyfile (uvicorn: --ssl-keyfile-password).
+	SSLKeyfilePassword string
+	// SSLVersion is a Python ssl.PROTOCOL_* number (uvicorn: --ssl-version;
+	// default 17, PROTOCOL_TLS_SERVER, which is 0 here). 2, 16 and 17 allow any
+	// TLS version, 3, 4 and 5 are TLS 1.0, 1.1 and 1.2 (as the exact version in
+	// Python, as the minimum here).
+	SSLVersion int
+	// SSLCertReqs is a Python ssl.CERT_* number (uvicorn: --ssl-cert-reqs):
+	// 0 none (default), 1 optional, 2 required.
+	SSLCertReqs int
+	// SSLCACerts is the client CA bundle (uvicorn: --ssl-ca-certs).
+	SSLCACerts string
+	// SSLCiphers is an OpenSSL cipher list (uvicorn: --ssl-ciphers). Go cannot
+	// configure TLS 1.3 suites, so only the TLS 1.2 ones are honoured.
+	SSLCiphers string
+	// TLSConfigFactory builds the *tls.Config itself (uvicorn:
+	// ssl_context_factory). def builds the one the SSL* options describe.
+	// Programmatic only.
+	TLSConfigFactory func(cfg *Config, def func() (*tls.Config, error)) (*tls.Config, error)
+
+	// Reload restarts the server when files change (uvicorn: --reload). A
+	// compiled Go program cannot reload itself: this is for "fastapi-go dev";
+	// Run returns an error when it is set.
+	Reload bool
+	// ReloadDirs, ReloadIncludes and ReloadExcludes (uvicorn: --reload-dir,
+	// --reload-include, --reload-exclude) choose what to watch.
+	ReloadDirs     []string
+	ReloadIncludes []string
+	ReloadExcludes []string
+	// ReloadDelay is the time between checks (uvicorn: --reload-delay; default
+	// 250ms, negative means 0s).
+	ReloadDelay time.Duration
+	// Workers is the number of worker processes (uvicorn: --workers). 0 means
+	// $WEB_CONCURRENCY, then 1.
+	Workers int
+	// EnvFile is a dotenv file loaded into the process environment before the
+	// server starts (uvicorn: --env-file). Variables that are already set are
+	// kept. A missing file is ignored.
+	EnvFile string
+
+	// ReadHeaderTimeout bounds how long a client may take to send the request
+	// headers (default 10s; negative disables). uvicorn has no such option; it
+	// is a Go addition against slowloris (docs/compat.md).
+	ReadHeaderTimeout time.Duration
+
+	// Listener, when non-nil, is served instead of binding Host and Port. The
+	// server owns it and closes it on every exit path.
+	Listener net.Listener
+	// Signals, when non-nil, replaces the process signal handling of Run: the
+	// first value starts the graceful shutdown, a second os.Interrupt forces
+	// the exit (uvicorn: SIGINT / SIGTERM). Intended for tests.
+	Signals <-chan os.Signal
+	// LogWriter receives the server log (default os.Stderr, where uvicorn
+	// writes its "uvicorn" and "uvicorn.error" loggers).
+	LogWriter io.Writer
+}
+
+// Defaults of the options that are not zero (docs/reference/uvicorn.md section 1).
+const (
+	defaultHost                     = "127.0.0.1"
+	defaultPort                     = 8000
+	defaultBacklog                  = 2048
+	defaultWSMaxSize                = 16 * 1024 * 1024
+	defaultWSMaxQueue               = 32
+	defaultWSPing                   = 20 * time.Second
+	defaultKeepAlive                = 5 * time.Second
+	defaultNotify                   = 30 * time.Second
+	defaultWorkerHealthcheck        = 5 * time.Second
+	defaultReloadDelay              = 250 * time.Millisecond
+	defaultReadHeaderTimeout        = 10 * time.Second
+	defaultSSLVersion               = 17 // ssl.PROTOCOL_TLS_SERVER
+	exitStartupFailure              = 3  // uvicorn: STARTUP_FAILURE
+	defaultForwardedAllowIPsLiteral = "127.0.0.1,::1"
+)
+
+// DefaultConfig returns the configuration that a zero Config stands for, with
+// every default spelled out. Reading it is the way to see the effective values;
+// DefaultConfig().Validate() is always nil.
+func DefaultConfig() Config {
+	return Config{
+		Host:                     defaultHost,
+		Port:                     defaultPort,
+		Backlog:                  defaultBacklog,
+		WS:                       "auto",
+		Lifespan:                 "auto",
+		WSMaxSize:                defaultWSMaxSize,
+		WSMaxQueue:               defaultWSMaxQueue,
+		WSPingInterval:           defaultWSPing,
+		WSPingTimeout:            defaultWSPing,
+		TimeoutKeepAlive:         defaultKeepAlive,
+		TimeoutWorkerHealthcheck: defaultWorkerHealthcheck,
+		TimeoutNotify:            defaultNotify,
+		LogLevel:                 "info",
+		ForwardedAllowIPs:        splitForwardedAllowIPs(defaultForwardedAllowIPsLiteral),
+		SSLVersion:               defaultSSLVersion,
+		ReloadDelay:              defaultReloadDelay,
+		Workers:                  1,
+		ReadHeaderTimeout:        defaultReadHeaderTimeout,
+	}
+}
+
+// ConfigError is a configuration problem, worded like the click error of the
+// same option in uvicorn ("Invalid value for '--port': ...").
+type ConfigError struct {
+	// Option is the command-line flag, for example "--port". Empty for a
+	// problem that is not about one option.
+	Option string
+	// Msg is the problem.
+	Msg string
+}
+
+// Error implements error.
+func (e *ConfigError) Error() string {
+	if e.Option == "" {
+		return e.Msg
+	}
+	return fmt.Sprintf("Invalid value for '%s': %s", e.Option, e.Msg)
+}
+
+func badRange(opt string, n int64, rng string) error {
+	return &ConfigError{Option: opt, Msg: fmt.Sprintf("%d is not in the range %s.", n, rng)}
+}
+
+func notOneOf(opt, got string, choices []string) error {
+	q := make([]string, len(choices))
+	for i, c := range choices {
+		q[i] = "'" + c + "'"
+	}
+	return &ConfigError{Option: opt, Msg: fmt.Sprintf("'%s' is not one of %s.", got, strings.Join(q, ", "))}
+}
+
+var (
+	logLevelNames  = []string{"critical", "error", "warning", "info", "debug", "trace"}
+	lifespanNames  = []string{"auto", "on", "off"}
+	wsNames        = []string{"auto", "none", "websockets", "websockets-sansio", "wsproto"}
+	interfaceNames = []string{"auto", "asgi3", "wsgi"}
+)
+
+// sslProtocols are the ssl.PROTOCOL_* values that ssl.SSLContext accepts for a
+// server: PROTOCOL_TLS (2), PROTOCOL_TLSv1 (3), PROTOCOL_TLSv1_1 (4),
+// PROTOCOL_TLSv1_2 (5), PROTOCOL_TLS_CLIENT (16), PROTOCOL_TLS_SERVER (17).
+var sslProtocols = map[int]bool{2: true, 3: true, 4: true, 5: true, 16: true, 17: true}
+
+// Validate checks c the way uvicorn's Config.__init__ and its click options
+// do, with their messages, and returns the first problem as a *ConfigError. It
+// does not touch the file system or the environment: files named by the SSL*
+// options are opened when the server starts.
+//
+// A Config that does not pass is rejected by Run, NewServer's Serve and Main
+// (as a usage error, exit code 2) before anything is started.
+func (c Config) Validate() error {
+	if c.Port < 0 || c.Port > 65535 {
+		return badRange("--port", int64(c.Port), "0<=x<=65535")
+	}
+	if c.EphemeralPort && c.Port != 0 {
+		return &ConfigError{Option: "--port", Msg: "EphemeralPort and Port are mutually exclusive."}
+	}
+	if c.FD != nil && *c.FD < 0 {
+		return &ConfigError{Option: "--fd", Msg: fmt.Sprintf("%d is not a valid file descriptor.", *c.FD)}
+	}
+	if c.Backlog < 0 {
+		return badRange("--backlog", int64(c.Backlog), "x>=0")
+	}
+	if c.Lifespan != "" && !contains(lifespanNames, c.Lifespan) {
+		return notOneOf("--lifespan", c.Lifespan, lifespanNames)
+	}
+	if c.WS != "" && !contains(wsNames, c.WS) {
+		return notOneOf("--ws", c.WS, wsNames)
+	}
+	if c.LogLevel != "" && !contains(logLevelNames, strings.ToLower(c.LogLevel)) {
+		return notOneOf("--log-level", c.LogLevel, logLevelNames)
+	}
+	if c.Workers < 0 {
+		return badRange("--workers", int64(c.Workers), "x>=1")
+	}
+	if c.LimitConcurrency < 0 {
+		return badRange("--limit-concurrency", int64(c.LimitConcurrency), "x>=0")
+	}
+	if c.LimitMaxRequests < 0 {
+		return badRange("--limit-max-requests", int64(c.LimitMaxRequests), "x>=0")
+	}
+	if c.LimitMaxRequestsJitter < 0 {
+		return badRange("--limit-max-requests-jitter", int64(c.LimitMaxRequestsJitter), "x>=0")
+	}
+	if c.TimeoutLameDuck < 0 {
+		return badRange("--timeout-lame-duck", int64(c.TimeoutLameDuck/time.Second), "x>=0")
+	}
+	if c.H11MaxIncompleteEventSize < 0 {
+		return badRange("--h11-max-incomplete-event-size", int64(c.H11MaxIncompleteEventSize), "x>=0")
+	}
+	if c.SSLKeyfile != "" && c.SSLCertfile == "" && c.TLSConfigFactory == nil {
+		return &ConfigError{Option: "--ssl-certfile", Msg: "--ssl-certfile is required with --ssl-keyfile."}
+	}
+	if c.SSLVersion != 0 && !sslProtocols[c.SSLVersion] {
+		return &ConfigError{Option: "--ssl-version", Msg: fmt.Sprintf("invalid or unsupported protocol version %d.", c.SSLVersion)}
+	}
+	if c.SSLCertReqs < 0 || c.SSLCertReqs > 2 {
+		return &ConfigError{Option: "--ssl-cert-reqs", Msg: fmt.Sprintf("%d is not a valid VerifyMode.", c.SSLCertReqs)}
+	}
+	for _, h := range c.Headers {
+		if h[0] == "" {
+			return &ConfigError{Option: "--header", Msg: fmt.Sprintf("Expected 'Name:Value' format, got '%s:%s'.", h[0], h[1])}
+		}
+		for i, part := range h {
+			if !isLatin1(part) {
+				what := "name"
+				if i == 1 {
+					what = "value"
+				}
+				return &ConfigError{Option: "--header", Msg: fmt.Sprintf("header %s of %q cannot be encoded as latin-1.", what, h[0])}
+			}
+		}
+	}
+	return nil
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func isLatin1(s string) bool {
+	for _, r := range s {
+		if r > 0xFF {
+			return false
+		}
+	}
+	return true
+}
+
+// warnings returns the messages that uvicorn logs at WARNING level when it
+// builds a Config.
+func (c Config) warnings() []string {
+	var w []string
+	if (len(c.ReloadDirs) > 0 || len(c.ReloadIncludes) > 0 || len(c.ReloadExcludes) > 0) && !c.Reload {
+		w = append(w, "Current configuration will not reload as not all conditions are met, please refer to documentation.")
+	}
+	if c.Reload && c.Workers > 1 {
+		w = append(w, `"workers" flag is ignored when reloading is enabled.`)
+	}
+	return w
+}
+
+// notImplemented reports an option that is set but whose behaviour is not
+// implemented yet, so that Run fails instead of silently serving something
+// else. The list shrinks as P8-02 and later land.
+func (c Config) notImplemented() error {
+	for _, u := range []struct {
+		set  bool
+		name string
+	}{
+		{c.Workers > 1, "workers > 1"},
+		{c.Reload, "reload (use fastapi-go dev)"},
+		{c.UDS != "", "uds"},
+		{c.FD != nil, "fd"},
+		{c.HTTP2, "http2"},
+		{c.SSLCertfile != "" || c.SSLKeyfile != "" || c.SSLCACerts != "" || c.SSLCertReqs != 0 ||
+			c.SSLCiphers != "" || c.SSLKeyfilePassword != "" || (c.SSLVersion != 0 && c.SSLVersion != defaultSSLVersion) ||
+			c.TLSConfigFactory != nil,
+			"ssl-* / TLS"},
+		{c.LimitConcurrency != 0, "limit-concurrency"},
+		{c.LimitMaxRequests != 0, "limit-max-requests"},
+		{c.TimeoutLameDuck != 0, "timeout-lame-duck"},
+		{c.LimitConnectionMaxAge != 0, "limit-connection-max-age"},
+	} {
+		if u.set {
+			return fmt.Errorf("uvicorn: %s is not implemented yet", u.name)
+		}
+	}
+	return nil
+}
+
+// logLine is a message that prepare wants logged once the logger exists.
+type logLine struct {
+	level int
+	msg   string
+}
+
+// envAccess is the environment that Config reads and the env file writes.
+type envAccess struct {
+	lookup func(string) (string, bool)
+	set    func(key, value string)
+}
+
+func osEnv() envAccess {
+	return envAccess{
+		lookup: os.LookupEnv,
+		set:    func(k, v string) { _ = os.Setenv(k, v) },
+	}
+}
+
+// prepare is what uvicorn's Config.__init__ does with its arguments: it loads
+// the env file, reads WEB_CONCURRENCY and FORWARDED_ALLOW_IPS from the
+// environment, validates, and fills in the defaults. It returns the Config
+// with every default spelled out, the numeric log level, and the messages to
+// log.
+func (c Config) prepare(env envAccess) (Config, int, []logLine, error) {
+	var logs []logLine
+	if c.EnvFile != "" {
+		logs = append(logs, logLine{levelInfo, fmt.Sprintf("Loading environment from '%s'", c.EnvFile)})
+		if _, err := loadEnvFile(c.EnvFile, env); err != nil {
+			return c, 0, nil, err
+		}
+	}
+	if c.Workers == 0 {
+		c.Workers = 1
+		if v, ok := env.lookup("WEB_CONCURRENCY"); ok && v != "" {
+			n, err := strconv.Atoi(strings.TrimSpace(v))
+			if err != nil {
+				return c, 0, nil, fmt.Errorf("WEB_CONCURRENCY must be an integer, got %q", v)
+			}
+			c.Workers = n
+		}
+	}
+	if c.ForwardedAllowIPs == nil {
+		v, ok := env.lookup("FORWARDED_ALLOW_IPS")
+		if !ok {
+			v = defaultForwardedAllowIPsLiteral
+		}
+		c.ForwardedAllowIPs = splitForwardedAllowIPs(v)
+	}
+	if err := c.Validate(); err != nil {
+		return c, 0, nil, err
+	}
+
+	d := DefaultConfig()
+	if c.Host == "" {
+		c.Host = d.Host
+	}
+	if c.Port == 0 && !c.EphemeralPort {
+		c.Port = d.Port
+	}
+	if c.Backlog == 0 {
+		c.Backlog = d.Backlog
+	}
+	if c.WS == "" {
+		c.WS = d.WS
+	}
+	if c.Lifespan == "" {
+		c.Lifespan = d.Lifespan
+	}
+	if c.WSMaxSize == 0 {
+		c.WSMaxSize = d.WSMaxSize
+	}
+	if c.WSMaxQueue == 0 {
+		c.WSMaxQueue = d.WSMaxQueue
+	}
+	if c.WSPingInterval == 0 {
+		c.WSPingInterval = d.WSPingInterval
+	}
+	if c.WSPingTimeout == 0 {
+		c.WSPingTimeout = d.WSPingTimeout
+	}
+	if c.TimeoutKeepAlive == 0 {
+		c.TimeoutKeepAlive = d.TimeoutKeepAlive
+	}
+	if c.TimeoutWorkerHealthcheck == 0 {
+		c.TimeoutWorkerHealthcheck = d.TimeoutWorkerHealthcheck
+	}
+	if c.TimeoutNotify == 0 {
+		c.TimeoutNotify = d.TimeoutNotify
+	}
+	if c.SSLVersion == 0 {
+		c.SSLVersion = d.SSLVersion
+	}
+	if c.ReloadDelay == 0 {
+		c.ReloadDelay = d.ReloadDelay
+	}
+	if c.ReadHeaderTimeout == 0 {
+		c.ReadHeaderTimeout = d.ReadHeaderTimeout
+	}
+	if c.LogLevel == "" {
+		c.LogLevel = d.LogLevel
+	}
+	c.LogLevel = strings.ToLower(c.LogLevel)
+	for _, w := range c.warnings() {
+		logs = append(logs, logLine{levelWarning, w})
+	}
+	return c, logLevels[c.LogLevel], logs, nil
+}

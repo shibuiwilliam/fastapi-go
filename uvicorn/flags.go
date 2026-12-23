@@ -7,36 +7,53 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"strconv"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
-	"time"
 )
 
 // Main parses uvicorn's command-line flags and UVICORN_* environment variables,
 // runs h and exits the process with uvicorn's exit code (uvicorn: the CLI).
 // Typical use: func main() { uvicorn.Main(newApp()) }.
 //
-// Exit codes: 0 after a graceful shutdown (also --help), 2 for a usage error
-// (click's code), 3 for a startup failure, 143 after SIGTERM (uvicorn re-raises
-// the signal), 1 for any other error.
+// Every option of uvicorn's command line is accepted (--help lists them); see
+// Config for what each one maps to and docs/compat.md for the Python-only
+// options that are accepted and ignored. An option whose behaviour is not
+// implemented yet (Workers > 1, UDS, FD, HTTP2, TLS, limits) makes Main fail
+// instead of being ignored.
 //
-// Only --host, --port, --log-level, --workers (> 1 is not implemented yet),
-// --lifespan, --timeout-graceful-shutdown, --timeout-keep-alive and --help are
-// supported so far; the remaining uvicorn flags arrive with P8.
+// Exit codes: 0 after a graceful shutdown (also --help and --version), 2 for a
+// usage error (click's code), 3 for a startup failure, 143 after SIGTERM
+// (uvicorn re-raises the signal), 1 for any other error.
 func Main(h http.Handler) {
 	os.Exit(runMain(h, os.Args[1:], os.Stdout, os.Stderr))
 }
 
+// progName is the name of the program in usage messages.
+func progName() string {
+	if len(os.Args) == 0 {
+		return "uvicorn"
+	}
+	return filepath.Base(os.Args[0])
+}
+
 // runMain is Main without os.Exit.
 func runMain(h http.Handler, args []string, stdout, stderr io.Writer) int {
-	cfg, err := ParseFlags(args)
-	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprint(stdout, usageText())
-		return 0
+	cfg, err := parseFlags(args, os.Getenv)
+	if err == nil {
+		err = cfg.Validate()
 	}
-	if err != nil {
-		fmt.Fprintf(stderr, "Error: %v\nTry '--help' for help.\n", err)
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		fmt.Fprint(stdout, helpText(progName()))
+		return 0
+	case errors.Is(err, errVersion):
+		fmt.Fprintf(stdout, "Running uvicorn %s with Go %s on %s\n", Version, strings.TrimPrefix(runtime.Version(), "go"), osName())
+		return 0
+	case err != nil:
+		prog := progName()
+		fmt.Fprintf(stderr, "Usage: %s [OPTIONS]\nTry '%s --help' for help.\n\nError: %v\n", prog, prog, err)
 		return 2
 	}
 	sig, err := run(h, cfg)
@@ -53,109 +70,176 @@ func runMain(h http.Handler, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// Version is the uvicorn release whose behaviour this package follows.
+const Version = "0.54"
+
+func osName() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "Darwin"
+	case "linux":
+		return "Linux"
+	case "windows":
+		return "Windows"
+	}
+	return runtime.GOOS
+}
+
+// errVersion is what parseFlags returns for --version.
+var errVersion = errors.New("version requested")
+
 // ParseFlags parses uvicorn's command-line flags and UVICORN_* environment
 // variables into a Config, for programs that build their own command line.
-// args excludes the program name. Flags take precedence over the environment.
-// --help yields an error wrapping flag.ErrHelp.
+// args excludes the program name.
 //
-// A port of 0 (ephemeral) is rejected because Config.Port 0 means the default
-// 8000; set Config.Listener for an ephemeral port.
+// The command line follows click, as uvicorn does: "--name value" and
+// "--name=value", "--flag/--no-flag" pairs, repeatable options
+// (--header, --reload-dir, ...), a flag beats its UVICORN_<NAME> variable and
+// the variable beats the default. The name of the variable is the click
+// parameter of the option, not the flag: UVICORN_RELOAD_DIRS, UVICORN_HEADERS.
+// An empty variable counts as unset, and variables that take several values are
+// split on white space. Unknown flags and positional arguments are errors.
+//
+// --help yields an error wrapping flag.ErrHelp. Errors are *ConfigError
+// values worded like click's ("Invalid value for '--port': 'x' is not a valid
+// integer."). Options that Go does not need (--loop, --http, --interface,
+// --app-dir, --factory, --reset-contextvars) are validated and ignored.
+//
+// Like uvicorn's API, ParseFlags leaves WEB_CONCURRENCY and
+// FORWARDED_ALLOW_IPS to the Config (they are read when the server starts,
+// after the env file), and it does not run Config.Validate.
 func ParseFlags(args []string) (Config, error) {
 	return parseFlags(args, os.Getenv)
 }
 
+func statPath(p string) (os.FileInfo, error) { return os.Stat(p) }
+
+type parsedOption struct {
+	o   *option
+	raw string
+	on  bool // for flags and toggles: true unless the "--no-" name was used
+}
+
 func parseFlags(args []string, getenv func(string) string) (Config, error) {
-	fs, v := newFlagSet(getenv)
-	fs.SetOutput(io.Discard)
-	fs.Usage = func() {}
-	if err := fs.Parse(args); err != nil {
-		return Config{}, err
-	}
-	if fs.NArg() > 0 {
-		return Config{}, fmt.Errorf("unexpected argument %q", fs.Arg(0))
-	}
-	var cfg Config
-	cfg.Host = *v.host
-	if *v.port != "" {
-		p, err := strconv.Atoi(*v.port)
-		if err != nil || p < 1 || p > 65535 {
-			return Config{}, fmt.Errorf("invalid value %q for --port (UVICORN_PORT): want 1-65535", *v.port)
-		}
-		cfg.Port = p
-	}
-	if *v.logLevel != "" {
-		if _, ok := logLevels[*v.logLevel]; !ok {
-			return Config{}, fmt.Errorf("invalid value %q for --log-level (UVICORN_LOG_LEVEL): want critical, error, warning, info, debug or trace", *v.logLevel)
-		}
-		cfg.LogLevel = *v.logLevel
-	}
-	if *v.lifespan != "" {
-		switch *v.lifespan {
-		case "auto", "on", "off":
-			cfg.Lifespan = *v.lifespan
-		default:
-			return Config{}, fmt.Errorf("invalid value %q for --lifespan (UVICORN_LIFESPAN): want auto, on or off", *v.lifespan)
+	byName := map[string]*option{}
+	for _, o := range optionTable {
+		byName[o.flag] = o
+		if o.neg != "" {
+			byName[o.neg] = o
 		}
 	}
-	if *v.workers != "" {
-		n, err := strconv.Atoi(*v.workers)
-		if err != nil || n < 1 {
-			return Config{}, fmt.Errorf("invalid value %q for --workers (UVICORN_WORKERS): want an integer >= 1", *v.workers)
+
+	// Pass 1: split the command line (click's parser).
+	var (
+		given []parsedOption
+		extra []string
+	)
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			extra = append(extra, args[i+1:]...)
+			break
 		}
-		cfg.Workers = n
-	}
-	for _, d := range []struct {
-		val, flag string
-		dst       *time.Duration
-	}{
-		{*v.gracefulShutdown, "--timeout-graceful-shutdown (UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN)", &cfg.TimeoutGracefulShutdown},
-		{*v.keepAlive, "--timeout-keep-alive (UVICORN_TIMEOUT_KEEP_ALIVE)", &cfg.TimeoutKeepAlive},
-	} {
-		if d.val == "" {
+		if len(a) < 2 || a[0] != '-' {
+			extra = append(extra, a)
 			continue
 		}
-		n, err := strconv.Atoi(d.val)
-		if err != nil || n < 0 {
-			return Config{}, fmt.Errorf("invalid value %q for %s: want a number of seconds", d.val, d.flag)
+		name, inline, hasInline := strings.Cut(a, "=")
+		o := byName[name]
+		if !strings.HasPrefix(a, "--") || o == nil {
+			if !strings.HasPrefix(a, "--") && len(a) > 2 {
+				name = a[:2] // click reports the first short option
+			}
+			return Config{}, &ConfigError{Msg: fmt.Sprintf("No such option '%s'.", name)}
 		}
-		*d.dst = time.Duration(n) * time.Second
+		if !o.takesValue() {
+			if hasInline {
+				return Config{}, &ConfigError{Msg: fmt.Sprintf("Option '%s' does not take a value.", name)}
+			}
+			given = append(given, parsedOption{o: o, on: name != o.neg})
+			continue
+		}
+		if !hasInline {
+			if i+1 >= len(args) {
+				return Config{}, &ConfigError{Msg: fmt.Sprintf("Option '%s' requires an argument.", name)}
+			}
+			i++
+			inline = args[i]
+		}
+		given = append(given, parsedOption{o: o, raw: inline})
+	}
+
+	// --help and --version are eager: they are answered before any value is
+	// converted, and the first of them wins.
+	for _, g := range given {
+		switch g.o.kind {
+		case kHelp:
+			return Config{}, fmt.Errorf("%w", flag.ErrHelp)
+		case kVersion:
+			return Config{}, errVersion
+		}
+	}
+
+	// Pass 2: convert and store. The command line first, then the environment
+	// for the options that were not given.
+	var cfg Config
+	seen := map[*option]bool{}
+	apply := func(g parsedOption) error {
+		o := g.o
+		var v optValue
+		if o.kind == kFlag || o.kind == kToggle {
+			v = optValue{b: g.on}
+		} else {
+			var err error
+			if v, err = o.convert(g.raw); err != nil {
+				return err
+			}
+		}
+		if o.apply == nil {
+			return nil
+		}
+		return o.apply(&cfg, v)
+	}
+	for _, g := range given {
+		seen[g.o] = true
+		if err := apply(g); err != nil {
+			return Config{}, err
+		}
+	}
+	for _, o := range optionTable {
+		if seen[o] || o.kind == kHelp || o.kind == kVersion {
+			continue
+		}
+		raw := getenv(o.envName())
+		if raw == "" {
+			continue
+		}
+		if o.multi {
+			for _, part := range strings.Fields(raw) {
+				if err := apply(parsedOption{o: o, raw: part}); err != nil {
+					return Config{}, err
+				}
+			}
+			continue
+		}
+		g := parsedOption{o: o, raw: raw}
+		if o.kind == kFlag || o.kind == kToggle {
+			v, err := o.convert(raw)
+			if err != nil {
+				return Config{}, err
+			}
+			g = parsedOption{o: o, on: v.b}
+		}
+		if err := apply(g); err != nil {
+			return Config{}, err
+		}
+	}
+	if len(extra) > 0 {
+		s := "s"
+		if len(extra) == 1 {
+			s = ""
+		}
+		return Config{}, &ConfigError{Msg: fmt.Sprintf("Got unexpected extra argument%s (%s)", s, strings.Join(extra, " "))}
 	}
 	return cfg, nil
-}
-
-type flagValues struct {
-	host, port, logLevel, lifespan, workers, gracefulShutdown, keepAlive *string
-}
-
-// newFlagSet declares the flags. Each default comes from its UVICORN_*
-// variable (click: auto_envvar_prefix="UVICORN"); workers also falls back to
-// WEB_CONCURRENCY. Values are validated by parseFlags.
-func newFlagSet(getenv func(string) string) (*flag.FlagSet, flagValues) {
-	fs := flag.NewFlagSet("uvicorn", flag.ContinueOnError)
-	env := func(name string) string { return getenv("UVICORN_" + name) }
-	workers := env("WORKERS")
-	if workers == "" {
-		workers = getenv("WEB_CONCURRENCY")
-	}
-	return fs, flagValues{
-		host:             fs.String("host", env("HOST"), "Bind socket to this host."),
-		port:             fs.String("port", env("PORT"), "Bind socket to this port."),
-		logLevel:         fs.String("log-level", env("LOG_LEVEL"), "Log level: critical, error, warning, info, debug or trace."),
-		lifespan:         fs.String("lifespan", env("LIFESPAN"), "Lifespan implementation: auto, on or off."),
-		workers:          fs.String("workers", workers, "Number of worker processes (only 1 is implemented)."),
-		gracefulShutdown: fs.String("timeout-graceful-shutdown", env("TIMEOUT_GRACEFUL_SHUTDOWN"), "Seconds to wait for connections to close on shutdown."),
-		keepAlive:        fs.String("timeout-keep-alive", env("TIMEOUT_KEEP_ALIVE"), "Seconds to keep idle connections open."),
-	}
-}
-
-func usageText() string {
-	fs, _ := newFlagSet(func(string) string { return "" })
-	var b strings.Builder
-	b.WriteString("Usage: PROGRAM [OPTIONS]\n\nOptions (each also readable from UVICORN_<NAME>):\n")
-	fs.SetOutput(&b)
-	fs.VisitAll(func(f *flag.Flag) {
-		fmt.Fprintf(&b, "  --%s TEXT\n      %s\n", f.Name, f.Usage)
-	})
-	b.WriteString("  --help\n      Show this message and exit.\n")
-	return b.String()
 }

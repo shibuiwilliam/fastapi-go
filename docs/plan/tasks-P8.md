@@ -2,7 +2,7 @@
 
 索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
 
-- [ ] **P8-01** Config とプログラムから使う API — deps: P2-14 — agent: `impl`
+- [x] **P8-01** Config とプログラムから使う API — deps: P2-14 — agent: `impl`（2026-12-23 完了。Config は全オプション・既定値・検証済み。未実装オプションは Run が not implemented エラー（P8-02 以降）。--help は実物の uvicorn と一致）
   - 内容: `uvicorn.Config` に全オプションを持たせ、既定値を uvicorn と同じにし、検証する。`Run` / `NewServer` / `Server.Serve(ctx)` を用意する。
   - DoD: 既定値の表が `docs/reference/uvicorn.md` §1 と一致する。
 - [ ] **P8-02** CLI フラグと環境変数 — deps: P8-01 — agent: `impl`

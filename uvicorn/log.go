@@ -49,7 +49,24 @@ func (l *logger) logf(level int, name, format string, args ...any) {
 	fmt.Fprintf(l.w, "%-9s %s\n", name+":", msg)
 }
 
+func levelName(level int) string {
+	switch {
+	case level >= levelCritical:
+		return "CRITICAL"
+	case level >= levelError:
+		return "ERROR"
+	case level >= levelWarning:
+		return "WARNING"
+	case level >= levelInfo:
+		return "INFO"
+	case level >= levelDebug:
+		return "DEBUG"
+	}
+	return "TRACE"
+}
+
 func (l *logger) infof(format string, args ...any)  { l.logf(levelInfo, "INFO", format, args...) }
+func (l *logger) warnf(format string, args ...any)  { l.logf(levelWarning, "WARNING", format, args...) }
 func (l *logger) errorf(format string, args ...any) { l.logf(levelError, "ERROR", format, args...) }
 
 // stdlog adapts the logger for http.Server.ErrorLog (connection-level errors

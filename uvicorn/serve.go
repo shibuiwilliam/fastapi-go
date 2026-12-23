@@ -15,68 +15,6 @@ import (
 	"time"
 )
 
-const (
-	defaultHost              = "127.0.0.1"
-	defaultPort              = 8000
-	defaultKeepAlive         = 5 * time.Second
-	defaultReadHeaderTimeout = 10 * time.Second
-	exitStartupFailure       = 3 // uvicorn: STARTUP_FAILURE
-)
-
-// resolve validates c and fills in uvicorn's defaults. It also returns the
-// numeric log level.
-func (c Config) resolve() (Config, int, error) {
-	if c.Host == "" {
-		c.Host = defaultHost
-	}
-	switch {
-	case c.Port == 0:
-		c.Port = defaultPort
-	case c.Port < 0 || c.Port > 65535:
-		return c, 0, fmt.Errorf("uvicorn: invalid port %d", c.Port)
-	}
-	if c.LogLevel == "" {
-		c.LogLevel = "info"
-	}
-	level, ok := logLevels[c.LogLevel]
-	if !ok {
-		return c, 0, fmt.Errorf("uvicorn: invalid log level %q", c.LogLevel)
-	}
-	switch c.Lifespan {
-	case "":
-		c.Lifespan = "auto"
-	case "auto", "on", "off":
-	default:
-		return c, 0, fmt.Errorf("uvicorn: invalid lifespan %q (want auto, on or off)", c.Lifespan)
-	}
-	if c.Workers < 0 {
-		return c, 0, fmt.Errorf("uvicorn: invalid workers %d", c.Workers)
-	}
-	for _, u := range []struct {
-		set  bool
-		name string
-	}{
-		{c.Workers > 1, "workers > 1"},
-		{c.UDS != "", "uds"},
-		{c.FD != 0, "fd"},
-		{c.HTTP2, "http2"},
-		{c.SSLCertfile != "" || c.SSLKeyfile != "", "ssl-certfile / ssl-keyfile"},
-		{c.LimitConcurrency != 0, "limit-concurrency"},
-		{c.LimitMaxRequests != 0, "limit-max-requests"},
-	} {
-		if u.set {
-			return c, 0, fmt.Errorf("uvicorn: %s is not implemented yet", u.name)
-		}
-	}
-	if c.TimeoutKeepAlive == 0 {
-		c.TimeoutKeepAlive = defaultKeepAlive
-	}
-	if c.ReadHeaderTimeout == 0 {
-		c.ReadHeaderTimeout = defaultReadHeaderTimeout
-	}
-	return c, level, nil
-}
-
 // newHTTPServer builds the net/http server for resolved cfg. Request contexts
 // are derived from base through BaseContext when it is set by the caller.
 func newHTTPServer(c Config, h http.Handler) *http.Server {
@@ -84,8 +22,16 @@ func newHTTPServer(c Config, h http.Handler) *http.Server {
 		Handler:     h,
 		IdleTimeout: c.TimeoutKeepAlive,
 	}
+	if c.TimeoutKeepAlive < 0 {
+		// uvicorn --timeout-keep-alive 0: close the connection after each response.
+		srv.IdleTimeout = 0
+		srv.SetKeepAlivesEnabled(false)
+	}
 	if c.ReadHeaderTimeout > 0 {
 		srv.ReadHeaderTimeout = c.ReadHeaderTimeout
+	}
+	if c.H11MaxIncompleteEventSize > 0 {
+		srv.MaxHeaderBytes = c.H11MaxIncompleteEventSize
 	}
 	return srv
 }
@@ -159,8 +105,11 @@ func run(h http.Handler, cfg Config) (os.Signal, error) {
 // shutdown). ctx ending starts the graceful shutdown; force (may be nil)
 // closing aborts it.
 func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
-	cfg, level, err := s.cfg.resolve()
-	ln := cfg.Listener
+	cfg, level, prepared, err := s.cfg.prepare(osEnv())
+	if err == nil {
+		err = cfg.notImplemented()
+	}
+	ln := s.cfg.Listener
 	closeListener := func() {
 		if ln != nil {
 			ln.Close()
@@ -175,6 +124,9 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 		w = os.Stderr
 	}
 	lg := &logger{w: w, min: level}
+	for _, l := range prepared {
+		lg.logf(l.level, levelName(l.level), "%s", l.msg)
+	}
 	fail := func(err error) error {
 		closeListener()
 		return &ExitError{Code: exitStartupFailure, Err: err}
@@ -275,8 +227,11 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 	shutBase, stopBase := context.WithCancel(context.Background())
 	defer stopBase()
 	shutCtx, stopShut := context.WithCancel(shutBase)
-	if t := cfg.TimeoutGracefulShutdown; t > 0 {
+	switch t := cfg.TimeoutGracefulShutdown; {
+	case t > 0:
 		shutCtx, stopShut = context.WithTimeout(shutBase, t)
+	case t < 0: // uvicorn --timeout-graceful-shutdown 0: do not wait
+		shutCtx, stopShut = context.WithTimeout(shutBase, 0)
 	}
 	go func() { // aborts the wait on a forced exit; ends when shutCtx does
 		select {

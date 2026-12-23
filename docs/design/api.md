@@ -98,7 +98,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 | DI | `Provide`、`ProvideWithCleanup`、`ProvideValue`、`ProvideSecurity`、`Override`、`OverrideWithCleanup`、`OverrideValue`、`ClearOverride`、`Dep`、`Security`、`Dependency`、`DepOption`、`UseCache`、`DepScope`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`、`Scope`（`ScopeFunction` / `ScopeRequest` / `ScopeLifespan`）、`Cleanup`、`ResolveHook`、`CleanupHook`、`SecurityScheme[T]`、`SecuritySchemeObject`、`SecurityScopes` | `di.go` |
 | オプション | `AppOption`、`RouterOption`、`RouteOption`、`IncludeOption`、`Option`、`GroupOption`、`DocOption` と各オプション関数（§8）、`ResponseSpec`、`RouteContext` | `options.go` |
 | リクエスト | `Request`、`NewRequest`、`HTTPConnection`、`State`、`Address`、`Headers`、`QueryParams`、`KeyValue`、`URL`、`URLReplace`、`FormData`、`FormItem`、`UploadFile`、`UploadFileOption`（`UploadSpoolMax` / `UploadSpoolDir`）、`ErrClientDisconnect`、`ErrStreamConsumed`、`ErrMultipartNotImplemented` | `request.go`、`datastructures.go`、`url.go`、`uploadfile.go` |
-| レスポンス | `Responder`、`ResponderFunc`、`ResponseClassType`、`ResponseClassInfo`、`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`、`EventSourceResponse`、`ServerSentEvent`、`BackgroundError`、ストリーム用アダプタ（`StreamChunks` / `StreamChunksErr` / `StreamReader`（+ `StreamReaderKeepOpen`）/ `StreamChan`）、各 `New…Response`、`CookieOption`（`CookieSecure` / `CookieHTTPOnly` / `CookieSameSite` / `CookiePartitioned`）、`ValidCookieName` | `response.go`、`cookie.go` |
+| レスポンス | `Responder`、`ResponderFunc`、`ResponseClassType`、`ResponseClassInfo`、`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`（+ `NewFileResponseFS`、`FileETag` / `FileLastModified` / `IsNotModified` / `NewNotModifiedResponse`）、`EventSourceResponse`、`ServerSentEvent`、`BackgroundError`、ストリーム用アダプタ（`StreamChunks` / `StreamChunksErr` / `StreamReader`（+ `StreamReaderKeepOpen`）/ `StreamChan`）、各 `New…Response`、`CookieOption`（`CookieSecure` / `CookieHTTPOnly` / `CookieSameSite` / `CookiePartitioned`）、`ValidCookieName` | `response.go`、`cookie.go` |
 | 例外 | `HTTPException`、`NewHTTPException`、`WebSocketException`、`NewWebSocketException`、`RequestValidationError`、`WebSocketRequestValidationError`、`ResponseValidationError`、`DependencyScopeError`、`BuildError`、`EndpointContext`、`ExceptionHandler`、`StatusExceptionHandler`、`HTTPExceptionHandler`、`RequestValidationExceptionHandler` | `exceptions.go` |
 | ミドルウェア | `Middleware`（= `func(http.Handler) http.Handler` の別名）、`HTTPMiddleware`、`CallNext` | `middleware.go` |
 | その他 | `BackgroundTasks`、`NewBackgroundTasks`、`LifespanFunc`、`ShutdownFunc`、`WebSocket`、`NewWebSocket`、`WebSocketState`、`WebSocketDisconnect`、`WebSocketMode`（`WebSocketModeText` / `WebSocketModeBinary`）、`IterJSON[T]`、`ErrWebSocketDisconnected` / `ErrWebSocketUsage` / `ErrWebSocketMessageType`、`WebSocketConfig`（`Validate`）、`WebSocketDeflate`、`WithWebSocketConfig`、`AcceptOption`、`AcceptSubprotocol`、`AcceptHeaders`、`AcceptConfig`、`JSONableEncoder`、`Opt[T]`（= `schema.Opt[T]`） | `background.go`、`lifespan.go`、`websocket.go`、`encoders.go` |
@@ -171,7 +171,24 @@ grpcx.Unary(svc, "GetItem", getItem)
 `Config`、`Run(h, cfg) error`、`Main(h)`、`ParseFlags(args) (Config, error)`、`Server`、`NewServer`、`(*Server).Serve(ctx)`、`Lifespan`、`ExitError`。
 
 - `uvicorn` は `fastapi` を import しない。`Lifespan` は構造的なインタフェースで、`*fastapi.App` が満たす。
-- `Config` は「各フィールドのゼロ値 = uvicorn の既定値」とする。uvicorn で既定が true のブール値は、CLI のフラグ名に合わせた否定形（`NoAccessLog`、`NoProxyHeaders`、`NoServerHeader`、`NoDateHeader`）にする（§11 C-11）。全項目は P8 で `docs/reference/uvicorn.md` に沿って揃える。
+- `Config` は「各フィールドのゼロ値 = uvicorn の既定値」とする。uvicorn で既定が true のブール値は、CLI のフラグ名に合わせた否定形（`NoAccessLog`、`NoProxyHeaders`、`NoServerHeader`、`NoDateHeader`、`NoWSPerMessageDeflate`）にする（§11 C-11）。`DefaultConfig()` は既定値を明示した `Config`、`(Config).Validate() error` は uvicorn の `Config.__init__` / click と同じ条件・文言（`*ConfigError`）で検証する。
+- 全項目（P8-01 で確定。`docs/reference/uvicorn.md` §1 の表 1 行 = 1 フィールド。対応表は `uvicorn/config_test.go` の `optionRows`）:
+
+| 区分 | フィールド（対応する uvicorn のオプション） |
+|---|---|
+| ソケット | `Host`, `Port`, `EphemeralPort`（`--port 0`）, `UDS`, `FD *int`, `Backlog` |
+| 実装 | `HTTP2`, `WS`（`auto` / `none` / 互換名）, `Lifespan` |
+| プロトコル上限 | `WSMaxSize`, `WSMaxQueue`, `WSPingInterval`, `WSPingTimeout`, `NoWSPerMessageDeflate`, `H11MaxIncompleteEventSize`, `LimitConcurrency`, `LimitMaxRequests`, `LimitMaxRequestsJitter`, `LimitConnectionMaxAge` |
+| タイムアウト | `TimeoutKeepAlive`, `TimeoutGracefulShutdown`, `TimeoutLameDuck`, `TimeoutWorkerHealthcheck`, `TimeoutNotify` と `CallbackNotify`（API のみ） |
+| ログ | `LogConfig`, `LogLevel`, `NoAccessLog`, `UseColors *bool` |
+| プロキシ・ヘッダ | `NoProxyHeaders`, `ForwardedAllowIPs`, `RootPath`, `NoServerHeader`, `NoDateHeader`, `Headers` |
+| TLS | `SSLKeyfile`, `SSLCertfile`, `SSLKeyfilePassword`, `SSLVersion`, `SSLCertReqs`, `SSLCACerts`, `SSLCiphers`, `TLSConfigFactory`（`ssl_context_factory`。API のみ） |
+| リロード・ワーカー | `Reload`, `ReloadDirs`, `ReloadIncludes`, `ReloadExcludes`, `ReloadDelay`, `Workers`, `EnvFile` |
+| Go の追加 | `ReadHeaderTimeout`, `Listener`, `Signals`, `LogWriter` |
+
+- ゼロ値が有効な設定値と衝突する項目: `Port`（0 = 8000。`--port 0` は `EphemeralPort`）、`FD`（0 が有効なので `*int`）、`UseColors`（auto / true / false なので `*bool`）、0 が実値の秒数（`TimeoutKeepAlive` ほか。ゼロ値 = 既定、**負の値 = 0 秒**）、`WSPingInterval` / `WSPingTimeout`（負の値 = 無効）、`LimitConcurrency` / `LimitMaxRequests`（0 = 無制限）。
+- Python 固有の `--loop`、`--http`、`--interface`、`--app-dir`、`--factory`、`--reset-contextvars` は CLI で受理して無視し（`--interface wsgi` は拒否）、フィールドは持たない。
+- `ParseFlags` / `Main` は click と同じ構文・エラー文言・`--help` の形式（`--flag/--no-flag`、`UVICORN_<パラメータ名>`、フラグ > 環境変数 > 既定値、未知のフラグは終了コード 2）。`WEB_CONCURRENCY` と `FORWARDED_ALLOW_IPS` は `Config` が `--env-file` の読み込み後に読む。
 
 ### 2.6 後続パッケージの方針（本タスクではスタブを作っていない）
 
@@ -402,8 +419,15 @@ type ResponderFunc func(w http.ResponseWriter, r *http.Request) error
   - **ヘッダを先に送る**（flush してから `Content` を反復する。Starlette の `http.response.start` が先なのと同じ）。したがって `Content` のエラーと panic はすべて「書き込み後のエラー」である（panic は `PanicError` に包んで返す。`http.ErrAbortHandler` の panic も包まれる）。`Content` は producer goroutine で反復し、容量 1 の channel で背圧をかける。1 チャンクごとに Flush する（Flush 非対応の writer ではバッファされる）。チャンクの所有権は yield で移る（yield 後に再利用しない）。
   - 空チャンクは書かない。HEAD と 1xx / 204 / 205 / 304 はヘッダだけ送り、`Content` を反復しない。`Content-Length` は付けない（`Headers` で宣言すると net/http が強制する。超過は `http.ErrContentLength` をそのまま、不足で終わった場合もエラーを返す）。
   - 切断（ctx の取消か書き込み / flush の失敗）は `ErrClientDisconnect` を包んだエラーで返し、producer を止めて終了を待つ。**Background は切断後も実行する**（uvicorn は HTTP で ASGI spec 2.3 を渡し、Starlette の 2.3 の経路は stream をキャンセルしたあと background を await する）。producer のエラー / panic と Content-Length 違反では実行しない（Starlette: 例外が伝播する）。Go の producer は外から止められないので、ブロックする `Content` は `req.Context()` を見て自分で戻ること。
-  - `SetCookie` / `DeleteCookie` を持つ（`FileResponse` は P5-04）。
-- Cookie（`Response` / `JSONResponse` / `HTMLResponse` / `PlainTextResponse` / `RedirectResponse` / `StreamingResponse` 共通）:
+  - `SetCookie` / `DeleteCookie` を持つ。
+- `FileResponse`（P5-04。原典は Starlette の `FileResponse`）:
+  - フィールド: `Path`、`FS fs.FS`（非 nil なら `Path` は FS 内の名前。`embed.FS` 対応。`NewFileResponseFS(fsys, name)`）、`Filename`、`MediaType`、`StatusCode`、`Headers`、`Background`、`ContentDispositionType`（`attachment` 既定 / `inline`）、`Stat fs.FileInfo`（Starlette の `stat_result`。StaticFiles が持っている stat を渡す）。`Path` はそのまま開く（パストラバーサル対策は呼び出し側 = StaticFiles の責務。FS 内の名前は FS の外に出られない）。
+  - ヘッダ: `Content-Type`（`MediaType`、無ければ `Filename` か `Path` の拡張子から Python の `mimetypes` の組み込み表で推測。OS の `mime.types` は読まない。既定 `application/octet-stream`）、`Accept-Ranges: bytes`、`Content-Disposition`（`quote(filename)` が元と違えば `filename*=utf-8''…` の RFC 5987、同じなら `filename="…"`）、`Content-Length` / `Last-Modified` / `ETag`（開いたファイルの fstat。ETag は mtime（Python の float 表記）と size の MD5）。`Headers` に同名があればそちらが勝つ（setdefault）。
+  - Range（`http.ServeContent` は使わない）: GET / HEAD かつステータス 200 のときだけ。`If-Range` は ETag / Last-Modified と完全一致のときだけ有効（`W/` は無効）。複数範囲は昇順にマージ（隣接も）、100 超は無視して全体を 200。1 範囲は 206 + `Content-Range`、複数は `multipart/byteranges`（境界は 26 桁の 16 進）。不正は 400（text/plain の本文）、範囲外は 416 + `Content-Range: bytes */size`。400 / 416 ではファイルのヘッダは付かず、Background も実行されない。
+  - 304 は `FileResponse` では行わない（Starlette と同じ）。StaticFiles 用に `IsNotModified(respHeader, reqHeader)`（`is_not_modified`）、`NewNotModifiedResponse(respHeader)`、`FileETag(info)`、`FileLastModified(info)` を公開する。
+  - エラー: ファイル無し（`fs.ErrNotExist` を wrap）・ディレクトリなど通常ファイルでない・権限エラーは、何も書く前に `error` で返す（Starlette は `RuntimeError` = 500）。HEAD は open せず stat する。stat 後に縮んだファイルは書き込み後のエラー、伸びたファイルは stat のサイズで切る。
+  - 切断（書き込み失敗か ctx 取消）は `ErrClientDisconnect` を包んで返し、Background は実行する（`StreamingResponse` と同じ）。コピーは `io.Copy` で、ResponseWriter が `io.ReaderFrom` を持ち（net/http の response は持つ）ファイルが `*os.File` なら sendfile になる。ラッパーを書くときは `ReadFrom` を転送すること。
+- Cookie（`Response` / `JSONResponse` / `HTMLResponse` / `PlainTextResponse` / `RedirectResponse` / `StreamingResponse` / `FileResponse` 共通）:
   - `SetCookie(c *http.Cookie)`: SimpleCookie 互換の書式。空 `Path` は `/`、`SameSite` のゼロ値は `lax`、`http.SameSiteDefaultMode` は属性なし（Starlette の `samesite=None`）。`path=None` は表現できない。名前が不正（`ValidCookieName` が false）なら panic する（Starlette の `CookieError`）。`;`・制御文字・非 ASCII を含む `Path` / `Domain` は net/http と同様に属性ごと落とす。
   - `DeleteCookie(name, path, domain string, opts ...CookieOption)`: `Max-Age=0` と現在時刻の `expires`。既定は `SameSite=lax`。`CookieSecure()` / `CookieHTTPOnly()` / `CookieSameSite(http.SameSite)` / `CookiePartitioned()` で `delete_cookie` のその他の引数を指定する。
 - **レスポンスクラス**は型引数で指定する: `ResponseClass[HTMLResponse]()`。制約 `ResponseClassType` は値レシーバの `ResponseClass() ResponseClassInfo`（メディアタイプと、結果をレスポンスに変える関数）である。利用者定義のクラス（FastAPI のカスタムレスポンスクラス）も同じメソッドを実装すればよい。`ResponseClassInfo` の詳細は P6 で詰める。
