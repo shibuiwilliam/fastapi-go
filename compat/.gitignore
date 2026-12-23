@@ -1,0 +1,4 @@
+# Python environment created by `uv run` (compat/python/uv.lock is committed).
+.venv/
+__pycache__/
+*.pyc

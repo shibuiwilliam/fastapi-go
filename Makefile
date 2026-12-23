@@ -45,8 +45,10 @@ ref: ## Clone/update reference implementations into .ref/ at pinned commits
 	if [ ! -e .ref/pydantic-core ]; then ln -s pydantic/pydantic-core .ref/pydantic-core; fi; \
 	echo "pydantic-core -> $$(readlink .ref/pydantic-core)"
 
-compat: ## Differential tests against Python FastAPI (not yet available: P0-06)
-	@echo "compat harness is not implemented yet (PLAN.md P0-06)" >&2; exit 1
+compat: ## Regenerate goldens with Python FastAPI (needs uv), then go test ./compat/...
+	@command -v uv >/dev/null || { echo "uv is required for 'make compat' (https://docs.astral.sh/uv/)" >&2; exit 1; }
+	cd compat/python && uv run --frozen python -I gen.py
+	go test -race -count=1 ./compat/...
 
 fmt-check: ## Fail if a Go file is not gofmt-formatted (does not rewrite)
 	@./scripts/fmt-check

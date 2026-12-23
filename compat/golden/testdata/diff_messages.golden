@@ -1,0 +1,3 @@
+$.info.title: want "A", got "B"
+$.paths./.get.tags: unexpected in got (array[1])
+$: key order: want [openapi info paths components], got [info openapi paths components]

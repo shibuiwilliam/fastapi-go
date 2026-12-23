@@ -1,0 +1,10 @@
+{
+  "description": "First Steps: one GET endpoint without a response model",
+  "requests": [
+    {"name": "root", "method": "GET", "path": "/"},
+    {"name": "root-with-query", "method": "GET", "path": "/?q=ignored"},
+    {"name": "not-found", "method": "GET", "path": "/nope"},
+    {"name": "method-not-allowed", "method": "POST", "path": "/", "json": {"a": 1}},
+    {"name": "options-not-allowed", "method": "OPTIONS", "path": "/"}
+  ]
+}
