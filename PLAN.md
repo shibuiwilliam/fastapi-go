@@ -4,7 +4,7 @@
 
 - 状態マーカー: `[ ]` 未着手 / `[~]` 着手中 / `[x]` 完了 / `[!]` ブロック中 / `[-]` 取りやめ
 - 各タスクの書式: **ID** タイトル — `deps:` 依存タスク — `agent:` 担当区分。続く行に内容と DoD（完了条件）、ref（参照箇所）を書く。
-- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08・PH-04・PH-06・P1-11・P1-09 完了）
+- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08・PH-04・PH-06・P1-11・P1-09・P0-05 完了）
 
 ### 担当区分（`agent:`）とモデル
 
@@ -32,7 +32,7 @@
 
 | Phase | 名称 | Milestone | 完了 / 総数 | 状態 |
 |---|---|---|---|---|
-| P0 | プロジェクト基盤 | M0 | 5 / 8 | 着手中 |
+| P0 | プロジェクト基盤 | M0 | 6 / 8 | 着手中 |
 | PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 5 / 12 | 着手中 |
 | P1 | 基盤ライブラリ（schema / routing / internal） | M1 | 2 / 14 | 着手中 |
 | P2 | コア: App・Router・パラメータ・レスポンス | M1–M2 | 0 / 16 | 未着手 |
@@ -47,7 +47,7 @@
 | P11 | gRPC | M6 | 0 / 10 | 未着手 |
 | P12 | オブザーバビリティ・CLI・DX | M7 | 0 / 6 | 未着手 |
 | P13 | 品質・性能・リリース | M8 | 0 / 8 | 未着手 |
-| **合計** | | | **12 / 151** | |
+| **合計** | | | **13 / 151** | |
 
 ### 現在のフォーカス
 まず開発ハーネスを立ち上げ、その後の P0 タスクをハーネス経由で進める。
@@ -108,7 +108,7 @@ P3/P4/P9 → P10, P11 → P12 → P13
     - カバレッジを成果物として保存する。
     - Python と uv を使う compat ジョブを追加する（任意実行、P0-06 の後）。
   - DoD: PR で CI が緑になる。
-- [ ] **P0-05** API 設計スパイクと API 確定 — deps: P0-01 — agent: `design`
+- [x] **P0-05** API 設計スパイクと API 確定 — deps: P0-01 — agent: `design`（2026-12-23 完了。ユーザー承認: C-1/C-2/C-3/C-13 は推奨案。決定 D-028〜D-032）
   - 内容:
     - CLAUDE.md §5 の API でスタブ実装（型とシグネチャだけ）を作る。
     - 代表的なチュートリアル 6 本を `examples/` に書き、コンパイルを通す: first-steps、query-params-str-validations、body-multiple-params、dependencies-with-yield、security/oauth2-jwt、bigger-applications。
@@ -1006,6 +1006,11 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
 | D-025 | 2026-12-23 | `schema/` は pydantic の Python モード（`validate_python(value, from_attributes=True)`、lax）の意味論と文言を再現する。モデルの型エラーは常に `model_attributes_type` とする | FastAPI が実際にそう呼んでいるため。JSON 用の文言を使うと 422 が一致しない |
 | D-026 | 2026-12-23 | 全モデルについて validation 用と serialization 用の 2 つのスキーマを生成し、pydantic と同じ名前割り当て（候補を順に試し、スキーマ等価で `-Input` / `-Output` を決める）に従う（Q-07 への回答案） | 差が出る条件を個別に判定する仕組みを作るより、pydantic の挙動をそのまま再現するほうが確実 |
 | D-027 | 2026-12-23 | **【暫定・ユーザー確認待ち】** 互換方針の 4 点を、P0-08 の推奨案で暫定採用する。<br>・D1: Go の固定長整数と float32 の範囲外は、型の上限・下限を ctx にした `less_than_equal` / `greater_than_equal` で報告し、JSON Schema に暗黙の上限・下限は出さない<br>・D2: `enum:"a,b"` タグは Literal 相当（`literal_error`、インライン `enum`）、列挙インタフェースを実装した名前付き型は Enum 相当（`enum` エラー、`$defs` + `$ref`）<br>・D3: JSON body の `NaN` / `Infinity` / `-Infinity` は再現せず `json_invalid` にする（`1e400` は ±Inf として受理）。`docs/compat.md` に記録する<br>・D4: `pattern` の `\d` `\w` `\s` はコンパイル時に Unicode クラスへ置き換える（ctx と OpenAPI には元の文字列を出す） | 詳細は `docs/reference/pydantic.md` と P0-08 の報告。P1-03 / P1-05 / P1-07 の着手前にユーザーへ確認する |
+| D-028 | 2026-12-23 | P0-05 で公開 API を `docs/design/api.md` のとおり確定する（ハンドラ `func(ctx, In) (Out, error)`、タグ仕様、DI 規則、レスポンス、例外、オプション型）。CLAUDE.md §5 の変更点 C-1〜C-14 は api.md §11 を正とする | スタブ実装と examples 6 本のコンパイルで検証済み。C-1・C-2・C-3・C-13 はユーザーが推奨案を承認（2026-12-23）。残りは api.md の案どおり |
+| D-029 | 2026-12-23 | 複数レベルのオプションは封印インタフェースと合成インタフェース（`Option` / `GroupOption` / `DocOption`）で表す | 誤ったレベルへの指定がコンパイルエラーになることを確認した（C-4〜C-6） |
+| D-030 | 2026-12-23 | プロバイダ登録は `Provide`（T, error）/ `ProvideWithCleanup`（T, Cleanup, error）/ `ProvideValue` / `ProvideSecurity`、override は `Override` / `OverrideWithCleanup` / `OverrideValue` / `ClearOverride` とする。セキュリティスキームは `SecurityScheme[T]` を実装して `ProvideSecurity` で登録する | Go では戻り値が 2 値の関数と 3 値の関数を 1 つの登録関数で型推論できないため。ユーザー承認済み（C-1、C-2） |
+| D-031 | 2026-12-23 | `Cleanup` は nil で現在のエラーを保ち、非 nil で置き換える。握りつぶしは提供しない。`docs/compat.md` に「yield 依存で例外を握りつぶした場合のログの違い」を記録する | FastAPI でも握りつぶすと 500 になる。ユーザー承認済み（C-3） |
+| D-032 | 2026-12-23 | 統一ハンドラは成立する。共通の `name` タグは設けず、`Out` の最上位ポインタは REST では `T` として文書化する。`Responder` は `WriteResponse(w, r) error`、`Request` は `*http.Request` を埋め込む | Q-04 を閉じる（C-12〜C-14）。ユーザー承認済み（C-13） |
 
 ---
 
@@ -1017,7 +1022,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
 | Q-01 | `server` ヘッダの既定値（`uvicorn` にするか、`fastapi-go` にするか） | P8-05 | パリティより正確さを重視して `fastapi-go` に傾いている。`--no-server-header` で消せるようにする |
 | Q-02 | FastAPI の「キャッシュ済みの依存のパラメータエラーを重複して報告する」挙動を再現するか | P3-03 | 422 の detail 配列が観測可能なので、再現する方向で検討する |
 | Q-03 | 依存の並列解決をデフォルトで有効にするか | P3-09 | まずオプトインで実装し、ベンチマークで決める |
-| Q-04 | 統一ハンドラでタグが 3 種類（`path` / `pb` / `arg`）並ぶ記述性の問題 | P0-05 | 共通タグ（`name`）で名前を共有する案を検討する |
+| Q-04 | 統一ハンドラでタグが 3 種類（`path` / `pb` / `arg`）並ぶ記述性の問題 | P0-05 | 共通タグ（`name`）で名前を共有する案を検討する（D-032 で解決: 共通タグは設けない） |
 | Q-05 | 性能目標の具体値（スループットの倍率、allocs/op） | P13-01 | 代表シナリオで FastAPI + uvicorn の 10 倍以上、hello world で 10 allocs/op 以下 |
 | Q-06 | `include_router` の live inclusion をどこまで再現するか（Build 後のルート追加） | P2-11 | atomic 差し替えで対応する。コストが大きければ「Build 前のみ」に縮める |
 | Q-07 | Pydantic の `-Input` / `-Output` 分離の判定を Go でどう再現するか（computed fields がない） | P1-07 | `omitempty` やシリアライザのカスタマイズが validation モードと serialization モードで差を生む場合だけ分離する（D-026 で回答案を記録。P1-07 で確定） |

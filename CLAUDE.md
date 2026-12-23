@@ -221,7 +221,7 @@ uvicorn.Server   接続追跡 / limit_concurrency / proxy headers / default head
 
 ## 5. コア API 設計
 
-> ここに示すのは初期設計案である。P0-05（API スパイク）で `examples/` を実際にコンパイルして使い勝手を検証し、`docs/design/api.md` で確定させる。確定後に変更する場合は決定ログに記録する。
+> P0-05（API スパイク）でスタブ実装と `examples/` のコンパイルにより検証し、`docs/design/api.md` で確定した（公開シンボルの全一覧、タグ仕様、DI 規則、初期案からの変更点 C-1〜C-14 は同書）。以下はその要約である。変更する場合は決定ログに記録し、`docs/design/api.md` と `examples/` を同時に更新する。
 
 ### 5.1 アプリとルート
 
@@ -271,8 +271,12 @@ func main() {
   - operationId: `read_item_items__item_id__get`
   - クロージャのように名前を取れない場合は `fastapi.Name("read_item")` を推奨する。
 - オプションは関数オプションで渡す。
-  - `AppOption` / `RouterOption` / `RouteOption` / `IncludeOption` は別々の型である。
-  - 複数のレベルで使えるオプション（`Tags`、`Dependencies`、`Responses`、`Deprecated`、`IncludeInSchema`、`MaxBodySize`、`FormLimits`、`StrictContentType`、`DefaultResponseClass`、`GenerateUniqueID`）は、複数のインタフェースを実装する値として提供する。
+  - `AppOption` / `RouterOption` / `RouteOption` / `IncludeOption` は別々の封印インタフェースで、誤ったレベルに渡すとコンパイルエラーになる。
+  - 複数のレベルで使えるオプションは合成インタフェースを返す。
+    - `Option`（全レベル）: `Tags`、`Dependencies`、`Responses`、`Callbacks`、`Deprecated`、`IncludeInSchema`、`StrictContentType`、`MaxBodySize`、`MaxFormFields` / `MaxFormFiles` / `MaxFormPartSize`（`form_limits`）、`ResponseClass[R]()`（ルートでは `response_class`、他では `default_response_class`）、`GenerateUniqueID`、`ParallelDependencies`
+    - `GroupOption`（router と include）: `Prefix`
+    - `DocOption`（app と route）: `Summary`、`Description`
+  - ブール値のオプションは `bool` を引数に取る（`fastapi.Deprecated(true)`）。
 
 ### 5.2 入力 struct（関数シグネチャの代替）
 
@@ -280,30 +284,32 @@ Go の反射では関数の引数名が取れない。そのため、FastAPI の
 
 | タグ | FastAPI | 説明 |
 |---|---|---|
-| `path:"name"` | `Path()` | パス中の `{name}` との不一致は登録時エラー |
-| `query:"name"` | `Query()` | スライスなら複数値。struct なら query param model（`query:",forbid"` で extra を禁止） |
+| `path:"name"` | `Path()` | パス中の `{name}` との不一致は `Build()` エラー |
+| `query:"name"` | `Query()` | スライスなら複数値。struct なら query param model（メンバー名は json タグ） |
 | `header:"name"` | `Header()` | 名前を省略すると kebab-case（convert_underscores 相当）。スライスなら複数値 |
 | `cookie:"name"` | `Cookie()` | struct なら cookie param model |
 | `body:""` / `body:"name,embed"` | `Body()` | body フィールドが複数あるか `embed` を付けると `{"name": ...}` に埋め込む |
 | `form:"name"` | `Form()` | struct なら form model |
 | `file:"name"` | `File()` / `UploadFile` | 型は `*fastapi.UploadFile` / `[]*fastapi.UploadFile` / `[]byte` |
 | `depends:""` | `Depends()` | 指定できるオプション: `nocache`, `scope=function\|request\|lifespan`, `max_concurrency=N` |
-| `security:"s1 s2"` | `Security(scopes=[...])` | OAuth2 スコープ付きの依存 |
+| `security:"s1 s2"` | `Security(scopes=[...])` | OAuth2 スコープ付きの依存（スコープは空白区切り。`depends` のオプションはカンマの後に続ける） |
 
 - **名前を省略した場合**はフィールド名から導出する（snake_case。header は kebab-case）。
 - **制約タグ**（Pydantic `Field()` 相当。パラメータと body モデルの両方で使える）は次のとおり。
   - `gt`, `ge`, `lt`, `le`, `multiple_of`
   - `min_length`, `max_length`（文字列とスライス）
   - `pattern`, `enum`, `format`
-  - `default`, `title`, `description`, `examples`, `deprecated`
+  - `default`（スカラーはテキスト、合成型は JSON）, `required`, `title`, `description`, `examples`, `deprecated`
   - `hidden`（include_in_schema=False 相当）
+  - ブール値のタグは `""` か `"true"` で真になる（`deprecated:""`）。
 - **必須かどうかの規則**は次のとおり。
   - ポインタでなく `default` もない → 必須。
-  - ポインタ → 任意（無ければ nil）。
+  - ポインタ → 任意（無ければ nil）。`required:""` を付けると必須（null 可。`x: str | None` に default がない場合）。
   - `default:"..."` あり → 任意で既定値を持つ。
   - `fastapi.Opt[T]`（= `schema.Opt[T]`）→ unset / null / value の三状態を持つ。`exclude_unset` や PATCH による部分更新に使う。
 - **タグなしで型から注入する特殊型**: `*fastapi.Request`、`*fastapi.WebSocket`、`fastapi.HTTPConnection`、`*fastapi.Response`（ヘッダ・Cookie・ステータス変更用）、`*fastapi.BackgroundTasks`、`fastapi.SecurityScopes`。
-- **source タグのないフィールドは、フレームワークが値を設定しない**（struct 依存の `Resolve` が埋める出力フィールドなどに使う）。
+- **source タグのないフィールドは、フレームワークが値を設定しない**（struct 依存の `Resolve` が埋める出力フィールドなどに使う）。ただしタグのない埋め込み struct は展開する。
+- **モデル単位の設定**（`model_config["extra"]`、docstring など）はブランクフィールドに書く: `_ struct{} `extra:"forbid" description:"..."``。
 - **モデルのフック**は次のとおり。
   - `Validate() error` — model_validator(after) 相当。
   - `encoding.TextUnmarshaler` — 文字列から独自スカラーを生成する。
@@ -328,7 +334,7 @@ type ListItemsIn struct {
 ```
 フィールドは再帰的に解決する（サブ依存）。その後、任意のフックを呼ぶ。
 - `Resolve(ctx context.Context) error` — 値が揃った後の処理。
-- `Cleanup(ctx context.Context, err error) error` — yield 依存の後処理に相当する。`err` にはハンドラ側のエラーが渡る。
+- `Cleanup(ctx context.Context, err error) error` — yield 依存の後処理に相当する。`err` にはハンドラ側のエラーが渡る。非 nil を返すとそのエラーで置き換え（例: `*HTTPException` に変換）、nil を返すと元のエラーを保つ（握りつぶしはできない。FastAPI でも握りつぶすと 500 になる）。
 
 **(b) プロバイダ関数**（function dependencies。自分で定義していない型、例えば `*sql.DB` などに使う）
 
@@ -348,16 +354,18 @@ func getTx(ctx context.Context, in struct {
 	}, nil
 }
 
-fastapi.Provide(app, openDB, fastapi.ProvideScope(fastapi.ScopeLifespan)) // 起動時に 1 回だけ解決
-fastapi.Provide(app, getTx)                                               // *sql.Tx を要求するフィールドに注入
+fastapi.ProvideWithCleanup(app, openDB, fastapi.ProvideScope(fastapi.ScopeLifespan)) // 起動時に 1 回だけ解決
+fastapi.ProvideWithCleanup(app, getTx)                                               // *sql.Tx を要求するフィールドに注入
 ```
 
-使えるシグネチャは次の 2 つ。
+登録関数は戻り値の形で分ける（Go の型推論は 2 種類の関数型を 1 つの型パラメータで受けられないため）。
 
-- `func(ctx context.Context, in In) (T, error)`
-- `func(ctx context.Context, in In) (T, fastapi.Cleanup, error)`
+- `fastapi.Provide(r, fn)` — `func(ctx context.Context, in In) (T, error)`
+- `fastapi.ProvideWithCleanup(r, fn)` — `func(ctx context.Context, in In) (T, fastapi.Cleanup, error)`
+- `fastapi.ProvideValue(r, v)` — 固定値（main で作ったシングルトンなど）
+- `fastapi.ProvideSecurity(r, scheme)` — セキュリティスキーム（下記）
 
-`fastapi.Cleanup` は `func(ctx context.Context, err error) error` である。
+`fastapi.Cleanup` は `func(ctx context.Context, err error) error` で、意味論は struct 依存の `Cleanup` と同じである。
 
 解決の規則は次のとおり。
 
@@ -369,14 +377,14 @@ fastapi.Provide(app, getTx)                                               // *sq
   - `request` — Cleanup を返す依存の既定。レスポンス送信後にクリーンアップする。
   - `lifespan` — 起動時に解決して全リクエストで共有し、停止時にクリーンアップする。
 - **副作用のためだけの依存**は route / router / include / app の各レベルで指定できる: `fastapi.Dependencies(fastapi.Dep[VerifyToken]())`。
-- **テスト用のオーバーライド**: `fastapi.Override[T](app, provider)`、`app.ClearOverrides()`。
+- **テスト用のオーバーライド**: `fastapi.Override[T](app, provider)`、`fastapi.OverrideWithCleanup`、`fastapi.OverrideValue[T](app, v)`、`fastapi.ClearOverride[T](app)`、`app.ClearOverrides()`。
 - **エラーの扱い**: すべてのパラメータと依存のエラーを集約してから 422 を返す（fail-fast にしない。FastAPI と同じ）。
 
-**セキュリティスキーム**は、プロバイダに OpenAPI の securitySchemes メタデータを付けたものとして表現する。
+**セキュリティスキーム**は、プロバイダに OpenAPI の securitySchemes メタデータを付けたものとして表現する。スキームは `fastapi.SecurityScheme[T]` を実装し、`fastapi.ProvideSecurity` で登録する（`auto_error=False` は `DisableAutoError: true`）。
 
 ```go
 type Token string
-fastapi.Provide(app, security.OAuth2PasswordBearer[Token]{TokenURL: "token"})
+fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{TokenURL: "token"})
 
 type CurrentUser struct{ User }
 
@@ -390,10 +398,10 @@ func getCurrentUser(ctx context.Context, in struct {
 
 | ハンドラの `Out` | 挙動 |
 |---|---|
-| struct / slice / map / スカラー | response model として JSON 化する（schema コーデック）。OpenAPI に schema を出す。制約タグがあれば戻り値を検証する（違反は `ResponseValidationError` → 500） |
+| struct / slice / map / スカラー | response model として JSON 化する（schema コーデック）。OpenAPI に schema を出す。制約タグがあれば戻り値を検証する（違反は `ResponseValidationError` → 500）。最上位の `*T` は `T` として文書化する（nil は `ResponseValidationError`） |
 | `fastapi.Responder` の実装（`JSONResponse`, `HTMLResponse`, `PlainTextResponse`, `RedirectResponse`, `StreamingResponse`, `FileResponse` ほか） | そのまま返す。注入した `*Response` のヘッダ・ステータスはマージしない（FastAPI と同じ） |
 | `iter.Seq[T]` / `iter.Seq2[T, error]` | JSON Lines（`application/jsonl`）でストリーミングする |
-| 上と同じ型 + `fastapi.ResponseClass(fastapi.EventSourceResponse)` | SSE で送る。15 秒の keepalive `: ping`、`Cache-Control: no-cache`、`X-Accel-Buffering: no` を付ける |
+| 上と同じ型 + `fastapi.ResponseClass[fastapi.EventSourceResponse]()` | SSE で送る。15 秒の keepalive `: ping`、`Cache-Control: no-cache`、`X-Accel-Buffering: no` を付ける |
 | `any` | jsonable encoder で変換する。schema は出さない |
 
 - **ステータスの優先順位**: 注入した `*fastapi.Response` のステータス → `fastapi.Status(201)` → レスポンスクラスの既定値。
@@ -402,13 +410,14 @@ func getCurrentUser(ctx context.Context, in struct {
 ### 5.5 エラー
 
 ```go
-return Item{}, fastapi.NewHTTPException(404, "Item not found", fastapi.WithHeaders(map[string]string{"X-Error": "1"}))
+return Item{}, fastapi.NewHTTPException(404, "Item not found")
+return Item{}, &fastapi.HTTPException{StatusCode: 404, Detail: "Item not found", Headers: map[string]string{"X-Error": "1"}}
 
 fastapi.ExceptionHandler(app, func(ctx context.Context, r *fastapi.Request, err *UnicornError) (fastapi.Responder, error) {
 	return fastapi.NewJSONResponse(418, map[string]string{"message": err.Name + " did something"}), nil
 })
 ```
-- **ハンドラの照合順**: `HTTPException` はステータスコード別ハンドラを優先する。その後、登録したエラー型を `errors.As` で照合する。
+- **ハンドラの照合順**: `HTTPException` はステータスコード別ハンドラ（`fastapi.StatusExceptionHandler`）を優先する。その後、登録したエラー型を登録順に `errors.As` で照合する。`fastapi.ExceptionHandler[error]` は server error（500）ハンドラになる。
 - **未処理のエラー**: 未処理の `error` と panic は 500 になる。debug モードではスタックトレースのページを返す。
 - **422 の形式は Pydantic v2 と完全一致させる**（`type`、`loc`、`msg`、`input`、`ctx`）。
 
@@ -422,8 +431,8 @@ app.IncludeRouter(users, fastapi.Prefix("/v1"))
 
 app.Mount("/static", staticfiles.New(staticfiles.FS(embeddedFS), staticfiles.HTML(true))) // 任意の http.Handler
 app.AddMiddleware(cors.New(cors.AllowOrigins("https://example.com")))                    // func(http.Handler) http.Handler
-app.AddMiddleware(fastapi.HTTPMiddleware(func(r *fastapi.Request, next fastapi.CallNext) (fastapi.Responder, error) {
-	return next(r) // @app.middleware("http") 相当
+app.AddMiddleware(fastapi.HTTPMiddleware(func(ctx context.Context, r *fastapi.Request, next fastapi.CallNext) (fastapi.Responder, error) {
+	return next(ctx, r) // @app.middleware("http") 相当。next は *StreamingResponse を返す
 }))
 
 fastapi.WebSocketRoute(app, "/ws/{client_id}", func(ctx context.Context, ws *fastapi.WebSocket, in WSIn) error {
@@ -439,7 +448,7 @@ app := fastapi.New(fastapi.Lifespan(func(ctx context.Context, app *fastapi.App) 
 }))
 
 func endpoint(ctx context.Context, in struct{ BG *fastapi.BackgroundTasks }) (Msg, error) {
-	in.BG.AddTask(sendEmail, "a@example.com") // レスポンス送信後に順番に実行
+	in.BG.AddTask(func(ctx context.Context) error { return sendEmail(ctx, "a@example.com") }) // レスポンス送信後に順番に実行
 	return Msg{"ok"}, nil
 }
 ```
@@ -461,11 +470,11 @@ func TestReadItem(t *testing.T) {
 ### 5.7 サーバ（uvicorn パッケージ）
 
 ```go
-uvicorn.Run(app, uvicorn.Config{Host: "0.0.0.0", Port: 8000, ProxyHeaders: true,
-	TimeoutGracefulShutdown: 30 * time.Second})
+uvicorn.Run(app, uvicorn.Config{Host: "0.0.0.0", Port: 8000, TimeoutGracefulShutdown: 30 * time.Second})
 uvicorn.Main(app) // CLI: --host --port --uds --fd --workers --http2 --ssl-* --log-level ... と UVICORN_* 環境変数
 ```
 - **対象**: 任意の `http.Handler` を配信できる。
+- **Config**: 各フィールドのゼロ値が uvicorn の既定値になる。uvicorn で既定が true のブール値は CLI のフラグ名に合わせた否定形にする（`NoProxyHeaders`、`NoAccessLog`、`NoServerHeader`、`NoDateHeader`）。
 - **lifespan**: ハンドラが `uvicorn.Lifespan` インタフェース（`Startup(ctx)` / `Shutdown(ctx)`）を実装していれば、`--lifespan auto|on|off` の意味論で呼ぶ。
 - **uvicorn と挙動を揃える**項目は次のとおり（詳細は `docs/reference/uvicorn.md`）。
   - 起動時失敗の終了コード 3
