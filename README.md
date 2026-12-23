@@ -3,7 +3,7 @@
 FastAPI（Python）と ASGI サーバの uvicorn を Go で再実装する REST API フレームワークです。
 型を宣言するだけで、リクエストのパースと検証、依存性注入（DI）、OpenAPI 3.1 の自動生成、Swagger UI / ReDoc が手に入ることを目指しています。
 
-> **現状: 開発初期です。** 公開 API はまだ確定しておらず、リクエスト処理の機能は実装されていません。現時点のリポジトリには Go モジュールとパッケージの骨格、開発用の Makefile、設計文書があります。
+> **現状: 開発中です。** 公開 API はまだ確定していません。型を宣言して HTTP で呼べる最小の経路（ルーティング、パラメータと body の検証、response model、OpenAPI 用の JSON Schema 生成、StaticFiles、Mount、uvicorn 相当のサーバ）が動きます。DI の実行、例外ハンドラ、OpenAPI 文書の生成、セキュリティ、WebSocket などは未実装です。進捗は [`PLAN.md`](PLAN.md) にあります。
 
 ## 目指していること
 
@@ -92,7 +92,7 @@ make fmt    # gofmt（goimports があれば併用）
 make ref    # 参照実装を .ref/ に取得・更新
 ```
 
-`make compat`（Python FastAPI との差分テスト）は P0-06 まで未実装です。
+`make compat` は Python FastAPI との差分テスト（`uv` が必要。開発専用）です。
 
 開発はサブエージェントを使い、役割ごとにモデルを割り当てて進めます。手順は [`CLAUDE.md`](CLAUDE.md) §11・§15・§16 にあります。
 
