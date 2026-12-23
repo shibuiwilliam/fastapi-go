@@ -1,4 +1,4 @@
-package core
+package params
 
 import (
 	"bytes"
@@ -78,56 +78,56 @@ func validJSONArray(s string) bool {
 	return len(b) > 0 && b[0] == '[' && json.Valid(b)
 }
 
-// bodyMedia is the kind of request body a set of body parameters asks for
+// BodyMedia is the kind of request body a set of body parameters asks for
 // (FastAPI: the media type of the synthesised body field).
-type bodyMedia uint8
+type BodyMedia uint8
 
 const (
-	// bodyNone: no body parameter.
-	bodyNone bodyMedia = iota
-	// bodyJSON: application/json.
-	bodyJSON
-	// bodyForm: application/x-www-form-urlencoded (or multipart without files).
-	bodyForm
-	// bodyMultipart: multipart/form-data, because there is a file parameter.
-	bodyMultipart
+	// BodyNone: no body parameter.
+	BodyNone BodyMedia = iota
+	// BodyJSON: application/json.
+	BodyJSON
+	// BodyForm: application/x-www-form-urlencoded (or multipart without files).
+	BodyForm
+	// BodyMultipart: multipart/form-data, because there is a file parameter.
+	BodyMultipart
 )
 
-func (m bodyMedia) String() string {
+func (m BodyMedia) String() string {
 	switch m {
-	case bodyNone:
+	case BodyNone:
 		return "none"
-	case bodyJSON:
+	case BodyJSON:
 		return "json"
-	case bodyForm:
+	case BodyForm:
 		return "form"
-	case bodyMultipart:
+	case BodyMultipart:
 		return "multipart"
 	}
 	return fmt.Sprintf("bodyMedia(%d)", m)
 }
 
-// bodyMediaOf returns the media of the body that the parameters ps read (the
+// BodyMediaOf returns the media of the body that the parameters ps read (the
 // flat body list of a route; FastAPI: _get_body_field): multipart if any is a
 // file, a form if any is a form field, JSON otherwise.
-func bodyMediaOf(ps []*param) bodyMedia {
-	m := bodyNone
+func BodyMediaOf(ps []*Param) BodyMedia {
+	m := BodyNone
 	for _, p := range ps {
-		switch p.source {
+		switch p.Source {
 		case schema.SourceFile:
-			return bodyMultipart
+			return BodyMultipart
 		case schema.SourceForm:
-			m = bodyForm
+			m = BodyForm
 		default:
-			if m == bodyNone {
-				m = bodyJSON
+			if m == BodyNone {
+				m = BodyJSON
 			}
 		}
 	}
 	return m
 }
 
-// shouldEmbedBody reports whether the body parameters ps (the route's flat list,
+// ShouldEmbedBody reports whether the body parameters ps (the route's flat list,
 // in order) share one JSON object keyed by their names instead of the body being
 // one value (FastAPI: _should_embed_body_fields).
 //
@@ -135,22 +135,22 @@ func bodyMediaOf(ps []*param) bodyMedia {
 // the first one has the embed option, or when it is a form or file field that is
 // not a form model (a form is a set of key-value pairs, so a lone scalar still
 // needs its key). Two dependencies may declare the same name; that counts once.
-func shouldEmbedBody(ps []*param) bool {
+func ShouldEmbedBody(ps []*Param) bool {
 	if len(ps) == 0 {
 		return false
 	}
 	names := make(map[string]struct{}, len(ps))
 	for _, p := range ps {
-		names[p.alias] = struct{}{}
+		names[p.Alias] = struct{}{}
 	}
 	if len(names) > 1 {
 		return true
 	}
 	first := ps[0]
-	if first.source == schema.SourceForm && first.model != nil {
+	if first.Source == schema.SourceForm && first.Model != nil {
 		// Dependencies can use the same name for different form models.
 		for _, p := range ps[1:] {
-			if p.model == nil || p.model.typ != first.model.typ {
+			if p.Model == nil || p.Model.typ != first.Model.typ {
 				return true
 			}
 		}
@@ -158,7 +158,7 @@ func shouldEmbedBody(ps []*param) bool {
 	if first.embed {
 		return true
 	}
-	return (first.source == schema.SourceForm || first.source == schema.SourceFile) && first.model == nil
+	return (first.Source == schema.SourceForm || first.Source == schema.SourceFile) && first.Model == nil
 }
 
 var (
@@ -207,10 +207,10 @@ func constraintNames(c reflectx.Constraints) (names []string) {
 }
 
 // fileParam analyses a file field. It reports false after recording an error.
-func (a *analyzer) fileParam(p *param, f *reflectx.Field, sf reflect.StructField) bool {
+func (a *analyzer) fileParam(p *Param, f *reflectx.Field, sf reflect.StructField) bool {
 	kind := classifyFile(f.Type)
 	if kind == fileNone {
-		a.failf(p.desc, "file parameter must be *fastapi.UploadFile, []*fastapi.UploadFile, []byte or [][]byte (a pointer to a slice makes it optional), not %s", reflectx.TypeString(f.Type))
+		a.failf(p.Desc, "file parameter must be *fastapi.UploadFile, []*fastapi.UploadFile, []byte or [][]byte (a pointer to a slice makes it optional), not %s", reflectx.TypeString(f.Type))
 		return false
 	}
 	p.file = kind
@@ -221,7 +221,7 @@ func (a *analyzer) fileParam(p *param, f *reflectx.Field, sf reflect.StructField
 	switch {
 	case f.Tags.Source.Optional:
 		if f.Tags.Meta.Required {
-			a.failf(p.desc, "the optional option of the file tag and the required tag contradict each other")
+			a.failf(p.Desc, "the optional option of the file tag and the required tag contradict each other")
 			return false
 		}
 		p.required = false
@@ -231,19 +231,19 @@ func (a *analyzer) fileParam(p *param, f *reflectx.Field, sf reflect.StructField
 		p.required = f.Required
 	}
 	if p.hasDefault() {
-		a.failf(p.desc, "a file parameter cannot have a default (use a pointer to make it optional)")
+		a.failf(p.Desc, "a file parameter cannot have a default (use a pointer to make it optional)")
 		return false
 	}
 	if kind == fileUpload || kind == fileUploads {
 		if cs := constraintNames(f.Tags.Constraints); len(cs) > 0 {
-			a.failf(p.desc, "file parameter of type %s cannot have the constraint tag %q", reflectx.TypeString(f.Type), strings.Join(cs, ", "))
+			a.failf(p.Desc, "file parameter of type %s cannot have the constraint tag %q", reflectx.TypeString(f.Type), strings.Join(cs, ", "))
 			return false
 		}
 		return true
 	}
 	fld, err := schema.CompileField(sf)
 	if err != nil {
-		a.failf(p.desc, "%v", err)
+		a.failf(p.Desc, "%v", err)
 		return false
 	}
 	p.typ = fld.Type
@@ -253,38 +253,38 @@ func (a *analyzer) fileParam(p *param, f *reflectx.Field, sf reflect.StructField
 // paramModel analyses the members of a param model (FastAPI: the fields of the
 // BaseModel in _get_flat_fields_from_params). p.typ is the struct node. It
 // reports false after recording an error.
-func (a *analyzer) paramModel(p *param, f *reflectx.Field, fld *schema.Field) bool {
+func (a *analyzer) paramModel(p *Param, f *reflectx.Field, fld *schema.Field) bool {
 	st := fld.Type
 	if st.Kind != schema.KindStruct {
-		a.failf(p.desc, "a param model must be a struct, not %s", reflectx.TypeString(f.Type))
+		a.failf(p.Desc, "a param model must be a struct, not %s", reflectx.TypeString(f.Type))
 		return false
 	}
 	m := &paramModel{typ: st, goType: st.GoType, ptr: f.Ptr, extra: st.Config.Extra}
-	label := typeLabel(st.GoType)
+	label := TypeLabel(st.GoType)
 	ok := true
 	for _, mf := range st.Fields {
-		mp := &param{
-			goName: mf.GoName, slot: slot{mf.Index}, source: p.source, alias: mf.Name,
+		mp := &Param{
+			goName: mf.GoName, slot: slot{mf.Index}, Source: p.Source, Alias: mf.Name,
 			typ: mf.Type, goType: mf.Type.GoType, required: mf.Required, meta: mf.Meta,
-			desc: fmt.Sprintf("%s: member %s.%s", p.desc, label, mf.GoName),
+			Desc: fmt.Sprintf("%s: member %s.%s", p.Desc, label, mf.GoName),
 		}
-		mp.multi, mp.pick = valueRule(p.source, mp.typ)
+		mp.multi, mp.pick = valueRule(p.Source, mp.typ)
 		switch shapeOf(mp.typ) {
 		case shapeComplex:
-			a.failf(mp.desc, "a member of a %s param model must be a scalar or a list of scalars, not %s", p.source, reflectx.TypeString(mf.Type.GoType))
+			a.failf(mp.Desc, "a member of a %s param model must be a scalar or a list of scalars, not %s", p.Source, reflectx.TypeString(mf.Type.GoType))
 			ok = false
 			continue
 		case shapeSeq:
-			if p.source == schema.SourceCookie {
-				a.failf(mp.desc, "a member of a cookie param model must be a scalar: a cookie has one value, not %s", reflectx.TypeString(mf.Type.GoType))
+			if p.Source == schema.SourceCookie {
+				a.failf(mp.Desc, "a member of a cookie param model must be a scalar: a cookie has one value, not %s", reflectx.TypeString(mf.Type.GoType))
 				ok = false
 				continue
 			}
 		}
-		a.checkStringSource(mp.desc, mp)
+		a.checkStringSource(mp.Desc, mp)
 		m.members = append(m.members, mp)
 	}
-	p.model = m
+	p.Model = m
 	return ok
 }
 
@@ -316,26 +316,26 @@ func (a *analyzer) checkNames() {
 		reported[k] = true
 		a.errs = append(a.errs, fmt.Errorf("%s: duplicate %s parameter name %q: also claimed by %s", desc, class, key, prev.desc))
 	}
-	each := func(class string, ps []*param) {
+	each := func(class string, ps []*Param) {
 		for _, p := range ps {
-			if p.model != nil {
-				for _, mp := range p.model.members {
-					add(class, mp.alias, mp.desc)
+			if p.Model != nil {
+				for _, mp := range p.Model.members {
+					add(class, mp.Alias, mp.Desc)
 				}
 				continue
 			}
-			add(class, p.alias, p.desc)
+			add(class, p.Alias, p.Desc)
 		}
 	}
-	each("path", a.d.path)
-	each("query", a.d.query)
-	each("header", a.d.header)
-	each("cookie", a.d.cookie)
+	each("path", a.d.Path)
+	each("query", a.d.Query)
+	each("header", a.d.Header)
+	each("cookie", a.d.Cookie)
 	// Form fields and files share the form data; JSON body fields are a separate
 	// namespace.
-	var forms, bodies []*param
-	for _, p := range a.d.body {
-		if p.source == schema.SourceBody {
+	var forms, bodies []*Param
+	for _, p := range a.d.Body {
+		if p.Source == schema.SourceBody {
 			bodies = append(bodies, p)
 		} else {
 			forms = append(forms, p)
@@ -349,9 +349,9 @@ func (a *analyzer) checkNames() {
 // body, JSON or form (the Body / Form combination FastAPI's documentation
 // forbids).
 func (a *analyzer) checkBodyKinds() {
-	var body, form *param
-	for _, p := range a.d.body {
-		if p.source == schema.SourceBody {
+	var body, form *Param
+	for _, p := range a.d.Body {
+		if p.Source == schema.SourceBody {
 			if body == nil {
 				body = p
 			}
@@ -361,6 +361,6 @@ func (a *analyzer) checkBodyKinds() {
 	}
 	if body != nil && form != nil {
 		a.errs = append(a.errs, fmt.Errorf("%s: a body parameter %s cannot be combined with a form or file parameter %s: a request body is either JSON or a form",
-			a.label, body.desc, form.desc))
+			a.label, body.Desc, form.Desc))
 	}
 }

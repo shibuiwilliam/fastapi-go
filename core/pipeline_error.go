@@ -9,6 +9,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -17,7 +18,7 @@ import (
 // The pipeline meets these failures; fail classifies them the way FastAPI's
 // exception handlers do:
 //
-//	*requestValidationError, *bodyJSONError   422 {"detail": [...]}  (RequestValidationError)
+//	*requestValidationError, *params.BodyJSONError   422 {"detail": [...]}  (RequestValidationError)
 //	*HTTPException (also wrapped)              its status, {"detail": ...} and headers
 //	*http.MaxBytesError                        413 {"detail": "Content Too Large"} (P5-02)
 //	ErrClientDisconnect                        nothing is written: the client is gone
@@ -72,7 +73,7 @@ func (p *routePlan) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, responses.ErrClientDisconnect) {
 		return
 	}
-	var jerr *bodyJSONError
+	var jerr *params.BodyJSONError
 	if errors.As(err, &jerr) {
 		writeValidationDetail(w, r, jerr.Errors())
 		return

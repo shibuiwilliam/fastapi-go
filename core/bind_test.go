@@ -18,6 +18,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -34,14 +35,14 @@ func btReq(method, target, body string, hdr ...string) *Request {
 }
 
 // btBind binds T from req.
-func btBind[T any](t *testing.T, req *Request, o ...bindOptions) (T, []schema.ErrorDetail, error) {
+func btBind[T any](t *testing.T, req *Request, o ...params.BindOptions) (T, []schema.ErrorDetail, error) {
 	t.Helper()
 	dep := dependantOfT[T](t)
-	var opt bindOptions
+	var opt params.BindOptions
 	if len(o) > 0 {
 		opt = o[0]
 	}
-	res, err := bindInput(req, dep, opt)
+	res, err := params.BindInput(req, dep, opt)
 	if err != nil {
 		var zero T
 		return zero, nil, err
@@ -49,7 +50,7 @@ func btBind[T any](t *testing.T, req *Request, o ...bindOptions) (T, []schema.Er
 	return res.In.Interface().(T), res.Errs, nil
 }
 
-func btMust[T any](t *testing.T, req *Request, o ...bindOptions) T {
+func btMust[T any](t *testing.T, req *Request, o ...params.BindOptions) T {
 	t.Helper()
 	v, errs, err := btBind[T](t, req, o...)
 	if err != nil {
@@ -243,7 +244,7 @@ type btBadDefault struct {
 func TestBindPrepareReportsDefinitionErrors(t *testing.T) {
 	t.Parallel()
 	dep := dependantOfT[btBadDefault](t)
-	err := dep.prepare()
+	err := dep.Prepare()
 	if err == nil || !strings.Contains(err.Error(), "default") {
 		t.Fatalf("prepare() = %v, want a default error", err)
 	}
@@ -352,8 +353,8 @@ func TestBindBodyReadFailures(t *testing.T) {
 func TestBindJSONErrorCarriesTheDocument(t *testing.T) {
 	t.Parallel()
 	dep := dependantOfT[btJSONOne](t)
-	_, err := bindInput(btReq("POST", "/", `{"item": }`, "Content-Type", "application/json"), dep, bindOptions{})
-	var je *bodyJSONError
+	_, err := params.BindInput(btReq("POST", "/", `{"item": }`, "Content-Type", "application/json"), dep, params.BindOptions{})
+	var je *params.BodyJSONError
 	if !errors.As(err, &je) {
 		t.Fatalf("err = %v", err)
 	}
@@ -368,18 +369,18 @@ func TestBindJSONErrorCarriesTheDocument(t *testing.T) {
 func TestBindResultBody(t *testing.T) {
 	t.Parallel()
 	dep := dependantOfT[btJSONOne](t)
-	res, err := bindInput(btReq("POST", "/", `{"item": 5}`, "Content-Type", "application/json"), dep, bindOptions{})
+	res, err := params.BindInput(btReq("POST", "/", `{"item": 5}`, "Content-Type", "application/json"), dep, params.BindOptions{})
 	if err != nil || len(res.Errs) != 1 {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
 	if v := res.Body.Value(); v == nil {
 		t.Error("the parsed body is available to RequestValidationError")
 	}
-	res, _ = bindInput(btReq("POST", "/", ``), dep, bindOptions{})
+	res, _ = params.BindInput(btReq("POST", "/", ``), dep, params.BindOptions{})
 	if res.Body.Value() != nil {
 		t.Error("an empty body is None")
 	}
-	var nilBody *requestBody
+	var nilBody *params.RequestBody
 	if nilBody.Value() != nil {
 		t.Error("nil requestBody")
 	}
@@ -396,7 +397,7 @@ func TestBindEmbedBodyOption(t *testing.T) {
 		t.Errorf("N = %d", in.N)
 	}
 	// ... unless the route embeds (the dependency tree has other body parameters).
-	in = btMust[one](t, btReq("POST", "/", `{"n": 8}`, "Content-Type", "application/json"), bindOptions{embedBody: true})
+	in = btMust[one](t, btReq("POST", "/", `{"n": 8}`, "Content-Type", "application/json"), params.BindOptions{EmbedBody: true})
 	if in.N != 8 {
 		t.Errorf("N = %d", in.N)
 	}
@@ -461,11 +462,11 @@ func upload(name, content string) *datastructures.UploadFile {
 func TestBindFiles(t *testing.T) {
 	t.Parallel()
 	dep := dependantOfT[btFileIn](t)
-	if err := dep.prepare(); err != nil {
+	if err := dep.Prepare(); err != nil {
 		t.Fatal(err)
 	}
 	bind := func(items ...datastructures.FormItem) (btFileIn, []schema.ErrorDetail) {
-		res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData(items...)}, bindOptions{})
+		res := params.BindInputWith(btReq("POST", "/", ""), dep, &params.RequestBody{Kind: params.BodyFormData, Form: datastructures.NewFormData(items...)}, params.BindOptions{})
 		return res.In.Interface().(btFileIn), res.Errs
 	}
 	f1, f2 := upload("a.txt", "hello"), upload("b.txt", "world")
@@ -517,15 +518,15 @@ type btFileOptional struct {
 func TestBindOptionalFileList(t *testing.T) {
 	t.Parallel()
 	dep := dependantOfT[btFileOptional](t)
-	if err := dep.prepare(); err != nil {
+	if err := dep.Prepare(); err != nil {
 		t.Fatal(err)
 	}
-	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData()}, bindOptions{})
+	res := params.BindInputWith(btReq("POST", "/", ""), dep, &params.RequestBody{Kind: params.BodyFormData, Form: datastructures.NewFormData()}, params.BindOptions{})
 	if len(res.Errs) != 0 || res.In.Interface().(btFileOptional).Fs != nil {
 		t.Fatalf("absent optional list: %+v", res)
 	}
 	f := upload("a", "x")
-	res = bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData(datastructures.FormItem{Key: "fs", File: f})}, bindOptions{})
+	res = params.BindInputWith(btReq("POST", "/", ""), dep, &params.RequestBody{Kind: params.BodyFormData, Form: datastructures.NewFormData(datastructures.FormItem{Key: "fs", File: f})}, params.BindOptions{})
 	got := res.In.Interface().(btFileOptional).Fs
 	if len(res.Errs) != 0 || got == nil || len(*got) != 1 {
 		t.Fatalf("optional list: %+v", res)
@@ -539,10 +540,10 @@ type btFormText struct {
 func TestBindFileWhereTextIsExpected(t *testing.T) {
 	t.Parallel()
 	dep := dependantOfT[btFormText](t)
-	if err := dep.prepare(); err != nil {
+	if err := dep.Prepare(); err != nil {
 		t.Fatal(err)
 	}
-	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData(datastructures.FormItem{Key: "n", File: upload("a", "1")})}, bindOptions{})
+	res := params.BindInputWith(btReq("POST", "/", ""), dep, &params.RequestBody{Kind: params.BodyFormData, Form: datastructures.NewFormData(datastructures.FormItem{Key: "n", File: upload("a", "1")})}, params.BindOptions{})
 	if got, want := btLocs(res.Errs), []string{"int_type [body n]"}; !slices.Equal(got, want) {
 		t.Errorf("errors = %q, want %q", got, want)
 	}
@@ -667,8 +668,8 @@ func TestBindInject(t *testing.T) {
 	t.Parallel()
 	req := btReq("GET", "/?n=1", "")
 	resp, bg := &responses.Response{}, responses.NewBackgroundTasks()
-	in := btMust[btInjectIn](t, req, bindOptions{inject: &injectValues{
-		request: req, response: resp, bg: bg, scopes: di.SecurityScopes{Scopes: []string{"me"}},
+	in := btMust[btInjectIn](t, req, params.BindOptions{Inject: &params.InjectValues{
+		Request: req, Response: resp, Background: bg, Scopes: di.SecurityScopes{Scopes: []string{"me"}},
 	}})
 	if in.Req != req || in.Conn != HTTPConnection(req) || in.Resp != resp || in.BG != bg || !slices.Equal(in.Sc.Scopes, []string{"me"}) || in.N != 1 {
 		t.Errorf("in = %+v", in)
@@ -783,14 +784,14 @@ type btFormList struct {
 func TestBindFilesInFormLists(t *testing.T) {
 	t.Parallel()
 	dep := dependantOfT[btFormList](t)
-	if err := dep.prepare(); err != nil {
+	if err := dep.Prepare(); err != nil {
 		t.Fatal(err)
 	}
 	f := upload("a.txt", "x")
-	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData(
+	res := params.BindInputWith(btReq("POST", "/", ""), dep, &params.RequestBody{Kind: params.BodyFormData, Form: datastructures.NewFormData(
 		datastructures.FormItem{Key: "ls", Value: "a"}, datastructures.FormItem{Key: "ls", File: f}, datastructures.FormItem{Key: "ls", Value: "b"},
 		datastructures.FormItem{Key: "ns", Value: "1"}, datastructures.FormItem{Key: "ns", File: f}, datastructures.FormItem{Key: "ns", Value: "q"},
-	)}, bindOptions{})
+	)}, params.BindOptions{})
 	want := []string{"string_type [body ls 1]", "int_type [body ns 1]", "int_parsing [body ns 2]"}
 	if got := btLocs(res.Errs); !slices.Equal(got, want) {
 		t.Fatalf("errors = %q, want %q", got, want)
@@ -799,10 +800,10 @@ func TestBindFilesInFormLists(t *testing.T) {
 		t.Errorf("input = %v, want the file", res.Errs[0].Input)
 	}
 	// An empty file input in a list is dropped, as FastAPI does.
-	res = bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: datastructures.NewFormData(
+	res = params.BindInputWith(btReq("POST", "/", ""), dep, &params.RequestBody{Kind: params.BodyFormData, Form: datastructures.NewFormData(
 		datastructures.FormItem{Key: "ls", Value: "a"}, datastructures.FormItem{Key: "ls", File: upload("", "")},
 		datastructures.FormItem{Key: "ns", Value: "1"},
-	)}, bindOptions{})
+	)}, params.BindOptions{})
 	if len(res.Errs) != 0 || !slices.Equal(res.In.Interface().(btFormList).Ls, []string{"a"}) {
 		t.Errorf("res = %+v", res)
 	}
@@ -838,7 +839,7 @@ func TestBindConcurrentUse(t *testing.T) {
 				r.Header.Set("X-H", fmt.Sprint(n))
 				r.Header.Set("Cookie", "c=k")
 				req := NewRequest(r).withConn(&conninfo.Info{PathParams: map[string]string{"id": fmt.Sprint(n + 1)}})
-				res, err := bindInput(req, dep, bindOptions{})
+				res, err := params.BindInput(req, dep, params.BindOptions{})
 				if err != nil || len(res.Errs) > 0 {
 					t.Errorf("n=%d: err=%v errs=%v", n, err, res.Errs)
 					return

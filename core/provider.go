@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
 
@@ -81,7 +82,7 @@ type provider struct {
 	// in is the In type of a function provider and dep its analysis. dep is nil
 	// when the analysis failed (errs says why) or for the other kinds.
 	in  reflect.Type
-	dep *dependant
+	dep *params.Dependant
 	// cleanup: the function returns a Cleanup (ProvideWithCleanup), so the default
 	// scope is request.
 	cleanup bool
@@ -192,10 +193,10 @@ func newFuncProvider[In, T any](fn any, cleanup bool, call func(context.Context,
 		p.failf("the In type %s must be a struct (use struct{} for a provider without input)", reflectx.TypeString(p.in))
 		return p
 	}
-	d, err := dependantOf(p.in)
+	d, err := params.DependantOf(p.in)
 	if err != nil {
-		for _, e := range flatten(nil, err) {
-			p.failf("In type %s: %v", typeLabel(p.in), e)
+		for _, e := range params.FlattenErrors(nil, err) {
+			p.failf("In type %s: %v", params.TypeLabel(p.in), e)
 		}
 		return p
 	}
@@ -396,7 +397,7 @@ type resolution struct {
 	prov *provider
 	// dep is the analysis of a struct dependency; nil with err set when the
 	// analysis failed.
-	dep *dependant
+	dep *params.Dependant
 	err error
 }
 
@@ -432,13 +433,13 @@ func structDependency(t reflect.Type) resolution {
 	if s.Kind() != reflect.Struct {
 		return resolution{}
 	}
-	d, err := dependantOf(s)
+	d, err := params.DependantOf(s)
 	if err != nil {
 		// A struct with a malformed tag is a struct dependency whose definition is
 		// wrong, not a type that nothing provides.
 		return resolution{kind: resStruct, err: err}
 	}
-	if !d.isStructDependency() {
+	if !isStructDependency(d) {
 		return resolution{}
 	}
 	return resolution{kind: resStruct, dep: d}
@@ -446,7 +447,7 @@ func structDependency(t reflect.Type) resolution {
 
 // isStructDependency reports whether the analysed struct has anything to
 // resolve: a tagged field, an injected field or a hook.
-func (d *dependant) isStructDependency() bool {
-	return len(d.path)+len(d.query)+len(d.header)+len(d.cookie)+len(d.body)+len(d.injects)+len(d.deps) > 0 ||
-		d.hasResolve || d.hasCleanup
+func isStructDependency(d *params.Dependant) bool {
+	return len(d.Path)+len(d.Query)+len(d.Header)+len(d.Cookie)+len(d.Body)+len(d.Injects)+len(d.Deps) > 0 ||
+		d.HasResolve || d.HasCleanup
 }

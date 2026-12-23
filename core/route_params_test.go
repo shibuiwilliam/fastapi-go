@@ -339,7 +339,7 @@ func TestResolvedRouteCarriesTheDependant(t *testing.T) {
 	a := New()
 	Get(a, "/u/{user_id}/i/{item_id}", rpTwo)
 	rr := rtResolve(t, rtOnly(t, a), "")
-	if rr.dep == nil || len(rr.dep.path) != 2 || len(rr.dep.query) != 1 {
+	if rr.dep == nil || len(rr.dep.Path) != 2 || len(rr.dep.Query) != 1 {
 		t.Fatalf("dep = %+v", rr.dep)
 	}
 	// Resolving the same entry again in another App reuses the analysis.

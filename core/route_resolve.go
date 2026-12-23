@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
@@ -154,7 +155,7 @@ type resolvedRoute struct {
 	streamItem reflect.Type
 	// dep is the analysis of the input struct (P2-05); nil when the analysis
 	// failed (the errors were returned by resolve).
-	dep *dependant
+	dep *params.Dependant
 	// graph is the dependency graph that the Build check compiled for this
 	// resolvedRoute, for the check only. Dispatch resolves its own resolvedRoutes,
 	// so the request path must not rely on it (it is nil there): it calls

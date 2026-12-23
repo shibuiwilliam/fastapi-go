@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 )
 
 type benchBody struct {
@@ -32,17 +33,17 @@ type benchQueryOnly struct {
 }
 
 func benchBind[T any](b *testing.B, mk func() *Request) {
-	dep, err := dependantOf(reflect.TypeFor[T]())
+	dep, err := params.DependantOf(reflect.TypeFor[T]())
 	if err != nil {
 		b.Fatal(err)
 	}
-	if err := dep.prepare(); err != nil {
+	if err := dep.Prepare(); err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
 	for b.Loop() {
 		req := mk()
-		res, err := bindInput(req, dep, bindOptions{})
+		res, err := params.BindInput(req, dep, params.BindOptions{})
 		if err != nil || len(res.Errs) > 0 {
 			b.Fatalf("err = %v, errs = %v", err, res.Errs)
 		}

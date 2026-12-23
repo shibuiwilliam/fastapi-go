@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -60,13 +61,13 @@ func FuzzBindInput(f *testing.F) {
 	f.Add("", "", "", "", "")
 	f.Add("a=1", "x", "c=1", `[1,2,3]`, "application/vnd.api+json")
 	f.Add("a=1", "x", "c=1", "--B\r\n\r\n--B--\r\n", "multipart/form-data; boundary=B")
-	deps := map[string]*dependant{}
+	deps := map[string]*params.Dependant{}
 	for _, t := range []any{fuzzQuery{}, fuzzBody{}, fuzzForm{}, fuzzFormModel{}} {
-		d, err := dependantOf(reflect.TypeOf(t))
+		d, err := params.DependantOf(reflect.TypeOf(t))
 		if err != nil {
 			f.Fatal(err)
 		}
-		if err := d.prepare(); err != nil {
+		if err := d.Prepare(); err != nil {
 			f.Fatal(err)
 		}
 		deps[reflect.TypeOf(t).Name()] = d
@@ -84,7 +85,7 @@ func FuzzBindInput(f *testing.F) {
 			r.Header.Add("Cookie", cookie)
 			req := NewRequest(r).withConn(&conninfo.Info{PathParams: map[string]string{"id": header}})
 			for _, lenient := range []bool{false, true} {
-				res, err := bindInput(req, d, bindOptions{lenientContentType: lenient})
+				res, err := params.BindInput(req, d, params.BindOptions{LenientContentType: lenient})
 				if err != nil {
 					continue
 				}

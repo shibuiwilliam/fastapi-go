@@ -1,4 +1,4 @@
-package core
+package params
 
 import (
 	"errors"
@@ -15,62 +15,62 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
-// bodyKind says what readBody found in the request body (FastAPI: the value of
+// BodyKind says what readBody found in the request body (FastAPI: the value of
 // `body` in get_request_handler).
-type bodyKind uint8
+type BodyKind uint8
 
 const (
-	// bodyUndefined: no body was read or it was empty (FastAPI: Undefined).
-	bodyUndefined bodyKind = iota
-	// bodyValue: the body was parsed as JSON.
-	bodyValue
-	// bodyRaw: the body is not JSON by its Content-Type and is passed as bytes.
-	bodyRaw
-	// bodyFormData: a form (urlencoded, or multipart once P5-01 connects the parser).
-	bodyFormData
+	// BodyUndefined: no body was read or it was empty (FastAPI: Undefined).
+	BodyUndefined BodyKind = iota
+	// BodyValue: the body was parsed as JSON.
+	BodyValue
+	// BodyRaw: the body is not JSON by its Content-Type and is passed as bytes.
+	BodyRaw
+	// BodyFormData: a form (urlencoded, or multipart once P5-01 connects the parser).
+	BodyFormData
 )
 
-// requestBody is the body of a request as the route's body parameters see it.
-type requestBody struct {
-	kind  bodyKind
-	value any // bodyValue: the parsed JSON (*jsonx.Object, []any, string, int64, ...)
+// RequestBody is the body of a request as the route's body parameters see it.
+type RequestBody struct {
+	Kind  BodyKind
+	value any // BodyValue: the parsed JSON (*jsonx.Object, []any, string, int64, ...)
 	raw   []byte
-	form  *datastructures.FormData
+	Form  *datastructures.FormData
 }
 
 // Value returns the body for RequestValidationError.Body: the parsed JSON, the
 // raw bytes, or nil for a form and for no body (FastAPI: body=None if body is
 // Undefined else body; a form is the FormData).
-func (b *requestBody) Value() any {
+func (b *RequestBody) Value() any {
 	if b == nil {
 		return nil
 	}
-	switch b.kind {
-	case bodyValue:
+	switch b.Kind {
+	case BodyValue:
 		return b.value
-	case bodyRaw:
+	case BodyRaw:
 		return b.raw
-	case bodyFormData:
-		return b.form
+	case BodyFormData:
+		return b.Form
 	}
 	return nil
 }
 
-// bodyJSONError is the 422 of a body that is not JSON (FastAPI: the
+// BodyJSONError is the 422 of a body that is not JSON (FastAPI: the
 // RequestValidationError built from a json.JSONDecodeError in
 // get_request_handler): one json_invalid error at ["body", position]. It is
 // raised before any parameter is validated, so it carries no other error.
-type bodyJSONError struct {
+type BodyJSONError struct {
 	detail schema.ErrorDetail
 	// Doc is the body text that failed to parse (RequestValidationError.Body).
 	Doc []byte
 }
 
 // Errors returns the one error.
-func (e *bodyJSONError) Errors() []schema.ErrorDetail { return []schema.ErrorDetail{e.detail} }
+func (e *BodyJSONError) Errors() []schema.ErrorDetail { return []schema.ErrorDetail{e.detail} }
 
 // Error implements error.
-func (e *bodyJSONError) Error() string {
+func (e *BodyJSONError) Error() string {
 	return fmt.Sprintf("fastapi: invalid JSON body: %v", e.detail.Ctx["error"])
 }
 
@@ -104,47 +104,47 @@ func isJSONContentType(v string) bool {
 //     strict_content_type is off (lenient); any other body is kept as bytes. An
 //     empty body is Undefined whatever the Content-Type.
 //
-// Errors: see bindInput. Every failure to read or parse the body except the ones
+// Errors: see BindInput. Every failure to read or parse the body except the ones
 // named there is HTTPException(400) "There was an error parsing the body"
 // (FastAPI: `except Exception`), as are the ones FormData returns for a multipart
 // body until P5-01 connects the parser (ErrMultipartNotImplemented).
-func readBody(req *Request, media bodyMedia, lenient bool) (*requestBody, error) {
+func readBody(req Request, media BodyMedia, lenient bool) (*RequestBody, error) {
 	switch media {
-	case bodyNone:
+	case BodyNone:
 		return nil, nil
-	case bodyForm, bodyMultipart:
+	case BodyForm, BodyMultipart:
 		form, err := req.FormData()
 		if err != nil {
 			// TODO(P5-01): multipart/form-data is not parsed yet; until then it is
 			// answered like any body that cannot be parsed, not as a server error.
 			return nil, bodyReadError(err)
 		}
-		return &requestBody{kind: bodyFormData, form: form}, nil
+		return &RequestBody{Kind: BodyFormData, Form: form}, nil
 	}
 	raw, err := req.BodyBytes()
 	if err != nil {
 		return nil, bodyReadError(err)
 	}
 	if len(raw) == 0 {
-		return &requestBody{}, nil
+		return &RequestBody{}, nil
 	}
-	ct := req.Header.Get("Content-Type")
+	ct := req.HTTPRequest().Header.Get("Content-Type")
 	asJSON := lenient
 	if ct != "" {
 		asJSON = isJSONContentType(ct)
 	}
 	if !asJSON {
-		return &requestBody{kind: bodyRaw, raw: raw}, nil
+		return &RequestBody{Kind: BodyRaw, raw: raw}, nil
 	}
 	v, err := schema.ParseJSON(raw, "body")
 	if err != nil {
 		var ve *schema.ValidationError
 		if errors.As(err, &ve) {
-			return nil, &bodyJSONError{detail: ve.Errors()[0], Doc: raw}
+			return nil, &BodyJSONError{detail: ve.Errors()[0], Doc: raw}
 		}
 		return nil, errParsingBody() // *schema.JSONParseError: not UTF-8, too deep, ...
 	}
-	return &requestBody{kind: bodyValue, value: v}, nil
+	return &RequestBody{Kind: BodyValue, value: v}, nil
 }
 
 // bodyReadError classifies a failure of reading the body. An *HTTPException (a
@@ -162,20 +162,20 @@ func bodyReadError(err error) error {
 
 // bindBody binds the body, form and file parameters of dep (FastAPI:
 // request_body_to_args).
-func (b *binder) bindBody(dep *dependant, body *requestBody, o bindOptions) {
-	if len(dep.body) == 0 {
+func (b *binder) bindBody(dep *Dependant, body *RequestBody, o BindOptions) {
+	if len(dep.Body) == 0 {
 		return
 	}
 	switch dep.media {
-	case bodyForm, bodyMultipart:
+	case BodyForm, BodyMultipart:
 		var form *datastructures.FormData
 		if body != nil {
-			form = body.form
+			form = body.Form
 		}
-		b.bindForm(dep.body, form)
+		b.bindForm(dep.Body, form)
 	default:
 		if body == nil {
-			body = &requestBody{}
+			body = &RequestBody{}
 		}
 		b.bindJSON(dep, body, o)
 	}
@@ -184,17 +184,17 @@ func (b *binder) bindBody(dep *dependant, body *requestBody, o bindOptions) {
 // bindJSON binds the JSON body parameters. One parameter that is not embedded
 // takes the whole body; otherwise each takes the member of the body object that
 // has its name.
-func (b *binder) bindJSON(dep *dependant, body *requestBody, o bindOptions) {
-	if len(dep.body) == 1 && !dep.embed && !o.embedBody {
-		p := dep.body[0]
+func (b *binder) bindJSON(dep *Dependant, body *RequestBody, o BindOptions) {
+	if len(dep.Body) == 1 && !dep.embed && !o.EmbedBody {
+		p := dep.Body[0]
 		b.bodyValue(p, body, schema.Loc{"body"}, p.of(b.root))
 		return
 	}
-	for _, p := range dep.body {
+	for _, p := range dep.Body {
 		loc := p.bind.loc
 		dst := p.of(b.root)
-		switch body.kind {
-		case bodyValue:
+		switch body.Kind {
+		case BodyValue:
 			obj, ok := body.value.(*jsonx.Object)
 			if !ok {
 				// Embedded fields need an object: a list, a scalar or null has no
@@ -202,7 +202,7 @@ func (b *binder) bindJSON(dep *dependant, body *requestBody, o bindOptions) {
 				b.errs = append(b.errs, missingError(loc))
 				continue
 			}
-			v, found := obj.Get(p.alias)
+			v, found := obj.Get(p.Alias)
 			if !found {
 				b.absent(p, dst, loc)
 				continue
@@ -216,11 +216,11 @@ func (b *binder) bindJSON(dep *dependant, body *requestBody, o bindOptions) {
 }
 
 // bodyValue validates the whole body (a parameter that is not embedded).
-func (b *binder) bodyValue(p *param, body *requestBody, loc schema.Loc, dst reflect.Value) {
-	switch body.kind {
-	case bodyValue:
+func (b *binder) bodyValue(p *Param, body *RequestBody, loc schema.Loc, dst reflect.Value) {
+	switch body.Kind {
+	case BodyValue:
 		b.decode(p, dst, body.value, loc)
-	case bodyRaw:
+	case BodyRaw:
 		b.decode(p, dst, body.raw, loc)
 	default:
 		b.absent(p, dst, loc)
@@ -228,19 +228,19 @@ func (b *binder) bodyValue(p *param, body *requestBody, loc schema.Loc, dst refl
 }
 
 // decode validates v for p with p's decoder.
-func (b *binder) decode(p *param, dst reflect.Value, v any, loc schema.Loc) {
+func (b *binder) decode(p *Param, dst reflect.Value, v any, loc schema.Loc) {
 	if errs := p.bind.dec.Decode(dst, v, loc); len(errs) > 0 {
 		b.errs = append(b.errs, errs...)
 	}
 }
 
 // bindForm binds the form and file parameters from the parsed form.
-func (b *binder) bindForm(ps []*param, form *datastructures.FormData) {
+func (b *binder) bindForm(ps []*Param, form *datastructures.FormData) {
 	if form == nil {
 		form = datastructures.NewFormData()
 	}
 	md := multiDict{kind: mdForm, req: b.req, f: form}
-	var texts []*param
+	var texts []*Param
 	flush := func() {
 		if len(texts) > 0 {
 			b.bindFrom(texts, &md)
@@ -250,7 +250,7 @@ func (b *binder) bindForm(ps []*param, form *datastructures.FormData) {
 	// Errors keep declaration order, so runs of text fields are bound together and
 	// a file field is bound where it stands.
 	for _, p := range ps {
-		if p.source == schema.SourceFile {
+		if p.Source == schema.SourceFile {
 			flush()
 			b.bindFile(p, form)
 			continue
@@ -274,12 +274,12 @@ func uploadExpected(loc schema.Loc, s string) schema.ErrorDetail {
 // same name is text, which a bytes parameter accepts and an UploadFile does not.
 // Empty file inputs (what browsers send when no file was chosen) and empty strings
 // are absent.
-func (b *binder) bindFile(p *param, form *datastructures.FormData) {
+func (b *binder) bindFile(p *Param, form *datastructures.FormData) {
 	loc := p.bind.loc
 	dst := p.of(b.root)
 	switch p.file {
 	case fileUpload:
-		it, ok := form.Get(p.alias)
+		it, ok := form.Get(p.Alias)
 		if !ok || (it.File == nil && it.Value == "") || isEmptyFile(it.File) {
 			b.absent(p, dst, loc)
 			return
@@ -292,7 +292,7 @@ func (b *binder) bindFile(p *param, form *datastructures.FormData) {
 	case fileUploads:
 		var files []*datastructures.UploadFile
 		var bad []schema.ErrorDetail
-		for _, it := range form.GetList(p.alias) {
+		for _, it := range form.GetList(p.Alias) {
 			if isEmptyFile(it.File) {
 				continue
 			}
@@ -319,7 +319,7 @@ func (b *binder) bindFile(p *param, form *datastructures.FormData) {
 			}
 		}
 	case fileBytes:
-		it, ok := form.Get(p.alias)
+		it, ok := form.Get(p.Alias)
 		if !ok || (it.File == nil && it.Value == "") || isEmptyFile(it.File) {
 			b.absent(p, dst, loc)
 			return
@@ -327,7 +327,7 @@ func (b *binder) bindFile(p *param, form *datastructures.FormData) {
 		b.decode(p, dst, formBytesInput(it), loc)
 	case fileBytesList:
 		var in []any
-		for _, it := range form.GetList(p.alias) {
+		for _, it := range form.GetList(p.Alias) {
 			if isEmptyFile(it.File) {
 				continue
 			}

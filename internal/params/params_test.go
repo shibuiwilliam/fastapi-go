@@ -1,4 +1,4 @@
-package core
+package params
 
 import (
 	"context"
@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
-	"github.com/shibuiwilliam/fastapi-go/core/di"
-	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -33,17 +31,17 @@ type ppItem struct {
 }
 
 // dependantOfT analyses T and fails the test on errors.
-func dependantOfT[T any](t *testing.T) *dependant {
+func dependantOfT[T any](t *testing.T) *Dependant {
 	t.Helper()
-	d, err := dependantOf(reflect.TypeFor[T]())
+	d, err := DependantOf(reflect.TypeFor[T]())
 	if err != nil {
-		t.Fatalf("dependantOf(%v): %v", reflect.TypeFor[T](), err)
+		t.Fatalf("DependantOf(%v): %v", reflect.TypeFor[T](), err)
 	}
 	return d
 }
 
 // ppParam finds the parameter of the Go field name in ps.
-func ppParam(t *testing.T, ps []*param, goName string) *param {
+func ppParam(t *testing.T, ps []*Param, goName string) *Param {
 	t.Helper()
 	for _, p := range ps {
 		if p.goName == goName {
@@ -54,18 +52,18 @@ func ppParam(t *testing.T, ps []*param, goName string) *param {
 	return nil
 }
 
-func ppNames(ps []*param) []string {
+func ppNames(ps []*Param) []string {
 	out := make([]string, len(ps))
 	for i, p := range ps {
-		out[i] = p.goName + "=" + p.alias
+		out[i] = p.goName + "=" + p.Alias
 	}
 	return out
 }
 
-func ppAliases(ps []*param) []string {
+func ppAliases(ps []*Param) []string {
 	out := make([]string, len(ps))
 	for i, p := range ps {
-		out[i] = p.alias
+		out[i] = p.Alias
 	}
 	return out
 }
@@ -102,16 +100,16 @@ func TestAnalyzeScalarSources(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppScalars](t)
 
-	eqStrings(t, "path", ppAliases(d.path), []string{"item_id", "derived"})
-	eqStrings(t, "query", ppAliases(d.query), []string{"q", "limit", "tag", "opt_tag", "since"})
-	eqStrings(t, "header", ppAliases(d.header), []string{"x-token", "x_real", "user-agent"})
-	eqStrings(t, "cookie", ppAliases(d.cookie), []string{"session_id"})
-	if len(d.body) != 0 || len(d.deps) != 0 || len(d.injects) != 0 {
-		t.Errorf("unexpected body/deps/injects: %d/%d/%d", len(d.body), len(d.deps), len(d.injects))
+	eqStrings(t, "path", ppAliases(d.Path), []string{"item_id", "derived"})
+	eqStrings(t, "query", ppAliases(d.Query), []string{"q", "limit", "tag", "opt_tag", "since"})
+	eqStrings(t, "header", ppAliases(d.Header), []string{"x-token", "x_real", "user-agent"})
+	eqStrings(t, "cookie", ppAliases(d.Cookie), []string{"session_id"})
+	if len(d.Body) != 0 || len(d.Deps) != 0 || len(d.Injects) != 0 {
+		t.Errorf("unexpected body/deps/injects: %d/%d/%d", len(d.Body), len(d.Deps), len(d.Injects))
 	}
 
 	tests := []struct {
-		list     []*param
+		list     []*Param
 		field    string
 		source   schema.Source
 		kind     schema.Kind
@@ -119,24 +117,24 @@ func TestAnalyzeScalarSources(t *testing.T) {
 		multi    bool
 		pick     pickRule
 	}{
-		{d.path, "ItemID", schema.SourcePath, schema.KindInt, true, false, pickSingle},
-		{d.path, "Derived", schema.SourcePath, schema.KindInt, true, false, pickSingle},
-		{d.query, "Q", schema.SourceQuery, schema.KindPtr, false, false, pickLast},
-		{d.query, "Limit", schema.SourceQuery, schema.KindInt, false, false, pickLast},
-		{d.query, "Tags", schema.SourceQuery, schema.KindSlice, true, true, pickLast},
-		{d.query, "OptTags", schema.SourceQuery, schema.KindPtr, false, true, pickLast},
-		{d.query, "Since", schema.SourceQuery, schema.KindTime, true, false, pickLast},
-		{d.header, "XToken", schema.SourceHeader, schema.KindString, true, false, pickFirst},
-		{d.header, "Real", schema.SourceHeader, schema.KindString, true, false, pickFirst},
-		{d.header, "Agents", schema.SourceHeader, schema.KindSlice, true, true, pickFirst},
-		{d.cookie, "Session", schema.SourceCookie, schema.KindString, true, false, pickSingle},
+		{d.Path, "ItemID", schema.SourcePath, schema.KindInt, true, false, pickSingle},
+		{d.Path, "Derived", schema.SourcePath, schema.KindInt, true, false, pickSingle},
+		{d.Query, "Q", schema.SourceQuery, schema.KindPtr, false, false, pickLast},
+		{d.Query, "Limit", schema.SourceQuery, schema.KindInt, false, false, pickLast},
+		{d.Query, "Tags", schema.SourceQuery, schema.KindSlice, true, true, pickLast},
+		{d.Query, "OptTags", schema.SourceQuery, schema.KindPtr, false, true, pickLast},
+		{d.Query, "Since", schema.SourceQuery, schema.KindTime, true, false, pickLast},
+		{d.Header, "XToken", schema.SourceHeader, schema.KindString, true, false, pickFirst},
+		{d.Header, "Real", schema.SourceHeader, schema.KindString, true, false, pickFirst},
+		{d.Header, "Agents", schema.SourceHeader, schema.KindSlice, true, true, pickFirst},
+		{d.Cookie, "Session", schema.SourceCookie, schema.KindString, true, false, pickSingle},
 	}
 	for _, tc := range tests {
 		t.Run(tc.field, func(t *testing.T) {
 			t.Parallel()
 			p := ppParam(t, tc.list, tc.field)
-			if p.source != tc.source {
-				t.Errorf("source = %v, want %v", p.source, tc.source)
+			if p.Source != tc.source {
+				t.Errorf("source = %v, want %v", p.Source, tc.source)
 			}
 			if p.typ == nil || p.typ.Kind != tc.kind {
 				t.Errorf("type kind = %v, want %v", p.typ, tc.kind)
@@ -150,7 +148,7 @@ func TestAnalyzeScalarSources(t *testing.T) {
 			if p.pick != tc.pick {
 				t.Errorf("pick = %v, want %v", p.pick, tc.pick)
 			}
-			if p.model != nil {
+			if p.Model != nil {
 				t.Errorf("a scalar parameter has a param model")
 			}
 		})
@@ -158,18 +156,18 @@ func TestAnalyzeScalarSources(t *testing.T) {
 
 	// Constraints and metadata are carried to the OpenAPI generator and to the
 	// extraction code: the type node is the constrained derived node.
-	id := ppParam(t, d.path, "ItemID")
+	id := ppParam(t, d.Path, "ItemID")
 	if id.typ.Constraints == nil || id.typ.Constraints.Ge == nil || id.typ.Base == nil {
 		t.Errorf("path ge:\"1\" not applied: %+v", id.typ.Constraints)
 	}
-	q := ppParam(t, d.query, "Q")
+	q := ppParam(t, d.Query, "Q")
 	if q.meta.Description == nil || *q.meta.Description != "search" {
 		t.Errorf("description = %v", q.meta.Description)
 	}
 	if !q.inSchema() {
 		t.Errorf("a parameter is documented unless it is hidden")
 	}
-	lim := ppParam(t, d.query, "Limit")
+	lim := ppParam(t, d.Query, "Limit")
 	if !lim.hasDefault() || *lim.meta.Default != "100" {
 		t.Errorf("default = %v", lim.meta.Default)
 	}
@@ -188,19 +186,19 @@ type ppMeta struct {
 func TestAnalyzeMetadata(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppMeta](t)
-	if h := ppParam(t, d.query, "Hidden"); h.inSchema() {
+	if h := ppParam(t, d.Query, "Hidden"); h.inSchema() {
 		t.Error("hidden parameter is in the schema")
 	}
-	if p := ppParam(t, d.query, "Deprecated"); !p.meta.Deprecated {
+	if p := ppParam(t, d.Query, "Deprecated"); !p.meta.Deprecated {
 		t.Error("deprecated not recorded")
 	}
-	tt := ppParam(t, d.query, "Titled")
+	tt := ppParam(t, d.Query, "Titled")
 	if tt.meta.Title == nil || *tt.meta.Title != "T" || string(tt.meta.Examples) != `["a","b"]` ||
 		tt.meta.Format == nil || *tt.meta.Format != "password" {
 		t.Errorf("meta = %+v", tt.meta)
 	}
 	// `required` makes a nullable pointer required (api.md §4.2).
-	if r := ppParam(t, d.query, "Req"); !r.required {
+	if r := ppParam(t, d.Query, "Req"); !r.required {
 		t.Error("*int with required:\"\" must be required")
 	}
 }
@@ -214,18 +212,18 @@ type ppBodies struct {
 func TestAnalyzeBody(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppBodies](t)
-	eqStrings(t, "body", ppAliases(d.body), []string{"item", "importance", "opt"})
-	item := ppParam(t, d.body, "Item")
-	if item.source != schema.SourceBody || item.typ.Kind != schema.KindStruct || !item.required || item.embed {
+	eqStrings(t, "body", ppAliases(d.Body), []string{"item", "importance", "opt"})
+	item := ppParam(t, d.Body, "Item")
+	if item.Source != schema.SourceBody || item.typ.Kind != schema.KindStruct || !item.required || item.embed {
 		t.Errorf("Item = %+v", item)
 	}
-	if c := ppParam(t, d.body, "Count"); !c.embed || c.typ.Kind != schema.KindInt {
+	if c := ppParam(t, d.Body, "Count"); !c.embed || c.typ.Kind != schema.KindInt {
 		t.Errorf("Count embed=%v kind=%v", c.embed, c.typ.Kind)
 	}
-	if o := ppParam(t, d.body, "Opt"); o.required {
+	if o := ppParam(t, d.Body, "Opt"); o.required {
 		t.Error("a pointer body is optional")
 	}
-	if len(d.path)+len(d.query)+len(d.header)+len(d.cookie) != 0 {
+	if len(d.Path)+len(d.Query)+len(d.Header)+len(d.Cookie) != 0 {
 		t.Error("a body field leaked into the parameters")
 	}
 }
@@ -246,7 +244,7 @@ type ppBodyList struct {
 func TestBodyListIsNotMulti(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppBodyList](t)
-	for _, p := range d.body {
+	for _, p := range d.Body {
 		if p.multi {
 			t.Errorf("body parameter %s is multi", p.goName)
 		}
@@ -261,32 +259,32 @@ type ppOptList struct {
 func TestAnalyzeOptList(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppOptList](t)
-	for _, p := range append(slicesClone(d.query), d.header...) {
+	for _, p := range append(slicesClone(d.Query), d.Header...) {
 		if !p.multi || p.required && p.hasDefault() {
 			t.Errorf("%s: multi=%v required=%v", p.goName, p.multi, p.required)
 		}
 	}
-	if ppParam(t, d.query, "Tags").required {
+	if ppParam(t, d.Query, "Tags").required {
 		t.Error("Opt[[]string] is optional")
 	}
 }
 
-func slicesClone(ps []*param) []*param { return append([]*param(nil), ps...) }
+func slicesClone(ps []*Param) []*Param { return append([]*Param(nil), ps...) }
 
 func TestDependantOfConcurrent(t *testing.T) {
 	t.Parallel()
 	types := []reflect.Type{reflect.TypeFor[ppScalars](), reflect.TypeFor[ppModels](), reflect.TypeFor[ppQueryMap](), reflect.TypeFor[ppFiles]()}
 	var wg sync.WaitGroup
-	results := make([][]*dependant, len(types))
+	results := make([][]*Dependant, len(types))
 	for i := range results {
-		results[i] = make([]*dependant, 16)
+		results[i] = make([]*Dependant, 16)
 	}
 	for g := range 16 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for i, typ := range types {
-				d, _ := dependantOf(typ)
+				d, _ := DependantOf(typ)
 				results[i][g] = d
 			}
 		}()
@@ -304,19 +302,19 @@ func TestDependantOfConcurrent(t *testing.T) {
 func TestAnalyzeForm(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppForms](t)
-	eqStrings(t, "body", ppAliases(d.body), []string{"username", "tags", "skip"})
-	for _, p := range d.body {
-		if p.source != schema.SourceForm {
-			t.Errorf("%s source = %v", p.goName, p.source)
+	eqStrings(t, "body", ppAliases(d.Body), []string{"username", "tags", "skip"})
+	for _, p := range d.Body {
+		if p.Source != schema.SourceForm {
+			t.Errorf("%s source = %v", p.goName, p.Source)
 		}
 		if p.pick != pickLast {
 			t.Errorf("%s pick = %v, want last value (Starlette FormData.get)", p.goName, p.pick)
 		}
 	}
-	if !ppParam(t, d.body, "Tags").multi {
+	if !ppParam(t, d.Body, "Tags").multi {
 		t.Error("form []string is multi-valued")
 	}
-	if ppParam(t, d.body, "Skip").required {
+	if ppParam(t, d.Body, "Skip").required {
 		t.Error("*int form field is optional")
 	}
 }
@@ -354,59 +352,22 @@ func TestAnalyzeFile(t *testing.T) {
 		{"OptBytes", "opt_bytes", fileBytes, false},
 	}
 	for _, tc := range tests {
-		p := ppParam(t, d.body, tc.field)
-		if p.source != schema.SourceFile || p.alias != tc.alias || p.file != tc.kind || p.required != tc.required {
+		p := ppParam(t, d.Body, tc.field)
+		if p.Source != schema.SourceFile || p.Alias != tc.alias || p.file != tc.kind || p.required != tc.required {
 			t.Errorf("%s = source %v alias %q file %v required %v, want file %v alias %q required %v",
-				tc.field, p.source, p.alias, p.file, p.required, tc.kind, tc.alias, tc.required)
+				tc.field, p.Source, p.Alias, p.file, p.required, tc.kind, tc.alias, tc.required)
 		}
 	}
-	if c := ppParam(t, d.body, "Caption"); c.source != schema.SourceForm || c.file != fileNone {
+	if c := ppParam(t, d.Body, "Caption"); c.Source != schema.SourceForm || c.file != fileNone {
 		t.Errorf("Caption = %+v", c)
 	}
-	if !ppParam(t, d.body, "Many").multi || !ppParam(t, d.body, "RawMany").multi {
+	if !ppParam(t, d.Body, "Many").multi || !ppParam(t, d.Body, "RawMany").multi {
 		t.Error("[]*UploadFile and [][]byte are multi-valued")
 	}
 }
 
 // ---------------------------------------------------------------------------
 // Injection, dependencies, hooks.
-
-type ppInject struct {
-	R    *Request
-	WS   *WebSocket
-	C    HTTPConnection
-	Resp *responses.Response
-	BG   *responses.BackgroundTasks
-	S    di.SecurityScopes
-	Q    string `query:"q"`
-}
-
-func TestAnalyzeInjection(t *testing.T) {
-	t.Parallel()
-	d := dependantOfT[ppInject](t)
-	want := []struct {
-		goName string
-		kind   reflectx.InjectKind
-	}{
-		{"R", reflectx.InjectRequest},
-		{"WS", reflectx.InjectWebSocket},
-		{"C", reflectx.InjectHTTPConnection},
-		{"Resp", reflectx.InjectResponse},
-		{"BG", reflectx.InjectBackgroundTasks},
-		{"S", reflectx.InjectSecurityScopes},
-	}
-	if len(d.injects) != len(want) {
-		t.Fatalf("injects = %d, want %d", len(d.injects), len(want))
-	}
-	for i, w := range want {
-		if d.injects[i].goName != w.goName || d.injects[i].kind != w.kind {
-			t.Errorf("injects[%d] = %s/%v, want %s/%v", i, d.injects[i].goName, d.injects[i].kind, w.goName, w.kind)
-		}
-	}
-	if len(d.query) != 1 {
-		t.Errorf("query = %d, want 1: injected fields are not parameters", len(d.query))
-	}
-}
 
 type ppUser struct{ Name string }
 
@@ -420,20 +381,20 @@ type ppDeps struct {
 func TestAnalyzeDependencies(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppDeps](t)
-	if len(d.deps) != 3 {
-		t.Fatalf("deps = %d, want 3", len(d.deps))
+	if len(d.Deps) != 3 {
+		t.Fatalf("deps = %d, want 3", len(d.Deps))
 	}
-	u, s, p := d.deps[0], d.deps[1], d.deps[2]
-	if u.goName != "User" || u.typ != reflect.TypeFor[ppUser]() || u.security || !u.opts.NoCache || u.opts.Scope != reflectx.DepScopeFunction {
+	u, s, p := d.Deps[0], d.Deps[1], d.Deps[2]
+	if u.GoName != "User" || u.Typ != reflect.TypeFor[ppUser]() || u.security || !u.Opts.NoCache || u.Opts.Scope != reflectx.DepScopeFunction {
 		t.Errorf("User = %+v", u)
 	}
-	if s.goName != "Sec" || !s.security || !reflect.DeepEqual(s.scopes, []string{"me", "items"}) || s.opts.MaxConcurrency != 2 {
+	if s.GoName != "Sec" || !s.security || !reflect.DeepEqual(s.Scopes, []string{"me", "items"}) || s.Opts.MaxConcurrency != 2 {
 		t.Errorf("Sec = %+v", s)
 	}
-	if p.typ != reflect.TypeFor[*ppUser]() {
-		t.Errorf("Ptr type = %v", p.typ)
+	if p.Typ != reflect.TypeFor[*ppUser]() {
+		t.Errorf("Ptr type = %v", p.Typ)
 	}
-	if len(d.query)+len(d.body)+len(d.injects) != 0 {
+	if len(d.Query)+len(d.Body)+len(d.Injects) != 0 {
 		t.Error("dependencies are not parameters")
 	}
 }
@@ -454,14 +415,14 @@ func (ppResolveOnly) Resolve(ctx context.Context) error { return nil }
 func TestAnalyzeHooks(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppHooked](t)
-	if !d.hasResolve || !d.hasCleanup {
-		t.Errorf("hooks = resolve %v cleanup %v, want both", d.hasResolve, d.hasCleanup)
+	if !d.HasResolve || !d.HasCleanup {
+		t.Errorf("hooks = resolve %v cleanup %v, want both", d.HasResolve, d.HasCleanup)
 	}
 	r := dependantOfT[ppResolveOnly](t)
-	if !r.hasResolve || r.hasCleanup {
-		t.Errorf("hooks = resolve %v cleanup %v, want resolve only", r.hasResolve, r.hasCleanup)
+	if !r.HasResolve || r.HasCleanup {
+		t.Errorf("hooks = resolve %v cleanup %v, want resolve only", r.HasResolve, r.HasCleanup)
 	}
-	if n := dependantOfT[ppScalars](t); n.hasResolve || n.hasCleanup {
+	if n := dependantOfT[ppScalars](t); n.HasResolve || n.HasCleanup {
 		t.Error("a plain struct has no hooks")
 	}
 }
@@ -480,12 +441,12 @@ type ppEmbeds struct {
 func TestAnalyzeUntaggedAndEmbedded(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppEmbeds](t)
-	eqStrings(t, "query", ppAliases(d.query), []string{"skip", "limit"})
+	eqStrings(t, "query", ppAliases(d.Query), []string{"skip", "limit"})
 	// The compiled plan sets a field of the embedded struct through its index path.
 	root := reflect.New(reflect.TypeFor[ppEmbeds]()).Elem()
-	skip := ppParam(t, d.query, "Skip")
+	skip := ppParam(t, d.Query, "Skip")
 	skip.slot.of(root).SetInt(7)
-	ppParam(t, d.query, "Limit").slot.of(root).SetInt(9)
+	ppParam(t, d.Query, "Limit").slot.of(root).SetInt(9)
 	got := root.Interface().(ppEmbeds)
 	if got.Skip != 7 || got.Limit != 9 || got.Out != "" {
 		t.Errorf("filled = %+v", got)
@@ -505,7 +466,7 @@ func TestSlotAllocatesEmbeddedPointers(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppEmbedPtr](t)
 	root := reflect.New(reflect.TypeFor[ppEmbedPtr]()).Elem()
-	ppParam(t, d.query, "Skip").slot.of(root).SetInt(5)
+	ppParam(t, d.Query, "Skip").slot.of(root).SetInt(5)
 	if got := root.Interface().(ppEmbedPtr); got.PPBasePtr == nil || got.Skip != 5 {
 		t.Errorf("filled = %+v", got)
 	}
@@ -552,73 +513,73 @@ type ppModels struct {
 func TestAnalyzeParamModels(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppModels](t)
-	f := ppParam(t, d.query, "F")
-	if f.model == nil || f.alias != "" || f.typ == nil || f.typ.Kind != schema.KindStruct {
+	f := ppParam(t, d.Query, "F")
+	if f.Model == nil || f.Alias != "" || f.typ == nil || f.typ.Kind != schema.KindStruct {
 		t.Fatalf("F = %+v", f)
 	}
-	if f.model.extra != reflectx.ExtraForbid || f.model.ptr {
-		t.Errorf("model extra = %v ptr = %v", f.model.extra, f.model.ptr)
+	if f.Model.extra != reflectx.ExtraForbid || f.Model.ptr {
+		t.Errorf("model extra = %v ptr = %v", f.Model.extra, f.Model.ptr)
 	}
 	if !f.required {
 		t.Error("a non-pointer model is always built (FastAPI: annotation is model): required")
 	}
-	eqStrings(t, "members", ppAliases(f.model.members), []string{"limit", "offset", "order_by", "tags"})
-	lim := ppParam(t, f.model.members, "Limit")
-	if lim.source != schema.SourceQuery || lim.required || !lim.hasDefault() || lim.typ.Constraints == nil ||
+	eqStrings(t, "members", ppAliases(f.Model.members), []string{"limit", "offset", "order_by", "tags"})
+	lim := ppParam(t, f.Model.members, "Limit")
+	if lim.Source != schema.SourceQuery || lim.required || !lim.hasDefault() || lim.typ.Constraints == nil ||
 		lim.typ.Constraints.Gt == nil || lim.pick != pickLast || lim.multi {
 		t.Errorf("Limit member = %+v", lim)
 	}
-	if tg := ppParam(t, f.model.members, "Tags"); !tg.multi || !tg.required {
+	if tg := ppParam(t, f.Model.members, "Tags"); !tg.multi || !tg.required {
 		t.Errorf("Tags member multi=%v required=%v", tg.multi, tg.required)
 	}
 	// A member is set through its index inside the model struct.
-	mv := reflect.New(f.model.goType).Elem()
+	mv := reflect.New(f.Model.goType).Elem()
 	lim.slot.of(mv).SetInt(50)
 	if mv.Interface().(ppFilter).Limit != 50 {
 		t.Error("member slot did not address Limit")
 	}
 
-	p := ppParam(t, d.query, "P")
-	if p.model == nil || !p.model.ptr || p.required {
-		t.Errorf("P = ptr %v required %v, want an optional pointer model", p.model.ptr, p.required)
+	p := ppParam(t, d.Query, "P")
+	if p.Model == nil || !p.Model.ptr || p.required {
+		t.Errorf("P = ptr %v required %v, want an optional pointer model", p.Model.ptr, p.required)
 	}
 
 	// Header model: kebab-case from the field name; an explicit json name is kept
 	// (FastAPI: convert_underscores applies only when alias == name).
-	h := ppParam(t, d.header, "H")
-	eqStrings(t, "header members", ppAliases(h.model.members),
+	h := ppParam(t, d.Header, "H")
+	eqStrings(t, "header members", ppAliases(h.Model.members),
 		[]string{"host-name", "X_Tag", "save-data", "traces", "if-none-match"})
-	for _, m := range h.model.members {
-		if m.source != schema.SourceHeader || m.pick != pickFirst {
-			t.Errorf("header member %s: source %v pick %v", m.goName, m.source, m.pick)
+	for _, m := range h.Model.members {
+		if m.Source != schema.SourceHeader || m.pick != pickFirst {
+			t.Errorf("header member %s: source %v pick %v", m.goName, m.Source, m.pick)
 		}
 	}
-	if !ppParam(t, h.model.members, "Traces").multi {
+	if !ppParam(t, h.Model.members, "Traces").multi {
 		t.Error("header member []string is multi-valued")
 	}
 
-	c := ppParam(t, d.cookie, "C")
-	eqStrings(t, "cookie members", ppAliases(c.model.members), []string{"session_id", "tracker"})
-	if c.model.extra != reflectx.ExtraForbid {
-		t.Errorf("cookie model extra = %v", c.model.extra)
+	c := ppParam(t, d.Cookie, "C")
+	eqStrings(t, "cookie members", ppAliases(c.Model.members), []string{"session_id", "tracker"})
+	if c.Model.extra != reflectx.ExtraForbid {
+		t.Errorf("cookie model extra = %v", c.Model.extra)
 	}
 
-	fm := ppParam(t, d.body, "FM")
-	if fm.source != schema.SourceForm || fm.model == nil || fm.model.members[0].source != schema.SourceForm {
+	fm := ppParam(t, d.Body, "FM")
+	if fm.Source != schema.SourceForm || fm.Model == nil || fm.Model.members[0].Source != schema.SourceForm {
 		t.Errorf("FM = %+v", fm)
 	}
 
 	// The flat view expands models into their members (FastAPI:
 	// _get_flat_fields_from_params), for the OpenAPI parameters.
-	fl := d.flat()
+	fl := d.Flat()
 	var qn []string
-	for _, q := range fl.query {
-		qn = append(qn, q.alias)
+	for _, q := range fl.Query {
+		qn = append(qn, q.Alias)
 	}
 	eqStrings(t, "flat query", qn, []string{
 		"limit", "offset", "order_by", "tags", "page", "size"})
-	if len(fl.header) != 5 || len(fl.cookie) != 2 {
-		t.Errorf("flat header/cookie = %d/%d", len(fl.header), len(fl.cookie))
+	if len(fl.Header) != 5 || len(fl.Cookie) != 2 {
+		t.Errorf("flat header/cookie = %d/%d", len(fl.Header), len(fl.Cookie))
 	}
 }
 
@@ -627,47 +588,47 @@ func TestAnalyzeParamModels(t *testing.T) {
 
 func TestShouldEmbedBody(t *testing.T) {
 	t.Parallel()
-	body := func(alias string, embed bool) *param {
-		return &param{goName: alias, alias: alias, source: schema.SourceBody, embed: embed}
+	body := func(alias string, embed bool) *Param {
+		return &Param{goName: alias, Alias: alias, Source: schema.SourceBody, embed: embed}
 	}
-	form := func(alias string) *param {
-		return &param{goName: alias, alias: alias, source: schema.SourceForm}
+	form := func(alias string) *Param {
+		return &Param{goName: alias, Alias: alias, Source: schema.SourceForm}
 	}
-	formModel := func(alias string) *param {
-		return &param{goName: alias, alias: alias, source: schema.SourceForm, model: &paramModel{}}
+	formModel := func(alias string) *Param {
+		return &Param{goName: alias, Alias: alias, Source: schema.SourceForm, Model: &paramModel{}}
 	}
-	file := func(alias string) *param {
-		return &param{goName: alias, alias: alias, source: schema.SourceFile}
+	file := func(alias string) *Param {
+		return &Param{goName: alias, Alias: alias, Source: schema.SourceFile}
 	}
 	tests := []struct {
 		name string
-		ps   []*param
+		ps   []*Param
 		want bool
-		kind bodyMedia
+		kind BodyMedia
 	}{
-		{"no body", nil, false, bodyNone},
-		{"single model", []*param{body("item", false)}, false, bodyJSON},
-		{"single with embed", []*param{body("item", true)}, true, bodyJSON},
-		{"two params", []*param{body("item", false), body("user", false)}, true, bodyJSON},
-		{"same name twice (a dependency repeats it)", []*param{body("item", false), body("item", false)}, false, bodyJSON},
-		{"embed on the first only", []*param{body("a", true), body("a", false)}, true, bodyJSON},
-		{"embed on the second only", []*param{body("a", false), body("a", true)}, false, bodyJSON},
-		{"single form scalar", []*param{form("username")}, true, bodyForm},
-		{"single form model", []*param{formModel("login")}, false, bodyForm},
-		{"form model twice", []*param{formModel("login"), formModel("login")}, false, bodyForm},
-		{"form model then scalar of the same name", []*param{formModel("x"), form("x")}, true, bodyForm},
-		{"two forms", []*param{form("a"), form("b")}, true, bodyForm},
-		{"single file", []*param{file("f")}, true, bodyMultipart},
-		{"form and file", []*param{form("caption"), file("f")}, true, bodyMultipart},
+		{"no body", nil, false, BodyNone},
+		{"single model", []*Param{body("item", false)}, false, BodyJSON},
+		{"single with embed", []*Param{body("item", true)}, true, BodyJSON},
+		{"two params", []*Param{body("item", false), body("user", false)}, true, BodyJSON},
+		{"same name twice (a dependency repeats it)", []*Param{body("item", false), body("item", false)}, false, BodyJSON},
+		{"embed on the first only", []*Param{body("a", true), body("a", false)}, true, BodyJSON},
+		{"embed on the second only", []*Param{body("a", false), body("a", true)}, false, BodyJSON},
+		{"single form scalar", []*Param{form("username")}, true, BodyForm},
+		{"single form model", []*Param{formModel("login")}, false, BodyForm},
+		{"form model twice", []*Param{formModel("login"), formModel("login")}, false, BodyForm},
+		{"form model then scalar of the same name", []*Param{formModel("x"), form("x")}, true, BodyForm},
+		{"two forms", []*Param{form("a"), form("b")}, true, BodyForm},
+		{"single file", []*Param{file("f")}, true, BodyMultipart},
+		{"form and file", []*Param{form("caption"), file("f")}, true, BodyMultipart},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := shouldEmbedBody(tc.ps); got != tc.want {
-				t.Errorf("shouldEmbedBody = %v, want %v", got, tc.want)
+			if got := ShouldEmbedBody(tc.ps); got != tc.want {
+				t.Errorf("ShouldEmbedBody = %v, want %v", got, tc.want)
 			}
-			if got := bodyMediaOf(tc.ps); got != tc.kind {
-				t.Errorf("bodyMediaOf = %v, want %v", got, tc.kind)
+			if got := BodyMediaOf(tc.ps); got != tc.kind {
+				t.Errorf("BodyMediaOf = %v, want %v", got, tc.kind)
 			}
 		})
 	}
@@ -676,17 +637,17 @@ func TestShouldEmbedBody(t *testing.T) {
 func TestDependantBodyViews(t *testing.T) {
 	t.Parallel()
 	d := dependantOfT[ppBodies](t)
-	fl := d.flat()
-	if len(fl.body) != 3 || !shouldEmbedBody(fl.body) || bodyMediaOf(fl.body) != bodyJSON {
-		t.Errorf("flat body = %d embed=%v media=%v", len(fl.body), shouldEmbedBody(fl.body), bodyMediaOf(fl.body))
+	fl := d.Flat()
+	if len(fl.Body) != 3 || !ShouldEmbedBody(fl.Body) || BodyMediaOf(fl.Body) != BodyJSON {
+		t.Errorf("flat body = %d embed=%v media=%v", len(fl.Body), ShouldEmbedBody(fl.Body), BodyMediaOf(fl.Body))
 	}
-	f := dependantOfT[ppForms](t).flat()
-	if bodyMediaOf(f.body) != bodyForm || !shouldEmbedBody(f.body) {
-		t.Errorf("form body media=%v embed=%v", bodyMediaOf(f.body), shouldEmbedBody(f.body))
+	f := dependantOfT[ppForms](t).Flat()
+	if BodyMediaOf(f.Body) != BodyForm || !ShouldEmbedBody(f.Body) {
+		t.Errorf("form body media=%v embed=%v", BodyMediaOf(f.Body), ShouldEmbedBody(f.Body))
 	}
-	fi := dependantOfT[ppFiles](t).flat()
-	if bodyMediaOf(fi.body) != bodyMultipart {
-		t.Errorf("file body media = %v", bodyMediaOf(fi.body))
+	fi := dependantOfT[ppFiles](t).Flat()
+	if BodyMediaOf(fi.Body) != BodyMultipart {
+		t.Errorf("file body media = %v", BodyMediaOf(fi.Body))
 	}
 }
 
@@ -868,7 +829,7 @@ func TestAnalyzeErrors(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := dependantOf(tc.typ)
+			_, err := DependantOf(tc.typ)
 			if err == nil {
 				t.Fatalf("no error for %v", tc.typ)
 			}
@@ -889,7 +850,7 @@ func TestAnalyzeAcceptsValidDefinitions(t *testing.T) {
 		reflect.TypeFor[ppGoodJSONDef](),
 		reflect.TypeFor[struct{}](),
 	} {
-		if _, err := dependantOf(typ); err != nil {
+		if _, err := DependantOf(typ); err != nil {
 			t.Errorf("%v: %v", typ, err)
 		}
 	}
@@ -897,11 +858,11 @@ func TestAnalyzeAcceptsValidDefinitions(t *testing.T) {
 
 func TestAnalyzeAggregatesEveryError(t *testing.T) {
 	t.Parallel()
-	_, err := dependantOf(reflect.TypeFor[ppTwoBad]())
+	_, err := DependantOf(reflect.TypeFor[ppTwoBad]())
 	if err == nil {
 		t.Fatal("no error")
 	}
-	n := len(flatten(nil, err))
+	n := len(FlattenErrors(nil, err))
 	if n != 3 {
 		t.Errorf("%d errors, want 3 (one per bad field):\n%v", n, err)
 	}
@@ -914,16 +875,16 @@ func TestAnalyzeAggregatesEveryError(t *testing.T) {
 
 func TestDependantOfIsCached(t *testing.T) {
 	t.Parallel()
-	a, err := dependantOf(reflect.TypeFor[ppScalars]())
+	a, err := DependantOf(reflect.TypeFor[ppScalars]())
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := dependantOf(reflect.TypeFor[ppScalars]())
+	b, _ := DependantOf(reflect.TypeFor[ppScalars]())
 	if a != b {
 		t.Error("the dependant of a type is analysed once")
 	}
-	_, e1 := dependantOf(reflect.TypeFor[ppQueryMap]())
-	_, e2 := dependantOf(reflect.TypeFor[ppQueryMap]())
+	_, e1 := DependantOf(reflect.TypeFor[ppQueryMap]())
+	_, e2 := DependantOf(reflect.TypeFor[ppQueryMap]())
 	if e1 == nil || e1 != e2 {
 		t.Error("an error result is cached too")
 	}

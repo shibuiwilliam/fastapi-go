@@ -1,4 +1,4 @@
-package core
+package params
 
 import (
 	"errors"
@@ -27,44 +27,44 @@ import (
 // Errors are collected, never fail-fast: path, query, header, cookie and then body
 // errors, in declaration order, exactly the order of FastAPI's 422 detail.
 //
-// Nothing here is exported. The route's request handler (P2-08) calls bindInput;
-// the type of the 422 error (RequestValidationError, P2-09) wraps bindResult.Errs.
+// Package core's request handler (P2-08) calls BindInput;
+// the type of the 422 error (RequestValidationError, P2-09) wraps BindResult.Errs.
 
-// bindOptions are the route-level inputs of the binder.
-type bindOptions struct {
-	// lenientContentType is strict_content_type=False: a body without a
+// BindOptions are the route-level inputs of the binder.
+type BindOptions struct {
+	// LenientContentType is strict_content_type=False: a body without a
 	// Content-Type header is parsed as JSON. The zero value is FastAPI's default,
 	// strict.
-	lenientContentType bool
-	// embedBody is the route's embed_body_fields (FastAPI: computed over the body
+	LenientContentType bool
+	// EmbedBody is the route's embed_body_fields (FastAPI: computed over the body
 	// parameters of the whole dependency tree). The dependant's own
-	// shouldEmbedBody is applied as well, as in request_body_to_args.
-	embedBody bool
-	// inject supplies the values of injected fields; nil leaves them zero.
-	inject *injectValues
+	// ShouldEmbedBody is applied as well, as in request_body_to_args.
+	EmbedBody bool
+	// Inject supplies the values of injected fields; nil leaves them zero.
+	Inject *InjectValues
 }
 
-// bindResult is what the binder produced.
-type bindResult struct {
+// BindResult is what the binder produced.
+type BindResult struct {
 	// In is the input struct (addressable). When Errs is not empty it holds the
 	// values that were valid and is not to be used.
 	In reflect.Value
 	// Errs are the validation errors, in FastAPI's order; the request is a 422.
 	Errs []schema.ErrorDetail
 	// Body is the parsed request body, for RequestValidationError.Body (FastAPI:
-	// body=None if body is Undefined else body); nil when there is none.
-	Body *requestBody
+	// Body=None if body is Undefined else body); nil when there is none.
+	Body *RequestBody
 }
 
-// bindInput reads the body the route needs and binds the input struct dep from
+// BindInput reads the body the route needs and binds the input struct dep from
 // the request (FastAPI: get_request_handler's body read followed by
 // solve_dependencies for the endpoint's own parameters).
 //
-// Contract. bindInput works on ONE dependant: the media of the body it reads and
+// Contract. BindInput works on ONE dependant: the media of the body it reads and
 // the embedding it applies come from dep alone (plus o.embedBody). A route whose
 // dependency tree has body parameters in several dependants must read the body
 // once with readBody, using the media and the embed decision computed over the
-// body parameters of the whole tree (P3), and then call bindInputWith for every
+// body parameters of the whole tree (P3), and then call BindInputWith for every
 // dependant. FastAPI reads the body before it solves any dependency, so a body
 // that fails to parse (400, or the json_invalid 422) is answered before an
 // error of a dependency (a 401 from a security scheme, say): P2-08 and P3-03 must
@@ -80,44 +80,44 @@ type bindResult struct {
 //
 // The error is not a list of 422 details; it is one of
 //
-//   - *bodyJSONError: the body is not JSON (loc ["body", pos]); a 422 with one
+//   - *BodyJSONError: the body is not JSON (loc ["body", pos]); a 422 with one
 //     error, raised before any parameter is looked at;
 //   - *HTTPException with status 400 ("There was an error parsing the body", or a
 //     form limit violation as Starlette words it);
 //   - *http.MaxBytesError: the body limit was exceeded (P5-02 makes it a 413);
 //   - an error wrapping ErrClientDisconnect: the client went away.
-func bindInput(req *Request, dep *dependant, o bindOptions) (bindResult, error) {
-	if err := dep.prepare(); err != nil {
-		return bindResult{}, err
+func BindInput(req Request, dep *Dependant, o BindOptions) (BindResult, error) {
+	if err := dep.Prepare(); err != nil {
+		return BindResult{}, err
 	}
-	body, err := readBody(req, dep.media, o.lenientContentType)
+	body, err := readBody(req, dep.media, o.LenientContentType)
 	if err != nil {
-		return bindResult{}, err
+		return BindResult{}, err
 	}
-	return bindInputWith(req, dep, body, o), nil
+	return BindInputWith(req, dep, body, o), nil
 }
 
-// bindInputWith binds dep from the request and an already read body. A route whose
+// BindInputWith binds dep from the request and an already read body. A route whose
 // dependencies each bind their own parameters reads the body once and calls it for
 // every dependant (FastAPI passes the same body to every solve_dependencies). The
 // dependant must have been prepared.
-func bindInputWith(req *Request, dep *dependant, body *requestBody, o bindOptions) bindResult {
-	in := reflect.New(dep.typ).Elem()
+func BindInputWith(req Request, dep *Dependant, body *RequestBody, o BindOptions) BindResult {
+	in := reflect.New(dep.Typ).Elem()
 	b := binder{req: req, root: in}
-	b.bindText(dep.path, mdPath)
-	b.bindText(dep.query, mdQuery)
-	b.bindText(dep.header, mdHeader)
-	b.bindText(dep.cookie, mdCookie)
+	b.bindText(dep.Path, mdPath)
+	b.bindText(dep.Query, mdQuery)
+	b.bindText(dep.Header, mdHeader)
+	b.bindText(dep.Cookie, mdCookie)
 	b.bindBody(dep, body, o)
-	if o.inject != nil {
-		dep.inject(in, o.inject)
+	if o.Inject != nil {
+		dep.inject(in, o.Inject)
 	}
-	return bindResult{In: in, Errs: b.errs, Body: body}
+	return BindResult{In: in, Errs: b.errs, Body: body}
 }
 
-// binder is the state of one bindInputWith call.
+// binder is the state of one BindInputWith call.
 type binder struct {
-	req  *Request
+	req  Request
 	root reflect.Value
 	errs []schema.ErrorDetail
 }
@@ -163,29 +163,29 @@ type paramBind struct {
 // defaults, hooks, the embed decision and the body media. The error is the list
 // of definition mistakes found (a pattern that does not compile, a default that
 // does not validate); checkParams reports it at Build.
-func (d *dependant) prepare() error {
+func (d *Dependant) Prepare() error {
 	d.prep.Do(func() { d.prepErr = d.doPrepare() })
 	return d.prepErr
 }
 
-func (d *dependant) doPrepare() error {
+func (d *Dependant) doPrepare() error {
 	var errs []error
-	for _, list := range [][]*param{d.path, d.query, d.header, d.cookie, d.body} {
+	for _, list := range [][]*Param{d.Path, d.Query, d.Header, d.Cookie, d.Body} {
 		for _, p := range list {
 			if err := prepareParam(p); err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", p.desc, err))
+				errs = append(errs, fmt.Errorf("%s: %w", p.Desc, err))
 			}
 		}
 	}
-	d.media = bodyMediaOf(d.body)
-	d.embed = shouldEmbedBody(d.body)
+	d.media = BodyMediaOf(d.Body)
+	d.embed = ShouldEmbedBody(d.Body)
 	return errors.Join(errs...)
 }
 
-func prepareParam(p *param) error {
-	b := &paramBind{loc: schema.Loc{locSource(p.source), p.alias}}
+func prepareParam(p *Param) error {
+	b := &paramBind{loc: schema.Loc{locSource(p.Source), p.Alias}}
 	p.bind = b
-	if p.model != nil {
+	if p.Model != nil {
 		return prepareModel(p, b)
 	}
 	if p.typ == nil { // *UploadFile
@@ -211,28 +211,28 @@ func prepareParam(p *param) error {
 	return nil
 }
 
-func prepareModel(p *param, b *paramBind) error {
-	b.loc = schema.Loc{locSource(p.source)}
+func prepareModel(p *Param, b *paramBind) error {
+	b.loc = schema.Loc{locSource(p.Source)}
 	dec, err := p.typ.Decoder()
 	if err != nil {
 		return err
 	}
 	b.dec = dec
 	var errs []error
-	for _, mp := range p.model.members {
+	for _, mp := range p.Model.members {
 		if err := prepareParam(mp); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", mp.desc, err))
+			errs = append(errs, fmt.Errorf("%s: %w", mp.Desc, err))
 		}
-		name := mp.alias
-		if p.source == schema.SourceHeader {
+		name := mp.Alias
+		if p.Source == schema.SourceHeader {
 			name = strings.ToLower(name)
 		}
 		b.names = append(b.names, name)
-		if p.source == schema.SourceHeader {
+		if p.Source == schema.SourceHeader {
 			// FastAPI also treats the field's own (underscore) name as taken when
 			// the header name was derived from it (convert_underscores), so that
 			// `save_data` is not an extra header of a model that has `save-data`.
-			if under := strings.ReplaceAll(name, "-", "_"); under != name && mp.alias == reflectx.KebabCase(reflectx.SnakeCase(mp.goName)) {
+			if under := strings.ReplaceAll(name, "-", "_"); under != name && mp.Alias == reflectx.KebabCase(reflectx.SnakeCase(mp.goName)) {
 				b.names = append(b.names, under)
 			}
 		}
@@ -281,7 +281,7 @@ func defaultSetter(t *schema.Type, dec *schema.Decoder, text string) (func(refle
 // absent handles a parameter that the request does not carry (FastAPI:
 // _validate_value_with_model_field with Undefined): required is "missing", else the
 // default, else the zero value stays.
-func (b *binder) absent(p *param, dst reflect.Value, loc schema.Loc) {
+func (b *binder) absent(p *Param, dst reflect.Value, loc schema.Loc) {
 	switch {
 	case p.required:
 		b.errs = append(b.errs, missingError(loc))
@@ -302,7 +302,7 @@ func withLoc(loc schema.Loc, errs []schema.ErrorDetail) []schema.ErrorDetail {
 }
 
 // setOne converts one text value into dst.
-func (b *binder) setOne(p *param, dst reflect.Value, s string) {
+func (b *binder) setOne(p *Param, dst reflect.Value, s string) {
 	if e := p.typ.SetFromString(dst, s); e != nil {
 		e.Loc = slices.Clone(p.bind.loc)
 		b.errs = append(b.errs, *e)
@@ -314,7 +314,7 @@ func (b *binder) setOne(p *param, dst reflect.Value, s string) {
 }
 
 // setMany converts the values of a repeated parameter into the list dst.
-func (b *binder) setMany(p *param, dst reflect.Value, ss []string) {
+func (b *binder) setMany(p *Param, dst reflect.Value, ss []string) {
 	errs := p.typ.SetFromStrings(dst, ss)
 	if p.bind.elemHook {
 		errs = b.withElemHooks(p, ss, errs)
@@ -336,7 +336,7 @@ func (b *binder) setMany(p *param, dst reflect.Value, ss []string) {
 // slice, an array, a pointer or an Opt). When the list as a whole failed (an error
 // without an element index, such as too_long) no element is looked at, as in
 // pydantic, which stops at the list.
-func (b *binder) withElemHooks(p *param, ss []string, errs []schema.ErrorDetail) []schema.ErrorDetail {
+func (b *binder) withElemHooks(p *Param, ss []string, errs []schema.ErrorDetail) []schema.ErrorDetail {
 	for _, e := range errs {
 		if len(e.Loc) == 0 {
 			return errs

@@ -17,6 +17,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -156,21 +157,7 @@ func runCheck(check func() error) (errs []error) {
 			errs = append(errs, fmt.Errorf("fastapi: build check panicked: %v\n%s", v, debug.Stack()))
 		}
 	}()
-	return flatten(nil, check())
-}
-
-func flatten(dst []error, err error) []error {
-	switch e := err.(type) {
-	case nil:
-		return dst
-	case interface{ Unwrap() []error }:
-		// errors.Join and BuildError: keep the parts individually.
-		for _, sub := range e.Unwrap() {
-			dst = flatten(dst, sub)
-		}
-		return dst
-	}
-	return append(dst, err)
+	return params.FlattenErrors(nil, check())
 }
 
 // joinBuildErrors aggregates definition errors into a *BuildError, flattening
@@ -180,7 +167,7 @@ func flatten(dst []error, err error) []error {
 func joinBuildErrors(errs []error) error {
 	var flat []error
 	for _, err := range errs {
-		flat = flatten(flat, err)
+		flat = params.FlattenErrors(flat, err)
 	}
 	if len(flat) == 0 {
 		return nil

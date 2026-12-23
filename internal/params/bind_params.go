@@ -1,9 +1,10 @@
-package core
+package params
 
 import (
 	"reflect"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 	"github.com/shibuiwilliam/fastapi-go/internal/urlx"
@@ -25,16 +26,21 @@ const (
 // request's key-value collections with Starlette's get and getlist.
 type multiDict struct {
 	kind mdKind
-	req  *Request
-	q    datastructures.QueryParams
-	h    datastructures.Headers
-	c    map[string]string
-	f    *datastructures.FormData
+	req  Request
+	// ci is the connection info of the request (the path parameters); nil for
+	// a request that no router matched. Set for mdPath only.
+	ci *conninfo.Info
+	q  datastructures.QueryParams
+	h  datastructures.Headers
+	c  map[string]string
+	f  *datastructures.FormData
 }
 
-func newMultiDict(req *Request, kind mdKind) multiDict {
+func newMultiDict(req Request, kind mdKind) multiDict {
 	md := multiDict{kind: kind, req: req}
 	switch kind {
+	case mdPath:
+		md.ci = conninfo.Of(req.HTTPRequest())
 	case mdQuery:
 		md.q = req.QueryParams()
 	case mdHeader:
@@ -65,10 +71,10 @@ func (md *multiDict) has(name string) bool {
 }
 
 func (md *multiDict) path(name string) (string, bool) {
-	if ci := md.req.info(); ci != nil {
-		return ci.PathParam(name)
+	if md.ci != nil {
+		return md.ci.PathParam(name)
 	}
-	if v := md.req.PathValue(name); v != "" {
+	if v := md.req.HTTPRequest().PathValue(name); v != "" {
 		return v, true
 	}
 	return "", false
@@ -93,8 +99,8 @@ type fileAt struct {
 // first for a header). A file where a text value was expected is returned as
 // file (scalar) or files (list, with the positions it had among the values; many
 // holds the text values only); the caller reports it.
-func (md *multiDict) lookup(p *param) (one string, many []string, file *datastructures.UploadFile, files []fileAt, present bool) {
-	name := p.alias
+func (md *multiDict) lookup(p *Param) (one string, many []string, file *datastructures.UploadFile, files []fileAt, present bool) {
+	name := p.Alias
 	if p.multi {
 		switch md.kind {
 		case mdQuery:
@@ -163,7 +169,7 @@ func (md *multiDict) single(name string) (string, bool) {
 
 // bindText binds the path, query, header or cookie parameters ps (FastAPI:
 // request_params_to_args).
-func (b *binder) bindText(ps []*param, kind mdKind) {
+func (b *binder) bindText(ps []*Param, kind mdKind) {
 	if len(ps) == 0 {
 		return
 	}
@@ -173,9 +179,9 @@ func (b *binder) bindText(ps []*param, kind mdKind) {
 
 // bindFrom binds ps from md. Errors are appended and the loop goes on, so that
 // every error of the request is reported.
-func (b *binder) bindFrom(ps []*param, md *multiDict) {
+func (b *binder) bindFrom(ps []*Param, md *multiDict) {
 	for _, p := range ps {
-		if p.model != nil {
+		if p.Model != nil {
 			b.bindModel(p, md)
 			continue
 		}
@@ -199,7 +205,7 @@ func (b *binder) bindFrom(ps []*param, md *multiDict) {
 // fileForTextError is the error of an uploaded file sent for a field that takes
 // text: the file is not a str, int, float or bool for pydantic, and the error type
 // is the one of the field's type (idx is the position in a list, nil for a scalar).
-func fileForTextError(p *param, f *datastructures.UploadFile, t *schema.Type, idx *int) schema.ErrorDetail {
+func fileForTextError(p *Param, f *datastructures.UploadFile, t *schema.Type, idx *int) schema.ErrorDetail {
 	typ := "string_type"
 	if t != nil {
 		n := stripNullable(t)
@@ -235,7 +241,7 @@ func fileForTextError(p *param, f *datastructures.UploadFile, t *schema.Type, id
 // among its values: each file is a type error at its position, and the text
 // values are converted as usual, their errors reported at their own positions
 // (pydantic validates every element independently).
-func (b *binder) setManyWithFiles(p *param, many []string, files []fileAt) {
+func (b *binder) setManyWithFiles(p *Param, many []string, files []fileAt) {
 	tmp := reflect.New(p.goType).Elem()
 	errs := p.typ.SetFromStrings(tmp, many)
 	total := len(many) + len(files)
@@ -291,12 +297,12 @@ func slicesIndexFile(files []fileAt, idx int) int {
 // defaults, extra="forbid", the Validate hook). Other parameters' names are
 // extras of the model: FastAPI computes the extras of each model from everything
 // the request has that the model does not name.
-func (b *binder) bindModel(p *param, md *multiDict) {
-	m, mb := p.model, p.bind
+func (b *binder) bindModel(p *Param, md *multiDict) {
+	m, mb := p.Model, p.bind
 	obj := jsonx.NewObject()
 	own := false
 	for _, mp := range m.members {
-		if md.has(mp.alias) {
+		if md.has(mp.Alias) {
 			own = true
 		}
 		one, many, _, _, ok := md.lookup(mp)
@@ -304,9 +310,9 @@ func (b *binder) bindModel(p *param, md *multiDict) {
 			continue
 		}
 		if mp.multi {
-			obj.Set(mp.alias, anyStrings(many))
+			obj.Set(mp.Alias, anyStrings(many))
 		} else {
-			obj.Set(mp.alias, one)
+			obj.Set(mp.Alias, one)
 		}
 	}
 	needExtras := m.extra == reflectx.ExtraForbid || (m.ptr && m.extra == reflectx.ExtraAllow)

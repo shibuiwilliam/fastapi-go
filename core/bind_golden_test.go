@@ -23,6 +23,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
 	"github.com/shibuiwilliam/fastapi-go/internal/multipart"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -551,11 +552,11 @@ func TestBindGolden(t *testing.T) {
 		t.Run(ep.ID, func(t *testing.T) {
 			t.Parallel()
 			typ := bgInputType(ep)
-			dep, err := dependantOf(typ)
+			dep, err := params.DependantOf(typ)
 			if err != nil {
 				t.Fatalf("dependantOf(%v): %v", typ, err)
 			}
-			if err := dep.prepare(); err != nil {
+			if err := dep.Prepare(); err != nil {
 				t.Fatalf("prepare: %v", err)
 			}
 			for _, r := range ep.Results {
@@ -563,19 +564,19 @@ func TestBindGolden(t *testing.T) {
 					continue
 				}
 				req := bgRequest(t, r.Sent)
-				opts := bindOptions{lenientContentType: !ep.Strict}
-				var res bindResult
+				opts := params.BindOptions{LenientContentType: !ep.Strict}
+				var res params.BindResult
 				var err error
 				if bgIsMultipart(r.Sent) {
-					res = bindInputWith(req, dep, &requestBody{kind: bodyFormData, form: bgMultipartForm(t, r.Sent)}, opts)
+					res = params.BindInputWith(req, dep, &params.RequestBody{Kind: params.BodyFormData, Form: bgMultipartForm(t, r.Sent)}, opts)
 				} else {
-					res, err = bindInput(req, dep, opts)
+					res, err = params.BindInput(req, dep, opts)
 				}
 				name := ep.ID + "/" + r.Name
 				var status int
 				var got any
 				var herr *exceptions.HTTPException
-				var jerr *bodyJSONError
+				var jerr *params.BodyJSONError
 				switch {
 				case errors.As(err, &jerr):
 					status, got = 422, bgDetail(t, jerr.Errors())

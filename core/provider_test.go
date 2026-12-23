@@ -281,8 +281,8 @@ func TestStructDependencyDetection(t *testing.T) {
 			if r.kind != resStruct {
 				return
 			}
-			if r.dep.hasResolve != tc.wantResolve || r.dep.hasCleanup != tc.wantCleanup {
-				t.Errorf("hasResolve=%v hasCleanup=%v, want %v %v", r.dep.hasResolve, r.dep.hasCleanup, tc.wantResolve, tc.wantCleanup)
+			if r.dep.HasResolve != tc.wantResolve || r.dep.HasCleanup != tc.wantCleanup {
+				t.Errorf("hasResolve=%v hasCleanup=%v, want %v %v", r.dep.HasResolve, r.dep.HasCleanup, tc.wantResolve, tc.wantCleanup)
 			}
 		})
 	}

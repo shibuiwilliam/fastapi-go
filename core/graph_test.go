@@ -11,6 +11,7 @@ import (
 	ttemplate "text/template"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
 
@@ -150,16 +151,16 @@ func TestGraphChain(t *testing.T) {
 		t.Fatalf("root edges = %d", len(g.root.edges))
 	}
 	e := g.root.edges[0]
-	if e.to.typ != pvTypeOf[*grA]() || e.ref == nil || e.ref.goName != "A" || e.to.kind != nodeFunc {
+	if e.to.typ != pvTypeOf[*grA]() || e.ref == nil || e.ref.GoName != "A" || e.to.kind != nodeFunc {
 		t.Fatalf("root edge = %+v (node %+v)", e, e.to)
 	}
 	if len(e.to.edges) != 1 || e.to.edges[0].to.typ != pvTypeOf[*grB]() {
 		t.Fatalf("A's edges = %+v", e.to.edges)
 	}
-	if e.to.dep == nil || e.to.dep.typ != pvTypeOf[grInB]() {
+	if e.to.dep == nil || e.to.dep.Typ != pvTypeOf[grInB]() {
 		t.Fatalf("A's dependant = %+v", e.to.dep)
 	}
-	if g.root.dep == nil || g.root.dep.typ != pvTypeOf[grInA]() {
+	if g.root.dep == nil || g.root.dep.Typ != pvTypeOf[grInA]() {
 		t.Fatalf("root dependant = %+v", g.root.dep)
 	}
 }
@@ -172,8 +173,8 @@ func TestGraphNoDependencies(t *testing.T) {
 	if g == nil || len(g.nodes) != 0 || len(g.root.edges) != 0 {
 		t.Fatalf("graph = %+v", g)
 	}
-	if len(g.params.query) != 1 {
-		t.Fatalf("query params = %d", len(g.params.query))
+	if len(g.params.Query) != 1 {
+		t.Fatalf("query params = %d", len(g.params.Query))
 	}
 }
 
@@ -212,7 +213,7 @@ func TestGraphSameTypeIsOneNode(t *testing.T) {
 		if len(g.nodes) != 1 || len(g.root.edges) != 2 || g.root.edges[0].to != g.root.edges[1].to {
 			t.Fatalf("nodes = %v, edges = %+v", grTypes(g), g.root.edges)
 		}
-		if g.root.edges[0].ref.goName != "A1" || g.root.edges[1].ref.goName != "A2" {
+		if g.root.edges[0].ref.GoName != "A1" || g.root.edges[1].ref.GoName != "A2" {
 			t.Fatalf("edges lost their fields: %+v", g.root.edges)
 		}
 	})
@@ -286,8 +287,8 @@ func TestGraphStructDependencies(t *testing.T) {
 		}
 		// The route's parameters: the handler's, then the struct dependency's.
 		var names []string
-		for _, p := range g.params.query {
-			names = append(names, p.alias)
+		for _, p := range g.params.Query {
+			names = append(names, p.Alias)
 		}
 		if !slices.Equal(names, []string{"q", "skip"}) {
 			t.Fatalf("flat query = %v", names)
@@ -1257,18 +1258,18 @@ func TestGraphBodyEmbedding(t *testing.T) {
 		name  string
 		route func(a *App)
 		embed bool
-		media bodyMedia
+		media params.BodyMedia
 	}{
-		{"none", func(a *App) { Get(a, "/x", grH[struct{}], Name("x")) }, false, bodyNone},
-		{"one body", func(a *App) { Get(a, "/x", grH[inX], Name("x")) }, false, bodyJSON},
-		{"embed option", func(a *App) { Get(a, "/x", grH[inXEmbed], Name("x")) }, true, bodyJSON},
-		{"body in the handler and in a dependency", func(a *App) { Get(a, "/x", grH[inXY], Name("x")) }, true, bodyJSON},
-		{"body only in a dependency", func(a *App) { Get(a, "/x", grH[inY], Name("x")) }, false, bodyJSON},
-		{"the same name in two dependencies", func(a *App) { Get(a, "/x", grH[inYY], Name("x")) }, false, bodyJSON},
-		{"form in a dependency, body in the handler", func(a *App) { Get(a, "/x", grH[inForm], Name("x")) }, true, bodyForm},
+		{"none", func(a *App) { Get(a, "/x", grH[struct{}], Name("x")) }, false, params.BodyNone},
+		{"one body", func(a *App) { Get(a, "/x", grH[inX], Name("x")) }, false, params.BodyJSON},
+		{"embed option", func(a *App) { Get(a, "/x", grH[inXEmbed], Name("x")) }, true, params.BodyJSON},
+		{"body in the handler and in a dependency", func(a *App) { Get(a, "/x", grH[inXY], Name("x")) }, true, params.BodyJSON},
+		{"body only in a dependency", func(a *App) { Get(a, "/x", grH[inY], Name("x")) }, false, params.BodyJSON},
+		{"the same name in two dependencies", func(a *App) { Get(a, "/x", grH[inYY], Name("x")) }, false, params.BodyJSON},
+		{"form in a dependency, body in the handler", func(a *App) { Get(a, "/x", grH[inForm], Name("x")) }, true, params.BodyForm},
 		{"body in Dependencies", func(a *App) {
 			Get(a, "/x", grH[inX], Name("x"), Dependencies(di.Dep[*grDepY]()))
-		}, true, bodyJSON},
+		}, true, params.BodyJSON},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1279,7 +1280,7 @@ func TestGraphBodyEmbedding(t *testing.T) {
 			if g.embedBody != tc.embed || g.media != tc.media {
 				t.Fatalf("embed = %v media = %v, want %v %v", g.embedBody, g.media, tc.embed, tc.media)
 			}
-			if o := g.bindOptions(); o.embedBody != tc.embed || o.lenientContentType {
+			if o := g.bindOptions(); o.EmbedBody != tc.embed || o.LenientContentType {
 				t.Fatalf("bindOptions = %+v", o)
 			}
 		})
@@ -1294,7 +1295,7 @@ func TestGraphLenientContentType(t *testing.T) {
 	Get(a, "/strict", grH[struct{}], Name("s"))
 	a.IncludeRouter(r)
 	gs := grGraphs(t, a)
-	if !gs["GET /lenient"].lenient || !gs["GET /lenient"].bindOptions().lenientContentType {
+	if !gs["GET /lenient"].lenient || !gs["GET /lenient"].bindOptions().LenientContentType {
 		t.Error("the router's StrictContentType(false) must make the route lenient")
 	}
 	if gs["GET /strict"].lenient {
@@ -1334,13 +1335,13 @@ func TestGraphWalkAndFlatParams(t *testing.T) {
 	grProv[*grB, pin](a)
 	Get(a, "/x/{id}", grH[in], Name("x"))
 	g := grGraphs(t, a)["GET /x/{id}"]
-	if len(g.params.path) != 1 {
-		t.Fatalf("path params = %d", len(g.params.path))
+	if len(g.params.Path) != 1 {
+		t.Fatalf("path params = %d", len(g.params.Path))
 	}
 	// Two providers share the input type but are two dependants of the route;
 	// both are listed (FastAPI lists the parameters of each dependant).
-	if len(g.params.query) != 2 || len(g.params.header) != 2 {
-		t.Fatalf("query = %d header = %d", len(g.params.query), len(g.params.header))
+	if len(g.params.Query) != 2 || len(g.params.Header) != 2 {
+		t.Fatalf("query = %d header = %d", len(g.params.Query), len(g.params.Header))
 	}
 	var seen []string
 	g.walk(func(n *depNode) { seen = append(seen, n.kind.String()) })

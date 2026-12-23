@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
 
@@ -328,7 +329,7 @@ func (a *App) checkSubApp(sub *App, where string) error {
 		return nil
 	}
 	var errs []error
-	for _, e := range flatten(nil, err) {
+	for _, e := range params.FlattenErrors(nil, err) {
 		errs = append(errs, fmt.Errorf("fastapi: %s: %w", where, e))
 	}
 	return errors.Join(errs...)

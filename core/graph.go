@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
 )
 
@@ -118,7 +119,7 @@ type depNode struct {
 	// dep is the analysis of the input struct: the provider's In, the struct
 	// dependency itself or the handler's In. Nil for a value, a security scheme and
 	// a provider whose In failed analysis (reported separately).
-	dep *dependant
+	dep *params.Dependant
 	// edges are the sub-dependencies in resolution order. For the root, the
 	// Dependencies(...) entries come first (outermost level first), then the fields
 	// of the input struct in declaration order.
@@ -164,7 +165,7 @@ type depEdge struct {
 	to *depNode
 	// ref is the field the value goes to; nil for a Dependencies entry, whose value
 	// is discarded (FastAPI: a parameterless dependency).
-	ref *depRef
+	ref *params.DepRef
 	// desc names the use in messages: `GetItemIn.DB (depends "")` or
 	// `Dependencies(Dep[*sql.DB])`.
 	desc string
@@ -189,7 +190,7 @@ type depEdge struct {
 // parameters of the dependant and reports their validation errors, once for every
 // use, before it takes the cached value (solve_dependencies, utils.py). So the
 // solver must walk the edges, depth first, once per use, and bind node.dep with
-// bindInputWith at every use; it must not run the nodes of g.nodes once each,
+// params.BindInputWith at every use; it must not run the nodes of g.nodes once each,
 // which would report a parameter error of a shared dependency only once and in a
 // different place of the 422 list.
 //
@@ -218,13 +219,13 @@ type depGraph struct {
 	// (FastAPI: get_flat_dependant), param models replaced by their members; the
 	// body list is the body, form and file parameters as the dependants declare them.
 	// A dependency that appears twice with the same key counts once.
-	params flatParams
+	params params.FlatParams
 	// embedBody is the route's embed_body_fields (FastAPI: _should_embed_body_fields
-	// over the body parameters of every dependant); pass it as bindOptions.embedBody.
+	// over the body parameters of every dependant); pass it as params.BindOptions.EmbedBody.
 	embedBody bool
 	// media is the body the route reads (FastAPI: _get_body_field over every
 	// dependant): the body is read once for the whole route.
-	media bodyMedia
+	media params.BodyMedia
 	// lenient is strict_content_type=False for the route.
 	lenient bool
 	// parallel is the effective ParallelDependencies option of the route.
@@ -233,8 +234,8 @@ type depGraph struct {
 
 // bindOptions returns the route-level options of the request binder; the injected
 // values are the caller's.
-func (g *depGraph) bindOptions() bindOptions {
-	return bindOptions{lenientContentType: g.lenient, embedBody: g.embedBody}
+func (g *depGraph) bindOptions() params.BindOptions {
+	return params.BindOptions{LenientContentType: g.lenient, EmbedBody: g.embedBody}
 }
 
 // walk visits the root and then every node once, depth first, in the order of the
@@ -369,7 +370,7 @@ func (a *App) compileGraph(rr *resolvedRoute) (*depGraph, []depProblem) {
 		desc: "the handler of " + c.label,
 	}
 	if rr.dep != nil {
-		root.typ = rr.dep.typ
+		root.typ = rr.dep.Typ
 	}
 	// Dependencies(...) of every level, outermost first, before the parameters
 	// (FastAPI: get_parameterless_sub_dependant inserted at index 0).
@@ -380,8 +381,8 @@ func (a *App) compileGraph(rr *resolvedRoute) (*depGraph, []depProblem) {
 		}
 	}
 	if rr.dep != nil {
-		for _, ref := range rr.dep.deps {
-			c.entry = ref.desc
+		for _, ref := range rr.dep.Deps {
+			c.entry = ref.Desc
 			c.addEdge(root, refSpec(ref, rr.dep), "")
 		}
 	}
@@ -405,7 +406,7 @@ func (a *App) compileGraph(rr *resolvedRoute) (*depGraph, []depProblem) {
 // flatten computes the parameters of the whole route (get_flat_dependant,
 // _get_flat_body_params and the embed decision).
 func (g *depGraph) flatten() {
-	var body []*param
+	var body []*params.Param
 	seenNode := make(map[*depNode]bool, len(g.nodes)+1)
 	seenKey := make(map[nodeKey]bool, len(g.nodes)+1)
 	var rec func(n *depNode)
@@ -415,18 +416,18 @@ func (g *depGraph) flatten() {
 		}
 		seenNode[n] = true
 		if n.dep != nil {
-			body = append(body, n.dep.body...)
+			body = append(body, n.dep.Body...)
 			// FastAPI's get_flat_params skips a dependant whose cache key it has
 			// already taken the parameters of, and what it depends on.
 			if n.kind == nodeRoot || !seenKey[n.key] {
 				if n.kind != nodeRoot {
 					seenKey[n.key] = true
 				}
-				f := n.dep.flat()
-				g.params.path = append(g.params.path, f.path...)
-				g.params.query = append(g.params.query, f.query...)
-				g.params.header = append(g.params.header, f.header...)
-				g.params.cookie = append(g.params.cookie, f.cookie...)
+				f := n.dep.Flat()
+				g.params.Path = append(g.params.Path, f.Path...)
+				g.params.Query = append(g.params.Query, f.Query...)
+				g.params.Header = append(g.params.Header, f.Header...)
+				g.params.Cookie = append(g.params.Cookie, f.Cookie...)
 			}
 		}
 		for _, e := range n.edges {
@@ -434,15 +435,15 @@ func (g *depGraph) flatten() {
 		}
 	}
 	rec(g.root)
-	g.params.body = body
-	g.media = bodyMediaOf(body)
-	g.embedBody = shouldEmbedBody(body)
+	g.params.Body = body
+	g.media = params.BodyMediaOf(body)
+	g.embedBody = params.ShouldEmbedBody(body)
 }
 
 // edgeSpec is a use of a dependency, before it is resolved.
 type edgeSpec struct {
 	typ            reflect.Type
-	ref            *depRef
+	ref            *params.DepRef
 	desc           string
 	noCache        bool
 	scope          di.Scope
@@ -451,11 +452,11 @@ type edgeSpec struct {
 	limit          fieldKey
 }
 
-func refSpec(ref *depRef, owner *dependant) edgeSpec {
+func refSpec(ref *params.DepRef, owner *params.Dependant) edgeSpec {
 	return edgeSpec{
-		typ: ref.typ, ref: ref, desc: ref.desc, noCache: ref.opts.NoCache,
-		scope: di.Scope(ref.opts.Scope.String()), scopes: ref.scopes,
-		maxConcurrency: ref.opts.MaxConcurrency, limit: fieldKey{owner.typ, ref.goName},
+		typ: ref.Typ, ref: ref, desc: ref.Desc, noCache: ref.Opts.NoCache,
+		scope: di.Scope(ref.Opts.Scope.String()), scopes: ref.Scopes,
+		maxConcurrency: ref.Opts.MaxConcurrency, limit: fieldKey{owner.Typ, ref.GoName},
 	}
 }
 
@@ -536,7 +537,7 @@ func (c *graphCompiler) typeUses(t reflect.Type) bool {
 
 func (c *graphCompiler) computeUses(t reflect.Type) bool {
 	res := c.resolve(t)
-	var dep *dependant
+	var dep *params.Dependant
 	switch res.kind {
 	case resOverride, resProvider:
 		if res.prov.kind == provSecurity {
@@ -549,13 +550,13 @@ func (c *graphCompiler) computeUses(t reflect.Type) bool {
 	if dep == nil {
 		return false
 	}
-	for _, in := range dep.injects {
-		if in.kind == reflectx.InjectSecurityScopes {
+	for _, in := range dep.Injects {
+		if in.Kind == reflectx.InjectSecurityScopes {
 			return true
 		}
 	}
-	for _, ref := range dep.deps {
-		if len(ref.scopes) > 0 || c.typeUses(ref.typ) {
+	for _, ref := range dep.Deps {
+		if len(ref.Scopes) > 0 || c.typeUses(ref.Typ) {
 			return true
 		}
 	}
@@ -669,7 +670,7 @@ func (c *graphCompiler) edge(parent *depNode, s edgeSpec, via string) *depEdge {
 	if scope == "" && p != nil {
 		scope = c.providerScope(p, t)
 	}
-	cleanup := (p != nil && p.cleanup) || (p == nil && dep != nil && dep.hasCleanup)
+	cleanup := (p != nil && p.cleanup) || (p == nil && dep != nil && dep.HasCleanup)
 	computed := scope
 	if computed == "" && cleanup {
 		computed = di.ScopeRequest
@@ -742,11 +743,11 @@ func (c *graphCompiler) edge(parent *depNode, s edgeSpec, via string) *depEdge {
 // expand compiles the sub-dependencies of n, whose input struct is n.dep.
 func (c *graphCompiler) expand(n *depNode, via string) {
 	d := n.dep
-	if err := d.prepare(); err != nil {
-		for _, sub := range flatten(nil, err) {
+	if err := d.Prepare(); err != nil {
+		for _, sub := range params.FlattenErrors(nil, err) {
 			c.problem(depProblem{
 				kind: probInput,
-				msg:  fmt.Sprintf("the input type %s of %s is not valid: %v", typeLabel(d.typ), n.desc, sub),
+				msg:  fmt.Sprintf("the input type %s of %s is not valid: %v", params.TypeLabel(d.Typ), n.desc, sub),
 				req:  requirer{route: c.label, field: c.entry},
 			})
 		}
@@ -758,7 +759,7 @@ func (c *graphCompiler) expand(n *depNode, via string) {
 		via = n.desc
 	}
 	c.stack = append(c.stack, n.typ)
-	for _, ref := range d.deps {
+	for _, ref := range d.Deps {
 		c.addEdge(n, refSpec(ref, d), via)
 	}
 	c.stack = c.stack[:len(c.stack)-1]
@@ -770,12 +771,12 @@ func (c *graphCompiler) expand(n *depNode, via string) {
 func (c *graphCompiler) lifespanParams(n *depNode) {
 	d := n.dep
 	req := requirer{route: c.label, field: c.entry}
-	for _, list := range [][]*param{d.path, d.query, d.header, d.cookie, d.body} {
+	for _, list := range [][]*params.Param{d.Path, d.Query, d.Header, d.Cookie, d.Body} {
 		for _, p := range list {
-			c.problem(depProblem{kind: probScope, req: req, msg: lifespanRequires(n, p.desc)})
+			c.problem(depProblem{kind: probScope, req: req, msg: lifespanRequires(n, p.Desc)})
 		}
 	}
-	for _, in := range d.injects {
+	for _, in := range d.Injects {
 		c.problem(depProblem{kind: probScope, req: req, msg: lifespanRequires(n, injectDesc(d, in))})
 	}
 }

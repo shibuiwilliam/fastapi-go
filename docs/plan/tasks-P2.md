@@ -132,7 +132,7 @@
 - [x] **P2-22** ルートの整理 S3: `internal/conninfo` を切り出す — deps: P2-21 — agent: `impl`（2026-12-23 完了。internal/conninfo。Info.App/Route は any。公開名 213 不変。テスト 1814→1824）
   - 内容: `request_conn.go` を移す。`Info.App` / `Info.Route` を `any` にする。**排他**。
   - DoD: P2-20 と同じ。
-- [ ] **P2-23** ルートの整理 S4: `internal/params` を切り出す — deps: P2-22 — agent: `impl`
+- [x] **P2-23** ルートの整理 S4: `internal/params` を切り出す — deps: P2-22 — agent: `impl`（2026-12-23 完了。internal/params。束縛の golden/fuzz/bench は実 Request が要るので core に残した（layout §5.3）。公開化 約 68 個。テスト 1824→1825）
   - 内容: `params*.go`・`bind*.go` を移す。`params.Request` interface、注入値の `any` 化、`FlattenErrors` を入れる。P5-01（form と file）より前。**排他**。
   - DoD: P2-20 と同じ。
 - [ ] **P2-24** ルートの整理 S5: `internal/depgraph` を切り出す — deps: P2-23 — agent: `impl`

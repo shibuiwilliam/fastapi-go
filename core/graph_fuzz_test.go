@@ -10,6 +10,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
+	"github.com/shibuiwilliam/fastapi-go/internal/params"
 )
 
 // Random dependency graphs: whatever the shape (cycles, missing providers, mixed
@@ -99,7 +100,7 @@ func fzBuild(seed uint64, tags bool) (*App, *fzModel) {
 			})
 		}
 		in := reflect.StructOf(fields)
-		d, err := dependantOf(in)
+		d, err := params.DependantOf(in)
 		if err != nil {
 			panic(err)
 		}

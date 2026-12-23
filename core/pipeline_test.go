@@ -838,10 +838,10 @@ func TestPipelineBindOptionsComeFromTheGraph(t *testing.T) {
 	if p == nil {
 		t.Fatal("no plan")
 	}
-	if !p.bind.embedBody || p.rr.graph != nil {
-		t.Fatalf("embedBody = %v (rr.graph must be nil on the served route: %v)", p.bind.embedBody, p.rr.graph)
+	if !p.bind.EmbedBody || p.rr.graph != nil {
+		t.Fatalf("embedBody = %v (rr.graph must be nil on the served route: %v)", p.bind.EmbedBody, p.rr.graph)
 	}
-	if pg := p.graphFor(); pg.g == nil || !pg.g.bindOptions().embedBody {
+	if pg := p.graphFor(); pg.g == nil || !pg.g.bindOptions().EmbedBody {
 		t.Fatalf("graph = %+v", pg)
 	}
 	// The graph is cached for a generation of the overrides and compiled again when

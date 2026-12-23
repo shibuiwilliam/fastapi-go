@@ -1,4 +1,4 @@
-package core
+package params
 
 import (
 	"errors"
@@ -25,8 +25,8 @@ import (
 //   - the OpenAPI generator (P4-02) reads the same lists, with the metadata;
 //   - the DI resolver (P3) reads deps, injects and the hooks.
 //
-// Nothing here is exported: Dependant is an internal contract between those
-// stages. Sub-dependencies are only recorded (depRef); resolving them is P3.
+// Dependant is an internal contract between those
+// stages. Sub-dependencies are only recorded (DepRef); resolving them is P3.
 
 // pickRule says which of several values of one name a scalar parameter uses.
 type pickRule uint8
@@ -110,19 +110,19 @@ func (s slot) of(root reflect.Value) reflect.Value {
 	return v
 }
 
-// param is one parameter: a path, query, header, cookie, body, form or file
+// Param is one parameter: a path, query, header, cookie, body, form or file
 // field of an input struct (FastAPI: a ModelField with a Param or Body
 // FieldInfo), or a member of a param model.
-type param struct {
+type Param struct {
 	// goName is the Go field name.
 	goName string
 	slot
-	// source is the tag key: SourcePath, SourceQuery, SourceHeader,
+	// Source is the tag key: SourcePath, SourceQuery, SourceHeader,
 	// SourceCookie, SourceBody, SourceForm or SourceFile.
-	source schema.Source
-	// alias is the external name: the name in the tag or the derived one
+	Source schema.Source
+	// Alias is the external name: the name in the tag or the derived one
 	// (snake_case; kebab-case for a header). Empty for a param model.
-	alias string
+	Alias string
 	// typ is the compiled type node with the field's constraint tags applied.
 	// For a param model it is the model's struct node. Nil for a file parameter
 	// of UploadFile type.
@@ -143,22 +143,22 @@ type param struct {
 	embed bool
 	// file is the kind of a file parameter.
 	file fileKind
-	// model is set for a param model (a struct under query:"", header:"",
+	// Model is set for a param model (a struct under query:"", header:"",
 	// cookie:"" or form:"").
-	model *paramModel
-	// desc names the field in messages: `GetItemIn.ItemID (path "item_id")`.
-	desc string
+	Model *paramModel
+	// Desc names the field in messages: `GetItemIn.ItemID (path "item_id")`.
+	Desc string
 	// bind is what the request binder compiled for the parameter (bind.go); nil
-	// until dependant.prepare has run.
+	// until Dependant.Prepare has run.
 	bind *paramBind
 }
 
 // hasDefault reports whether a default tag is present.
-func (p *param) hasDefault() bool { return p.meta.Default != nil }
+func (p *Param) hasDefault() bool { return p.meta.Default != nil }
 
 // inSchema reports whether the parameter is documented (FastAPI:
 // include_in_schema).
-func (p *param) inSchema() bool { return !p.meta.Hidden }
+func (p *Param) inSchema() bool { return !p.meta.Hidden }
 
 // paramModel is a struct used as a group of query, header, cookie or form
 // parameters (FastAPI: a BaseModel annotated as Query(), Header(), ...). Its
@@ -175,84 +175,97 @@ type paramModel struct {
 	extra reflectx.ExtraMode
 	// members are the model's fields as parameters, in declaration order. The
 	// slot of a member addresses the field inside the model struct.
-	members []*param
+	members []*Param
 }
 
-// injection is a field that receives a framework value by its type.
-type injection struct {
-	goName string
+// Injection is a field that receives a framework value by its type.
+type Injection struct {
+	GoName string
 	slot
-	kind reflectx.InjectKind
+	Kind reflectx.InjectKind
 	typ  reflect.Type
 }
 
-// depRef is a `depends` or `security` field: a sub-dependency. P3 resolves it;
+// DepRef is a `depends` or `security` field: a sub-dependency. P3 resolves it;
 // P2-05 only records what the tag says.
-type depRef struct {
-	goName string
+type DepRef struct {
+	GoName string
 	slot
-	// typ is the Go type of the field, the key of the dependency.
-	typ reflect.Type
+	// Typ is the Go type of the field, the key of the dependency.
+	Typ reflect.Type
 	// security is true for a security tag.
 	security bool
-	// scopes are the OAuth2 scopes of a security tag.
-	scopes []string
-	// opts are the options of the tag (nocache, scope=, max_concurrency=).
-	opts reflectx.DepOptions
-	desc string
+	// Scopes are the OAuth2 scopes of a security tag.
+	Scopes []string
+	// Opts are the options of the tag (nocache, scope=, max_concurrency=).
+	Opts reflectx.DepOptions
+	Desc string
 }
 
-// dependant is the analysis of one input struct type (FastAPI: Dependant). It is
+// Dependant is the analysis of one input struct type (FastAPI: Dependant). It is
 // immutable and shared by every route that uses the type.
-type dependant struct {
-	// typ is the analysed struct type.
-	typ reflect.Type
-	// path, query, header, cookie and body hold the parameters in declaration
-	// order. body holds the body, form and file parameters together, as FastAPI's
+type Dependant struct {
+	// Typ is the analysed struct type.
+	Typ reflect.Type
+	// Path, Query, Header, Cookie and Body hold the parameters in declaration
+	// order. Body holds the body, form and file parameters together, as FastAPI's
 	// body_params does; use the source to tell them apart. A param model is one
-	// entry (see flat).
-	path, query, header, cookie, body []*param
-	// injects are the fields that receive the Request, Response and so on.
-	injects []injection
-	// deps are the sub-dependencies, in declaration order.
-	deps []*depRef
-	// hasResolve and hasCleanup: the struct (as a pointer) implements ResolveHook
+	// entry (see Flat).
+	Path, Query, Header, Cookie, Body []*Param
+	// Injects are the fields that receive the Request, Response and so on.
+	Injects []Injection
+	// Deps are the sub-dependencies, in declaration order.
+	Deps []*DepRef
+	// HasResolve and HasCleanup: the struct (as a pointer) implements ResolveHook
 	// and CleanupHook.
-	hasResolve, hasCleanup bool
+	HasResolve, HasCleanup bool
 
 	// The request binder's compiled form (bind.go), built once by prepare.
 	prep    sync.Once
 	prepErr error
-	// embed is shouldEmbedBody(body); media is bodyMediaOf(body).
+	// embed is ShouldEmbedBody(body); media is BodyMediaOf(body).
 	embed bool
-	media bodyMedia
+	media BodyMedia
 }
 
-// flatParams is the dependant's path, query, header and cookie parameters with
+// FlatParams is the dependant's path, query, header and cookie parameters with
 // every param model replaced by its members (FastAPI: get_flat_params /
 // _get_flat_fields_from_params). The body list is unchanged: a form model stays
-// whole, because shouldEmbedBody and the form extraction work on the model. Once
+// whole, because ShouldEmbedBody and the form extraction work on the model. Once
 // sub-dependencies are analysed (P3), flat also gathers theirs.
-type flatParams struct {
-	path, query, header, cookie, body []*param
+type FlatParams struct {
+	Path, Query, Header, Cookie, Body []*Param
 }
 
-// flat returns the flattened parameters.
-func (d *dependant) flat() flatParams {
-	return flatParams{
-		path:   flattenModels(d.path),
-		query:  flattenModels(d.query),
-		header: flattenModels(d.header),
-		cookie: flattenModels(d.cookie),
-		body:   d.body, // form models stay whole: shouldEmbedBody looks at them
+// Flat returns the flattened parameters.
+func (d *Dependant) Flat() FlatParams {
+	return FlatParams{
+		Path:   flattenModels(d.Path),
+		Query:  flattenModels(d.Query),
+		Header: flattenModels(d.Header),
+		Cookie: flattenModels(d.Cookie),
+		Body:   d.Body, // form models stay whole: ShouldEmbedBody looks at them
 	}
 }
 
-func flattenModels(ps []*param) []*param {
-	out := make([]*param, 0, len(ps))
+// NonPathParams returns the top-level query, form, file and body parameters that
+// have a name of their own (a param model has none).
+func (d *Dependant) NonPathParams() (out []*Param) {
+	for _, list := range [][]*Param{d.Query, d.Body} {
+		for _, p := range list {
+			if p.Model == nil {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+func flattenModels(ps []*Param) []*Param {
+	out := make([]*Param, 0, len(ps))
 	for _, p := range ps {
-		if p.model != nil {
-			out = append(out, p.model.members...)
+		if p.Model != nil {
+			out = append(out, p.Model.members...)
 			continue
 		}
 		out = append(out, p)
@@ -262,19 +275,19 @@ func flattenModels(ps []*param) []*param {
 
 // dependantResult is a cached analysis, a success or the error.
 type dependantResult struct {
-	dep *dependant
+	dep *Dependant
 	err error
 }
 
-// dependantCache caches dependantOf by struct type. Like reflectx's plan cache it
+// dependantCache caches DependantOf by struct type. Like reflectx's plan cache it
 // is a pure function of the type, so sharing it between Apps cannot make tests
 // interfere.
 var dependantCache sync.Map // reflect.Type -> *dependantResult
 
-// dependantOf returns the dependant of the input struct type t. Every definition
+// DependantOf returns the dependant of the input struct type t. Every definition
 // error found is returned together (an errors.Join of one error per problem),
 // each naming its field. The result, including an error, is cached.
-func dependantOf(t reflect.Type) (*dependant, error) {
+func DependantOf(t reflect.Type) (*Dependant, error) {
 	if r, ok := dependantCache.Load(t); ok {
 		res := r.(*dependantResult)
 		return res.dep, res.err
@@ -294,13 +307,13 @@ var (
 type analyzer struct {
 	t     reflect.Type
 	label string
-	d     *dependant
+	d     *Dependant
 	errs  []error
 }
 
-// typeLabel is the short name of a type in messages: "GetItemIn" (no package),
+// TypeLabel is the short name of a type in messages: "GetItemIn" (no package),
 // or "struct" for an anonymous struct.
-func typeLabel(t reflect.Type) string {
+func TypeLabel(t reflect.Type) string {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -326,8 +339,8 @@ func (a *analyzer) failf(desc, format string, args ...any) {
 }
 
 // analyzeInput analyses the struct type t (FastAPI: get_dependant).
-func analyzeInput(t reflect.Type) (*dependant, error) {
-	a := &analyzer{t: t, label: typeLabel(t), d: &dependant{typ: t}}
+func analyzeInput(t reflect.Type) (*Dependant, error) {
+	a := &analyzer{t: t, label: TypeLabel(t), d: &Dependant{Typ: t}}
 	if t.Kind() != reflect.Struct {
 		return nil, fmt.Errorf("input type %s must be a struct (use struct{} for a handler without input)", reflectx.TypeString(t))
 	}
@@ -336,22 +349,22 @@ func analyzeInput(t reflect.Type) (*dependant, error) {
 		return nil, a.fromReflectx(err)
 	}
 	pt := reflect.PointerTo(t)
-	a.d.hasResolve = pt.Implements(resolveHookType)
-	a.d.hasCleanup = pt.Implements(cleanupHookType)
+	a.d.HasResolve = pt.Implements(resolveHookType)
+	a.d.HasCleanup = pt.Implements(cleanupHookType)
 
 	for i := range plan.Fields {
 		f := &plan.Fields[i]
 		switch {
 		case f.Inject != reflectx.InjectNone:
-			a.d.injects = append(a.d.injects, injection{
-				goName: f.GoName, slot: slot{f.Index}, kind: f.Inject, typ: f.Type,
+			a.d.Injects = append(a.d.Injects, Injection{
+				GoName: f.GoName, slot: slot{f.Index}, Kind: f.Inject, typ: f.Type,
 			})
 		case f.Source() == reflectx.SourceDepends || f.Source() == reflectx.SourceSecurity:
-			a.d.deps = append(a.d.deps, &depRef{
-				goName: f.GoName, slot: slot{f.Index}, typ: f.Type,
+			a.d.Deps = append(a.d.Deps, &DepRef{
+				GoName: f.GoName, slot: slot{f.Index}, Typ: f.Type,
 				security: f.Source() == reflectx.SourceSecurity,
-				scopes:   f.Tags.Source.Scopes, opts: f.Tags.Source.Dep,
-				desc: fieldDesc(a.label, f.GoName, f.Source(), ""),
+				Scopes:   f.Tags.Source.Scopes, Opts: f.Tags.Source.Dep,
+				Desc: fieldDesc(a.label, f.GoName, f.Source(), ""),
 			})
 		default:
 			a.param(f)
@@ -369,7 +382,7 @@ func analyzeInput(t reflect.Type) (*dependant, error) {
 // package's messages: `GetItemIn.ItemID (path "item_id"): ...`.
 func (a *analyzer) fromReflectx(err error) error {
 	var out []error
-	for _, e := range flatten(nil, err) {
+	for _, e := range FlattenErrors(nil, err) {
 		var fe *reflectx.FieldError
 		if !errors.As(e, &fe) {
 			out = append(out, e)
@@ -403,10 +416,10 @@ func (a *analyzer) describeByName(goName string) string {
 func (a *analyzer) param(f *reflectx.Field) {
 	src := f.Source()
 	desc := fieldDesc(a.label, f.GoName, src, f.Alias)
-	p := &param{
-		goName: f.GoName, slot: slot{f.Index}, source: src, alias: f.Alias,
+	p := &Param{
+		goName: f.GoName, slot: slot{f.Index}, Source: src, Alias: f.Alias,
 		goType: f.Type, required: f.Required, meta: f.Tags.Meta,
-		embed: f.Tags.Source.Embed, desc: desc,
+		embed: f.Tags.Source.Embed, Desc: desc,
 	}
 	sf := a.t.FieldByIndex(f.Index)
 
@@ -414,7 +427,7 @@ func (a *analyzer) param(f *reflectx.Field) {
 		if !a.fileParam(p, f, sf) {
 			return
 		}
-		a.d.body = append(a.d.body, p)
+		a.d.Body = append(a.d.Body, p)
 		return
 	}
 
@@ -465,15 +478,15 @@ func (a *analyzer) param(f *reflectx.Field) {
 
 	switch src {
 	case reflectx.SourcePath:
-		a.d.path = append(a.d.path, p)
+		a.d.Path = append(a.d.Path, p)
 	case reflectx.SourceQuery:
-		a.d.query = append(a.d.query, p)
+		a.d.Query = append(a.d.Query, p)
 	case reflectx.SourceHeader:
-		a.d.header = append(a.d.header, p)
+		a.d.Header = append(a.d.Header, p)
 	case reflectx.SourceCookie:
-		a.d.cookie = append(a.d.cookie, p)
+		a.d.Cookie = append(a.d.Cookie, p)
 	default: // body, form
-		a.d.body = append(a.d.body, p)
+		a.d.Body = append(a.d.Body, p)
 	}
 }
 
@@ -495,13 +508,13 @@ func valueRule(src schema.Source, typ *schema.Type) (multi bool, pick pickRule) 
 // checkStringSource applies the checks of a value that arrives as text (path,
 // query, header, cookie, form): the enum tag (a pydantic Literal) of a non-string
 // type can never match (decision D-047), and a default must convert.
-func (a *analyzer) checkStringSource(desc string, p *param) {
+func (a *analyzer) checkStringSource(desc string, p *Param) {
 	if p.typ == nil {
 		return
 	}
 	if p.typ.LiteralNeverMatchesString() {
 		a.failf(desc, "the enum tag on %s never matches: a %s value is text, and pydantic's Literal[1] rejects \"1\" (literal_error); use a string type or a named type implementing schema.Enum",
-			reflectx.TypeString(p.goType), p.source)
+			reflectx.TypeString(p.goType), p.Source)
 		return
 	}
 	a.checkDefault(desc, p)
@@ -510,7 +523,7 @@ func (a *analyzer) checkStringSource(desc string, p *param) {
 // checkDefault verifies, at Build time, that the default tag of a text source
 // converts to the field's type. A composite default is JSON. (A default of a
 // body field is checked by the body decoder.)
-func (a *analyzer) checkDefault(desc string, p *param) {
+func (a *analyzer) checkDefault(desc string, p *Param) {
 	def := p.meta.Default
 	if def == nil || p.typ == nil {
 		return
@@ -532,7 +545,7 @@ func (a *analyzer) checkDefault(desc string, p *param) {
 
 // checkListDefault decodes the JSON default of a list parameter with the type's
 // decoder, so that a wrong element (`[]int` with default `["x"]`) is a Build error.
-func (a *analyzer) checkListDefault(desc string, p *param, def string) {
+func (a *analyzer) checkListDefault(desc string, p *Param, def string) {
 	dec, err := p.typ.Decoder()
 	if err != nil {
 		a.failf(desc, "cannot check default %q: %v", def, err)
