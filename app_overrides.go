@@ -18,6 +18,9 @@ type overrideStore struct {
 	// gen counts the changes. The request path caches what it derives from the
 	// overrides (the plan of a route) per generation, so a change made after
 	// Build takes effect for the next request without invalidating the build.
+	// It is used by the solver (P3-03), which must read generation() before it
+	// reads the overrides with get(): a change in between then leaves the cache
+	// entry stamped with an older generation, so it is rebuilt, never trusted.
 	gen atomic.Uint64
 }
 

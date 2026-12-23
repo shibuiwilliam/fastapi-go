@@ -948,3 +948,194 @@ func TestLookupDoesNotAllocate(t *testing.T) {
 		t.Errorf("resolveType (provider) allocates %v times per run", n)
 	}
 }
+
+// ---- the error report ---------------------------------------------------------
+
+func TestMissingProviderRequirersAreCapped(t *testing.T) {
+	t.Parallel()
+	a := New()
+	for i := range 7 {
+		Get(a, fmt.Sprintf("/r%d", i), pvDBHandler)
+	}
+	errs := pvBuildErrors(t, a)
+	if len(errs) != 1 {
+		t.Fatalf("errors = %q, want one", errs)
+	}
+	e := errs[0]
+	if got := strings.Count(e, "GET /r"); got != maxRequirersShown {
+		t.Errorf("%d requirers shown, want %d: %s", got, maxRequirersShown, e)
+	}
+	if !strings.Contains(e, "... and 2 more") {
+		t.Errorf("no \"... and 2 more\" line: %s", e)
+	}
+	// Under the cap there is no such line.
+	b := New()
+	for i := range maxRequirersShown {
+		Get(b, fmt.Sprintf("/r%d", i), pvDBHandler)
+	}
+	if e := pvBuildErrors(t, b); len(e) != 1 || strings.Contains(e[0], "more") {
+		t.Errorf("errors = %q", e)
+	}
+}
+
+type (
+	pvStore interface{ Get() string }
+	pvPG    struct{}
+	pvTok2  string
+
+	pvDBValIn struct {
+		D pvDB `depends:""`
+	}
+	pvDBPtrIn struct {
+		D *pvDB `depends:""`
+	}
+	pvStoreIn struct {
+		S pvStore `depends:""`
+	}
+	pvPGIn struct {
+		S *pvPG `depends:""`
+	}
+	pvTok2In struct {
+		T pvTok2 `depends:""`
+	}
+	pvConfValIn struct {
+		C pvConf `depends:""`
+	}
+)
+
+func (*pvPG) Get() string { return "pg" }
+
+func pvDBValH(context.Context, pvDBValIn) (pvOut, error)     { return pvOut{}, nil }
+func pvDBPtrH(context.Context, pvDBPtrIn) (pvOut, error)     { return pvOut{}, nil }
+func pvStoreH(context.Context, pvStoreIn) (pvOut, error)     { return pvOut{}, nil }
+func pvPGH(context.Context, pvPGIn) (pvOut, error)           { return pvOut{}, nil }
+func pvTok2H(context.Context, pvTok2In) (pvOut, error)       { return pvOut{}, nil }
+func pvConfValH(context.Context, pvConfValIn) (pvOut, error) { return pvOut{}, nil }
+
+func TestMissingProviderHintsAtNearTypes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		register func(a *App)
+		route    func(a *App)
+		want     string // "" means no hint
+	}{
+		{"value needed, pointer registered",
+			func(a *App) { Provide(a, pvMakeDB) },
+			func(a *App) { Get(a, "/x", pvDBValH) },
+			"did you mean *fastapi.pvDB? (registered: *fastapi.pvDB"},
+		{"pointer needed, value registered",
+			func(a *App) { ProvideValue(a, pvDB{}) },
+			func(a *App) { Get(a, "/x", pvDBPtrH) },
+			"did you mean fastapi.pvDB? (registered: fastapi.pvDB"},
+		{"interface needed, implementation registered",
+			func(a *App) { ProvideValue(a, &pvPG{}) },
+			func(a *App) { Get(a, "/x", pvStoreH) },
+			"did you mean *fastapi.pvPG? (registered: *fastapi.pvPG"},
+		{"implementation needed, interface registered",
+			func(a *App) { ProvideValue[pvStore](a, &pvPG{}) },
+			func(a *App) { Get(a, "/x", pvPGH) },
+			"did you mean fastapi.pvStore? (registered: fastapi.pvStore"},
+		{"named type with the same underlying type",
+			func(a *App) { ProvideValue(a, pvToken("t")) },
+			func(a *App) { Get(a, "/x", pvTok2H) },
+			"did you mean fastapi.pvToken? (registered: fastapi.pvToken"},
+		{"unrelated types",
+			func(a *App) { ProvideValue(a, &pvDB{}) },
+			func(a *App) { Get(a, "/x", pvConfValH) },
+			""},
+		{"nothing registered",
+			func(a *App) {},
+			func(a *App) { Get(a, "/x", pvDBPtrH) },
+			""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			a := New()
+			tc.register(a)
+			tc.route(a)
+			errs := pvBuildErrors(t, a)
+			if len(errs) != 1 || !strings.Contains(errs[0], "no provider for type") {
+				t.Fatalf("errors = %q", errs)
+			}
+			if tc.want == "" {
+				if strings.Contains(errs[0], "did you mean") {
+					t.Errorf("unexpected hint: %s", errs[0])
+				}
+				return
+			}
+			if !strings.Contains(errs[0], tc.want) {
+				t.Errorf("error lacks %q: %s", tc.want, errs[0])
+			}
+		})
+	}
+}
+
+func TestHintsAreCappedAndSeeOuterRouters(t *testing.T) {
+	t.Parallel()
+	a := New()
+	ProvideValue(a, &pvDB{})
+	got := nearTypes(providerChain{&a.router.providers}, reflect.TypeFor[pvDB]())
+	if len(got) != 1 {
+		t.Fatalf("hints = %v", got)
+	}
+	// A hint is capped at maxHints, however many look alike.
+	type (
+		n1 string
+		n2 string
+		n3 string
+		n4 string
+		n5 string
+	)
+	b := New()
+	ProvideValue(b, n1(""))
+	ProvideValue(b, n2(""))
+	ProvideValue(b, n3(""))
+	ProvideValue(b, n4(""))
+	if got := nearTypes(providerChain{&b.router.providers}, reflect.TypeFor[n5]()); len(got) != maxHints {
+		t.Fatalf("hints = %v, want %d", got, maxHints)
+	}
+}
+
+type pvPtrScheme struct{}
+
+func (*pvPtrScheme) Authenticate(context.Context, HTTPConnection) (pvToken, error) { return "", nil }
+func (*pvPtrScheme) SecuritySchemeName() string                                    { return "x" }
+func (*pvPtrScheme) OpenAPISecurityScheme() SecuritySchemeObject {
+	return SecuritySchemeObject{"type": "http"}
+}
+
+func TestProvideSecurityTypedNilIsABuildError(t *testing.T) {
+	t.Parallel()
+	a := New()
+	var s *pvPtrScheme
+	ProvideSecurity[pvToken](a, s) // must not call a method on the nil scheme
+	errs := pvBuildErrors(t, a)
+	if pvCount(errs, "nil *fastapi.pvPtrScheme") != 1 {
+		t.Fatalf("errors = %q", errs)
+	}
+	// A non-nil pointer is fine.
+	b := New()
+	ProvideSecurity[pvToken](b, &pvPtrScheme{})
+	if errs := pvBuildErrors(t, b); errs != nil {
+		t.Fatalf("Build: %q", errs)
+	}
+}
+
+func TestDuplicateMessageNamesTheLevel(t *testing.T) {
+	t.Parallel()
+	r := NewRouter()
+	Provide(r, pvMakeDB)
+	Provide(r, pvMakeDB2)
+	msg := r.providers.load().errs[0].Error()
+	if strings.Contains(msg, "same router") || !strings.Contains(msg, "a router without a prefix") {
+		t.Errorf("message = %q", msg)
+	}
+	p := NewRouter(Prefix("/users"))
+	Provide(p, pvMakeDB)
+	Provide(p, pvMakeDB2)
+	if msg := p.providers.load().errs[0].Error(); !strings.Contains(msg, `the router "/users"`) {
+		t.Errorf("message = %q", msg)
+	}
+}

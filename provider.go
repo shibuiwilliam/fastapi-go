@@ -215,7 +215,13 @@ func newValueProvider[T any](v T) *provider {
 
 // newSecurityProvider compiles a security provider.
 func newSecurityProvider[T any](s SecurityScheme[T], opts []ProvideOption) *provider {
-	p := &provider{key: reflect.TypeFor[T](), kind: provSecurity, name: s.SecuritySchemeName()}
+	p := &provider{key: reflect.TypeFor[T](), kind: provSecurity, name: "a security scheme"}
+	if isNilValue(s) {
+		// A nil *MyScheme in the interface: calling its methods would panic.
+		p.failf("the security scheme is a nil %T", s)
+		return p
+	}
+	p.name = s.SecuritySchemeName()
 	p.sec = &securityProvider{
 		scheme: s,
 		name:   p.name,
@@ -235,6 +241,19 @@ func newSecurityProvider[T any](s SecurityScheme[T], opts []ProvideOption) *prov
 		p.failf("OpenAPISecurityScheme must not return nil")
 	}
 	return p
+}
+
+// isNilValue reports whether v is nil or holds a nil pointer, map, slice,
+// function or channel.
+func isNilValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
 }
 
 // ---- the table of one router -------------------------------------------------
@@ -316,7 +335,7 @@ func addProvider(r Registrar, p *provider) {
 	p.owner = rt
 	p.where = describeRouter(rt, app != nil)
 	rt.providers.add(p)
-	rt.notifyProviders()
+	rt.notifySubscribers()
 }
 
 func describeRouter(rt *APIRouter, isApp bool) string {
@@ -326,26 +345,7 @@ func describeRouter(rt *APIRouter, isApp bool) string {
 	case rt.cfg.group.prefix != "":
 		return fmt.Sprintf("the router %q", rt.cfg.group.prefix)
 	}
-	return "the same router"
-}
-
-// notifyProviders calls the subscribers of the router, as a route registration
-// does, so that a provider added after Build makes the next Build compile again.
-func (r *APIRouter) notifyProviders() {
-	r.mu.Lock()
-	subs := slices.Clone(r.subs)
-	r.mu.Unlock()
-	var dead []*subscription
-	for _, sub := range subs {
-		if !sub.fn() {
-			dead = append(dead, sub)
-		}
-	}
-	if len(dead) > 0 {
-		r.mu.Lock()
-		r.subs = slices.DeleteFunc(r.subs, func(s *subscription) bool { return slices.Contains(dead, s) })
-		r.mu.Unlock()
-	}
+	return "a router without a prefix"
 }
 
 // setOverride stores p as the override of its type (Override, OverrideWithCleanup,

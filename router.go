@@ -100,6 +100,21 @@ func (r *APIRouter) add(e *routeEntry) {
 	r.routes.Store(&next)
 	subs := slices.Clone(r.subs)
 	r.mu.Unlock()
+	r.callSubscribers(subs)
+}
+
+// notifySubscribers calls the subscribers without a route having been added: a
+// registration that changes what the Apps compile (a provider, P3-01).
+func (r *APIRouter) notifySubscribers() {
+	r.mu.Lock()
+	subs := slices.Clone(r.subs)
+	r.mu.Unlock()
+	r.callSubscribers(subs)
+}
+
+// callSubscribers calls subs, which must not be called with mu held, and drops
+// the ones that report that they are dead.
+func (r *APIRouter) callSubscribers(subs []*subscription) {
 	var dead []*subscription
 	for _, sub := range subs {
 		if !sub.fn() {

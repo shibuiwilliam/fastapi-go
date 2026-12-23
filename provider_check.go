@@ -1,8 +1,10 @@
 package fastapi
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -46,13 +48,31 @@ func (a *App) providerChainOfStack(stack []*APIRouter) providerChain {
 // maxRequirersShown limits the routes named in a missing-provider error.
 const maxRequirersShown = 5
 
+// requirer is who needs a dependency: the field of an input struct, or an option,
+// of a route; via names the provider whose In holds the field.
+type requirer struct {
+	route string
+	// field is the field ("pvListIn.DB") or the option ("Dependencies(...)").
+	field string
+	via   string
+}
+
+func (r requirer) String() string {
+	if r.via != "" {
+		return fmt.Sprintf("%s (%s, in %s)", r.route, r.field, r.via)
+	}
+	return fmt.Sprintf("%s (%s)", r.route, r.field)
+}
+
 // finding is one distinct problem of a dependency type, with who needs it.
 type finding struct {
 	typ reflect.Type
 	// err is the analysis error of a struct dependency; nil for a missing provider.
-	err         error
-	requirers   []string
-	hasRequirer map[string]bool
+	err       error
+	requirers []requirer
+	seen      map[requirer]bool
+	// hints are registered types that look like what the requirers meant.
+	hints []reflect.Type
 }
 
 // depChecker walks the dependencies of the routes of one App.
@@ -123,7 +143,7 @@ func (c *depChecker) route(rr *resolvedRoute, chain providerChain) {
 		w.walk(rr.dep, "")
 	}
 	for _, d := range rr.common.dependencies {
-		w.require(d.typ, fmt.Sprintf("Dependencies(...) of %s", w.label), "")
+		w.require(d.typ, "Dependencies(...)", "")
 	}
 }
 
@@ -131,23 +151,20 @@ func (c *depChecker) route(rr *resolvedRoute, chain providerChain) {
 // input of, "" for the route's own input.
 func (w *routeWalk) walk(d *dependant, via string) {
 	for _, ref := range d.deps {
-		requirer := fmt.Sprintf("%s (%s)", w.label, ref.desc)
-		w.require(ref.typ, requirer, via)
+		w.require(ref.typ, ref.desc, via)
 	}
 }
 
 // require resolves t for the route and follows what it needs in turn.
-func (w *routeWalk) require(t reflect.Type, requirer, via string) {
-	if via != "" {
-		requirer = fmt.Sprintf("%s, in %s", strings.TrimSuffix(requirer, ")"), via) + ")"
-	}
+func (w *routeWalk) require(t reflect.Type, field, via string) {
+	req := requirer{route: w.label, field: field, via: via}
 	res := resolveType(&w.c.a.overrides, w.chain, t)
 	switch res.kind {
 	case resNone:
-		w.c.add(t, nil, requirer)
+		w.c.add(t, nil, req, w.chain)
 	case resStruct:
 		if res.err != nil {
-			w.c.add(t, res.err, requirer)
+			w.c.add(t, res.err, req, w.chain)
 			return
 		}
 		if w.visited[t] {
@@ -164,18 +181,65 @@ func (w *routeWalk) require(t reflect.Type, requirer, via string) {
 	}
 }
 
-// add records that requirer needs t.
-func (c *depChecker) add(t reflect.Type, err error, requirer string) {
+// add records that req needs t. chain is what the route sees, to find the types
+// that were probably meant.
+func (c *depChecker) add(t reflect.Type, err error, req requirer, chain providerChain) {
 	f := c.found[t]
 	if f == nil {
-		f = &finding{typ: t, err: err, hasRequirer: map[string]bool{}}
+		f = &finding{typ: t, err: err, seen: map[requirer]bool{}}
 		c.found[t] = f
 		c.order = append(c.order, f)
 	}
-	if !f.hasRequirer[requirer] {
-		f.hasRequirer[requirer] = true
-		f.requirers = append(f.requirers, requirer)
+	if !f.seen[req] {
+		f.seen[req] = true
+		f.requirers = append(f.requirers, req)
 	}
+	if err == nil {
+		for _, h := range nearTypes(chain, t) {
+			if !slices.Contains(f.hints, h) {
+				f.hints = append(f.hints, h)
+			}
+		}
+	}
+}
+
+// maxHints limits the "did you mean" candidates.
+const maxHints = 3
+
+// nearTypes returns the types registered in chain that t is probably confused
+// with, in registration order (innermost registry first). Dependency types match
+// exactly, so these are the usual slips: T for *T (or the reverse), a registered
+// implementation for the interface a field asks for (or the reverse), and a
+// distinct named type with the same underlying type.
+func nearTypes(chain providerChain, t reflect.Type) (out []reflect.Type) {
+	for _, set := range chain {
+		for _, p := range set.load().order {
+			k := p.key
+			if k != t && !slices.Contains(out, k) && looksLike(t, k) {
+				out = append(out, k)
+				if len(out) == maxHints {
+					return out
+				}
+			}
+		}
+	}
+	return out
+}
+
+func looksLike(want, have reflect.Type) bool {
+	switch {
+	case want.Kind() == reflect.Pointer && want.Elem() == have, have.Kind() == reflect.Pointer && have.Elem() == want:
+		return true
+	case want.Kind() == reflect.Interface && want.NumMethod() > 0 && have.Implements(want):
+		return true
+	case have.Kind() == reflect.Interface && have.NumMethod() > 0 && want.Implements(have):
+		return true
+	}
+	// A defined type with the same underlying type: convertible, and of the same
+	// kind (int and string are convertible to each other, but nobody means one by
+	// the other).
+	return want.Kind() == have.Kind() && want.Kind() != reflect.Interface && want.Kind() != reflect.Pointer &&
+		want.Name() != "" && have.Name() != "" && want.ConvertibleTo(have)
 }
 
 // report is the error of a finding: one per type, naming the requirers.
@@ -194,8 +258,16 @@ func (f *finding) report() error {
 	b.WriteString("\n  required by:")
 	for _, r := range shown {
 		b.WriteString("\n    ")
-		b.WriteString(r)
+		b.WriteString(r.String())
 	}
 	b.WriteString(more)
-	return fmt.Errorf("%s", b.String())
+	if len(f.hints) > 0 {
+		names := make([]string, len(f.hints))
+		for i, h := range f.hints {
+			names[i] = h.String()
+		}
+		fmt.Fprintf(&b, "\n  did you mean %s? (registered: %s; a dependency type must match exactly: T, *T, an interface and the type that implements it are different keys)",
+			names[0], strings.Join(names, ", "))
+	}
+	return errors.New(b.String())
 }

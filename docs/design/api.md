@@ -373,6 +373,11 @@ func (a *App) ClearOverrides()
 4. どれにも当たらなければ Build エラー。
 
 - 同じ Go の型で意味が違う依存は名前付き型で区別する（`type ActiveUser User`）。`Annotated` エイリアスの代わりである。
+- **キーは厳密な型である**（`reflect.Type` の一致）。`T` と `*T`、interface とその実装型、同じ基底型を持つ名前付き型はすべて別のキーで、暗黙には解決しない。`Provide` が `User` を返しているのにフィールドが `*User` だと、`no provider for type *User` の Build エラーになる。`Provide` が `*pgStore` を返しているのにフィールドが interface `Store` でも同じである。回避策は次のとおり。
+  - フィールドの型に合わせた型を返す（interface を要求されるなら、interface 型を返す `Provide[In, Store]` を書く: `func(ctx, in) (Store, error)`）。
+  - 別の意味の依存は名前付き型にする（`type AdminUser User`）。
+  - 欠落エラーには「近い型」のヒントが付く（`T` ⇄ `*T`、interface ⇄ それを実装する登録済みの型、同じ基底型の名前付き型。最大 3 件）: `did you mean *pgStore? (registered: *pgStore; ...)`。
+- **Override はテスト用**である。本番で登録しているプロバイダや struct 依存を差し替える用途に限り、プロバイダが無い型を Override だけで満たす使い方に頼らない。Build は Override を見て通すので、`ClearOverride` の後（または Override が無い環境）では実行時に未解決になり、リクエストは 500 になる（ログに型名を出す。実行は P3-03）。また Build の後に追加した Override の `In` が要求する型は Build では検査されず、リクエストで解決するときに初めて分かる。
 - **実行順**: フィールドの宣言順。サブ依存を先に解決してから自分のパラメータを検証する（FastAPI と同じ）。パラメータの検証エラーは集約して最後に 422 にする。プロバイダが返した error はその場でリクエストを止める（FastAPI の「依存が送出した例外」と同じ）。
 - **キャッシュ**: リクエスト単位で `(T, スコープを使うならソート済みの security scopes, 計算済みスコープ)` をキーにする。`depends:"nocache"` / `UseCache(false)` は参照を飛ばす（結果は未登録のときだけ保存。FastAPI と同じ）。
 - **スコープ**: 実効スコープは「使用箇所のタグ / `DepScope`」→「`ProvideScope`」→「計算値（Cleanup を返すなら request、それ以外はなし）」の順。検証規則（Build エラー）は FastAPI の `DependencyScopeError` と同じ。

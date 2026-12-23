@@ -142,7 +142,7 @@ func ProvideValue[T any](r Registrar, v T) {
 // using an OAuth2PasswordBearer, APIKeyHeader, ... instance as a dependency).
 // Routes that depend on T, directly or indirectly, document the scheme in
 // OpenAPI. The schemes of package security implement SecurityScheme. A nil
-// scheme panics.
+// interface panics; a typed nil (a nil *MyScheme) is a Build error.
 func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...ProvideOption) {
 	if s == nil {
 		panic("fastapi: ProvideSecurity: nil security scheme")
@@ -159,6 +159,14 @@ func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...ProvideOpt
 // type. Its own In is resolved like a provider's. A definition error in the
 // override (In is not a struct, T cannot be provided) panics, because an
 // override is set by test code, after the definitions were checked.
+//
+// Overrides are for tests: they replace a provider (or a struct dependency) that
+// the app registers for real. Do not rely on an override to satisfy a type that
+// has no provider: Build accepts it, since it sees the override, but the type is
+// unresolved again after ClearOverride and the request then fails with a 500.
+// Build does not look at an override added after Build, so a type that the
+// override's own In needs and nothing provides is found only when a request
+// resolves it.
 func Override[T, In any](app *App, fn func(ctx context.Context, in In) (T, error)) {
 	if fn == nil {
 		panic("fastapi: Override: nil override function")
