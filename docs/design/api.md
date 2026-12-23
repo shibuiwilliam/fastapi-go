@@ -2,7 +2,7 @@
 
 - 対象: ルートパッケージ `fastapi`、`schema`、`security`、`fastapitest`、`uvicorn` の公開 API。`openapi` 以降のパッケージは §2.6 で方針だけを示す。
 - 根拠: CLAUDE.md §3・§5 の初期案をスタブ実装（`go build` / `go vet` / `golangci-lint` が通る）と `examples/` の 6 本のチュートリアル移植で検証した結果。
-- 状態: **確定（ただし §11 の変更点はユーザー確認待ち）**。確認の結果で変える場合は、本書・CLAUDE.md §5・`examples/` を同時に直し、決定ログに記録する（CLAUDE.md §14）。
+- 状態: **確定**（D-028。§11 の C-1・C-2・C-3・C-13 は 2026-12-23 にユーザーが承認、残りは本書の案どおり）。変更する場合は、本書（付録 A を含む）・CLAUDE.md §5 の要点・`examples/` を同時に直し、決定ログに記録する（CLAUDE.md §14）。付録 A は元 CLAUDE.md §5 の本文（PH-09 で移動）。
 - スタブの本体は `panic("…: not implemented (P0-05 API stub)")` である。本書のシグネチャが正であり、実装タスク（P1 以降）はこれに従う。内部の config 構造体などの非公開部分は実装タスクで自由に変えてよい。
 
 ---
@@ -97,7 +97,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 | ルート登録 | `Get`、`Post`、`Put`、`Patch`、`Delete`、`Head`、`Options`、`Trace`、`APIRoute`、`WebSocketRoute` | `routes.go` |
 | DI | `Provide`、`ProvideWithCleanup`、`ProvideValue`、`ProvideSecurity`、`Override`、`OverrideWithCleanup`、`OverrideValue`、`ClearOverride`、`Dep`、`Security`、`Dependency`、`DepOption`、`UseCache`、`DepScope`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`、`Scope`（`ScopeFunction` / `ScopeRequest` / `ScopeLifespan`）、`Cleanup`、`ResolveHook`、`CleanupHook`、`SecurityScheme[T]`、`SecuritySchemeObject`、`SecurityScopes` | `di.go` |
 | オプション | `AppOption`、`RouterOption`、`RouteOption`、`IncludeOption`、`Option`、`GroupOption`、`DocOption` と各オプション関数（§8）、`ResponseSpec`、`RouteContext` | `options.go` |
-| リクエスト | `Request`、`HTTPConnection`、`State`、`Address`、`FormData`、`UploadFile` | `request.go` |
+| リクエスト | `Request`、`NewRequest`、`HTTPConnection`、`State`、`Address`、`Headers`、`QueryParams`、`KeyValue`、`URL`、`URLReplace`、`FormData`、`FormItem`、`UploadFile`、`UploadFileOption`（`UploadSpoolMax` / `UploadSpoolDir`）、`ErrClientDisconnect`、`ErrStreamConsumed`、`ErrMultipartNotImplemented` | `request.go`、`datastructures.go`、`url.go`、`uploadfile.go` |
 | レスポンス | `Responder`、`ResponderFunc`、`ResponseClassType`、`ResponseClassInfo`、`Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`、`StreamingResponse`、`FileResponse`、`EventSourceResponse`、`ServerSentEvent`、各 `New…Response` | `response.go` |
 | 例外 | `HTTPException`、`NewHTTPException`、`WebSocketException`、`NewWebSocketException`、`RequestValidationError`、`WebSocketRequestValidationError`、`ResponseValidationError`、`DependencyScopeError`、`BuildError`、`EndpointContext`、`ExceptionHandler`、`StatusExceptionHandler`、`HTTPExceptionHandler`、`RequestValidationExceptionHandler` | `exceptions.go` |
 | ミドルウェア | `Middleware`（= `func(http.Handler) http.Handler` の別名）、`HTTPMiddleware`、`CallNext` | `middleware.go` |
@@ -191,7 +191,7 @@ func (a *App) Mount(path string, h http.Handler, opts ...RouteOption)           
 | `security:"s1 s2,opts"` | `Security(scopes=[...])` | 任意（§5） | — |
 
 - `depends` / `security` のオプションはカンマ区切りで `nocache`、`scope=function|request|lifespan`、`max_concurrency=N`。`security` はスコープを空白で区切り、その後ろにカンマでオプションを続ける。
-- **param model**（名前を空にした `query:""` / `header:""` / `cookie:""` / `form:""` の struct）のメンバー名は、`json` タグの名前、なければ snake_case とする（pydantic のフィールド alias に相当）。header model はメンバー名の `_` を `-` に変える。
+- **param model**（名前を空にした `query:""` / `header:""` / `cookie:""` / `form:""` の struct）のメンバー名は、`json` タグの名前、なければ snake_case とする（pydantic のフィールド alias に相当）。header model のメンバー名は、フィールド名から導出した名前（`json` タグがないとき）にだけ `_` を `-` に変える。`json` タグで明示した名前は変更しない（FastAPI の `alias == name` のときだけ `convert_underscores` が効く条件に対応する）。
 - **ソースタグのないフィールド**は値を設定しない（struct 依存の `Resolve` が埋める出力用など）。例外は次の 2 つ。
   - 注入型（下表）は型で判定して注入する。
   - タグのない**埋め込み struct**（匿名フィールド）は展開し、そのフィールドを親のものとして扱う（入力の共通部分の再利用。encoding/json の埋め込みと同じ考え方）。
@@ -447,7 +447,28 @@ func (b *BackgroundTasks) AddTask(fn func(ctx context.Context) error)
 - `Middleware` は型の別名なので、任意の `func(http.Handler) http.Handler` をそのまま渡せる。
 - `HTTPMiddleware` の `next` は下流のボディをストリームのまま持つ `*StreamingResponse` を返す。ステータスとヘッダを変えて返せる（Starlette の `call_next`）。
 - `AddTask` はクロージャで引数を束ねる（`in.BG.AddTask(func(ctx context.Context) error { return sendEmail(ctx, addr) })`）。タスクの ctx はリクエストと独立で、graceful shutdown のタイムアウトで cancel される。1 リクエスト内は逐次実行で、エラーはログに出して残りを止める（FastAPI と同じ）。
-- `Request` は `*http.Request` を埋め込む。`Method`、`URL`、`Header`、`Context()`、`Cookie()`、`PathValue()` などをそのまま使える。Starlette の名前と衝突するものは改名した: `body()` → `BodyBytes()`、`json()` → `JSON(v)`、`form()` → `FormData()`、`stream()` → `Stream()`。Request の読み取り系メソッドは ctx を取らない（`r.Context()` が支配する。net/http の流儀）。
+- `Request` は `*http.Request` を埋め込む。`Method`、`URL`、`Header`、`Context()`、`Cookie()`、`PathValue()` などをそのまま使える。Request の読み取り系メソッドは ctx を取らない（`r.Context()` が支配する。net/http の流儀）。
+- **改名は Go / net/http と衝突する名前だけ**（C-13）。それ以外は Starlette の名前を Go の命名にしたものを使う。`HTTPConnection` は共通の読み取りを全部持つので（`HTTPRequest` / `App` / `State` / `Client` / `Headers` / `QueryParams` / `CookieMap` / `AbsoluteURL` / `BaseURL` / `PathParams` / `URLFor`）、Security などは `*Request` と `*WebSocket` の両方を同じコードで扱える。
+
+  | Starlette | FastAPI Go | 改名の理由 |
+  |---|---|---|
+  | `request.url` | `AbsoluteURL() URL` | `http.Request.URL` フィールドと衝突 |
+  | `request.cookies` | `CookieMap() map[string]string` | `http.Request.Cookies()` と衝突 |
+  | `await request.body()` | `BodyBytes() ([]byte, error)` | Go の流儀（`Body` はフィールド） |
+  | `await request.json()` | `JSON(v any) error` | 値を受ける形にした（`*any` は Python の `json.loads` 相当） |
+  | `await request.form()` | `FormData() (*FormData, error)` | 型名と同じ名前のメソッド |
+  | `request.stream()` | `Stream() iter.Seq2[[]byte, error]` | 空の末尾チャンクは返さない |
+  | `request.headers` / `query_params` / `path_params` / `client` / `state` / `base_url` / `url_for` | `Headers()` / `QueryParams()` / `PathParams()` / `Client()` / `State()` / `BaseURL()` / `URLFor()` | 改名なし |
+
+  `BaseURL` / `URLFor` / `AbsoluteURL` は `URL` 型（Starlette の `URL`。`Std()` で `*url.URL`）、`QueryParams()` は `QueryParams` 型（`URLValues()` で `url.Values`）を返す。
+- **`Get` の意味**（Starlette / FastAPI と一致させている。取り違えやすいので表にする）:
+
+  | 型 | `Get` / `Value` | 全部 | 備考 |
+  |---|---|---|---|
+  | `Headers` | **最初**の値 | `GetList` | 名前は大文字小文字を区別しない。値は latin-1 デコード |
+  | `QueryParams` | **最後**の値 | `GetList` | `Equal` は 1.10 の安定ソート比較 |
+  | `FormData` | **最後**の項目（`Get`）、最後が文字列なら `Value` | `GetList` / `Values` / `Files` | |
+  | `url.Values`（net/http） | 最初の値 | — | `QueryParams.URLValues()` の結果に注意 |
 - `WebSocket` の I/O メソッドは ctx を取る（`Accept(ctx, opts...)`、`ReceiveText(ctx)`、`SendJSON(ctx, v)`、`IterText(ctx) iter.Seq2[string, error]` など）。Starlette の `client_state` / `application_state` は `ClientState()` / `ApplicationState()`（`State()` は HTTPConnection の state）。
 
 ---
@@ -510,7 +531,7 @@ examples の各 main は `newApp()`（または `tutorialNNN()`）でアプリ�
 
 ## 13. 決定ログへの追記案
 
-（オーケストレータが PLAN.md に転記する。番号は転記時に空きに合わせる。§11 の C-1〜C-14 はユーザー確認の対象。）
+（転記済み: PLAN.md の決定ログ D-028〜D-032。）
 
 | 案 | 決定 |
 |---|---|
@@ -519,3 +540,279 @@ examples の各 main は `newApp()`（または `tutorialNNN()`）でアプリ�
 | D-030 | プロバイダ登録は `Provide` / `ProvideWithCleanup` / `ProvideValue` / `ProvideSecurity`、override は `Override` / `OverrideWithCleanup` / `OverrideValue` / `ClearOverride` とする（C-1、C-2） |
 | D-031 | `Cleanup` は nil で現在のエラーを保ち、非 nil で置き換える。握りつぶしは提供しない。`docs/compat.md` に「yield 依存で例外を握りつぶした場合のログの違い」を記録する（C-3） |
 | D-032 | 統一ハンドラは成立する。共通の `name` タグは設けず、`Out` の最上位ポインタは REST では `T` とする（Q-04 を閉じる。C-12、C-14） |
+
+---
+
+## 付録 A. 元 CLAUDE.md §5 の本文
+
+元 `CLAUDE.md` §5（コア API 設計）の本文を、PH-09（2026-12-23）で逐語のまま移したものである。P0-05 で本書の確定内容に合わせて更新された要約で、コード例と、本文にない細部（SSE の keepalive とヘッダ、uvicorn と揃える運用挙動の一覧など）を含む。`CLAUDE.md` §5 には見出しと要点だけを残している。
+
+- 本文（§1〜§13）と食い違う場合は**本文を正**とする。付録を直すときは本文との整合を確かめる。
+- A.1〜A.7 は元の §5.1〜§5.7 に対応する。「CLAUDE.md §5.2」という参照は A.2 を指す。
+- 付録中の「§N」は元 `CLAUDE.md` の節番号である（本書の節番号ではない）。例えば「§7」は [`architecture.md`](architecture.md) §7、「§12」は `CLAUDE.md` §12 を指す。
+- §11 の「CLAUDE.md §5 からの変更点」が比べている初期案は、この付録ではなく P0-05 より前の版（`git show dd6e64c:CLAUDE.md` の §5）である。
+
+### A.0 前書き（元 §5 冒頭）
+
+> P0-05（API スパイク）でスタブ実装と `examples/` のコンパイルにより検証し、`docs/design/api.md` で確定した（公開シンボルの全一覧、タグ仕様、DI 規則、初期案からの変更点 C-1〜C-14 は同書）。以下はその要約である。変更する場合は決定ログに記録し、`docs/design/api.md` と `examples/` を同時に更新する。
+
+### A.1 アプリとルート（元 §5.1）
+
+```go
+package main
+
+import (
+	"context"
+
+	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/uvicorn"
+)
+
+type Item struct {
+	Name  string   `json:"name" min_length:"1" description:"商品名"`
+	Price float64  `json:"price" gt:"0"`
+	Tax   *float64 `json:"tax,omitempty"`
+}
+
+type ReadItemIn struct {
+	ItemID int     `path:"item_id" ge:"1"`
+	Q      *string `query:"q" max_length:"50"`
+}
+
+func readItem(ctx context.Context, in ReadItemIn) (Item, error) {
+	if in.ItemID > 100 {
+		return Item{}, fastapi.NewHTTPException(404, "Item not found")
+	}
+	return Item{Name: "Foo", Price: 1.5}, nil
+}
+
+func main() {
+	app := fastapi.New(fastapi.Title("Items API"), fastapi.Version("1.0.0"))
+	fastapi.Get(app, "/items/{item_id}", readItem, fastapi.Tags("items"))
+	uvicorn.Main(app) // uvicorn 互換の CLI フラグ（--host/--port/--workers ...）と UVICORN_* 環境変数
+}
+```
+
+- ハンドラの正準シグネチャは `func(ctx context.Context, in In) (Out, error)` である。
+  - Go にはジェネリックなメソッドがないので、登録関数はパッケージ関数にする（`fastapi.Get(app, ...)`）。
+  - `In` と `Out` は型推論される。
+  - 入力がない場合は `In` に `struct{}` を使う。
+- **`Out` が response model になる**（FastAPI の戻り値型アノテーションに相当）。
+- 関数名から operation 名を導出する。例えば `readItem` は次のようになる。
+  - name: `read_item`
+  - summary: `Read Item`
+  - operationId: `read_item_items__item_id__get`
+  - クロージャのように名前を取れない場合は `fastapi.Name("read_item")` を推奨する。
+- オプションは関数オプションで渡す。
+  - `AppOption` / `RouterOption` / `RouteOption` / `IncludeOption` は別々の封印インタフェースで、誤ったレベルに渡すとコンパイルエラーになる。
+  - 複数のレベルで使えるオプションは合成インタフェースを返す。
+    - `Option`（全レベル）: `Tags`、`Dependencies`、`Responses`、`Callbacks`、`Deprecated`、`IncludeInSchema`、`StrictContentType`、`MaxBodySize`、`MaxFormFields` / `MaxFormFiles` / `MaxFormPartSize`（`form_limits`）、`ResponseClass[R]()`（ルートでは `response_class`、他では `default_response_class`）、`GenerateUniqueID`、`ParallelDependencies`
+    - `GroupOption`（router と include）: `Prefix`
+    - `DocOption`（app と route）: `Summary`、`Description`
+  - ブール値のオプションは `bool` を引数に取る（`fastapi.Deprecated(true)`）。
+
+### A.2 入力 struct（関数シグネチャの代替）（元 §5.2）
+
+Go の反射では関数の引数名が取れない。そのため、FastAPI の「関数パラメータ + `Annotated[..., Query()]`」を **struct フィールド + タグ**で表現する。
+
+| タグ | FastAPI | 説明 |
+|---|---|---|
+| `path:"name"` | `Path()` | パス中の `{name}` との不一致は `Build()` エラー |
+| `query:"name"` | `Query()` | スライスなら複数値。struct なら query param model（メンバー名は json タグ） |
+| `header:"name"` | `Header()` | 名前を省略すると kebab-case（convert_underscores 相当）。スライスなら複数値 |
+| `cookie:"name"` | `Cookie()` | struct なら cookie param model |
+| `body:""` / `body:"name,embed"` | `Body()` | body フィールドが複数あるか `embed` を付けると `{"name": ...}` に埋め込む |
+| `form:"name"` | `Form()` | struct なら form model |
+| `file:"name"` | `File()` / `UploadFile` | 型は `*fastapi.UploadFile` / `[]*fastapi.UploadFile` / `[]byte` |
+| `depends:""` | `Depends()` | 指定できるオプション: `nocache`, `scope=function\|request\|lifespan`, `max_concurrency=N` |
+| `security:"s1 s2"` | `Security(scopes=[...])` | OAuth2 スコープ付きの依存（スコープは空白区切り。`depends` のオプションはカンマの後に続ける） |
+
+- **名前を省略した場合**はフィールド名から導出する（snake_case。header は kebab-case）。
+- **制約タグ**（Pydantic `Field()` 相当。パラメータと body モデルの両方で使える）は次のとおり。
+  - `gt`, `ge`, `lt`, `le`, `multiple_of`
+  - `min_length`, `max_length`（文字列とスライス）
+  - `pattern`, `enum`, `format`
+  - `default`（スカラーはテキスト、合成型は JSON）, `required`, `title`, `description`, `examples`, `deprecated`
+  - `hidden`（include_in_schema=False 相当）
+  - ブール値のタグは `""` か `"true"` で真になる（`deprecated:""`）。
+- **必須かどうかの規則**は次のとおり。
+  - ポインタでなく `default` もない → 必須。
+  - ポインタ → 任意（無ければ nil）。`required:""` を付けると必須（null 可。`x: str | None` に default がない場合）。
+  - `default:"..."` あり → 任意で既定値を持つ。
+  - `fastapi.Opt[T]`（= `schema.Opt[T]`）→ unset / null / value の三状態を持つ。`exclude_unset` や PATCH による部分更新に使う。
+- **タグなしで型から注入する特殊型**: `*fastapi.Request`、`*fastapi.WebSocket`、`fastapi.HTTPConnection`、`*fastapi.Response`（ヘッダ・Cookie・ステータス変更用）、`*fastapi.BackgroundTasks`、`fastapi.SecurityScopes`。
+- **source タグのないフィールドは、フレームワークが値を設定しない**（struct 依存の `Resolve` が埋める出力フィールドなどに使う）。ただしタグのない埋め込み struct は展開する。
+- **モデル単位の設定**（`model_config["extra"]`、docstring など）はブランクフィールドに書く: `_ struct{} `extra:"forbid" description:"..."``。
+- **モデルのフック**は次のとおり。
+  - `Validate() error` — model_validator(after) 相当。
+  - `encoding.TextUnmarshaler` — 文字列から独自スカラーを生成する。
+  - `json.Marshaler` / `json.Unmarshaler` を尊重する。
+  - JSON Schema をカスタマイズするフックも用意する（`schema` パッケージで定義する）。
+
+### A.3 依存性注入（DI）（元 §5.3）
+
+**依存は「型」で識別する。** Go では関数値を struct フィールドに結び付けられないので、型をキーに解決する（fx / wire と同じ流儀）。この方式だとテスト時のオーバーライドも型で指定できる。
+
+**(a) struct 依存**（FastAPI の classes as dependencies）
+
+```go
+type Pagination struct {
+	Skip  int `query:"skip" default:"0" ge:"0"`
+	Limit int `query:"limit" default:"100" le:"1000"`
+}
+
+type ListItemsIn struct {
+	Page Pagination `depends:""`
+}
+```
+フィールドは再帰的に解決する（サブ依存）。その後、任意のフックを呼ぶ。
+- `Resolve(ctx context.Context) error` — 値が揃った後の処理。
+- `Cleanup(ctx context.Context, err error) error` — yield 依存の後処理に相当する。`err` にはハンドラ側のエラーが渡る。非 nil を返すとそのエラーで置き換え（例: `*HTTPException` に変換）、nil を返すと元のエラーを保つ（握りつぶしはできない。FastAPI でも握りつぶすと 500 になる）。
+
+**(b) プロバイダ関数**（function dependencies。自分で定義していない型、例えば `*sql.DB` などに使う）
+
+```go
+func getTx(ctx context.Context, in struct {
+	DB *sql.DB `depends:""` // lifespan スコープのプロバイダから供給される
+}) (*sql.Tx, fastapi.Cleanup, error) {
+	tx, err := in.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return tx, func(ctx context.Context, err error) error { // yield 以降の処理に相当
+		if err != nil {
+			return tx.Rollback()
+		}
+		return tx.Commit()
+	}, nil
+}
+
+fastapi.ProvideWithCleanup(app, openDB, fastapi.ProvideScope(fastapi.ScopeLifespan)) // 起動時に 1 回だけ解決
+fastapi.ProvideWithCleanup(app, getTx)                                               // *sql.Tx を要求するフィールドに注入
+```
+
+登録関数は戻り値の形で分ける（Go の型推論は 2 種類の関数型を 1 つの型パラメータで受けられないため）。
+
+- `fastapi.Provide(r, fn)` — `func(ctx context.Context, in In) (T, error)`
+- `fastapi.ProvideWithCleanup(r, fn)` — `func(ctx context.Context, in In) (T, fastapi.Cleanup, error)`
+- `fastapi.ProvideValue(r, v)` — 固定値（main で作ったシングルトンなど）
+- `fastapi.ProvideSecurity(r, scheme)` — セキュリティスキーム（下記）
+
+`fastapi.Cleanup` は `func(ctx context.Context, err error) error` で、意味論は struct 依存の `Cleanup` と同じである。
+
+解決の規則は次のとおり。
+
+- **解決順序**: overrides → 最も内側のルータの `Provide` → app の `Provide` → struct 依存（タグを持つ struct、または `Resolve` を実装する struct）。いずれにも当たらなければ `Build()` エラー。
+- **同じ型で意味が違う依存**は名前付き型で区別する（例: `type AdminUser struct{ User }`）。これが `Annotated` エイリアスの代わりになる。
+- **キャッシュ**: リクエスト単位で `(型, security scopes, scope)` をキーにする。`depends:"nocache"` で無効にできる。
+- **スコープ**は FastAPI と同じ意味論・同じ検証規則（`DependencyScopeError`）に従う。
+  - `function` — ハンドラが返った後、レスポンス送信前にクリーンアップする。
+  - `request` — Cleanup を返す依存の既定。レスポンス送信後にクリーンアップする。
+  - `lifespan` — 起動時に解決して全リクエストで共有し、停止時にクリーンアップする。
+- **副作用のためだけの依存**は route / router / include / app の各レベルで指定できる: `fastapi.Dependencies(fastapi.Dep[VerifyToken]())`。
+- **テスト用のオーバーライド**: `fastapi.Override[T](app, provider)`、`fastapi.OverrideWithCleanup`、`fastapi.OverrideValue[T](app, v)`、`fastapi.ClearOverride[T](app)`、`app.ClearOverrides()`。
+- **エラーの扱い**: すべてのパラメータと依存のエラーを集約してから 422 を返す（fail-fast にしない。FastAPI と同じ）。
+
+**セキュリティスキーム**は、プロバイダに OpenAPI の securitySchemes メタデータを付けたものとして表現する。スキームは `fastapi.SecurityScheme[T]` を実装し、`fastapi.ProvideSecurity` で登録する（`auto_error=False` は `DisableAutoError: true`）。
+
+```go
+type Token string
+fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{TokenURL: "token"})
+
+type CurrentUser struct{ User }
+
+func getCurrentUser(ctx context.Context, in struct {
+	Token  Token `security:"me"` // Security(oauth2_scheme, scopes=["me"])
+	Scopes fastapi.SecurityScopes
+}) (CurrentUser, error) { /* ... */ }
+```
+
+### A.4 レスポンス（元 §5.4）
+
+| ハンドラの `Out` | 挙動 |
+|---|---|
+| struct / slice / map / スカラー | response model として JSON 化する（schema コーデック）。OpenAPI に schema を出す。制約タグがあれば戻り値を検証する（違反は `ResponseValidationError` → 500）。最上位の `*T` は `T` として文書化する（nil は `ResponseValidationError`） |
+| `fastapi.Responder` の実装（`JSONResponse`, `HTMLResponse`, `PlainTextResponse`, `RedirectResponse`, `StreamingResponse`, `FileResponse` ほか） | そのまま返す。注入した `*Response` のヘッダ・ステータスはマージしない（FastAPI と同じ） |
+| `iter.Seq[T]` / `iter.Seq2[T, error]` | JSON Lines（`application/jsonl`）でストリーミングする |
+| 上と同じ型 + `fastapi.ResponseClass[fastapi.EventSourceResponse]()` | SSE で送る。15 秒の keepalive `: ping`、`Cache-Control: no-cache`、`X-Accel-Buffering: no` を付ける |
+| `any` | jsonable encoder で変換する。schema は出さない |
+
+- **ステータスの優先順位**: 注入した `*fastapi.Response` のステータス → `fastapi.Status(201)` → レスポンスクラスの既定値。
+- **ボディを持たないステータス**: 1xx / 204 / 205 / 304 ではボディを空にする。
+
+### A.5 エラー（元 §5.5）
+
+```go
+return Item{}, fastapi.NewHTTPException(404, "Item not found")
+return Item{}, &fastapi.HTTPException{StatusCode: 404, Detail: "Item not found", Headers: map[string]string{"X-Error": "1"}}
+
+fastapi.ExceptionHandler(app, func(ctx context.Context, r *fastapi.Request, err *UnicornError) (fastapi.Responder, error) {
+	return fastapi.NewJSONResponse(418, map[string]string{"message": err.Name + " did something"}), nil
+})
+```
+- **ハンドラの照合順**: `HTTPException` はステータスコード別ハンドラ（`fastapi.StatusExceptionHandler`）を優先する。その後、登録したエラー型を登録順に `errors.As` で照合する。`fastapi.ExceptionHandler[error]` は server error（500）ハンドラになる。
+- **未処理のエラー**: 未処理の `error` と panic は 500 になる。debug モードではスタックトレースのページを返す。
+- **422 の形式は Pydantic v2 と完全一致させる**（`type`、`loc`、`msg`、`input`、`ctx`）。
+
+### A.6 ルータ・マウント・その他（元 §5.6）
+
+```go
+users := fastapi.NewRouter(fastapi.Prefix("/users"), fastapi.Tags("users"),
+	fastapi.Dependencies(fastapi.Dep[VerifyToken]()))
+fastapi.Get(users, "/me", readMe)
+app.IncludeRouter(users, fastapi.Prefix("/v1"))
+
+app.Mount("/static", staticfiles.New(staticfiles.FS(embeddedFS), staticfiles.HTML(true))) // 任意の http.Handler
+app.AddMiddleware(cors.New(cors.AllowOrigins("https://example.com")))                    // func(http.Handler) http.Handler
+app.AddMiddleware(fastapi.HTTPMiddleware(func(ctx context.Context, r *fastapi.Request, next fastapi.CallNext) (fastapi.Responder, error) {
+	return next(ctx, r) // @app.middleware("http") 相当。next は *StreamingResponse を返す
+}))
+
+fastapi.WebSocketRoute(app, "/ws/{client_id}", func(ctx context.Context, ws *fastapi.WebSocket, in WSIn) error {
+	if err := ws.Accept(ctx); err != nil {
+		return err
+	}
+	for msg, err := range ws.IterText(ctx) { /* ... */ }
+	return nil
+})
+
+app := fastapi.New(fastapi.Lifespan(func(ctx context.Context, app *fastapi.App) (fastapi.State, fastapi.ShutdownFunc, error) {
+	// startup。State は各リクエストに shallow copy で渡る
+}))
+
+func endpoint(ctx context.Context, in struct{ BG *fastapi.BackgroundTasks }) (Msg, error) {
+	in.BG.AddTask(func(ctx context.Context) error { return sendEmail(ctx, "a@example.com") }) // レスポンス送信後に順番に実行
+	return Msg{"ok"}, nil
+}
+```
+
+テストは次のように書く。
+
+```go
+func TestReadItem(t *testing.T) {
+	app := newApp()
+	fastapi.Override[CurrentUser](app, fakeCurrentUser)
+	c := fastapitest.New(t, app) // in-process。lifespan を動かす場合は fastapitest.WithLifespan()
+	res := c.Get("/items/1", fastapitest.Query("q", "x"))
+	res.AssertStatus(200)
+	var it Item
+	res.JSON(&it)
+}
+```
+
+### A.7 サーバ（uvicorn パッケージ）（元 §5.7）
+
+```go
+uvicorn.Run(app, uvicorn.Config{Host: "0.0.0.0", Port: 8000, TimeoutGracefulShutdown: 30 * time.Second})
+uvicorn.Main(app) // CLI: --host --port --uds --fd --workers --http2 --ssl-* --log-level ... と UVICORN_* 環境変数
+```
+- **対象**: 任意の `http.Handler` を配信できる。
+- **Config**: 各フィールドのゼロ値が uvicorn の既定値になる。uvicorn で既定が true のブール値は CLI のフラグ名に合わせた否定形にする（`NoProxyHeaders`、`NoAccessLog`、`NoServerHeader`、`NoDateHeader`）。
+- **lifespan**: ハンドラが `uvicorn.Lifespan` インタフェース（`Startup(ctx)` / `Shutdown(ctx)`）を実装していれば、`--lifespan auto|on|off` の意味論で呼ぶ。
+- **uvicorn と挙動を揃える**項目は次のとおり（詳細は `docs/reference/uvicorn.md`）。
+  - 起動時失敗の終了コード 3
+  - 2 回目の SIGINT で強制終了
+  - graceful shutdown の順序（lame duck → accept 停止 → idle を close → in-flight / WebSocket / バックグラウンドタスクを待機 → タイムアウトしたら context を cancel → lifespan shutdown）
+  - limit_concurrency 超過時の 503
+  - アクセスログの形式
+- **リロード**: Go はコンパイル言語なので `--reload` は `fastapi-go dev`（再ビルドと再起動。listener の fd を引き継ぐ）で提供する。
