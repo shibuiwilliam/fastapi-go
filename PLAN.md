@@ -4,7 +4,7 @@
 
 - 状態マーカー: `[ ]` 未着手 / `[~]` 着手中 / `[x]` 完了 / `[!]` ブロック中 / `[-]` 取りやめ
 - 各タスクの書式: **ID** タイトル — `deps:` 依存タスク — `agent:` 担当区分。続く行に内容と DoD（完了条件）、ref（参照箇所）を書く。
-- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08・PH-04・PH-06・P1-11 完了）
+- 最終更新: 2026-12-23（P0-01・P0-02・PH-01・PH-02・PH-03・P0-03・P0-07・P0-08・PH-04・PH-06・P1-11・P1-09 完了）
 
 ### 担当区分（`agent:`）とモデル
 
@@ -34,7 +34,7 @@
 |---|---|---|---|---|
 | P0 | プロジェクト基盤 | M0 | 5 / 8 | 着手中 |
 | PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 5 / 12 | 着手中 |
-| P1 | 基盤ライブラリ（schema / routing / internal） | M1 | 1 / 14 | 着手中 |
+| P1 | 基盤ライブラリ（schema / routing / internal） | M1 | 2 / 14 | 着手中 |
 | P2 | コア: App・Router・パラメータ・レスポンス | M1–M2 | 0 / 16 | 未着手 |
 | P3 | 依存性注入 | M2 | 0 / 10 | 未着手 |
 | P4 | OpenAPI・ドキュメント UI | M1–M2 | 0 / 8 | 未着手 |
@@ -47,7 +47,7 @@
 | P11 | gRPC | M6 | 0 / 10 | 未着手 |
 | P12 | オブザーバビリティ・CLI・DX | M7 | 0 / 6 | 未着手 |
 | P13 | 品質・性能・リリース | M8 | 0 / 8 | 未着手 |
-| **合計** | | | **11 / 151** | |
+| **合計** | | | **12 / 151** | |
 
 ### 現在のフォーカス
 まず開発ハーネスを立ち上げ、その後の P0 タスクをハーネス経由で進める。
@@ -312,7 +312,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
     - `exclude_none` / `exclude_unset`（`Opt[T]`）/ `exclude_defaults`、include / exclude 集合、by_alias。
     - jsonable_encoder の規則を再現する: 時刻 → ISO8601、Duration → 秒（float）、enum → 値、`[]byte` → 文字列化の規則、map のキーのエンコード。
   - DoD: `docs/reference/fastapi-core.md` §8 の各規則に対応するテストが通る。
-- [ ] **P1-09** `internal/jsonx`: JSON 層 — deps: P0-01 — agent: `impl`
+- [x] **P1-09** `internal/jsonx`: JSON 層 — deps: P0-01 — agent: `impl`（2026-12-23 完了。4300 桁制限を実装。互換差分（surrogatepass、UTF-16/32、float 書式）は docs/compat.md へ要記録）
   - 内容:
     - コーデックの抽象を定義する。
     - compact 形式で HTML エスケープしない（Starlette の JSONResponse と同じ）。NaN / Inf はエラーにする。
