@@ -1,6 +1,8 @@
 package staticfiles_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -24,9 +26,14 @@ func TestMountedInApp(t *testing.T) {
 
 	do(t, app, "GET", "/static/example.txt").want(t, 200, "<file content>")
 	do(t, app, "GET", "/static/dir/").want(t, 200, "<h1>Hello</h1>")
-	do(t, app, "GET", "/static/missing.txt").want(t, 404, "Not Found")
-	res := do(t, app, "POST", "/static/example.txt")
-	res.want(t, 405, "Method Not Allowed")
+	// StaticFiles raises HTTPException; the app's handler answers it with JSON.
+	res := do(t, app, "GET", "/static/missing.txt")
+	res.want(t, 404, `{"detail":"Not Found"}`)
+	if ct := res.Header.Get("Content-Type"); ct != "application/json" {
+		t.Errorf("content-type = %q", ct)
+	}
+	res = do(t, app, "POST", "/static/example.txt")
+	res.want(t, 405, `{"detail":"Method Not Allowed"}`)
 	if got := res.Header.Get("Allow"); got != "GET, HEAD" {
 		t.Errorf("allow = %q", got)
 	}
@@ -52,4 +59,63 @@ func mount(t *testing.T, app *fastapi.App, path string, h http.Handler) {
 		}
 	}()
 	app.Mount(path, h, fastapi.Name("static"))
+}
+
+// The handlers of the app see what the mounted handler raises (Starlette:
+// ExceptionMiddleware handles the HTTPException of StaticFiles).
+func TestMountedErrorsGoThroughAppHandlers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "example.txt"), "x")
+	app := fastapi.New()
+	fastapi.ExceptionHandler(app, func(ctx context.Context, r *fastapi.Request, err *fastapi.HTTPException) (fastapi.Responder, error) {
+		return fastapi.NewPlainTextResponse(err.StatusCode, "custom "+err.Error()), nil
+	})
+	app.AddMiddleware(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			next.ServeHTTP(w, r)
+		})
+	})
+	app.Mount("/static", staticfiles.New(staticfiles.Dir(dir)), fastapi.Name("static"))
+
+	res := do(t, app, "GET", "/static/missing.txt")
+	res.want(t, 404, "custom 404: Not Found")
+	if got := res.Header.Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("outer middleware header = %q", got)
+	}
+	res = do(t, app, "DELETE", "/static/example.txt")
+	res.want(t, 405, "custom 405: Method Not Allowed")
+	// A status handler wins over the type handler.
+	fastapi.StatusExceptionHandler(app, 404, func(ctx context.Context, r *fastapi.Request, err *fastapi.HTTPException) (fastapi.Responder, error) {
+		return fastapi.NewPlainTextResponse(404, "gone"), nil
+	})
+	do(t, app, "GET", "/static/missing.txt").want(t, 404, "gone")
+}
+
+// 404.html of HTML mode is a response, not an exception; the handlers of the app
+// do not see it. A handler that fails is a server error.
+func TestMountedHTMLNotFoundPage(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "404.html"), "<h1>gone</h1>")
+	app := fastapi.New()
+	app.Mount("/s", staticfiles.New(staticfiles.Dir(dir), staticfiles.HTML(true)))
+	do(t, app, "GET", "/s/nope").want(t, 404, "<h1>gone</h1>")
+
+	failing := fastapi.New()
+	fastapi.ExceptionHandler(failing, func(ctx context.Context, r *fastapi.Request, err *fastapi.HTTPException) (fastapi.Responder, error) {
+		return nil, errors.New("boom")
+	})
+	failing.Mount("/s", staticfiles.New(staticfiles.Dir(dir)))
+	do(t, failing, "GET", "/s/nope").want(t, 500, "Internal Server Error")
+}
+
+// A WebSocket upgrade is refused by the handler itself, as Starlette closes the
+// socket without raising.
+func TestMountedWebSocketUpgradeIsForbidden(t *testing.T) {
+	t.Parallel()
+	app := fastapi.New()
+	app.Mount("/s", staticfiles.New(staticfiles.Dir(t.TempDir())))
+	do(t, app, "GET", "/s/x", "Upgrade", "websocket", "Connection", "Upgrade").want(t, 403, "Forbidden")
 }

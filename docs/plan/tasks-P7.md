@@ -57,6 +57,6 @@
 - [x] **P7-12** チュートリアル互換テスト（バッチ 3） — deps: P7-01〜P7-11 — agent: `test`（2026-12-24 完了。14 ページ・35 ケース・428 リクエストが一致。バグ（StaticFiles の 404・405）は P7-13）
   - 内容: cors、static-files、templates、behind-a-proxy、using-request-directly、wsgi（http.Handler のマウントで代替）、how-to/custom-request-and-route（ルートクラスによる拡張の代替手段を設計して記録する）、how-to/general。
   - DoD: golden が一致し、代替した箇所を compat.md に記録している。
-- [ ] **P7-13** マウントした StaticFiles の 404・405 を app の例外ハンドラに渡す — deps: P7-07, P7-12 — agent: `impl`
+- [x] **P7-13** マウントした StaticFiles の 404・405 を app の例外ハンドラに渡す — deps: P7-07, P7-12 — agent: `impl`（2026-12-24 完了。fastapi.RaiseHTTPException。staticfiles の 404・405・401 が app の例外ハンドラで JSON に。skip 13 件を解消。D-090）
   - 内容: P7-12 で見つかったバグ。`App.Mount("/static", staticfiles.New(...))` した `staticfiles.Handler` が 404 と 405 を text/plain で自分で返す。FastAPI（Starlette の `StaticFiles`）は `HTTPException` を投げ、app の例外ハンドラが `{"detail":"Not Found"}`（JSON）と 405 の `Allow: GET, HEAD` を書く。マウントされたハンドラから app の例外処理に `HTTPException` を渡す仕組み（例: `fastapi.RaiseHTTP(w, r, status, ...)` が `conninfo` の App のハンドラを使う。`staticfiles` は root `fastapi` だけを import する）を設計して実装し、`compat/cases/static-files/001`・`templates/001`・`templates/002` の skip（404・405 の 13 リクエスト）を外して golden が一致すること。`GET /static//sample.txt`（`//` を含むパス）は厳格なルールを保つ意図的な差として scenario に理由つきで残す。
   - DoD: skip が外れ golden が一致する。

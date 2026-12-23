@@ -79,10 +79,16 @@ func FollowSymlinks(on bool) Option { return func(h *Handler) { h.follow = on } 
 // file is answered with 304 and only the Cache-Control, Content-Location, Date,
 // ETag, Expires and Vary headers (fastapi.IsNotModified).
 //
-// Errors are plain text: 404 "Not Found", 405 "Method Not Allowed", 401
-// "Unauthorized" (the file system said permission denied, as in Starlette).
-// These responses are written by the handler, so the App's HTTPException
-// handlers do not see them.
+// Errors are HTTPExceptions, as in Starlette: 404 "Not Found", 405 "Method
+// Not Allowed" with "Allow: GET, HEAD", and 401 "Unauthorized" (the file system
+// said permission denied). Mounted in an App, the handler raises them with
+// fastapi.RaiseHTTPException, so the exception handlers of the App answer: by
+// default {"detail": "Not Found"} as JSON, and a handler registered with
+// fastapi.ExceptionHandler or fastapi.StatusExceptionHandler sees them; user
+// middleware (CORS, for one) sees the response. Used outside an App, as a bare
+// http.Handler, the handler writes Starlette's default response itself:
+// text/plain with the phrase. The 404.html page of HTML mode is a response, not
+// an exception. A WebSocket upgrade is refused with a plain 403 in both cases.
 //
 // An unexpected file system error (EIO, EMFILE, a misconfigured directory) is
 // not answered by the handler: it panics with the error, and the App's
@@ -155,20 +161,36 @@ func Open(src Source, opts ...Option) (*Handler, error) {
 	return h, nil
 }
 
-// text is what Starlette's HTTPException handler writes: the status phrase as
-// text/plain.
-func text(status int, msg string, hdr http.Header) *fastapi.PlainTextResponse {
-	return &fastapi.PlainTextResponse{StatusCode: status, Content: msg, Headers: hdr}
+// httpError is an HTTPException that the handler raises (Starlette: StaticFiles
+// raises HTTPException(404 | 405 | 401)). Inside an App the exception handlers of
+// the app answer it; outside, fastapi.RaiseHTTPException writes Starlette's
+// default text/plain response.
+type httpError struct {
+	status int
+	detail string
+	hdr    map[string]string
+}
+
+func (e *httpError) WriteResponse(w http.ResponseWriter, r *http.Request) error {
+	fastapi.RaiseHTTPException(w, r, &fastapi.HTTPException{StatusCode: e.status, Detail: e.detail, Headers: e.hdr})
+	return nil
+}
+
+func errNotFound() *httpError { return &httpError{status: http.StatusNotFound, detail: "Not Found"} }
+
+func errUnauthorized() *httpError {
+	return &httpError{status: http.StatusUnauthorized, detail: "Unauthorized"}
 }
 
 // ServeHTTP implements http.Handler (Starlette: StaticFiles.__call__).
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if isUpgrade(r) {
-		h.write(w, r, text(http.StatusForbidden, "Forbidden", nil))
+		// Starlette closes the WebSocket without accepting it: no exception.
+		h.write(w, r, fastapi.NewPlainTextResponse(http.StatusForbidden, "Forbidden"))
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		h.write(w, r, text(http.StatusMethodNotAllowed, "Method Not Allowed", http.Header{"Allow": {"GET, HEAD"}}))
+		h.write(w, r, &httpError{status: http.StatusMethodNotAllowed, detail: "Method Not Allowed", hdr: map[string]string{"Allow": "GET, HEAD"}})
 		return
 	}
 	verified := h.verified.Load()
@@ -178,7 +200,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if errors.Is(err, fs.ErrPermission) {
-			h.write(w, r, text(http.StatusUnauthorized, "Unauthorized", nil))
+			h.write(w, r, errUnauthorized())
 			return
 		}
 		panic(err)
@@ -200,7 +222,7 @@ func (h *Handler) write(w http.ResponseWriter, r *http.Request, resp fastapi.Res
 	switch {
 	case err == nil, errors.Is(err, fastapi.ErrClientDisconnect):
 	case errors.Is(err, fs.ErrNotExist) && !tw.wrote:
-		_ = text(http.StatusNotFound, "Not Found", nil).WriteResponse(w, r)
+		_ = errNotFound().WriteResponse(w, r)
 	default:
 		panic(err)
 	}
@@ -259,7 +281,7 @@ type found struct {
 func (h *Handler) response(r *http.Request, fsyses []fs.FS) (fastapi.Responder, error) {
 	unauthorized := func(err error) (fastapi.Responder, error) {
 		if errors.Is(err, fs.ErrPermission) {
-			return text(http.StatusUnauthorized, "Unauthorized", nil), nil
+			return errUnauthorized(), nil
 		}
 		return nil, err
 	}
@@ -274,7 +296,7 @@ func (h *Handler) response(r *http.Request, fsyses []fs.FS) (fastapi.Responder, 
 				return h.fileResponse(f, http.StatusNotFound), nil
 			}
 		}
-		return text(http.StatusNotFound, "Not Found", nil), nil
+		return errNotFound(), nil
 	}
 
 	name, ok := cleanPath(r.URL.Path)

@@ -1096,6 +1096,19 @@ func WithFrontendCheckDir(on bool) FrontendOption               // check_dir。�
 - **登録時の検査**: パスが空・`/` で始まらない・ソースが不正・fallback が不正は panic。ディレクトリが無い、明示した fallback のファイル（`index.html` / `404.html`）が無い、パスに `{}` がある、は Build のエラー（`WithFrontendCheckDir(false)` と、`FASTAPI_ENV=development` の既定ではディレクトリの検査をしない。その場合に無いままリクエストが来れば 500）。
 - **公開名**: FastAPI の `fallback=` / `check_dir=` / `directory=` は、`WithFrontendFallback` / `WithFrontendCheckDir` / `FrontendDir`・`FrontendFS`（`core` は `staticfiles` を import できないので、配信は `core` に実装し、パスの規則だけ `internal/fspath` を `staticfiles` と共有する）。
 
+### 9.4 マウントしたハンドラから例外ハンドラへ（P7-13）
+
+```go
+func RaiseHTTPException(w http.ResponseWriter, r *http.Request, exc *HTTPException)   // Starlette: StaticFiles の raise HTTPException(...)
+```
+
+`App.Mount` したハンドラ（`staticfiles.Handler` など）が 404・405・401 を App と同じ形で答えるための関数。Starlette では `StaticFiles` が `HTTPException` を投げ、その App の `ExceptionMiddleware` が答える（FastAPI の既定は `{"detail": "Not Found"}`、405 は `Allow: GET, HEAD` 付き）。
+
+- **App の中**（`r` が `conninfo.Info` に App を持つ）では、`exc` で **panic** する。これは §7 の「エラーの運び方」と同じ経路で、最も内側の App の例外層が recover し、`StatusExceptionHandler` / `ExceptionHandler[*HTTPException]` の順で照合して答える。ユーザーミドルウェア（CORS など）は例外層の外側なので、そのヘッダが付いたレスポンスを見る。サブ App をマウントしていれば、そのサブ App のハンドラが答える（Starlette と同じ）。呼ぶのは**レスポンスを書く前**。書いた後に呼ぶと例外層は答えられず（`caught handled exception, but response already started`）、server error 層が記録して接続を中断する。リクエストを処理している goroutine で呼ぶこと。
+- **App の外**（素の `net/http` サーバや `httptest` で単体の `http.Handler` として使うとき。proxy headers が入れた App なしの `Info` も外とみなす）では、返事を書いて**戻る**。Starlette の既定ハンドラと同じ `text/plain`（`Detail` の文字列、nil ならステータスのフレーズ）と `exc.Headers`。ボディの無いステータス（204・304 など）はボディなし。呼び出し側はこの後 return する。
+- `exc` が nil か `StatusCode` が 0 のときは panic（プログラミングエラー）。
+- `staticfiles.Handler` は 404・405（`Allow: GET, HEAD`）・401 にこれを使う。次は例外にしない: 404.html（HTML モードのレスポンス）、WebSocket アップグレードの 403（Starlette はソケットを閉じるだけ）、ファイルシステムの想定外のエラー（従来どおり panic で ServerError 層へ）。`Frontend`（§9.3）はパイプラインを通るので、この関数は要らない。
+
 ---
 
 ## 10. テストクライアントとサーバ

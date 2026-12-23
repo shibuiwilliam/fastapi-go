@@ -24,3 +24,4 @@
 - [ ] P9-05 core/exception_handlers.go: `webSocketCloseFor` の古い切り詰めの分岐を、`websocket_route.go` のラッパー（`webSocketClose`・`validationReason`）に畳み込む。HTTP ルートの依存に注入された `*WebSocket` を Build で検査する（今はルート自身の入力だけ）。P9-06 で `fastapitest.WebSocketConnect` を使って `test_tutorial/test_websockets`・`test_ws_router.py` を再生する。
 - [ ] P7-08 internal/fspath: ドットファイルを隠す Frontend のオプション（ビルドディレクトリが作業ディレクトリからコピーされる場合）を検討する。
 - [ ] P14-08 examples/security-simple-oauth2/main.go: チュートリアルのまま未知のユーザーで早期 return する（ページはユーザー列挙の穴と明記）。example 自体を、未知のユーザーでもダミーのハッシュ検証をする形に変えるか検討する。`site/snippets/en/constant-time-compare.md` を作り、`security/index.md` と `simple-oauth2.md` の警告を取り込みにする。Swagger UI の Authorize ダイアログのスクリーンショット。
+- [ ] P9-05 core/websocket_route_test.go: `TestValidationReasonSkipsLargeInputs` が並列の全件実行で割り当てサイズの検査に稀に失敗する（単独では通る）。`t.Parallel()` を外す（割り当ての測定は他のテストの影響を受ける）。

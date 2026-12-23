@@ -95,7 +95,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | 46 | `tutorial/security/simple-oauth2.md` | P6-04, P6-06 | 完了 | 003・non-an（38 リクエスト）。`grant_type`・空・欠落の 422、multipart のログイン |
 | 47 | `tutorial/server-sent-events.md` | P5-06, P5-09 | 完了 | 001〜005。ワイヤ形式（chunk 境界）が byte 一致。`ResetID`・`EmptyData` は Go の拡張（§4.54） |
 | 48 | `tutorial/sql-databases.md` | P12-06 | 一部近似 | 001・002 と non-an（146 リクエスト）。SQLModel と SQLite はメモリ上の fake `Session` で代替（14 リクエスト skip、24 リクエストはキー順を緩和）。実 DB のガイドは P12-06 |
-| 49 | `tutorial/static-files.md` | P7-07, P7-12 | 一部未対応 | 001（40 リクエスト）。**マウントした `staticfiles` の 404・405 は text/plain（FastAPI は app の JSON）・`//` を含むパスは 404**の 11 リクエストは skip（P7-13） |
+| 49 | `tutorial/static-files.md` | P7-07, P7-12 | 完了 | 001（40 リクエスト）。`//` を含むパスは 404（意図的な差。§4.64）。404・405・401 は app の例外ハンドラで JSON（P7-13） |
 | 50 | `tutorial/stream-json-lines.md` | P5-05, P5-09 | 完了 | stream_json_lines の全エンドポイント。chunk 境界を比較（§4.50） |
 | 51 | `tutorial/testing.md` | P2-13, P12-05 | 一部未対応 | 001〜004・app-a・app-b（49 リクエスト）。アプリのみを比較（`TestClient` のコード自体がテスト）。WebSocket の部分は P9-06 |
 
@@ -680,3 +680,6 @@ JSONL・SSE の `itemSchema`、`response_model=None`、`Response` の直接返�
 - **比較の緩和**: `Last-Modified`・`ETag`・`X-Process-Time`・`X-Response-Time` は存在のみ、gzip の本文は展開して、multipart の `byteranges` の境界は Python がランダムなのでシナリオに入れない。
 - **未対応**: `events/github`（api.github.com にアクセスする）、`testing` の WebSocket の部分（P9-06）、`testing-lifespan`・`async-tests`（P12-05）。
 - **バグ（P7-13 で修正）**: マウントした `staticfiles.Handler` の 404・405 が text/plain（FastAPI は app の例外ハンドラによる JSON と `Allow: GET, HEAD`）。`GET /static//sample.txt` は Go が 404（Starlette は正規化して配信）: **後者は意図的な差**（`//` の拒否は Frontend と同じ厳格なルール。§4.62）。
+
+### 4.64 マウントした StaticFiles のエラー応答（P7-13）
+Starlette の `StaticFiles` は `HTTPException` を投げ、app の例外ハンドラが応答を書く。Go でも `fastapi.RaiseHTTPException(w, r, exc)` で同じにした（D-090）: App の中では panic して例外層が答える（status ハンドラ → `ExceptionHandler[*HTTPException]` → 既定の JSON `{"detail": ...}`。405 には `Allow: GET, HEAD`。外側のミドルウェアのヘッダが付く。マウントしたサブ App は自分のハンドラが先に答える）。`staticfiles.Handler` を App の外で単体の `http.Handler` として使うと Starlette の既定の text/plain。HTML モードの `404.html` と WebSocket アップグレードの 403 は Starlette と同じく通常の応答。**意図的な差**: `staticfiles.Handler`・`Frontend` は空のセグメントを含むパス（`GET /static//sample.txt`）を 404 にする（Starlette は正規化して配信する。`//` を許すとキャッシュやアクセス規則を迂回する別 URL ができるため。1 URL 1 ファイル）。

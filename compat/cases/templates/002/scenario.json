@@ -14,7 +14,7 @@
     {"name": "item-empty", "method": "GET", "path": "/items/"},
     {"name": "item-head", "method": "HEAD", "path": "/items/foo"},
     {"name": "css", "method": "GET", "path": "/static/styles.css"},
-    {"name": "static-missing", "method": "GET", "path": "/static/nope.css", "skip": "BUG: a mounted staticfiles.Handler answers 404 in plain text; in FastAPI StaticFiles raises HTTPException, so the app writes JSON {\"detail\": \"Not Found\"}"},
+    {"name": "static-missing", "method": "GET", "path": "/static/nope.css"},
     {"name": "openapi", "method": "GET", "path": "/openapi.json"},
     {"name": "method-not-allowed", "method": "POST", "path": "/items/foo"},
     {"name": "host-header", "method": "GET", "path": "/items/foo", "headers": {"Host": "example.org"}},

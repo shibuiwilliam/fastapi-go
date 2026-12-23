@@ -138,6 +138,7 @@ func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...di.Provide
 func ProvideValue[T any](r Registrar, v T)
 func ProvideWithCleanup[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, di.Cleanup, error), opts ...di.ProvideOption)
 func Put[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+func RaiseHTTPException(w http.ResponseWriter, r *http.Request, exc *exceptions.HTTPException)
 type ReDocConfig struct
 field ReDocConfig.OpenAPIURL string
 field ReDocConfig.Title string
