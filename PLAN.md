@@ -58,7 +58,7 @@ M1（REST の最小動作）と M2 の大半は到達済みで、チュートリ
 3. **型の穴埋め**: P1-18〜P1-21（union）、P1-22（set・date・time・EmailStr・HttpUrl）、P2-27（順序付きオブジェクトの jsonable ほか）、P1-14/15。
 4. **サーバ**: P8-09（reload・proxy headers）、P8-10（supervisor）、P8-12。
 5. **WebSocket**（P9-03 以降）、**GraphQL**（P10）、**gRPC**（P11）、**CLI・otel・vet**（P12）、**性能・fuzz・リリース**（P13）。
-6. **確認待ちは SECURITY の連絡先とカスタムドメインの有無だけ**（P14-25・P14-28 の前に確認）。Q-11〜Q-14 と、`Opt`・OpenAPI の公開 API・`DepMaxConcurrency`・TrustedHost・HTTP/2 の既定は D-072〜D-074 で確定済み（実装は P6-07・P5-11）。
+6. **確認待ちの設計判断はない**（SECURITY の連絡先とカスタムドメインは不要と確定。D-075）。リポジトリの設定変更（GitHub Pages・private vulnerability reporting の有効化）は P14-28 の前にユーザーへ依頼する。Q-11〜Q-14 と、`Opt`・OpenAPI の公開 API・`DepMaxConcurrency`・TrustedHost・HTTP/2 の既定は D-072〜D-074 で確定済み（実装は P6-07・P5-11）。
 
 ---
 

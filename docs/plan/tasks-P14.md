@@ -137,8 +137,8 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
   - 内容: `contributing/ai-development.md`（FastAPI の `ai-development.md` に当たる）。このプロジェクトがサブエージェント（設計・実装・テスト・レビュー・ドキュメント）で開発されていること、`CLAUDE.md`・`PLAN.md`・`docs/plan/` の役割、外部のコントリビューターが AI を使うときの期待（テスト先行、参照実装の確認、レビューの必須、生成物の責任）、ハーネスの概要（`CLAUDE.md` §15・§16 と `docs/harness/` の要約）。
   - DoD: 内部の運用規則と矛盾しない（レビュー）。
 - [ ] **P14-25** ルート直下の公開ファイルと GitHub のテンプレート — deps: P14-19, P14-04 — agent: `docs`
-  - 内容: `README.md`（概要、特徴、Quick Start、ドキュメントへのリンク、ステータスと互換性、ライセンス）、`CONTRIBUTING.md`（サイトの該当章へ誘導）、`CODE_OF_CONDUCT.md`、`SECURITY.md`（報告窓口と対応方針）、`CHANGELOG.md`（Keep a Changelog 形式）、`.github/ISSUE_TEMPLATE/`・`PULL_REQUEST_TEMPLATE.md`（テスト・互換性・ドキュメントのチェックボックス）。`NOTICE` と `LICENSE` を確認する。
-  - DoD: README の例が動く（P14-27）。レビュー済み。窓口・メールなど外部に出る連絡先は**ユーザーに確認してから**書く（`decisions_needed`）。
+  - 内容: `README.md`（概要、特徴、Quick Start、ドキュメントへのリンク、ステータスと互換性、ライセンス）、`CONTRIBUTING.md`（サイトの該当章へ誘導）、`CODE_OF_CONDUCT.md`、`SECURITY.md`（連絡先は書かない。報告は GitHub の private vulnerability reporting（Security Advisories）で受ける。対応方針とサポート対象のバージョンを書く）、`CHANGELOG.md`（Keep a Changelog 形式）、`.github/ISSUE_TEMPLATE/`・`PULL_REQUEST_TEMPLATE.md`（テスト・互換性・ドキュメントのチェックボックス）。`NOTICE` と `LICENSE` を確認する。
+  - DoD: README の例が動く（P14-27）。レビュー済み。連絡先（メールなど）は書かない（D-075）。リポジトリの設定で private vulnerability reporting を有効にする必要がある（P14-28 で確認し、ユーザーに有効化を依頼する）。
 
 ## 品質・公開
 
@@ -149,7 +149,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
   - 内容: 新しい空のディレクトリで Quick Start・README・`contributing/setup` の手順を実行して動作を確認する（`go mod init`・`go get`・`go run`・`curl`・`make` のターゲット）。`docs-smoke` の CI ジョブとして自動化する（ネットワークが要る部分は分ける）。全ページが取り込む `examples/` のテストが通ることを確認する。
   - DoD: CI で動く。失敗したら docs か実装の不具合として報告する。
 - [ ] **P14-28** サイトの公開 — deps: P14-26, P14-27 — agent: `main`
-  - 内容: GitHub Pages のデプロイを有効にし、公開 URL・検索・リンク・pkg.go.dev との整合を確認する。README とサイトの相互リンク。公開操作（Pages の有効化、カスタムドメイン）は**ユーザーに確認してから**行う。P13-08（v0.1.0）より前に済ませる。
+  - 内容: GitHub Pages のデプロイを有効にし、公開 URL・検索・リンク・pkg.go.dev との整合を確認する。README とサイトの相互リンク。公開 URL は GitHub Pages の既定（`https://<owner>.github.io/<repo>/`）で、カスタムドメインは使わない（D-075）。公開操作（Pages の有効化、private vulnerability reporting の有効化）はリポジトリの設定の変更なので、**ユーザーに確認してから**行う。P13-08（v0.1.0）より前に済ませる。
   - DoD: サイトが公開されている。
 - [ ] **P14-29** 日本語版 — deps: P14-28 — agent: `docs`
   - 内容: `site/docs/ja/` に全ページを日本語で翻訳する（D-072: 英語が主、日本語を追加）。用語集（P14-03）の日本語訳に従い、コードは同一（取り込み元も同じ）。nav・言語切り替えを有効にし、`docscheck` が翻訳の欠落と古い版（英語版が更新されたのに日本語版が古いページ）を検出する。翻訳の手順をコントリビューター向けに書く（FastAPI の `translations.md` が手本）。
