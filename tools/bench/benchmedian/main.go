@@ -29,25 +29,39 @@ type entry struct {
 }
 
 func main() {
-	var in []io.Reader
-	for _, f := range os.Args[1:] {
-		fh, err := os.Open(f)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		defer fh.Close()
-		in = append(in, fh)
-	}
-	if len(in) == 0 {
-		in = append(in, os.Stdin)
-	}
-	entries, err := parse(io.MultiReader(in...))
-	if err != nil {
+	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	render(os.Stdout, entries)
+}
+
+// run reads the benchmark output from the named files (or stdin when there are
+// none) and prints the median table.
+func run(files []string, stdin io.Reader, stdout io.Writer) error {
+	var in []io.Reader
+	var opened []*os.File
+	defer func() {
+		for _, fh := range opened {
+			fh.Close()
+		}
+	}()
+	for _, f := range files {
+		fh, err := os.Open(f)
+		if err != nil {
+			return err
+		}
+		opened = append(opened, fh)
+		in = append(in, fh)
+	}
+	if len(in) == 0 {
+		in = append(in, stdin)
+	}
+	entries, err := parse(io.MultiReader(in...))
+	if err != nil {
+		return err
+	}
+	render(stdout, entries)
+	return nil
 }
 
 // parse reads `go test -bench` output. The package comes from "pkg:" lines, and
