@@ -35,8 +35,7 @@ import (
 // The App's definition checks have run by the time it is called, so every entry
 // resolves.
 //
-// Routers included with IncludeRouter (P2-11), mounts (P2-12) and the docs
-// routes (P4) add their items here.
+// Mounts (P2-12) and the docs routes (P4) add their items here.
 func (a *App) routerHandler() (http.Handler, error) {
 	d, err := newDispatcher(a.routeItems(), a.cfg.redirectSlashes)
 	if err != nil {
@@ -45,18 +44,19 @@ func (a *App) routerHandler() (http.Handler, error) {
 	return d, nil
 }
 
-// routeItems converts the routes registered on the App to router items. The
+// routeItems converts the routes registered on the App, and on the routers it
+// includes (IncludeRouter), to router items, in registration order with each
+// included router's routes at the position of the include (decision D-013). The
 // webhooks and callback routers are documentation only and not routed.
 func (a *App) routeItems() []dispatchItem {
-	entries := a.router.snapshot()
-	items := make([]dispatchItem, 0, len(entries))
-	for _, e := range entries {
-		rr, _ := e.resolve("", a.cfg.common)
-		if rr == nil {
-			continue
+	var items []dispatchItem
+	w := routerWalk{enter: a.watch, visit: func(v routeVisit) {
+		// The definition errors were reported by the build check.
+		if rr, _ := v.entry.resolveAs(v.mode, v.prefix, v.parent); rr != nil {
+			items = append(items, a.itemOf(rr))
 		}
-		items = append(items, a.itemOf(rr))
-	}
+	}}
+	w.walk(a.router, resolveTable, "", a.cfg.common, nil)
 	return items
 }
 

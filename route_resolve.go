@@ -217,7 +217,8 @@ func (e *routeEntry) resolve(prefix string, parents ...commonConfig) (*resolvedR
 // route, and no error, for an entry that already has registration errors
 // (reported by definitionErrors); there is nothing sensible to resolve.
 func (e *routeEntry) resolveAs(mode resolveMode, prefix string, parents ...commonConfig) (*resolvedRoute, []error) {
-	if len(e.errs) > 0 {
+	if len(e.errs) > 0 || e.kind == routeInclude {
+		// An include is not a route: the walk of the routers (routerWalk) follows it.
 		return nil, nil
 	}
 	rr := &resolvedRoute{

@@ -3,6 +3,7 @@ package fastapi
 import (
 	"reflect"
 	"sync"
+	"sync/atomic"
 )
 
 // overrideStore holds the dependency overrides of an App (FastAPI:
@@ -14,7 +15,14 @@ import (
 type overrideStore struct {
 	mu sync.RWMutex
 	m  map[reflect.Type]any
+	// gen counts the changes. The request path caches what it derives from the
+	// overrides (the plan of a route) per generation, so a change made after
+	// Build takes effect for the next request without invalidating the build.
+	gen atomic.Uint64
 }
+
+// generation returns the number of changes made so far.
+func (s *overrideStore) generation() uint64 { return s.gen.Load() }
 
 func (s *overrideStore) set(t reflect.Type, v any) {
 	s.mu.Lock()
@@ -23,6 +31,7 @@ func (s *overrideStore) set(t reflect.Type, v any) {
 		s.m = map[reflect.Type]any{}
 	}
 	s.m[t] = v
+	s.gen.Add(1)
 }
 
 func (s *overrideStore) get(t reflect.Type) (any, bool) {
@@ -36,12 +45,14 @@ func (s *overrideStore) delete(t reflect.Type) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.m, t)
+	s.gen.Add(1)
 }
 
 func (s *overrideStore) clear() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	clear(s.m)
+	s.gen.Add(1)
 }
 
 func (s *overrideStore) len() int {

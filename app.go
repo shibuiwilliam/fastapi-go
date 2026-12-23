@@ -189,7 +189,9 @@ func (a *App) Shutdown(ctx context.Context) error {
 }
 
 // IncludeRouter includes r (FastAPI: app.include_router). Inclusion is live:
-// routes added to r later are visible through the app.
+// routes added to r later are visible through the app. The merge rules, the
+// prefix checks and the definition errors (reported by Build) are those of
+// APIRouter.IncludeRouter.
 func (a *App) IncludeRouter(r *APIRouter, opts ...IncludeOption) {
 	a.router.IncludeRouter(r, opts...)
 }

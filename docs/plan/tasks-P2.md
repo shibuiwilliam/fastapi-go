@@ -78,7 +78,7 @@
     - API ルートでは HEAD を自動追加しない（FastAPI と同じ）。
     - 低レベルの `app.AddRoute(path, http.Handler)` を用意する（Starlette の Route 相当で、こちらは HEAD を自動追加する）。
   - DoD: Starlette の routing と FastAPI の 405 / 307 のテスト相当が通る。
-- [ ] **P2-11** include_router のマージ — deps: P2-10 — agent: `impl`
+- [x] **P2-11** include_router のマージ — deps: P2-10 — agent: `impl`（2026-12-23 完了。live inclusion は COW + watch + invalidate。レビュー待ち。P3-02 は routerWalk のスタックを使うこと）
   - 内容:
     - prefix、tags、dependencies、responses、callbacks をマージする。
     - deprecated は OR、include_in_schema は AND で合成する。

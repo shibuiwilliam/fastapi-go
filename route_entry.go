@@ -21,6 +21,10 @@ const (
 	// routeRaw is a low-level route that serves an http.Handler (Starlette:
 	// Route, added with App.AddRoute). It is never part of the OpenAPI document.
 	routeRaw
+	// routeInclude is not a route but a call of IncludeRouter, kept in the list of
+	// the router it was made on so that included and own routes stay in
+	// registration order (decision D-013). See include.go.
+	routeInclude
 )
 
 func (k routeKind) String() string {
@@ -31,6 +35,8 @@ func (k routeKind) String() string {
 		return "websocket"
 	case routeRaw:
 		return "raw"
+	case routeInclude:
+		return "include"
 	}
 	return "unknown"
 }
@@ -109,12 +115,18 @@ type routeEntry struct {
 
 	// raw is the handler of a routeRaw entry (see dispatch_route.go).
 	raw *rawRoute
+
+	// inc is the inclusion of a routeInclude entry (see include.go).
+	inc *include
 }
 
 // label identifies the route in error messages: "GET /items/{item_id}".
 func (e *routeEntry) label() string {
-	if e.kind == routeWebSocket {
+	switch e.kind {
+	case routeWebSocket:
 		return "WEBSOCKET " + e.path
+	case routeInclude:
+		return "IncludeRouter"
 	}
 	return strings.Join(e.methods, ",") + " " + e.path
 }

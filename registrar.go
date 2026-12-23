@@ -92,75 +92,70 @@ func (a *App) warnOnce(msg string) bool {
 	return true
 }
 
-// callbackRouters returns every router used as a callback by the App, by its
-// routers or by routes: the routers of the Callbacks option at every level and,
-// transitively, those of the routes of callback routers.
-func (a *App) callbackRouters() (out []*APIRouter) {
-	seen := map[*APIRouter]bool{}
-	var add func(rts []*APIRouter)
-	add = func(rts []*APIRouter) {
-		for _, cb := range rts {
-			if cb == nil || seen[cb] {
-				continue
-			}
-			seen[cb] = true
-			out = append(out, cb)
-			for _, e := range cb.snapshot() {
-				add(e.common.callbacks)
-			}
-		}
-	}
-	add(a.cfg.common.callbacks)
-	for _, rt := range []*APIRouter{a.router, a.webhooks} {
-		if rt == nil {
-			continue
-		}
-		for _, e := range rt.snapshot() {
-			add(e.common.callbacks)
-		}
-	}
-	return out
-}
-
 // resolveRoutes resolves the routes of the App's own router (with the App-level
-// defaults applied) and of the webhooks router, in registration order, and
-// checks the callback routers. It returns the resolved routes that appear in
-// the OpenAPI document or the routing table, and the definition errors of every
-// router, route and resolved route together. Routers included with
-// IncludeRouter are added by P2-11.
+// defaults applied), of the routers it includes (with every include level
+// applied) and of the webhooks router, in registration order, and checks the
+// callback routers. It returns the resolved routes that appear in the OpenAPI
+// document or the routing table, and the definition errors of every router, route
+// and resolved route together.
+//
+// The App subscribes to every router it reaches, so that a later registration on
+// any of them makes the next Build compile again (live inclusion).
 func (a *App) resolveRoutes() (routes []*resolvedRoute, errs []error) {
 	seen := map[*APIRouter]bool{}
 	errs = append(errs, a.router.definitionErrors(seen)...)
 	if a.webhooks != nil {
 		errs = append(errs, a.webhooks.definitionErrors(seen)...)
 	}
-	for _, e := range a.router.snapshot() {
-		rr, es := e.resolve("", a.cfg.common)
+
+	// The routers used as callbacks, at every level and, transitively, by the
+	// routes of callback routers, in the order they are found.
+	var callbacks []*APIRouter
+	found := map[*APIRouter]bool{}
+	addCallbacks := func(rts []*APIRouter) {
+		for _, cb := range rts {
+			if cb != nil && !found[cb] {
+				found[cb] = true
+				callbacks = append(callbacks, cb)
+			}
+		}
+	}
+	addCallbacks(a.cfg.common.callbacks)
+
+	enter := func(child *APIRouter) {
+		a.watch(child)
+		errs = append(errs, child.definitionErrors(seen)...)
+	}
+	w := routerWalk{enter: enter, visit: func(v routeVisit) {
+		addCallbacks(v.parent.callbacks)
+		addCallbacks(v.entry.common.callbacks)
+		rr, es := v.entry.resolveAs(v.mode, v.prefix, v.parent)
 		errs = append(errs, es...)
 		if rr != nil {
 			routes = append(routes, rr)
 		}
-	}
+	}}
+	w.walk(a.router, resolveTable, "", a.cfg.common, nil)
 	if a.webhooks != nil {
 		// FastAPI's webhooks router is a plain APIRouter: the App-level defaults
 		// do not apply to it, and a webhook "path" is a name.
-		for _, e := range a.webhooks.snapshot() {
-			rr, es := e.resolveAs(resolveDoc, "")
-			errs = append(errs, es...)
-			if rr != nil {
-				routes = append(routes, rr)
-			}
-		}
+		w.walk(a.webhooks, resolveDoc, "", commonConfig{}, nil)
 	}
-	for _, cb := range a.callbackRouters() {
+	errs = append(errs, w.errs...)
+
+	cw := routerWalk{enter: enter, visit: func(v routeVisit) {
+		addCallbacks(v.parent.callbacks)
+		addCallbacks(v.entry.common.callbacks)
+		_, es := v.entry.resolveAs(resolveDoc, v.prefix, v.parent)
+		errs = append(errs, es...)
+	}}
+	for i := 0; i < len(callbacks); i++ {
+		cb := callbacks[i]
 		a.watch(cb)
 		errs = append(errs, cb.definitionErrors(seen)...)
-		for _, e := range cb.snapshot() {
-			_, es := e.resolveAs(resolveDoc, "")
-			errs = append(errs, es...)
-		}
+		cw.walk(cb, resolveDoc, "", commonConfig{}, nil)
 	}
-	return routes, errs
+	return routes, append(errs, cw.errs...)
 }
 
 // checkRoutes is the build check of the routes: it reports the definition
@@ -168,8 +163,9 @@ func (a *App) resolveRoutes() (routes []*resolvedRoute, errs []error) {
 // warns while it generates the OpenAPI document).
 func (a *App) checkRoutes() error {
 	routes, errs := a.resolveRoutes()
+	errs = append(mergeTypeErrors(errs), a.checkDependencies(routes)...)
 	if len(errs) > 0 {
-		return joinBuildErrors(mergeTypeErrors(errs))
+		return joinBuildErrors(errs)
 	}
 	for _, msg := range duplicateOperationIDs(routes) {
 		if a.warnOnce(msg) {

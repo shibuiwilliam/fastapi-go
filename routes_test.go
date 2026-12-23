@@ -370,6 +370,7 @@ func rtWS(_ context.Context, _ *WebSocket, _ struct{}) error { return nil }
 func TestWebSocketRouteRegistration(t *testing.T) {
 	t.Parallel()
 	app := New()
+	ProvideValue(app, rtItem{}) // Dep[rtItem] needs a provider (P3-01)
 	WebSocketRoute(app, "/ws/{client_id}", rtWS)
 	WebSocketRoute(app, "/ws2", rtWS, Name("chat"), Dependencies(Dep[rtItem]()))
 	es := app.router.snapshot()

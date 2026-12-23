@@ -34,6 +34,10 @@ type APIRouter struct {
 	// (copy on write), so a snapshot can be read without a lock.
 	routes atomic.Pointer[[]*routeEntry]
 
+	// providers are the dependency providers registered on this router (P3-01).
+	// The root router of an App holds the App's own.
+	providers providerSet
+
 	// mu serialises registrations and guards subs and wired.
 	mu sync.Mutex
 	// subs are called, without mu held, after every registration. An App
@@ -150,8 +154,8 @@ func (r *APIRouter) addSubscription(s *subscription) (unsubscribe func()) {
 // definitionErrors returns the definition errors of the router itself and of
 // its own routes, and of the routers used as callbacks by those routes. seen
 // stops the walk at routers that were already visited (callbacks can share a
-// router). Included routers are walked by the App (P2-11), which calls this for
-// each of them.
+// router). Included routers are walked by the App (routerWalk), which calls this
+// for each of them.
 func (r *APIRouter) definitionErrors(seen map[*APIRouter]bool) (errs []error) {
 	if seen[r] {
 		return nil
@@ -159,6 +163,7 @@ func (r *APIRouter) definitionErrors(seen map[*APIRouter]bool) (errs []error) {
 	seen[r] = true
 	errs = append(errs, r.cfg.validate()...)
 	for _, e := range r.snapshot() {
+		// An include entry carries the errors of its options (include.go).
 		errs = append(errs, e.errs...)
 		for _, cb := range e.common.callbacks {
 			if cb != nil {
@@ -173,15 +178,23 @@ func (r *APIRouter) definitionErrors(seen map[*APIRouter]bool) (errs []error) {
 // prefix in APIRouter.__init__ and validates the limits in validate_max_body_size
 // and _validate_form_limits).
 func (c *routerConfig) validate() (errs []error) {
-	if p := c.group.prefix; p != "" {
-		if !strings.HasPrefix(p, "/") {
-			errs = append(errs, fmt.Errorf("fastapi: router prefix %q: a path prefix must start with \"/\"", p))
-		}
-		if strings.HasSuffix(p, "/") {
-			errs = append(errs, fmt.Errorf("fastapi: router prefix %q: a path prefix must not end with \"/\", as the routes will start with \"/\"", p))
-		}
-	}
+	errs = prefixErrors("router prefix", c.group.prefix)
 	return append(errs, c.common.validateLimits("router")...)
+}
+
+// prefixErrors checks a path prefix (FastAPI asserts it in APIRouter.__init__
+// and include_router). what names the prefix in the messages.
+func prefixErrors(what, p string) (errs []error) {
+	if p == "" {
+		return nil
+	}
+	if !strings.HasPrefix(p, "/") {
+		errs = append(errs, fmt.Errorf("fastapi: %s %q: a path prefix must start with \"/\"", what, p))
+	}
+	if strings.HasSuffix(p, "/") {
+		errs = append(errs, fmt.Errorf("fastapi: %s %q: a path prefix must not end with \"/\", as the routes will start with \"/\"", what, p))
+	}
+	return errs
 }
 
 // validateLimits checks the body and form limits. where names the level in the
@@ -197,12 +210,6 @@ func (c *commonConfig) validateLimits(where string) (errs []error) {
 	check("MaxFormFiles", c.maxFormFiles != nil && *c.maxFormFiles < 0)
 	check("MaxFormPartSize", c.maxFormPartSize != nil && *c.maxFormPartSize < 0)
 	return errs
-}
-
-// IncludeRouter includes child (FastAPI: router.include_router). Including a
-// router into itself or creating an inclusion cycle is reported by Build.
-func (r *APIRouter) IncludeRouter(child *APIRouter, opts ...IncludeOption) {
-	panic(notImplemented)
 }
 
 // Mount serves h under path (Starlette: router.mount).

@@ -68,9 +68,12 @@ type CleanupHook interface {
 type ProvideOption interface{ applyProvide(c *provideConfig) }
 
 type provideConfig struct {
-	scope          Scope
-	maxConcurrency int
-	concurrent     bool
+	scope Scope
+	// maxConcurrency is the limit given to MaxConcurrency; maxConcurrencySet tells
+	// MaxConcurrency(0) (an error) from no option.
+	maxConcurrency    int
+	maxConcurrencySet bool
+	concurrent        bool
 }
 
 type provideOption func(c *provideConfig)
@@ -89,7 +92,7 @@ func ProvideScope(s Scope) ProvideOption {
 // Cleanup holds its slot until the cleanup has run. Cache hits do not take a
 // slot.
 func MaxConcurrency(n int) ProvideOption {
-	return provideOption(func(c *provideConfig) { c.maxConcurrency = n })
+	return provideOption(func(c *provideConfig) { c.maxConcurrency, c.maxConcurrencySet = n, true })
 }
 
 // Concurrent marks the provider as I/O bound so that it may be resolved in
@@ -101,52 +104,91 @@ func Concurrent(enabled bool) ProvideOption {
 // Provide registers fn as the provider of T on r (FastAPI: a function
 // dependency). fn's In is resolved like a handler's In, so providers can take
 // parameters, the body and other dependencies.
+//
+// r is an *App or an *APIRouter. A provider registered on a router is visible to
+// the routes of that router and of the routers included into it; the innermost
+// registration wins, then the App's. T is the key: a field of exactly this type
+// tagged `depends:""` receives the value. Registering T twice on the same
+// router or App is a Build error. A problem with the registration (In is not a
+// struct, T is error or context.Context, ...) is a Build error as well; a nil fn
+// or a nil Registrar panics.
 func Provide[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, error), opts ...ProvideOption) {
-	panic(notImplemented)
+	if fn == nil {
+		panic("fastapi: Provide: nil provider function")
+	}
+	addProvider(r, newFuncProvider(fn, false, func(ctx context.Context, in In) (T, Cleanup, error) {
+		v, err := fn(ctx, in)
+		return v, nil, err
+	}, opts))
 }
 
 // ProvideWithCleanup registers a provider of T that needs teardown (FastAPI: a
-// dependency with yield). Its default scope is ScopeRequest.
+// dependency with yield). Its default scope is ScopeRequest. See Provide for the
+// registration rules. A nil Cleanup is allowed and means "nothing to clean up".
 func ProvideWithCleanup[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, Cleanup, error), opts ...ProvideOption) {
-	panic(notImplemented)
+	if fn == nil {
+		panic("fastapi: ProvideWithCleanup: nil provider function")
+	}
+	addProvider(r, newFuncProvider(fn, true, fn, opts))
 }
 
 // ProvideValue registers a fixed value of T (for singletons built in main, such
 // as a *sql.DB). The value is shared by all requests and is never cleaned up.
 func ProvideValue[T any](r Registrar, v T) {
-	panic(notImplemented)
+	addProvider(r, newValueProvider(v))
 }
 
 // ProvideSecurity registers a security scheme as the provider of T (FastAPI:
 // using an OAuth2PasswordBearer, APIKeyHeader, ... instance as a dependency).
 // Routes that depend on T, directly or indirectly, document the scheme in
-// OpenAPI. The schemes of package security implement SecurityScheme.
+// OpenAPI. The schemes of package security implement SecurityScheme. A nil
+// scheme panics.
 func ProvideSecurity[T any](r Registrar, s SecurityScheme[T], opts ...ProvideOption) {
-	panic(notImplemented)
+	if s == nil {
+		panic("fastapi: ProvideSecurity: nil security scheme")
+	}
+	addProvider(r, newSecurityProvider(s, opts))
 }
 
 // Override replaces the provider of T app-wide (FastAPI:
 // app.dependency_overrides[original] = override). Overrides may be changed at
 // any time, also after Build; they take effect for the next request. T can be
 // given explicitly as a check: Override[CurrentUser](app, fakeUser).
+//
+// An override wins over every provider and over a struct dependency of the same
+// type. Its own In is resolved like a provider's. A definition error in the
+// override (In is not a struct, T cannot be provided) panics, because an
+// override is set by test code, after the definitions were checked.
 func Override[T, In any](app *App, fn func(ctx context.Context, in In) (T, error)) {
-	panic(notImplemented)
+	if fn == nil {
+		panic("fastapi: Override: nil override function")
+	}
+	app.setOverride(newFuncProvider(fn, false, func(ctx context.Context, in In) (T, Cleanup, error) {
+		v, err := fn(ctx, in)
+		return v, nil, err
+	}, nil))
 }
 
 // OverrideWithCleanup is Override for a provider with teardown.
 func OverrideWithCleanup[T, In any](app *App, fn func(ctx context.Context, in In) (T, Cleanup, error)) {
-	panic(notImplemented)
+	if fn == nil {
+		panic("fastapi: OverrideWithCleanup: nil override function")
+	}
+	app.setOverride(newFuncProvider(fn, true, fn, nil))
 }
 
 // OverrideValue replaces the provider of T with a fixed value.
 func OverrideValue[T any](app *App, v T) {
-	panic(notImplemented)
+	app.setOverride(newValueProvider(v))
 }
 
 // ClearOverride removes the override of T (FastAPI: del
 // app.dependency_overrides[original]).
 func ClearOverride[T any](app *App) {
-	panic(notImplemented)
+	if app == nil {
+		panic("fastapi: ClearOverride: nil App")
+	}
+	app.overrides.delete(reflect.TypeFor[T]())
 }
 
 // Dependency is a dependency used for its side effects (FastAPI: an element of

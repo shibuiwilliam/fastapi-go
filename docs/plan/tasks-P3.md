@@ -2,7 +2,7 @@
 
 索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
 
-- [ ] **P3-01** プロバイダのレジストリ — deps: P2-05 — agent: `impl`
+- [x] **P3-01** プロバイダのレジストリ — deps: P2-05 — agent: `impl`（2026-12-23 完了。解決順序は型キー。レビュー待ち）
   - 内容:
     - `Provide(r, fn, opts...)`: シグネチャ（`(T, error)` / `(T, Cleanup, error)`）を検証する。
     - 型をキーに解決する。順序は overrides → ルータ → app → struct 依存。
