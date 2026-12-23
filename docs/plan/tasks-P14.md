@@ -6,7 +6,7 @@
 
 FastAPI の公式ドキュメント（`.ref/fastapi/docs/en/` と `mkdocs.yml` の nav）を手本に、**公開用のドキュメントサイト**を作る。読者は 2 種類で、どちらも同じサイトの別の章にする。
 
-| 読者 | 章（`site/docs/<lang>/` の下） | 手本（FastAPI） |
+| 読者 | 章（`site/docs/en/` の下。日本語版は `site/docs/ja/`） | 手本（FastAPI） |
 |---|---|---|
 | **利用者**（FastAPI Go で Web API を開発する Go エンジニア） | `index`・`features`・`learn/`・`tutorial/`・`advanced/`・`how-to/`・`deployment/`・`graphql/`・`grpc/`・`cli/`・`reference/`・`migration/`・`about/` | `index.md`、`features.md`、`learn/`（python-types・async）、`tutorial/`、`advanced/`、`how-to/`、`deployment/`、`reference/`、`about/`、`alternatives.md`、`history-design-future.md`、`benchmarks.md`、`release-notes.md` |
 | **コントリビューター**（FastAPI Go の開発に参加する人） | `contributing/`（開発環境、アーキテクチャ、テストと互換性、機能の追加、ドキュメントの書き方、リリース、AI 支援開発） | `contributing.md`、`help-fastapi.md`、`management.md`、`ai-development.md`、`translations.md` |
@@ -23,8 +23,9 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 
 ### 前提・決定待ち
 
-- 言語（Q-14）: 既定は**日本語を先に書く**（`site/docs/ja/`）。英語版（`site/docs/en/`）は P14-29（任意）。構造は言語に依存しないので、決定が変わっても書き直しは翻訳だけで済む。
-- 公開先・サイト生成器・配置（`site/`）は P14-01 で決め、D-071（暫定）に記録した。
+- **言語（Q-14。ユーザーが決定、D-072）: 英語を主とし、日本語を追加する。** 本文は `site/docs/en/` に英語で書き、日本語版（`site/docs/ja/`）は P14-29 で追加する。公開サイトの英語は「ドキュメントの言語」であり、`docs/`（内部文書）を日本語で書く規則（`CLAUDE.md` §12）の例外にあたる（内部文書は引き続き日本語）。執筆する `docs` 担当（Haiku）は英語で書き、レビューは英語の自然さ・用語の統一も見る。
+- **サイト生成器・公開先（ユーザーが決定、D-072）: mkdocs-material、GitHub Pages。** 多言語は mkdocs の i18n プラグイン（例: `mkdocs-static-i18n`）で行い、プラグインの選定と配置は P14-01 で決める。ビルドは開発専用で、`uv` で実行する（Go の依存に入れない）。
+- 配置（`site/`）、全体 nav、取り込み方式は P14-01 で決め、D-071 に記録した。
 - API の最終化（P13-07）の後に参照ページの清書をする。それ以外のページは、対応する機能と互換テストが終わった時点で並行して書き始められる。
 
 ---
@@ -32,9 +33,9 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 ## 基盤（設計・ツール・規約）
 
 - [ ] **P14-01** 公開ドキュメントの設計 — deps: P2-15 — agent: `design`
-  - 内容: `docs/design/public-docs.md` を作る（日本語）。次を決めて決定ログに記録する。
+  - 内容: `docs/design/public-docs.md` を作る（内部文書なので日本語）。次を決めて決定ログに記録する。
     - 読者とページの方針（利用者向け・コントリビューター向け）、サイトの全体 nav（FastAPI の `mkdocs.yml` を手本に、Go 固有の章 GraphQL・gRPC・CLI・移行を足す）。
-    - 言語方針（Q-14）、配置（`site/`）、サイト生成器（第一候補は mkdocs-material。開発専用で、Go の依存には入れない。`uv` で実行する）、公開先（GitHub Pages）、検索、バージョニング。
+    - 言語方針（D-072: 英語が主、日本語を追加）の具体化: ディレクトリ（`site/docs/en/`・`site/docs/ja/`）、nav の翻訳、言語切り替え、日本語版が未翻訳のページの扱い（英語版へのフォールバックと表示）、翻訳の同期検査。mkdocs-material と i18n プラグインの選定、GitHub Pages へのデプロイ（Actions）、検索（英語・日本語）、バージョニング（`mike` など）、カスタムドメインの有無。
     - ページごとの設計書（`docs/design/public-docs.md` の付録）: ページ ID、対応する FastAPI のページ（`docs/compat.md` §3 の行）、取り込む `examples/`、事実の出どころ（`api.md` の節・godoc・compat の節）、FastAPI との差の要点。
     - コードの取り込み方式（`{* examples/<page>/main.go *}` のようなディレクティブ、行範囲・ハイライトの書式）、出力の取り込み（golden から）、`tools/docscheck` の検査項目。
     - 執筆規約（文体、見出し、admonition、コードブロック、用語集、「FastAPI との違い」欄、リンクの書式）と、ページごとの DoD。
@@ -42,14 +43,14 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
   - DoD: `docs/design/public-docs.md` と決定ログがある。ページ設計書が互換マトリクスの全 99 行と、Go 固有の章の全ページを覆っている。
 - [ ] **P14-02** ドキュメントのツールチェーン — deps: P14-01 — agent: `impl`
   - 内容:
-    - `site/` の雛形（`mkdocs.yml`、nav、テーマ、`docs/ja/` の空ページ）、`make docs`（ビルド）・`make docs-serve`・`make docs-check`。
+    - `site/` の雛形（`mkdocs.yml`、nav、mkdocs-material のテーマ、i18n、`docs/en/` の空ページと `docs/ja/` の雛形）、`make docs`（ビルド）・`make docs-serve`・`make docs-check`。
     - コード取り込み（ディレクティブの展開。`examples/` の行範囲、ハイライト）と golden の取り込み。展開は生成器の前処理（`tools/docsmacro`）か mkdocs のマクロで行い、Go の依存は stdlib のみ（`tools/` の規則）。
     - `tools/docscheck`（stdlib のみ）: P14 の「機械検査」の全項目。互換マトリクス（`docs/compat.md` §3）と nav の対応を検査する。
     - CI（P0-04）に `docs-check` と `make docs` を足す。GitHub Pages のデプロイのワークフロー（main への push で公開。公開操作は P14-28 まで無効にしておく）。
     - `CLAUDE.md` §4.2 のディレクトリ構成に `site/` と `tools/docscheck` を足す（オーケストレータが反映）。
   - DoD: 雛形のサイトがビルドできる。docscheck の各検査にテスト（正常・異常）がある。`make verify` に `docs-check` が入る。
 - [ ] **P14-03** 用語集と執筆ガイドの清書 — deps: P14-01 — agent: `docs`
-  - 内容: `site/docs/ja/contributing/writing-docs.md`（執筆規約）と `site/docs/ja/about/glossary.md`（用語集: Python/FastAPI の用語と Go/FastAPI Go の用語の対訳、訳語の統一）。`docscheck` の禁止語リストの元データにする。
+  - 内容: `site/docs/en/contributing/writing-docs.md`（執筆規約: 英語の文体、見出し、用語、admonition、例の取り込み）と `site/docs/en/about/glossary.md`（用語集: Python/FastAPI の用語と Go/FastAPI Go の用語の対応、日本語訳の列つき。日本語版の訳語の統一に使う）。`docscheck` の禁止語リストの元データにする。
   - DoD: 用語集が P14-01 の方針に従い、レビュー（review）を通っている。
 
 ## 利用者向け: はじめに・基礎
@@ -150,6 +151,6 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [ ] **P14-28** サイトの公開 — deps: P14-26, P14-27 — agent: `main`
   - 内容: GitHub Pages のデプロイを有効にし、公開 URL・検索・リンク・pkg.go.dev との整合を確認する。README とサイトの相互リンク。公開操作（Pages の有効化、カスタムドメイン）は**ユーザーに確認してから**行う。P13-08（v0.1.0）より前に済ませる。
   - DoD: サイトが公開されている。
-- [ ] **P14-29** 英語版（任意。Q-14 の結論による） — deps: P14-28 — agent: `docs`
-  - 内容: `site/docs/en/` に翻訳する。翻訳規則（用語集の英訳、コードは同一、リンクの対応）、翻訳の同期を `docscheck` で検査する（ページの欠落・古い版の検出）。FastAPI の `translations.md` を手本に、コントリビューター向けに翻訳の手順を書く。
-  - DoD: 全ページに英語版がある、または欠落が一覧になっている。レビュー済み。
+- [ ] **P14-29** 日本語版 — deps: P14-28 — agent: `docs`
+  - 内容: `site/docs/ja/` に全ページを日本語で翻訳する（D-072: 英語が主、日本語を追加）。用語集（P14-03）の日本語訳に従い、コードは同一（取り込み元も同じ）。nav・言語切り替えを有効にし、`docscheck` が翻訳の欠落と古い版（英語版が更新されたのに日本語版が古いページ）を検出する。翻訳の手順をコントリビューター向けに書く（FastAPI の `translations.md` が手本）。
+  - DoD: 全ページに日本語版があるか、欠落が一覧になっている（欠落は英語版にフォールバックして表示する）。レビュー済み。v0.1.0（P13-08）の公開は英語版だけで足りる（日本語版は公開後に続けてよい）。
