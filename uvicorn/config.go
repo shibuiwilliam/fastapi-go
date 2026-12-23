@@ -121,7 +121,10 @@ type Config struct {
 	NoWSPerMessageDeflate bool
 	// H11MaxIncompleteEventSize limits the bytes buffered for an incomplete
 	// event such as the request headers (uvicorn: --h11-max-incomplete-event-size;
-	// default: h11's 16 KiB, here net/http's header limit when 0).
+	// default: h11's 16 KiB, here net/http's 1 MiB when 0, which is also what
+	// uvicorn's httptools implementation does in practice). It is
+	// http.Server.MaxHeaderBytes, so a request line and headers that exceed it
+	// (plus net/http's 4 KiB of slack) are answered with 431 where h11 answers 400.
 	H11MaxIncompleteEventSize int
 	// LimitConcurrency answers 503 once this many connections or requests are
 	// open (uvicorn: --limit-concurrency; 0 is unlimited).
@@ -184,12 +187,16 @@ type Config struct {
 	// RootPath is the root_path of an application mounted below a URL prefix
 	// (uvicorn: --root-path).
 	RootPath string
-	// NoServerHeader omits "server: uvicorn" (uvicorn: --no-server-header).
+	// NoServerHeader omits the default "Server: fastapi-go" (uvicorn:
+	// --no-server-header, whose default header is "server: uvicorn"). A Server
+	// header named in Headers replaces the default and is kept either way.
 	NoServerHeader bool
 	// NoDateHeader omits the Date header (uvicorn: --no-date-header).
 	NoDateHeader bool
 	// Headers are extra default response headers (uvicorn: --header
-	// Name:Value). The value is kept as given, including leading blanks.
+	// Name:Value), added to every response. Unlike uvicorn, which sends them
+	// next to the app's own, a header that the handler sets itself (Server and
+	// Date included) wins and is not duplicated.
 	Headers [][2]string
 
 	// SSLKeyfile and SSLCertfile enable TLS (uvicorn: --ssl-keyfile,
@@ -238,8 +245,10 @@ type Config struct {
 	EnvFile string
 
 	// ReadHeaderTimeout bounds how long a client may take to send the request
-	// headers (default 10s; negative disables). uvicorn has no such option; it
-	// is a Go addition against slowloris (docs/compat.md).
+	// headers, counted from the accept of a new connection or from the first
+	// byte of the next request of a kept-alive one (default 10s; negative
+	// disables). uvicorn has no such option and waits for ever; it is a Go
+	// addition against slowloris (docs/compat.md).
 	ReadHeaderTimeout time.Duration
 
 	// Listener, when non-nil, is served instead of creating one from Host and

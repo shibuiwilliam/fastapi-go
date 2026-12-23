@@ -204,7 +204,7 @@ func (s *Server) serve(ctx context.Context, force <-chan struct{}) error {
 
 	baseCtx, cancelBase := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelBase()
-	tracker := &inflight{h: s.h}
+	tracker := &inflight{h: newHTTPGuard(cfg, lg, s.h)}
 	srv := newHTTPServer(cfg, tracker)
 	srv.BaseContext = func(net.Listener) context.Context { return baseCtx }
 	srv.ErrorLog = lg.stdlog()

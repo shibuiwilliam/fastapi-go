@@ -25,8 +25,13 @@ type Lifespan interface {
 // SystemdActivation, or Host and Port). Options of Config that are not
 // implemented yet (Workers > 1, HTTP2, SSL*, LimitConcurrency,
 // LimitMaxRequests, ...) make Run return an error; the others that are not
-// implemented (NoAccessLog, proxy and header options, WS*) are ignored until
-// they land.
+// implemented (NoAccessLog, proxy options, WS*) are ignored until they land.
+//
+// Every response gets the default headers (Server, Date, Config.Headers). A
+// handler that panics gets a 500 "Internal Server Error" (text/plain) when it
+// has not started the response, and so does one that returns without writing
+// anything; both are logged. A response whose body does not match its
+// Content-Length is logged, and the connection is closed.
 func Run(h http.Handler, cfg Config) error {
 	_, err := run(h, cfg)
 	return err
