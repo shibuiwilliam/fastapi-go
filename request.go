@@ -156,7 +156,14 @@ func (r *Request) Client() Address { return requestClient(r.Request, r.info()) }
 // URLFor implements HTTPConnection (Starlette: request.url_for): the path of the
 // named route joined to BaseURL. It fails outside an App unless a router was
 // installed, and returns the route lookup's error for an unknown name or missing
-// parameters.
+// parameters (see App.URLPathFor; names are looked up in the app the request
+// entered first, so a route of a mounted app is "mount:name").
+//
+// The scheme, host and port of the result come from BaseURL, which is built from
+// the Host header of the request as received (Starlette does the same), so a
+// client chooses the host of the URL. Do not put such a URL into a response
+// that others will follow (a redirect, a link in an email) unless the Host
+// header is checked: use the TrustedHost middleware.
 func (r *Request) URLFor(name string, params map[string]string) (URL, error) {
 	return urlFor(r.info(), r.BaseURL(), name, params)
 }

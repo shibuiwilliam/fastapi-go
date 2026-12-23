@@ -659,3 +659,182 @@ func TestMountJSONSubApp(t *testing.T) {
 		t.Errorf("main: %d %q", rec.Code, rec.Body)
 	}
 }
+
+func TestMountedAppDefinitionErrorsReachTheParent(t *testing.T) {
+	t.Parallel()
+	// A closure has no name to derive: a definition error of the sub-application.
+	sub := New()
+	Get(sub, "/x", func(context.Context, struct{}) (map[string]string, error) { return nil, nil })
+	parent := New()
+	parent.Mount("/s", sub)
+	err := parent.Build()
+	var be *BuildError
+	if !errors.As(err, &be) || !strings.Contains(err.Error(), `mounted app at "/s"`) || !strings.Contains(err.Error(), "use fastapi.Name") {
+		t.Fatalf("parent Build = %v, want the error of the sub-app with the mount path", err)
+	}
+	// The sub-application reports the same error by itself.
+	if sub.Build() == nil {
+		t.Error("sub.Build() = nil")
+	}
+	// A Host is checked too.
+	p2 := New()
+	p2.Host("api.example.org", sub)
+	if err := p2.Build(); err == nil || !strings.Contains(err.Error(), `app of the host "api.example.org"`) {
+		t.Errorf("Host: Build = %v", err)
+	}
+	// Behind an include.
+	r := NewRouter()
+	r.Mount("/s", sub)
+	p3 := New()
+	p3.IncludeRouter(r, Prefix("/v1"))
+	if err := p3.Build(); err == nil || !strings.Contains(err.Error(), `mounted app at "/v1/s"`) {
+		t.Errorf("include: Build = %v", err)
+	}
+}
+
+func TestMountedAppChangesInvalidateTheParent(t *testing.T) {
+	t.Parallel()
+	sub := New()
+	sub.AddRoute("/ok", nil, dpText("ok"))
+	child := NewRouter()
+	sub.IncludeRouter(child)
+	parent := New()
+	parent.Mount("/s", sub)
+	if err := parent.Build(); err != nil {
+		t.Fatal(err)
+	}
+	if rec := dpGet(parent, "GET", "/s/ok"); rec.Body.String() != "ok" {
+		t.Fatalf("GET /s/ok = %d %q", rec.Code, rec.Body)
+	}
+	// A registration on the sub-application, or on a router it includes, that makes
+	// it invalid is seen by the parent's next Build.
+	Get(sub, "/bad", func(context.Context, struct{}) (map[string]string, error) { return nil, nil })
+	if err := parent.Build(); err == nil || !strings.Contains(err.Error(), `mounted app at "/s"`) {
+		t.Fatalf("after a bad route on the sub-app: Build = %v", err)
+	}
+	sub2 := New()
+	child2 := NewRouter()
+	sub2.IncludeRouter(child2)
+	parent2 := New()
+	parent2.Mount("/s", sub2)
+	if err := parent2.Build(); err != nil {
+		t.Fatal(err)
+	}
+	Get(child2, "/bad", func(context.Context, struct{}) (map[string]string, error) { return nil, nil })
+	if err := parent2.Build(); err == nil {
+		t.Fatal("a bad route on an included router of the sub-app was not seen by the parent")
+	}
+	// Nested: the grandparent watches too.
+	g := New()
+	mid := New()
+	leaf := New()
+	mid.Mount("/leaf", leaf)
+	g.Mount("/mid", mid)
+	if err := g.Build(); err != nil {
+		t.Fatal(err)
+	}
+	Get(leaf, "/bad", func(context.Context, struct{}) (map[string]string, error) { return nil, nil })
+	if err := g.Build(); err == nil || !strings.Contains(err.Error(), `mounted app at "/mid"`) {
+		t.Fatalf("grandparent Build = %v", err)
+	}
+}
+
+func TestMountOfAnAppOnItselfIsABuildError(t *testing.T) {
+	t.Parallel()
+	app := New()
+	app.AddRoute("/r", nil, dpText("r"), Name("r"))
+	app.Mount("/x", app, Name("x"))
+	err := app.Build()
+	if err == nil || !strings.Contains(err.Error(), "cannot be mounted on itself") {
+		t.Fatalf("Build = %v", err)
+	}
+	// Nothing recurses: URL generation and serving report the build error.
+	if _, err := app.URLPathFor("x:r", nil); err == nil {
+		t.Error("URLPathFor on an app that mounts itself must fail")
+	}
+	if rec := dpGet(app, "GET", "/r"); rec.Code != 500 {
+		t.Errorf("GET /r = %d", rec.Code)
+	}
+	// Through another App.
+	a, b := New(), New()
+	a.Mount("/b", b)
+	b.Mount("/a", a)
+	for name, x := range map[string]*App{"a": a, "b": b} {
+		if err := x.Build(); err == nil || !strings.Contains(err.Error(), "cannot be mounted on itself") {
+			t.Errorf("%s.Build = %v", name, err)
+		}
+	}
+}
+
+func TestMountTypedNilAppPanics(t *testing.T) {
+	t.Parallel()
+	var nilApp *App
+	for name, f := range map[string]func(){
+		"Mount": func() { New().Mount("/x", nilApp) },
+		"Host":  func() { New().Host("x.org", nilApp) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s with a nil *App did not panic", name)
+				}
+			}()
+			f()
+		}()
+	}
+}
+
+func TestMountedAppLifespanIsNotStarted(t *testing.T) {
+	t.Parallel()
+	// Starlette's Mount does not run the lifespan of the mounted app, and neither
+	// does the parent's Startup; the caller starts it.
+	var started, stopped int
+	sub := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+		started++
+		return State{"from": "sub"}, func(context.Context) error { stopped++; return nil }, nil
+	}))
+	sub.AddRoute("/state", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		v, _ := NewRequest(r).State()["from"].(string)
+		_, _ = io.WriteString(w, v)
+	}))
+	parent := New()
+	parent.Mount("/s", sub)
+	ctx := context.Background()
+	if err := parent.Startup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if started != 0 {
+		t.Fatalf("the lifespan of the sub-app ran %d time(s) at the parent's Startup", started)
+	}
+	if err := parent.Shutdown(ctx); err != nil || stopped != 0 {
+		t.Fatalf("Shutdown: %v, stopped %d", err, stopped)
+	}
+	// The parent has no lifespan state, so the state of the sub-app, once it is
+	// started, is the request state inside it.
+	if err := sub.Startup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rec := dpGet(parent, "GET", "/s/state"); rec.Body.String() != "sub" {
+		t.Errorf("state in the sub-app = %q", rec.Body)
+	}
+	if err := sub.Shutdown(ctx); err != nil || stopped != 1 {
+		t.Fatalf("sub.Shutdown: %v, stopped %d", err, stopped)
+	}
+}
+
+func TestMountNameEmptyIsUnnamed(t *testing.T) {
+	t.Parallel()
+	// Known difference: Starlette's Mount(name="") is a mount whose name is the
+	// empty string (it answers "" with a path, and ":child"); here Name("") is no
+	// name, and the mount lets every name through. See docs/compat.md.
+	sub := New()
+	sub.AddRoute("/leaf", nil, dpText("leaf"), Name("leaf"))
+	app := New()
+	app.Mount("/e", sub, Name(""))
+	if p, err := app.URLPathFor("leaf", nil); err != nil || p.Path != "/e/leaf" {
+		t.Errorf("URLPathFor(leaf) = %+v, %v", p, err)
+	}
+	if _, err := app.URLPathFor(":leaf", nil); err == nil {
+		t.Error(`URLPathFor(":leaf") must not match`)
+	}
+}

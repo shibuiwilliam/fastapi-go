@@ -135,11 +135,11 @@ func TestRequestURLFor(t *testing.T) {
 	}
 	r = r.withConn(&connInfo{
 		rootPath: "/root",
-		urlPathFor: func(name string, params map[string]string) (string, error) {
+		urlPathFor: func(name string, params map[string]string) (URLPath, error) {
 			if name != "item" {
-				return "", errors.New("no route")
+				return URLPath{}, errors.New("no route")
 			}
-			return "/items/" + params["id"], nil
+			return URLPath{Path: "/items/" + params["id"], Protocol: "http"}, nil
 		},
 	})
 	u, err := r.URLFor("item", map[string]string{"id": "7"})

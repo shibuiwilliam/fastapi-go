@@ -421,7 +421,9 @@ func (ws *WebSocket) PathParams() map[string]string {
 }
 
 // URLFor implements HTTPConnection (Starlette: websocket.url_for). The result
-// has the ws or wss scheme.
+// has the ws or wss scheme for a WebSocket route. Like Request.URLFor it is built
+// from the Host header of the request: use the TrustedHost middleware before
+// handing such a URL to anyone else.
 func (ws *WebSocket) URLFor(name string, params map[string]string) (URL, error) {
 	return urlFor(ws.info(), ws.BaseURL(), name, params)
 }

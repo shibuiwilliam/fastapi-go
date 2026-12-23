@@ -1,6 +1,7 @@
 package fastapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -22,8 +24,9 @@ import (
 // -update flag: only the generator writes the file.
 
 type mgURLQuery struct {
-	Name   string            `json:"name"`
-	Params map[string]string `json:"params"`
+	Name      string            `json:"name"`
+	Params    map[string]string `json:"params"`
+	GoDiffers string            `json:"go_differs"`
 }
 
 type mgNode struct {
@@ -32,6 +35,7 @@ type mgNode struct {
 	Host    string       `json:"host"`
 	Name    *string      `json:"name"`
 	Methods []string     `json:"methods"`
+	Prefix  string       `json:"prefix"`
 	Routes  []mgNode     `json:"routes"`
 	Asgi    string       `json:"asgi"`
 	URLFor  []mgURLQuery `json:"url_for"`
@@ -43,6 +47,9 @@ type mgRequest struct {
 	Host     string `json:"host"`
 	RootPath string `json:"root_path"`
 	Scheme   string `json:"scheme"`
+	Query    string `json:"query"`
+	RawPath  string `json:"raw_path"`
+	WS       bool   `json:"ws"`
 }
 
 type mgResult struct {
@@ -51,6 +58,10 @@ type mgResult struct {
 	Allow    string         `json:"allow"`
 	JSON     map[string]any `json:"json"`
 	Exc      string         `json:"exception"`
+	WS       *struct {
+		Accepted bool           `json:"accepted"`
+		JSON     map[string]any `json:"json"`
+	} `json:"ws"`
 }
 
 type mgURLResult struct {
@@ -72,9 +83,15 @@ type mgScenario struct {
 	URLResults     []mgURLResult `json:"url_results"`
 }
 
+type mgInvalid struct {
+	Node  mgNode  `json:"node"`
+	Error *string `json:"error"`
+}
+
 type mgGolden struct {
 	Commit    string       `json:"starlette_commit"`
 	Scenarios []mgScenario `json:"scenarios"`
+	Invalid   []mgInvalid  `json:"invalid"`
 }
 
 func loadMountGolden(t *testing.T) mgGolden {
@@ -115,23 +132,59 @@ func mgKey(q mgURLQuery) string {
 	return sb.String()
 }
 
-// mgEcho is the endpoint of the scenarios: it answers with what the request looks
-// like from inside (the counterpart of echo_route and echo_asgi of the generator).
-func mgEcho(kind, name, label string, urlFor []mgURLQuery) http.Handler {
+// mgEnv collects what the WebSocket endpoints saw: a handshake is not completed
+// in these tests (a recorder cannot be hijacked), so the endpoint records the echo
+// that the Python endpoint sends as its first message.
+type mgEnv struct {
+	mu sync.Mutex
+	ws map[string]any
+}
+
+func (e *mgEnv) record(body map[string]any) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	// Through JSON, like the message of the golden.
+	data, _ := json.Marshal(body)
+	e.ws = nil
+	_ = json.Unmarshal(data, &e.ws)
+}
+
+func (e *mgEnv) take() map[string]any {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	m := e.ws
+	e.ws = nil
+	return m
+}
+
+// mgBody is the echo of a request seen from inside (the counterpart of echo_route,
+// echo_ws and echo_asgi of the generator).
+func mgBody(conn HTTPConnection, root string, kind, name, label string) map[string]any {
+	r := conn.HTTPRequest()
+	ci := connInfoOf(r)
+	body := map[string]any{
+		"kind":        kind,
+		"path":        scopePath(r, ci),
+		"root_path":   root,
+		"path_params": conn.PathParams(),
+	}
+	if kind == "route" {
+		body["name"] = name
+	} else {
+		body["label"] = label
+		body["app_root_path"] = ci.appRoot()
+	}
+	return body
+}
+
+// mgEcho is the endpoint of the scenarios.
+func mgEcho(env *mgEnv, kind, name, label string, urlFor []mgURLQuery) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		req := NewRequest(r)
-		ci := connInfoOf(r)
-		body := map[string]any{
-			"kind":        kind,
-			"path":        scopePath(r, ci),
-			"root_path":   req.RootPath(),
-			"path_params": req.PathParams(),
-		}
-		if kind == "route" {
-			body["name"] = name
-		} else {
-			body["label"] = label
-			body["app_root_path"] = ci.appRoot()
+		body := mgBody(req, req.RootPath(), kind, name, label)
+		if isWebSocketUpgrade(r) {
+			env.record(body)
+			return
 		}
 		if len(urlFor) > 0 {
 			urls := map[string]string{}
@@ -154,37 +207,67 @@ func mgEcho(kind, name, label string, urlFor []mgURLQuery) http.Handler {
 	})
 }
 
-// mgBuild registers nodes on app.
-func mgBuild(app *App, nodes []mgNode) {
+// mgRegistrar is what App and APIRouter share.
+type mgRegistrar interface {
+	Registrar
+	AddRoute(path string, methods []string, h http.Handler, opts ...RouteOption)
+	Mount(path string, h http.Handler, opts ...RouteOption)
+	Host(pattern string, h http.Handler, opts ...RouteOption)
+	IncludeRouter(r *APIRouter, opts ...IncludeOption)
+}
+
+// mgBuild registers nodes on reg.
+func mgBuild(env *mgEnv, reg mgRegistrar, nodes []mgNode) {
 	for _, n := range nodes {
 		var opts []RouteOption
 		if n.Name != nil {
 			opts = append(opts, Name(*n.Name))
 		}
 		var h http.Handler
-		if n.T != "route" {
+		if n.T == "mount" || n.T == "host" {
 			if n.Asgi != "" {
-				h = mgEcho("asgi", "", n.Asgi, nil)
+				h = mgEcho(env, "asgi", "", n.Asgi, nil)
 			} else {
 				sub := New()
-				mgBuild(sub, n.Routes)
+				mgBuild(env, sub, n.Routes)
 				h = sub
 			}
 		}
 		switch n.T {
 		case "route":
-			app.AddRoute(n.Path, n.Methods, mgEcho("route", *n.Name, "", n.URLFor), opts...)
+			reg.AddRoute(n.Path, n.Methods, mgEcho(env, "route", *n.Name, "", n.URLFor), opts...)
+		case "ws":
+			WebSocketRoute(reg, n.Path, func(_ context.Context, ws *WebSocket, _ struct{}) error {
+				env.record(mgBody(ws, ws.RootPath(), "route", *n.Name, ""))
+				return nil
+			}, opts...)
 		case "mount":
-			app.Mount(n.Path, h, opts...)
+			reg.Mount(n.Path, h, opts...)
 		case "host":
-			app.Host(n.Host, h, opts...)
+			reg.Host(n.Host, h, opts...)
+		case "include":
+			r := NewRouter()
+			mgBuild(env, r, n.Routes)
+			reg.IncludeRouter(r, Prefix(n.Prefix))
 		}
 	}
 }
 
 func mgServe(app *App, r mgRequest) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(r.Method, r.Path, nil)
+	req := httptest.NewRequest(r.Method, "/", nil)
+	// The path of the scope is the decoded one; set it directly, so that "//" and
+	// "%2F" reach the router as they are.
+	req.URL.Path, req.URL.RawQuery = r.Path, r.Query
+	if r.RawPath != "" && r.RawPath != r.Path {
+		req.URL.RawPath = r.RawPath
+	}
 	req.Host = r.Host
+	if r.WS {
+		req.Header.Set("Connection", "Upgrade")
+		req.Header.Set("Upgrade", "websocket")
+		req.Header.Set("Sec-WebSocket-Version", "13")
+		req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+	}
 	if r.Scheme == "https" || r.RootPath != "" {
 		ci := &connInfo{rootPath: r.RootPath}
 		if r.Scheme == "https" {
@@ -204,14 +287,30 @@ func TestMountStarletteGolden(t *testing.T) {
 		t.Run(sc.Name, func(t *testing.T) {
 			t.Parallel()
 			app := New()
-			mgBuild(app, sc.Routes)
+			env := &mgEnv{}
+			mgBuild(env, app, sc.Routes)
 			if err := app.Build(); err != nil {
 				t.Fatal(err)
 			}
 			for i, r := range sc.Requests {
 				want := sc.RequestResults[i]
 				t.Run(fmt.Sprintf("%s %s %s root=%q", r.Method, r.Host, r.Path, r.RootPath), func(t *testing.T) {
+					env.take()
 					rec := mgServe(app, r)
+					if r.WS {
+						got := env.take()
+						switch {
+						case want.WS.Accepted && got == nil:
+							t.Fatalf("the handshake was not accepted (status %d), want the echo %v", rec.Code, want.WS.JSON)
+						case want.WS.Accepted && !reflect.DeepEqual(got, want.WS.JSON):
+							gb, _ := json.Marshal(got)
+							wb, _ := json.Marshal(want.WS.JSON)
+							t.Errorf("echo\n got %s\nwant %s", gb, wb)
+						case !want.WS.Accepted && (got != nil || rec.Code != http.StatusForbidden):
+							t.Errorf("handshake = %d, handler saw %v; want it closed before accept (403)", rec.Code, got)
+						}
+						return
+					}
 					if rec.Code != want.Status {
 						t.Fatalf("status = %d, want %d (body %q)", rec.Code, want.Status, rec.Body)
 					}
@@ -238,6 +337,9 @@ func TestMountStarletteGolden(t *testing.T) {
 			for i, q := range sc.URLs {
 				want := sc.URLResults[i]
 				t.Run(mgKey(q), func(t *testing.T) {
+					if q.GoDiffers != "" {
+						t.Skipf("known difference: %s (TestMountNameEmptyIsUnnamed pins the Go behaviour)", q.GoDiffers)
+					}
 					p, err := app.URLPathFor(q.Name, q.Params)
 					switch {
 					case want.Assertion:
@@ -269,6 +371,25 @@ func TestMountStarletteGolden(t *testing.T) {
 						}
 					}
 				})
+			}
+		})
+	}
+}
+
+func TestMountDefinitionsStarletteRefuses(t *testing.T) {
+	t.Parallel()
+	g := loadMountGolden(t)
+	for _, c := range g.Invalid {
+		if c.Error == nil {
+			t.Fatalf("the golden has no error for %+v", c.Node)
+		}
+		_, want, _ := strings.Cut(*c.Error, ": ")
+		t.Run(want, func(t *testing.T) {
+			app := New()
+			mgBuild(&mgEnv{}, app, []mgNode{c.Node})
+			err := app.Build()
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("Build = %v, want an error containing %q", err, want)
 			}
 		})
 	}

@@ -1,6 +1,7 @@
 package fastapi
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -46,16 +47,35 @@ const mountOptionsNote = "only Name is accepted"
 //   - h is called with the prefix moved into the root path (Request.RootPath),
 //     the whole path kept for AbsoluteURL, and the parameters of path as path
 //     parameters. WebSocket handshakes are routed to mounts too.
+//   - A handler that is not an *App gets a copy of the request whose URL path is
+//     the rest of the path (as with http.StripPrefix; the request of the layers
+//     outside the mount is not touched, and (*http.Request).PathValue returns the
+//     parameters of path). An *App (a sub-application) gets the request as it is:
+//     r.URL.Path stays the whole path and the App routes by it minus the root path,
+//     like Starlette's Router.
 //   - The name given with Name is used by URLPathFor: "name" with the parameter
 //     "path" builds a path below the mount, and "name:child" looks "child" up in h
 //     when h is an *App. A mount without a name lets every name of h through.
 //
+// A mounted *App is independent of its parent, as in FastAPI: its middleware,
+// exception handlers, dependency overrides and OpenAPI document are its own. Two
+// things are shared. Build of the parent also builds the sub-application and
+// reports its definition errors, each prefixed with the mount path (the parent
+// watches the routers of the sub-application, so a registration there makes the
+// parent compile again); an App mounted on itself, directly or through other
+// mounted Apps, is a Build error. And, as in Starlette's Mount, the lifespan of
+// the parent does not start the lifespan of the sub-application: Startup and
+// Shutdown of the parent leave it alone, so call sub.Startup(ctx) and
+// sub.Shutdown(ctx) yourself when it has a lifespan. The per-request State is the
+// copy of the parent's lifespan state; the state of the sub-application's own
+// lifespan is used only when the parent has none.
+//
 // Like AddRoute, a path that is not valid is reported by Build. Only Name is
-// accepted as an option; any other option panics, as does a nil handler. As in
-// Starlette the router's own Prefix is not put in front of path, only the prefixes
-// of the includes above the router are.
+// accepted as an option; any other option panics, as does a nil handler (also a
+// nil *App). As in Starlette the router's own Prefix is not put in front of path,
+// only the prefixes of the includes above the router are.
 func (r *APIRouter) Mount(path string, h http.Handler, opts ...RouteOption) {
-	if h == nil {
+	if isNilHandler(h) {
 		panic(fmt.Sprintf("fastapi: Mount(%s): nil handler", path))
 	}
 	r.add(newMountEntry(r, routeMount, path, h, opts))
@@ -77,15 +97,17 @@ func (r *APIRouter) Mount(path string, h http.Handler, opts ...RouteOption) {
 // Only Name is accepted as an option; any other option panics, as does a nil
 // handler. The rest is reported by Build.
 func (r *APIRouter) Host(pattern string, h http.Handler, opts ...RouteOption) {
-	if h == nil {
+	if isNilHandler(h) {
 		panic(fmt.Sprintf("fastapi: Host(%s): nil handler", pattern))
 	}
 	r.add(newMountEntry(r, routeHost, pattern, h, opts))
 }
 
 // Mount serves h under path (Starlette: app.mount). See APIRouter.Mount: h
-// receives the request with the mount prefix moved into the root path. Only Name is
-// accepted as an option.
+// receives the request with the mount prefix moved into the root path (the rest of
+// the path as r.URL.Path, unless h is an *App, which gets the whole path and
+// routes by it). Only Name is accepted as an option. The lifespan of a mounted
+// *App is not started by the parent's Startup.
 func (a *App) Mount(path string, h http.Handler, opts ...RouteOption) {
 	a.router.Mount(path, h, opts...)
 }
@@ -93,6 +115,15 @@ func (a *App) Mount(path string, h http.Handler, opts ...RouteOption) {
 // Host serves h for a host pattern (Starlette: app.host). See APIRouter.Host.
 func (a *App) Host(pattern string, h http.Handler, opts ...RouteOption) {
 	a.router.Host(pattern, h, opts...)
+}
+
+// isNilHandler reports a nil handler, also a typed nil *App.
+func isNilHandler(h http.Handler) bool {
+	if h == nil {
+		return true
+	}
+	app, ok := h.(*App)
+	return ok && app == nil
 }
 
 // newMountEntry builds the entry of Mount and Host. Misuse that is visible locally
@@ -194,6 +225,15 @@ func mountOf(v routeVisit) (mv mountVisit, errs []error) {
 // FastAPI does.
 func (a *App) mountItem(mv mountVisit) (dispatchItem, error) {
 	e := mv.entry
+	if sub, ok := e.handler.(*App); ok {
+		where := fmt.Sprintf("mounted app at %q", mv.routeVisit.prefix+e.path)
+		if e.kind == routeHost {
+			where = fmt.Sprintf("app of the host %q", e.path)
+		}
+		if err := a.checkSubApp(sub, where); err != nil {
+			return dispatchItem{}, err
+		}
+	}
 	if e.kind == routeMount {
 		return dispatchItem{
 			kind:    itemMount,
@@ -270,4 +310,73 @@ func mountEnter(h http.Handler) func(r *http.Request, ci *connInfo, routePath, r
 		c.req.URL = &c.url
 		return &c.req
 	}
+}
+
+// checkSubApp builds the sub-application sub mounted on a and returns its
+// definition errors, each marked with where, so that the parent reports them
+// (fail fast, CLAUDE.md section 3.3). The parent is subscribed to the routers of
+// sub, so a later registration there makes it compile again. An App that
+// mounts itself, or is mounted by an App it mounts, cannot be built.
+func (a *App) checkSubApp(sub *App, where string) error {
+	if sub == a || sub.mountsReach(a, map[*App]bool{}) {
+		return fmt.Errorf("fastapi: %s: an App cannot be mounted on itself, directly or through the Apps it mounts", where)
+	}
+	a.watchApp(sub, map[*App]bool{})
+	err := sub.Build()
+	if err == nil {
+		return nil
+	}
+	var errs []error
+	for _, e := range flatten(nil, err) {
+		errs = append(errs, fmt.Errorf("fastapi: %s: %w", where, e))
+	}
+	return errors.Join(errs...)
+}
+
+// mountedApps returns the Apps mounted, with Mount or Host, on a or on a router
+// it includes.
+func (a *App) mountedApps() []*App {
+	var apps []*App
+	w := routerWalk{visit: func(routeVisit) {}, mount: func(mv mountVisit) {
+		if sub, ok := mv.entry.handler.(*App); ok && sub != nil {
+			apps = append(apps, sub)
+		}
+	}}
+	w.walk(a.router, resolveTable, "", a.cfg.common, nil)
+	return apps
+}
+
+// mountsReach reports whether target is mounted on a, directly or through the Apps
+// mounted on it. seen stops the walk at Apps already visited.
+func (a *App) mountsReach(target *App, seen map[*App]bool) bool {
+	if seen[a] {
+		return false
+	}
+	seen[a] = true
+	for _, m := range a.mountedApps() {
+		if m == target || m.mountsReach(target, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+// watchApp subscribes a to the routers of sub (its own, the webhooks router and
+// the ones it includes) and, recursively, of the Apps mounted on sub, so that a
+// registration on any of them invalidates a. The routers used as callbacks are
+// not watched: a registration there is seen by sub, not by a, until a is built
+// again.
+func (a *App) watchApp(sub *App, seen map[*App]bool) {
+	if seen[sub] {
+		return
+	}
+	seen[sub] = true
+	a.watch(sub.router)
+	a.watch(sub.webhooks)
+	w := routerWalk{enter: a.watch, visit: func(routeVisit) {}, mount: func(mv mountVisit) {
+		if m, ok := mv.entry.handler.(*App); ok && m != nil {
+			a.watchApp(m, seen)
+		}
+	}}
+	w.walk(sub.router, resolveTable, "", sub.cfg.common, nil)
 }

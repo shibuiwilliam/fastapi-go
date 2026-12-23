@@ -293,11 +293,10 @@ func urlFor(ci *connInfo, base URL, name string, params map[string]string) (URL,
 	var p URLPath
 	switch {
 	case ci != nil && ci.urlPathFor != nil:
-		path, err := ci.urlPathFor(name, params)
-		if err != nil {
+		var err error
+		if p, err = ci.urlPathFor(name, params); err != nil {
 			return URL{}, err
 		}
-		p = newURLPath(path, "", "")
 	case ci != nil && (ci.rootApp != nil || ci.app != nil):
 		app := ci.rootApp
 		if app == nil {

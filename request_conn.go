@@ -126,7 +126,7 @@ type connInfo struct {
 	formLimits formLimits
 	// urlPathFor builds the path of a named route (scope["router"].url_path_for);
 	// when nil, app.URLPathFor is used if there is an app.
-	urlPathFor func(name string, params map[string]string) (string, error)
+	urlPathFor func(name string, params map[string]string) (URLPath, error)
 }
 
 // hasAppRoot reports whether app_root_path was set (by the first mount).

@@ -26,6 +26,17 @@ Nodes:
   {"t": "mount", "path", "name" (or null), "routes": [...]}     a Router below the mount
   {"t": "mount", "path", "name", "asgi": "label"}               a plain ASGI app
   {"t": "host",  "host", "name", "routes": [...]} / "asgi": "label"
+  {"t": "ws",    "path", "name"}                                  a WebSocketRoute that accepts,
+                                                                  sends its echo as JSON and closes
+  {"t": "include", "prefix", "routes": [...]}                     include_router of a router: the
+                                                                  routes with the prefix in front
+                                                                  (FastAPI's path_for)
+
+A request with "ws": true is a WebSocket handshake: the result is {"ws": {"accepted",
+"json"}} (closed before accept: "accepted" is false). "query" is the query string and
+"raw_path" the raw path, which Starlette does not route by. A url query may carry
+"go_differs", the reason why FastAPI Go answers differently (the Go test skips it and a
+unit test pins the Go behaviour; see docs/compat.md).
 """
 import asyncio
 import json
@@ -54,7 +65,8 @@ COMMIT = _use_pinned_starlette()
 
 from starlette.applications import Starlette  # noqa: E402
 from starlette.responses import JSONResponse  # noqa: E402
-from starlette.routing import Host, Mount, NoMatchFound, Route  # noqa: E402
+from starlette.routing import Host, Mount, NoMatchFound, Route, WebSocketRoute  # noqa: E402
+from starlette.websockets import WebSocket  # noqa: E402
 
 
 def route(path, name, methods=("GET",), url_for=None):
@@ -82,12 +94,32 @@ def host(h, name=None, routes=None, asgi=None):
     return n
 
 
-def req(path, method="GET", host="testserver", root_path="", scheme="http"):
-    return {"method": method, "path": path, "host": host, "root_path": root_path, "scheme": scheme}
+def ws(path, name):
+    return {"t": "ws", "path": path, "name": name}
 
 
-def url(name, **params):
-    return {"name": name, "params": params}
+def include(prefix, routes):
+    return {"t": "include", "prefix": prefix, "routes": routes}
+
+
+def req(path, method="GET", host="testserver", root_path="", scheme="http", query="", raw_path=None, ws=False):
+    r = {"method": method, "path": path, "host": host, "root_path": root_path, "scheme": scheme, "query": query}
+    if raw_path is not None:
+        r["raw_path"] = raw_path
+    if ws:
+        r["ws"] = True
+    return r
+
+
+def wsreq(path, host="testserver", root_path=""):
+    return req(path, "GET", host, root_path, ws=True)
+
+
+def url(name, go_differs=None, **params):
+    q = {"name": name, "params": params}
+    if go_differs:
+        q["go_differs"] = go_differs
+    return q
 
 
 # ---------------------------------------------------------------- scenarios
@@ -164,6 +196,10 @@ scenario(
         url("users:broken", key="value"),
         url("int-convertor", param="12"),
         url("int-convertor", param="-1"),
+        url("int-convertor", param="abc"),
+        url("int-convertor", param="1.5"),
+        url("int-convertor", param=""),
+        url("int-convertor", param=" 7 "),
         url("path-convertor", param="a/b"),
         url("static", path="x"),
         url("homepage", extra="1"),
@@ -434,7 +470,209 @@ scenario(
 )
 
 
+# Paths with "//", "..", "%2f" (decoded in the scope path; the raw path is not routed by),
+# HEAD, and the 307 that keeps the query string.
+scenario(
+    "paths",
+    [
+        mount("/m", None, asgi="m"),
+        route("/r/{p}", "r"),
+        route("/h", "h"),
+        route("/post", "post", ["POST"]),
+    ],
+    [
+        req("/m//x"),
+        req("/m/../x"),
+        req("/m/./x"),
+        req("//m/x"),
+        req("/m/a/b", raw_path="/m/a%2Fb"),
+        req("/r/a/b", raw_path="/r/a%2Fb"),
+        req("/r/a%2Fb"),
+        req("/r/a/b/"),
+        req("/m"),
+        req("/m/"),
+        req("//"),
+        req("/h", "HEAD"),
+        req("/m/x", "HEAD"),
+        req("/post", "HEAD"),
+        req("/h//"),
+        req("/m/x/", "POST"),
+        req("/m/\u00e9/\u4e2d"),
+    ],
+)
+
+scenario(
+    "query",
+    [
+        mount("/sub", None, asgi="sub"),
+        route("/items/", "items"),
+        route("/plain", "plain"),
+        mount("/sub2", "s2", [route("/x/", "x")]),
+    ],
+    [
+        req("/sub", query="x=1"),
+        req("/sub/", query="x=1"),
+        req("/items", query="a=1&b=2"),
+        req("/plain/", query="q=%20"),
+        req("/sub2/x", query="k=v"),
+        req("/sub2/x", "HEAD", query="k=v"),
+        req("/nothing", query="z=1"),
+        req("/sub", "HEAD", query="x=1"),
+    ],
+)
+
+# WebSocket handshakes: routes, mounts, hosts, root path; no redirect_slashes.
+scenario(
+    "websocket",
+    [
+        ws("/ws/{room}", "chat"),
+        route("/http", "http_route"),
+        mount("/sub", "sub", [ws("/ws", "subws"), route("/h", "subh"), ws("/rooms/{room}", "subroom")]),
+        mount("/raw", None, asgi="raw"),
+        host("ws.example.org", "wsh", [ws("/hws", "hostws")]),
+    ],
+    [
+        wsreq("/ws/lobby"),
+        wsreq("/ws/lobby/"),
+        wsreq("/http"),
+        wsreq("/sub/ws"),
+        wsreq("/sub/h"),
+        wsreq("/sub/rooms/r1"),
+        wsreq("/sub"),
+        wsreq("/raw/x/y"),
+        wsreq("/raw"),
+        wsreq("/hws", host="ws.example.org"),
+        wsreq("/hws", host="other.example.org"),
+        wsreq("/root/sub/ws", root_path="/root"),
+        wsreq("/nothing"),
+        req("/ws/lobby"),
+        req("/sub/ws"),
+    ],
+    [
+        url("chat", room="a"),
+        url("sub:subws"),
+        url("sub:subroom", room="r"),
+        url("wsh:hostws"),
+        url("http_route"),
+    ],
+)
+
+# include_router of a router into a sub-application: the prefix in front of routes
+# and mounts, names unchanged.
+scenario(
+    "include_in_mount",
+    [
+        mount(
+            "/sub",
+            "sub",
+            [
+                include(
+                    "/v1",
+                    [
+                        route("/items/{id}", "item"),
+                        mount("/static", "static", asgi="static"),
+                        ws("/live", "live"),
+                    ],
+                ),
+                route("/health", "health"),
+            ],
+        ),
+    ],
+    [
+        req("/sub/v1/items/3"),
+        req("/sub/v1/static/a/b"),
+        req("/sub/v1/static"),
+        req("/sub/health"),
+        req("/sub/v1/items"),
+        req("/sub/v1"),
+        req("/sub/items/3"),
+        wsreq("/sub/v1/live"),
+    ],
+    [
+        url("sub:item", id="3"),
+        url("sub:static", path="x"),
+        url("sub:live"),
+        url("sub:health"),
+        url("item", id="3"),
+    ],
+)
+
+# Mounts with parameters inside mounts with parameters.
+scenario(
+    "nested_params",
+    [
+        mount(
+            "/{a}",
+            "o",
+            [
+                mount("/{b}/x", "i", [route("/{c}", "leaf"), route("/", "root")]),
+                route("/own/{d}", "own"),
+            ],
+        ),
+    ],
+    [
+        req("/1/2/x/3"),
+        req("/1/2/x/"),
+        req("/1/2/x"),
+        req("/1/own/4"),
+        req("/1/2/y/3"),
+        req("/1/2/x/3/4"),
+    ],
+    [
+        url("o:i:leaf", a="1", b="2", c="3"),
+        url("o:i:leaf", b="2", c="3"),
+        url("o:i:leaf", c="3"),
+        url("o:i:root", a="1", b="2"),
+        url("o:own", a="1", d="4"),
+        url("o:i", a="1", b="2", path="/z"),
+        url("o", a="1", path="2/x/3"),
+        url("o:i:leaf", a="1", b="2"),
+    ],
+)
+
+# A mount named "" is a name in Starlette (it answers "" with a path, and ":child");
+# FastAPI Go has no way to tell Name("") from no name.
+GO_EMPTY = "Name(\"\") is no name here: the mount passes every name through"
+scenario(
+    "empty_name",
+    [mount("/e", "", [route("/leaf", "leaf")])],
+    [req("/e/leaf")],
+    [
+        url("", go_differs=GO_EMPTY, path="x"),
+        url(":leaf", go_differs=GO_EMPTY),
+        url("leaf", go_differs=GO_EMPTY),
+    ],
+)
+
+# Definitions that Starlette refuses when the Mount or Host is created.
+INVALID = [
+    mount("users", None, asgi="x"),
+    host("/x", None, asgi="x"),
+    mount("/{a}/{a}", None, asgi="x"),
+    mount("/{a}/x/{a}", None, asgi="x"),
+    mount("/{x:nope}", None, asgi="x"),
+    host("{x:nope}.example.org", None, asgi="x"),
+    host("{a}.{a}.example.org", None, asgi="x"),
+]
+
+
 # ---------------------------------------------------------------- building
+
+
+def echo_ws(node):
+    async def endpoint(websocket):
+        body = {
+            "kind": "route",
+            "name": node["name"],
+            "path": websocket.scope["path"],
+            "root_path": websocket.scope["root_path"],
+            "path_params": {k: str(v) for k, v in websocket.path_params.items()},
+        }
+        await websocket.accept()
+        await websocket.send_json(body)
+        await websocket.close()
+
+    return endpoint
 
 
 def echo_route(node):
@@ -454,7 +692,7 @@ def echo_route(node):
                     urls[key] = str(request.url_for(q["name"], **q["params"]))
                 except NoMatchFound as e:
                     urls[key] = "NoMatchFound: " + str(e)
-                except AssertionError:
+                except (AssertionError, ValueError):
                     urls[key] = "AssertionError"
             body["urls"] = urls
         return JSONResponse(body)
@@ -473,32 +711,81 @@ def echo_asgi(label):
             "app_root_path": scope.get("app_root_path", scope["root_path"]),
             "path_params": {k: str(v) for k, v in scope.get("path_params", {}).items()},
         }
+        if scope["type"] == "websocket":
+            websocket = WebSocket(scope, receive, send)
+            await websocket.accept()
+            await websocket.send_json(body)
+            await websocket.close()
+            return
         await JSONResponse(body)(scope, receive, send)
 
     return app
 
 
-def build(nodes):
+def build(nodes, prefix=""):
     out = []
     for n in nodes:
-        if n["t"] == "route":
-            out.append(Route(n["path"], echo_route(n), name=n["name"], methods=n["methods"]))
+        if n["t"] == "include":
+            out.extend(build(n["routes"], prefix + n["prefix"]))
+        elif n["t"] == "route":
+            out.append(Route(prefix + n["path"], echo_route(n), name=n["name"], methods=n["methods"]))
+        elif n["t"] == "ws":
+            out.append(WebSocketRoute(prefix + n["path"], echo_ws(n), name=n["name"]))
         elif n["t"] == "mount":
             if "asgi" in n:
-                out.append(Mount(n["path"], app=echo_asgi(n["asgi"]), name=n["name"]))
+                out.append(Mount(prefix + n["path"], app=echo_asgi(n["asgi"]), name=n["name"]))
             else:
-                out.append(Mount(n["path"], routes=build(n["routes"]), name=n["name"]))
+                out.append(Mount(prefix + n["path"], routes=build(n["routes"]), name=n["name"]))
         elif n["t"] == "host":
             if "asgi" in n:
                 out.append(Host(n["host"], app=echo_asgi(n["asgi"]), name=n["name"]))
             else:
                 from starlette.routing import Router
 
+                assert not prefix
                 out.append(Host(n["host"], app=Router(routes=build(n["routes"])), name=n["name"]))
     return out
 
 
+async def call_ws(app, r):
+    host_header = [(b"host", r["host"].encode())] if r["host"] else []
+    scope = {
+        "type": "websocket",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "scheme": "ws",
+        "path": r["path"],
+        "raw_path": r.get("raw_path", r["path"]).encode(),
+        "root_path": r["root_path"],
+        "query_string": r["query"].encode(),
+        "headers": host_header,
+        "server": ("testserver", 80),
+        "client": ("testclient", 50000),
+        "subprotocols": [],
+    }
+    msgs = []
+    pending = [{"type": "websocket.connect"}]
+
+    async def receive():
+        if pending:
+            return pending.pop(0)
+        return {"type": "websocket.disconnect", "code": 1000}
+
+    async def send(m):
+        msgs.append(m)
+
+    await app(scope, receive, send)
+    first = msgs[0]["type"]
+    if first == "websocket.accept":
+        text = next(m["text"] for m in msgs if m["type"] == "websocket.send")
+        return {"ws": {"accepted": True, "json": json.loads(text)}}
+    assert first == "websocket.close", msgs
+    return {"ws": {"accepted": False}}
+
+
 async def call(app, r):
+    if r.get("ws"):
+        return await call_ws(app, r)
     host_header = [(b"host", r["host"].encode())] if r["host"] else []
     scope = {
         "type": "http",
@@ -507,9 +794,9 @@ async def call(app, r):
         "method": r["method"],
         "scheme": r["scheme"],
         "path": r["path"],
-        "raw_path": r["path"].encode(),
+        "raw_path": r.get("raw_path", r["path"]).encode(),
         "root_path": r["root_path"],
-        "query_string": b"",
+        "query_string": r["query"].encode(),
         "headers": host_header,
         "server": ("testserver", 80),
         "client": ("testclient", 50000),
@@ -543,8 +830,9 @@ def url_result(app, q):
         p = app.url_path_for(q["name"], **q["params"])
     except NoMatchFound as e:
         return {"nomatch": str(e)}
-    except AssertionError:
-        return {"assertion": True}
+    except (AssertionError, ValueError) as e:
+        # Convertor.to_string: assert (str, int, float) or int() / float() failing
+        return {"assertion": True, "error": type(e).__name__}
     return {
         "path": str(p),
         "host": p.host,
@@ -555,7 +843,13 @@ def url_result(app, q):
 
 
 def main():
-    out = {"starlette_commit": COMMIT, "scenarios": []}
+    out = {"starlette_commit": COMMIT, "scenarios": [], "invalid": []}
+    for node in INVALID:
+        try:
+            build([node])
+            out["invalid"].append({"node": node, "error": None})
+        except Exception as e:
+            out["invalid"].append({"node": node, "error": f"{type(e).__name__}: {e}"})
     for sc in SCENARIOS:
         app = Starlette(routes=build(sc["routes"]))
         entry = dict(sc)
