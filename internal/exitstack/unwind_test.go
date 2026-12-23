@@ -146,3 +146,18 @@ func TestCloseAgreesWithUnwind(t *testing.T) {
 		t.Fatalf("Close = %q, Unwind = %q", a, b)
 	}
 }
+
+// A comparable struct can still panic when compared: its interface field holds a slice.
+type panickyCompare struct{ v any }
+
+func (panickyCompare) Error() string { return "panicky" }
+
+func TestUnwindComparisonThatPanics(t *testing.T) {
+	t.Parallel()
+	in := panickyCompare{v: []int{1}}
+	fns := []fn{func(_ context.Context, err error) error { return err }}
+	// The same value is returned, but comparing it would panic: it is not recognised.
+	if got := exitstack.Unwind(context.Background(), fns, in); got == nil {
+		t.Fatal("an error that cannot be compared is a failure when returned")
+	}
+}

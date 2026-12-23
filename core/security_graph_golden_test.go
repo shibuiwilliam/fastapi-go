@@ -29,6 +29,8 @@ type sgDoc struct {
 	Schemes     map[string]string                `json:"schemes"`
 	SchemeOrder []string                         `json:"scheme_order"`
 	PathOrder   []string                         `json:"path_order"`
+	// Extra are further apps: dependencies given at the app, include and router levels.
+	Extra map[string]*sgDoc `json:"extra"`
 }
 
 func sgLoad(t testing.TB) *sgDoc {
@@ -161,7 +163,7 @@ func sgRoutes(t *testing.T, a *App) map[string]*resolvedRoute {
 	}
 	out := map[string]*resolvedRoute{}
 	for _, rr := range rrs {
-		out[rr.entry.path] = rr
+		out[rr.path] = rr
 	}
 	return out
 }
@@ -296,4 +298,90 @@ func TestSecurityOfARouteWithoutAGraph(t *testing.T) {
 			t.Errorf("raw route: %v, %v", s, r)
 		}
 	}
+}
+
+// sgCheckApp compares the security of every route of a with the golden of the Python
+// app: the requirements of each operation, and the schemes in order of first use.
+func sgCheckApp(t *testing.T, a *App, d *sgDoc) {
+	t.Helper()
+	routes := sgRoutes(t, a)
+	if len(routes) != len(d.Operations) {
+		t.Fatalf("%d routes, FastAPI has %d operations", len(routes), len(d.Operations))
+	}
+	all := openapi.NewMap[openapi.SecurityScheme](3)
+	for _, path := range d.PathOrder {
+		rr := routes[path]
+		if rr == nil {
+			t.Fatalf("no route %s", path)
+		}
+		schemes, reqs := a.routeSecurity(rr)
+		if got, want := sgRequirements(reqs), d.Operations[path]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: security = %v, FastAPI %v", path, got, want)
+		}
+		if schemes != nil {
+			for name, s := range schemes.All() {
+				all.Set(name, s)
+			}
+		}
+	}
+	if got := slices.Collect(all.Keys()); !slices.Equal(got, d.SchemeOrder) {
+		t.Errorf("scheme order = %v, FastAPI %v", got, d.SchemeOrder)
+	}
+	for name, s := range all.All() {
+		got, err := json.Marshal(s)
+		if err != nil || string(got) != d.Schemes[name] {
+			t.Errorf("scheme %s = %s (%v), FastAPI %s", name, got, err, d.Schemes[name])
+		}
+	}
+}
+
+func sgSchemes(a *App) {
+	ProvideSecurity(a, sgScheme[sg1]{"S1", &openapi.HTTPBearer{}})
+	ProvideSecurity(a, sgScheme[sg2]{"S2", &openapi.APIKey{In: openapi.APIKeyInHeader, Name: "X-S2"}})
+	ProvideSecurity(a, sgScheme[sg3]{"S3", &openapi.HTTPBearer{Description: "third", BearerFormat: "JWT"}})
+}
+
+// Dependencies(...) of the whole app give every operation its schemes (FastAPI:
+// FastAPI(dependencies=[Security(...)])).
+func TestSecurityOfAppDependenciesGolden(t *testing.T) {
+	t.Parallel()
+	d := sgLoad(t).Extra["app_deps"]
+	if d == nil {
+		t.Fatal("no golden for app_deps")
+	}
+	a := New(Dependencies(di.Security[sg1]("g")))
+	sgSchemes(a)
+	Get(a, "/none", grH[struct{}])
+	Get(a, "/plain", grH[struct {
+		B sg2 `depends:""`
+	}])
+	Get(a, "/same", grH[struct {
+		T sg1 `security:"a"`
+	}])
+	Get(a, "/route-deps", grH[struct{}], Dependencies(di.Security[sg3]("z")))
+	sgCheckApp(t, a, d)
+}
+
+// Dependencies(...) of a router, of IncludeRouter and of a route, and the app's, nest
+// in the order app, include, router, route (FastAPI: the dependencies of
+// include_router and of the router precede the route's).
+func TestSecurityOfRouterDependenciesGolden(t *testing.T) {
+	t.Parallel()
+	d := sgLoad(t).Extra["router_deps"]
+	if d == nil {
+		t.Fatal("no golden for router_deps")
+	}
+	a := New(Dependencies(di.Security[sg3]("app")))
+	sgSchemes(a)
+	router := NewRouter(Dependencies(di.Security[sg2]("router")))
+	Get(router, "/items", grH[struct {
+		T sg1 `depends:""`
+	}])
+	Get(router, "/scoped", grH[struct{}], Dependencies(di.Security[sg1]("route")))
+	inner := NewRouter(Dependencies(di.Security[sg1]("inner")))
+	Get(inner, "/deep", grH[struct{}])
+	router.IncludeRouter(inner, Prefix("/inner"), Dependencies(di.Security[sg2]("inc")))
+	a.IncludeRouter(router, Prefix("/api"), Dependencies(di.Security[sg1]("include")))
+	Get(a, "/outside", grH[struct{}])
+	sgCheckApp(t, a, d)
 }

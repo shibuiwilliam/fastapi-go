@@ -216,10 +216,7 @@ func mergeURL(base *url.URL, p string, query []pair) (*url.URL, error) {
 	}
 	u.Fragment, u.RawFragment, u.User = "", "", nil
 	if len(query) > 0 {
-		if u.RawQuery != "" {
-			u.RawQuery += "&"
-		}
-		u.RawQuery += encodePairs(query)
+		u.RawQuery, u.ForceQuery = encodePairs(query), false // params= replaces the query (httpx)
 	}
 	normalizeHost(&u)
 	return &u, nil

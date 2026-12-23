@@ -134,13 +134,12 @@ func TestChainedDependencies(t *testing.T) {
 // The cleanups run in reverse order of resolution: the struct dependency, the session,
 // then C, B and A, each while what it depends on is still alive.
 func TestChainedCleanupOrder(t *testing.T) {
-	var events []string
-	trace = func(s string) { events = append(events, s) }
-	defer func() { trace = func(string) {} }()
-	rec := get(t, "chained", "/chain")
+	tr := &Tracer{}
+	rec := fastapitest.New(t, chainedWith(tr)).Get("/chain") // waits for the cleanups
 	if rec.StatusCode != 200 {
 		t.Fatalf("status = %d", rec.StatusCode)
 	}
+	events := tr.Steps()
 	want := []string{
 		"start A", "start B", "start C", "start db", "handler",
 		"exit session", "close db", "exit C", "exit B", "exit A",

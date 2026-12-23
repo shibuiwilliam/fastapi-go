@@ -34,6 +34,7 @@ method (*App) URLPathFor(name string, params map[string]string) (datastructures.
 method (*App) WaitBackground(ctx context.Context) error
 method (*App) Webhooks() *APIRouter
 type AppOption interface sealed
+func BodyExamples(examples *openapi.Map[*openapi.Example]) RouteOption
 type CallNext func(ctx context.Context, r *Request) (*responses.StreamingResponse, error)
 func Callbacks(routers ...*APIRouter) Option
 func ClearOverride[T any](app *App)
@@ -106,6 +107,7 @@ func Override[T, In any](app *App, fn func(ctx context.Context, in In) (T, error
 func OverrideValue[T any](app *App, v T)
 func OverrideWithCleanup[T, In any](app *App, fn func(ctx context.Context, in In) (T, di.Cleanup, error))
 func ParallelDependencies(enabled bool) Option
+func ParameterExamples(in openapi.ParameterIn, name string, examples *openapi.Map[*openapi.Example]) RouteOption
 func Patch[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
 func Post[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
 func Prefix(prefix string) GroupOption
@@ -493,6 +495,7 @@ field FileResponse.Background *BackgroundTasks
 field FileResponse.ContentDispositionType string
 field FileResponse.Stat fs.FileInfo
 method (*FileResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
+method (FileResponse) ResponseClass() ResponseClassInfo
 method (*FileResponse) SetCookie(c *http.Cookie)
 method (*FileResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
 type HTMLResponse struct
@@ -552,6 +555,7 @@ field RedirectResponse.StatusCode int
 field RedirectResponse.Headers http.Header
 field RedirectResponse.Background *BackgroundTasks
 method (*RedirectResponse) DeleteCookie(name, path, domain string, opts ...CookieOption)
+method (RedirectResponse) ResponseClass() ResponseClassInfo
 method (*RedirectResponse) SetCookie(c *http.Cookie)
 method (*RedirectResponse) WriteResponse(w http.ResponseWriter, req *http.Request) error
 type Responder interface
@@ -571,6 +575,7 @@ method (*Response) WriteResponse(w http.ResponseWriter, req *http.Request) error
 type ResponseClassInfo struct
 field ResponseClassInfo.MediaType string
 field ResponseClassInfo.Render func(status int, content any) (Responder, error)
+field ResponseClassInfo.StatusCode int
 type ResponseClassType interface
 imethod ResponseClassType.ResponseClass() ResponseClassInfo
 func RunBackground(w http.ResponseWriter, req *http.Request, b *BackgroundTasks) error [internal]

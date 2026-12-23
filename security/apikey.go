@@ -14,27 +14,34 @@ import (
 // {"detail":"Not authenticated"} and WWW-Authenticate: APIKey (the header is not
 // standardized for API keys, FastAPI sends this custom challenge), or, when
 // DisableAutoError is set, provides the zero value of T (FastAPI: None).
+//
+// Beware: with DisableAutoError the empty string means "not authenticated", which
+// FastAPI says with None. Test the key for being non-empty before comparing it:
+//
+//	if in.Key != "" && in.Key == Key(cfg.APIKey) { /* authenticated */ }
+//
+// A bare in.Key == Key(cfg.APIKey) authenticates a request without the header when
+// cfg.APIKey is empty. A scheme without a Name never finds a key: every request is
+// unauthenticated.
 type APIKeyHeader[T ~string] struct {
 	Name        string // the header, for example "X-API-Key"
 	SchemeName  string // default "APIKeyHeader"
 	Description string
-	// DisableAutoError provides the zero value instead of failing (FastAPI:
-	// auto_error=False).
+	// DisableAutoError provides the zero value (the empty string, which means "not
+	// authenticated") instead of failing (FastAPI: auto_error=False).
 	DisableAutoError bool
 	// NotAuthenticatedError builds the error returned when the key is missing and
-	// DisableAutoError is not set; nil means the default 401. See
+	// DisableAutoError is not set; nil, or a function that returns nil, means the
+	// default 401. See
 	// [HTTPBearer.NotAuthenticatedError].
 	NotAuthenticatedError func() *fastapi.HTTPException
 }
 
 // MakeNotAuthenticatedError returns the error of a request without a key
-// (FastAPI: make_not_authenticated_error): NotAuthenticatedError() when set, else
+// (FastAPI: make_not_authenticated_error): NotAuthenticatedError() when it is set and returns an error, else
 // 401 "Not authenticated" with WWW-Authenticate: APIKey.
 func (s APIKeyHeader[T]) MakeNotAuthenticatedError() *fastapi.HTTPException {
-	if s.NotAuthenticatedError != nil {
-		return s.NotAuthenticatedError()
-	}
-	return notAuthenticated("APIKey")
+	return notAuthenticatedOr(s.NotAuthenticatedError, "APIKey")
 }
 
 // Authenticate implements fastapi.SecurityScheme.

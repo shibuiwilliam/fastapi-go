@@ -185,10 +185,18 @@ func TestQueryParams(t *testing.T) {
 			t.Errorf("param %q came back as %q", p, got)
 		}
 	}
-	// The order of the parameters is kept, and the path's own query is kept.
-	e := get(t, fastapitest.New(t, echo()), "/p?z=1", fastapitest.Query("b", "2"), fastapitest.Query("a", "3"), fastapitest.Query("b", "4"))
-	if e.Query != "z=1&b=2&a=3&b=4" {
+	// The order of the parameters is kept. They replace the query of the path, as
+	// httpx's params= does.
+	c2 := fastapitest.New(t, echo())
+	e := get(t, c2, "/p?z=1", fastapitest.Query("b", "2"), fastapitest.Query("a", "3"), fastapitest.Query("b", "4"))
+	if e.Query != "b=2&a=3&b=4" {
 		t.Fatalf("query = %q", e.Query)
+	}
+	if e := get(t, c2, "/p?a=1", fastapitest.Query("a", "2")); e.Query != "a=2" {
+		t.Fatalf("query = %q, want a=2", e.Query)
+	}
+	if e := get(t, c2, "/p?a=1&b=2"); e.Query != "a=1&b=2" {
+		t.Fatalf("query = %q, want the one of the path", e.Query)
 	}
 }
 

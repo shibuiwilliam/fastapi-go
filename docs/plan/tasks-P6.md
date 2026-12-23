@@ -2,7 +2,7 @@
 
 索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
 
-- [x] **P6-01** セキュリティ基盤 — deps: P3-03 — agent: `impl`（2026-12-23 完了。レビュー待ち）
+- [x] **P6-01** セキュリティ基盤 — deps: P3-03 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容: OpenAPI の scheme メタデータを持つプロバイダ（scheme_name、description、auto_error）と、`get_authorization_scheme_param` 相当の関数。
   - DoD: OpenAPI の securitySchemes と operation の security に反映される。
 - [ ] **P6-02** APIKey — deps: P6-01 — agent: `impl`

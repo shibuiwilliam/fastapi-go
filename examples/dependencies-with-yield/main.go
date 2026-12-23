@@ -15,15 +15,36 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
+	"sync"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
-// trace is called with the name of each step of the dependencies of the chained
-// example. The tests set it to see the order; the page prints from these places
-// ("Dependencies with yield" shows the order with print statements).
-var trace = func(string) {}
+// Tracer records the steps of the dependencies of the chained example, in order (the
+// tutorial page shows the order with print statements). It is provided as a dependency
+// itself, so that every app has its own and nothing is global.
+type Tracer struct {
+	mu    sync.Mutex
+	steps []string
+}
+
+func (t *Tracer) add(step string) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.steps = append(t.steps, step)
+}
+
+// Steps returns what was recorded.
+func (t *Tracer) Steps() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.steps)
+}
 
 // DBSession stands in for a database session.
 type DBSession struct{}
@@ -42,11 +63,13 @@ func (*DBSession) Close() {}
 //
 // The cleanup always runs. Returning nil leaves the request's error unchanged,
 // which is what "finally" does.
-func getDB(ctx context.Context, _ struct{}) (*DBSession, fastapi.Cleanup, error) {
+func getDB(ctx context.Context, in struct {
+	Trace *Tracer `depends:""`
+}) (*DBSession, fastapi.Cleanup, error) {
 	db := &DBSession{}
-	trace("start db")
+	in.Trace.add("start db")
 	return db, func(ctx context.Context, err error) error {
-		trace("close db")
+		in.Trace.add("close db")
 		db.Close()
 		return nil
 	}, nil
@@ -61,32 +84,36 @@ type (
 	DepC struct{}
 )
 
-func dependencyA(ctx context.Context, _ struct{}) (*DepA, fastapi.Cleanup, error) {
+func dependencyA(ctx context.Context, in struct {
+	Trace *Tracer `depends:""`
+}) (*DepA, fastapi.Cleanup, error) {
 	a := &DepA{}
-	trace("start A")
-	return a, func(ctx context.Context, err error) error { trace("exit A"); return nil }, nil
+	in.Trace.add("start A")
+	return a, func(ctx context.Context, err error) error { in.Trace.add("exit A"); return nil }, nil
 }
 
 func dependencyB(ctx context.Context, in struct {
-	A *DepA `depends:""`
+	A     *DepA   `depends:""`
+	Trace *Tracer `depends:""`
 }) (*DepB, fastapi.Cleanup, error) {
 	b := &DepB{}
-	trace("start B")
+	in.Trace.add("start B")
 	return b, func(ctx context.Context, err error) error {
 		_ = in.A // the cleanup can still use A
-		trace("exit B")
+		in.Trace.add("exit B")
 		return nil
 	}, nil
 }
 
 func dependencyC(ctx context.Context, in struct {
-	B *DepB `depends:""`
+	B     *DepB   `depends:""`
+	Trace *Tracer `depends:""`
 }) (*DepC, fastapi.Cleanup, error) {
 	c := &DepC{}
-	trace("start C")
+	in.Trace.add("start C")
 	return c, func(ctx context.Context, err error) error {
 		_ = in.B // the cleanup can still use B
-		trace("exit C")
+		in.Trace.add("exit C")
 		return nil
 	}, nil
 }
@@ -241,17 +268,22 @@ func tutorial010b() *fastapi.App {
 // Session is a struct dependency with teardown: the alternative to a provider
 // function when the dependency is a type you own (tutorial007 as a class).
 type Session struct {
-	DB *DBSession `depends:""`
+	DB    *DBSession `depends:""`
+	Trace *Tracer    `depends:""`
 }
 
 // Cleanup implements fastapi.CleanupHook.
 func (s *Session) Cleanup(ctx context.Context, err error) error {
-	trace("exit session")
+	s.Trace.add("exit session")
 	return nil
 }
 
-func chained() *fastapi.App {
+func chained() *fastapi.App { return chainedWith(nil) }
+
+// chainedWith is the chained example with a Tracer that records the order of the steps.
+func chainedWith(t *Tracer) *fastapi.App {
 	app := fastapi.New()
+	fastapi.ProvideValue(app, t)
 	fastapi.ProvideWithCleanup(app, getDB)
 	fastapi.ProvideWithCleanup(app, dependencyA)
 	fastapi.ProvideWithCleanup(app, dependencyB)
@@ -259,8 +291,9 @@ func chained() *fastapi.App {
 	fastapi.Get(app, "/chain", func(ctx context.Context, in struct {
 		C       *DepC   `depends:""`
 		Session Session `depends:""`
+		Trace   *Tracer `depends:""`
 	}) (any, error) {
-		trace("handler")
+		in.Trace.add("handler")
 		return map[string]string{"status": "ok"}, nil
 	}, fastapi.Name("chain"))
 	return app

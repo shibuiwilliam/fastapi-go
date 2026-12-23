@@ -138,12 +138,16 @@ type routeConfig struct {
 	status              int
 	responseDescription string
 	openAPIExtra        map[string]any
-	responseModel       reflect.Type
-	excludeUnset        bool
-	excludeDefaults     bool
-	excludeNone         bool
-	include             []string
-	exclude             []string
+	// paramExamples and bodyExamples are the openapi_examples of parameters and of
+	// the body (ParameterExamples, BodyExamples).
+	paramExamples   []paramExamples
+	bodyExamples    *openapi.Map[*openapi.Example]
+	responseModel   reflect.Type
+	excludeUnset    bool
+	excludeDefaults bool
+	excludeNone     bool
+	include         []string
+	exclude         []string
 }
 
 // ---------------------------------------------------------------------------
@@ -196,7 +200,8 @@ func Dependencies(deps ...di.Dependency) Option {
 
 // Responses documents additional responses (FastAPI: responses=). Keys are a
 // status code ("404"), a range ("4XX") or "default". More specific levels win
-// on key clashes.
+// on key clashes. To order the responses as you like, call Responses once per key:
+// the keys of one call are sorted, while the calls are applied in order.
 //
 // A Go map has no order, so the keys of one call are taken in sorted order; the
 // responses of the levels (App, router, include, route) are ordered outermost
@@ -496,6 +501,32 @@ func ResponseDescription(s string) RouteOption {
 // to control the order of the keys in the document.
 func OpenAPIExtra(m map[string]any) RouteOption {
 	return routeOption(func(c *routeConfig) { c.openAPIExtra = m })
+}
+
+type paramExamples struct {
+	in       openapi.ParameterIn
+	name     string
+	examples *openapi.Map[*openapi.Example]
+}
+
+// ParameterExamples documents named examples of a path, query, header or cookie
+// parameter (FastAPI: openapi_examples= of Path(), Query(), Header() and Cookie()). The
+// parameter is found by its location and its external name, the one in the OpenAPI
+// document ("x-token" for a header). The examples appear as the parameter's "examples"
+// in the order of the map. A parameter that comes from a dependency or a param model
+// member is found the same way. FastAPI Go has no struct tag for this (decision pending,
+// api.md section 8.3).
+func ParameterExamples(in openapi.ParameterIn, name string, examples *openapi.Map[*openapi.Example]) RouteOption {
+	return routeOption(func(c *routeConfig) {
+		c.paramExamples = append(c.paramExamples, paramExamples{in: in, name: name, examples: examples})
+	})
+}
+
+// BodyExamples documents named examples of the request body (FastAPI: openapi_examples=
+// of Body()). They appear as the "examples" of the body's media type, and only when the
+// body is a single field: FastAPI builds a new field for an embedded body and loses them.
+func BodyExamples(examples *openapi.Map[*openapi.Example]) RouteOption {
+	return routeOption(func(c *routeConfig) { c.bodyExamples = examples })
 }
 
 // ResponseModel declares T as the response model when it differs from the

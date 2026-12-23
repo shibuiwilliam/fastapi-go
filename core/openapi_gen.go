@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,17 +34,80 @@ import (
 //     typed objects get the model's key order and float keywords, a path item with a
 //     parameters list stays as FastAPI wrote it.
 
-// oaMutation breaks the generator on purpose. Only tests set it, to show that the golden
-// comparison notices when the generator goes wrong.
-type oaMutation struct {
-	noSortSchemas    bool // components.schemas in generation order
-	noDedup          bool // parameters are not de-duplicated by (in, name)
-	noRequiredWins   bool // a later optional parameter replaces a required one
-	always422        bool // a 422 for every operation
-	never422         bool
-	noBodyModel      bool // a body with several parameters is not a Body_ model
-	noContentMerge   bool // additional responses replace instead of merging content
-	noCallbackRoutes bool
+// oaKey identifies a parameter in the de-duplication.
+type oaKey struct{ in, name string }
+
+// oaHooks are the steps of the generator that a test may replace to break it on purpose
+// (export_openapi_test.go), to show that the golden comparison notices when the
+// generator goes wrong. Production code runs the defaults.
+type oaHooks struct {
+	// sortSchemas orders components.schemas (FastAPI: sorted(definitions)).
+	sortSchemas func(defs *schema.Object)
+	// dedup is the de-duplication of the parameters by (in, name); required holds the
+	// required ones, which win over an optional one of the same key.
+	dedup func(list []*rawMap, keys []oaKey, required []*rawMap) []any
+	// want422 decides whether an operation gets the default 422 response, given
+	// whether it has parameters or a body and the responses it already has.
+	want422 func(hasInput bool, res *rawMap) bool
+	// bodyModel says whether the body parameters are put in a Body_ model, given what
+	// _should_embed_body_fields decided.
+	bodyModel func(embed bool) bool
+	// mergeResponse is deep_dict_update of an additional response into the response
+	// that exists.
+	mergeResponse func(dst, src *rawMap)
+	// callbacks says whether the callback routers of a route are documented.
+	callbacks func() bool
+}
+
+func defaultOAHooks() oaHooks {
+	return oaHooks{
+		sortSchemas:   func(defs *schema.Object) { defs.SortKeys() },
+		dedup:         oaDedup,
+		want422:       oaWant422,
+		bodyModel:     func(embed bool) bool { return embed },
+		mergeResponse: deepUpdate,
+		callbacks:     func() bool { return true },
+	}
+}
+
+// oaWant422 is FastAPI's condition of the default 422: the route has a parameter or a
+// body, and no 422, 4XX or default response.
+func oaWant422(hasInput bool, res *rawMap) bool {
+	if !hasInput {
+		return false
+	}
+	for _, k := range []string{"422", "4XX", "default"} {
+		if _, ok := res.Get(k); ok {
+			return false
+		}
+	}
+	return true
+}
+
+// oaDedup keeps one parameter per (in, name) at the position of its first occurrence,
+// the last definition winning, and then lets a required definition win over an optional
+// one (get_openapi_path).
+func oaDedup(list []*rawMap, keys []oaKey, required []*rawMap) []any {
+	idx := map[oaKey]int{}
+	var out []*rawMap
+	for i, m := range list {
+		if j, ok := idx[keys[i]]; ok {
+			out[j] = m
+			continue
+		}
+		idx[keys[i]] = len(out)
+		out = append(out, m)
+	}
+	for _, m := range required {
+		name, _ := m.Get("name")
+		in, _ := m.Get("in")
+		out[idx[oaKey{in.(string), name.(string)}]] = m
+	}
+	res := make([]any, len(out))
+	for i, m := range out {
+		res[i] = m
+	}
+	return res
 }
 
 // methods that have a request body in OpenAPI (fastapi.openapi.constants.METHODS_WITH_BODY).
@@ -73,6 +137,8 @@ type oaBody struct {
 	titled bool
 	alias  string
 	meta   *string
+	// examples are the openapi_examples of a body that is a single field.
+	examples *openapi.Map[*openapi.Example]
 }
 
 // oaAdditional is the model of an additional response.
@@ -107,25 +173,29 @@ type oaPlan struct {
 // oaGen is the state of one generation.
 type oaGen struct {
 	app   *App
-	mut   oaMutation
-	sg    *schema.SchemaGenerator
-	modeI schema.Mode // the mode of request schemas
-	modeO schema.Mode // the mode of response schemas
+	hooks oaHooks
+	// err collects errors found while assembling (a value that cannot be encoded).
+	err error
+	// formFixes are the Body_ models that hold form models, rewritten after Definitions.
+	formFixes []*oaFormFix
+	sg        *schema.SchemaGenerator
+	modeI     schema.Mode // the mode of request schemas
+	modeO     schema.Mode // the mode of response schemas
 }
 
 // generateOpenAPI generates the document of the app as it is now.
 func (a *App) generateOpenAPI() (*openapi.Document, error) {
-	return a.generateOpenAPIWith(oaMutation{})
+	return a.generateOpenAPIWith(defaultOAHooks())
 }
 
-func (a *App) generateOpenAPIWith(mut oaMutation) (*openapi.Document, error) {
+func (a *App) generateOpenAPIWith(h oaHooks) (*openapi.Document, error) {
 	routes, errs, _ := a.resolveAll()
 	if len(errs) > 0 {
 		return nil, joinBuildErrors(errs)
 	}
 	g := &oaGen{
 		app:   a,
-		mut:   mut,
+		hooks: h,
 		sg:    schema.NewSchemaGenerator(schema.WithRefTemplate("#/components/schemas/{model}"), schema.WithFastAPIBytes()),
 		modeI: schema.ModeValidation,
 		modeO: schema.ModeSerialization,
@@ -157,7 +227,16 @@ func (a *App) generateOpenAPIWith(mut oaMutation) (*openapi.Document, error) {
 	if err != nil {
 		return nil, joinBuildErrors([]error{err})
 	}
-	return g.build(defs, paths, hooks)
+	for _, fix := range g.formFixes {
+		if err := g.applyFormBodySchema(defs, fix); err != nil {
+			return nil, joinBuildErrors([]error{err})
+		}
+	}
+	doc, err := g.build(defs, paths, hooks)
+	if err == nil && g.err != nil {
+		return nil, joinBuildErrors([]error{g.err})
+	}
+	return doc, err
 }
 
 // ---- phase 1: plan -------------------------------------------------------------------
@@ -231,6 +310,10 @@ func paramField(p *params.Param) *schema.Field {
 	if k := p.FileKind(); k != params.FileNone {
 		t = oaFileType(k, !p.IsRequired())
 	}
+	if p.ModelIsPointer() && t != nil && t.Kind == schema.KindStruct {
+		// The node of a param model is the struct; a *Model field accepts null.
+		t = &schema.Type{Kind: schema.KindPtr, GoType: reflect.PointerTo(t.GoType), Elem: t}
+	}
 	return &schema.Field{Name: p.Alias, GoName: p.GoFieldName(), Type: t, Required: p.IsRequired(), Meta: p.Metadata()}
 }
 
@@ -278,8 +361,28 @@ func oaFileType(k params.FileKind, optional bool) *schema.Type {
 
 var oaBodyPlaceholder = reflect.TypeFor[struct{}]()
 
+// oaBodyName is the name of a body parameter in the Body_ model: its alias, or for a
+// param model (which has none) its snake_case field name.
+func oaBodyName(p *params.Param) string {
+	if p.Alias != "" {
+		return p.Alias
+	}
+	return reflectx.SnakeCase(p.GoFieldName())
+}
+
+// oaFormModel reports whether p is a form model (FastAPI: _get_form_models is not empty).
+func oaFormModel(p *params.Param) bool { return p.IsModel() && p.Source == schema.SourceForm }
+
+// oaFormFix is the post-processing of a Body_ model that holds form models
+// (_apply_form_body_schema): its definition is rewritten after Definitions.
+type oaFormFix struct {
+	root   *schema.Object // the {"$ref": ...} root of the model
+	params []*params.Param
+}
+
 // planBody is _get_body_field: the body is the first body parameter, or a synthesised
-// Body_<unique id> model when the parameters are embedded.
+// Body_<unique id> model when the parameters are embedded or the first is a form model
+// that can be null.
 func (g *oaGen) planBody(rr *resolvedRoute, p *oaPlan, gr *depgraph.Graph) error {
 	body := gr.Params.Body
 	if len(body) == 0 {
@@ -292,29 +395,59 @@ func (g *oaGen) planBody(rr *resolvedRoute, p *oaPlan, gr *depgraph.Graph) error
 	case params.BodyMultipart:
 		media = "multipart/form-data"
 	}
-	if !gr.EmbedBody || g.mut.noBodyModel {
+	hasForm, nullableForm := false, false
+	for _, bp := range body {
+		if oaFormModel(bp) {
+			hasForm = true
+			nullableForm = nullableForm || bp.ModelIsPointer()
+		}
+	}
+	if !g.hooks.bodyModel(gr.EmbedBody || nullableForm) {
 		first := body[0]
 		root, err := g.sg.AddField(paramField(first), g.modeI)
 		if err != nil {
 			return g.fail(rr, fmt.Errorf("request body: %w", err))
 		}
 		p.body = &oaBody{media: media, required: first.IsRequired(), root: root, titled: true, alias: first.Alias, meta: first.Metadata().Title}
+		g.bodyExamples(rr, p.body)
 		return nil
 	}
-	// create_body_model: one field per name, the last declaration wins, the first
-	// keeps the position.
 	var fields []*schema.Field
-	index := map[string]int{}
 	required := false
 	for _, bp := range body {
-		f := paramField(bp)
-		if i, ok := index[f.Name]; ok {
-			fields[i] = f
-		} else {
-			index[f.Name] = len(fields)
+		required = required || bp.IsRequired()
+	}
+	if hasForm {
+		// Every field is named field_<index> and titled from its own name; the model
+		// schema is rewritten afterwards (_apply_form_body_schema).
+		for i, bp := range body {
+			f := paramField(bp)
+			f.Name = "field_" + strconv.Itoa(i)
+			f.GoName = f.Name
+			meta := f.Meta
+			switch {
+			case oaFormModel(bp) && !bp.ModelIsPointer():
+				meta.Title = nil // a bare reference has no title
+			case meta.Title == nil || *meta.Title == "":
+				t := strings.ReplaceAll(reflectx.Title(strings.ReplaceAll(oaBodyName(bp), "_", " ")), "_", " ")
+				meta.Title = &t
+			}
+			f.Meta = meta
 			fields = append(fields, f)
 		}
-		required = required || bp.IsRequired()
+	} else {
+		// create_body_model: one field per name, the last declaration wins, the first
+		// keeps the position.
+		index := map[string]int{}
+		for _, bp := range body {
+			f := paramField(bp)
+			if i, ok := index[f.Name]; ok {
+				fields[i] = f
+			} else {
+				index[f.Name] = len(fields)
+				fields = append(fields, f)
+			}
+		}
 	}
 	st := &schema.Type{
 		Kind: schema.KindStruct, GoType: oaBodyPlaceholder,
@@ -324,7 +457,112 @@ func (g *oaGen) planBody(rr *resolvedRoute, p *oaPlan, gr *depgraph.Graph) error
 	if err != nil {
 		return g.fail(rr, fmt.Errorf("request body: %w", err))
 	}
+	if !gr.EmbedBody {
+		required = body[0].IsRequired() // the single field keeps its own requiredness
+	}
 	p.body = &oaBody{media: media, required: required, root: root}
+	if hasForm {
+		g.formFixes = append(g.formFixes, &oaFormFix{root: root, params: body})
+	}
+	return nil
+}
+
+// bodyExamples attaches the examples of the BodyExamples option to a body that is a
+// single field (an embedded body is a fresh field in FastAPI and has none).
+func (g *oaGen) bodyExamples(rr *resolvedRoute, b *oaBody) {
+	b.examples = rr.entry.cfg.bodyExamples
+}
+
+// applyFormBodySchema is _apply_form_body_schema on the definition of a Body_ model.
+func (g *oaGen) applyFormBodySchema(defs *schema.Object, fix *oaFormFix) error {
+	ref, _ := fix.root.Get("$ref")
+	name, ok := strings.CutPrefix(fmt.Sprint(ref), "#/components/schemas/")
+	if !ok {
+		return fmt.Errorf("fastapi: OpenAPI: the form body model %v has no definition", ref)
+	}
+	dv, _ := defs.Get(name)
+	def, ok := dv.(*schema.Object)
+	if !ok {
+		return fmt.Errorf("fastapi: OpenAPI: the form body model %q has no definition", name)
+	}
+	pv, _ := def.Get("properties")
+	fieldSchemas, _ := pv.(*schema.Object)
+	def.Delete("properties")
+	def.Delete("required")
+	props := oaObj()
+	var required []any
+	var conds []any
+	for i, bp := range fix.params {
+		fv, _ := fieldSchemas.Get("field_" + strconv.Itoa(i))
+		fs, _ := fv.(*schema.Object)
+		if fs == nil {
+			fs = oaObj()
+		}
+		if !oaFormModel(bp) {
+			alias := bp.Alias
+			if _, dup := props.Get(alias); dup {
+				conds = append(conds, oaObj("properties", oaObj(alias, fs)))
+			} else {
+				props.Set(alias, fs)
+			}
+			if bp.IsRequired() && !slices.Contains(required, any(alias)) {
+				required = append(required, alias)
+			}
+			continue
+		}
+		fs.Delete("default")
+		if bp.ModelIsPointer() {
+			// A flat form group is omitted through absent fields, not a null body.
+			if av, ok := fs.Get("anyOf"); ok {
+				var kept []any
+				for _, c := range av.([]any) {
+					if co, ok := c.(*schema.Object); ok {
+						if t, _ := co.Get("type"); t == "null" {
+							continue
+						}
+					}
+					kept = append(kept, c)
+				}
+				fs.Set("anyOf", kept)
+			}
+			m := bp.TypeNode()
+			var absent *schema.Object
+			switch m.Config.Extra {
+			case reflectx.ExtraAllow, reflectx.ExtraForbid:
+				absent = oaObj("maxProperties", 0)
+			default:
+				var names []string
+				for _, f := range m.Fields {
+					names = append(names, f.Name)
+				}
+				slices.Sort(names)
+				names = slices.Compact(names)
+				if len(names) == 0 {
+					absent = oaObj()
+				} else {
+					reqs := make([]any, len(names))
+					for k, n := range names {
+						reqs[k] = oaObj("required", []any{n})
+					}
+					absent = oaObj("not", oaObj("anyOf", reqs))
+				}
+			}
+			if bp.IsRequired() {
+				conds = append(conds, oaObj("not", absent))
+			} else {
+				fs = oaObj("anyOf", []any{absent, fs})
+			}
+		}
+		conds = append(conds, fs)
+	}
+	if props.Len() > 0 {
+		def.Set("properties", props)
+	}
+	if len(required) > 0 {
+		def.Set("required", required)
+	}
+	def.Set("allOf", conds)
+	def.SortKeys()
 	return nil
 }
 
@@ -371,7 +609,7 @@ func (g *oaGen) planOutput(rr *resolvedRoute, p *oaPlan) error {
 // planCallbacks plans the routes of the callback routers of rr (FastAPI: route.callbacks,
 // the routes of an APIRouter given to callbacks=).
 func (g *oaGen) planCallbacks(rr *resolvedRoute, p *oaPlan, depth int) error {
-	if g.mut.noCallbackRoutes || len(rr.common.callbacks) == 0 {
+	if !g.hooks.callbacks() || len(rr.common.callbacks) == 0 {
 		return nil
 	}
 	if depth >= maxCallbackDepth {
@@ -453,14 +691,12 @@ func (g *oaGen) build(defs *schema.Object, paths, hooks []*oaPlan) (*openapi.Doc
 		}
 	}
 	if out.need422 {
-		if _, ok := defs.Get("ValidationError"); !ok {
-			defs.Set("ValidationError", validationErrorDefinition())
-			defs.Set("HTTPValidationError", httpValidationErrorDefinition())
-		}
+		// FastAPI's definitions.update(...) overwrites a model of the application that
+		// has one of these names (its own 422 response must resolve).
+		defs.Set("ValidationError", validationErrorDefinition())
+		defs.Set("HTTPValidationError", httpValidationErrorDefinition())
 	}
-	if !g.mut.noSortSchemas {
-		defs.SortKeys()
-	}
+	g.hooks.sortSchemas(defs)
 
 	root := newRaw()
 	root.Set("openapi", "3.1.0")
@@ -682,14 +918,9 @@ func (g *oaGen) operation(p *oaPlan, method string, security []openapi.SecurityR
 	}
 	op.Set("responses", res)
 	need422 := false
-	if (p.anyParams || p.body != nil || g.mut.always422) && !g.mut.never422 {
-		_, has422 := res.Get("422")
-		_, has4xx := res.Get("4XX")
-		_, hasDefault := res.Get("default")
-		if !has422 && !has4xx && !hasDefault {
-			res.Set("422", oaValidationResponse())
-			need422 = true
-		}
+	if g.hooks.want422(p.anyParams || p.body != nil, res) {
+		res.Set("422", oaValidationResponse())
+		need422 = true
 	}
 	if extra := rr.entry.cfg.openAPIExtra; extra != nil {
 		if m, ok := rawOf(extra).(*rawMap); ok {
@@ -723,10 +954,9 @@ func oaStrings(ss []string) []any {
 // per (in, name) at the position of its first occurrence, a required definition winning
 // over an optional one.
 func (g *oaGen) parameters(p *oaPlan) []any {
-	type key struct{ in, name string }
 	var list []*rawMap
 	var required []*rawMap
-	var keys []key
+	var keys []oaKey
 	for _, pp := range p.params {
 		if !oaDocumented(pp) {
 			continue
@@ -745,11 +975,19 @@ func (g *oaGen) parameters(p *oaPlan) []any {
 		if meta.Description != nil && *meta.Description != "" {
 			m.Set("description", *meta.Description)
 		}
+		if ex := p.paramExamples(pp); ex != nil {
+			er, err := oaJSONRaw(ex)
+			if err != nil {
+				g.err = errors.Join(g.err, g.fail(p.rr, err))
+			} else {
+				m.Set("examples", er)
+			}
+		}
 		if meta.Deprecated {
 			m.Set("deprecated", true)
 		}
 		list = append(list, m)
-		keys = append(keys, key{pp.in, leaf.Alias})
+		keys = append(keys, oaKey{pp.in, leaf.Alias})
 		if isReq {
 			required = append(required, m)
 		}
@@ -757,35 +995,20 @@ func (g *oaGen) parameters(p *oaPlan) []any {
 	if len(list) == 0 {
 		return nil
 	}
-	if g.mut.noDedup {
-		out := make([]any, len(list))
-		for i, m := range list {
-			out[i] = m
-		}
-		return out
+	return g.hooks.dedup(list, keys, required)
+}
+
+// paramExamples returns the openapi_examples of a parameter, nil when it has none.
+func (p *oaPlan) paramExamples(pp oaParam) *openapi.Map[*openapi.Example] {
+	if pp.parent != nil {
+		return nil // FastAPI reads them from the member's field, which has none
 	}
-	idx := map[key]int{}
-	var out []*rawMap
-	for i, m := range list {
-		if j, ok := idx[keys[i]]; ok {
-			out[j] = m
-			continue
-		}
-		idx[keys[i]] = len(out)
-		out = append(out, m)
-	}
-	if !g.mut.noRequiredWins {
-		for _, m := range required {
-			name, _ := m.Get("name")
-			in, _ := m.Get("in")
-			out[idx[key{in.(string), name.(string)}]] = m
+	for _, e := range p.rr.entry.cfg.paramExamples {
+		if string(e.in) == pp.in && e.name == pp.p.Alias && e.examples.Len() > 0 {
+			return e.examples
 		}
 	}
-	res := make([]any, len(out))
-	for i, m := range out {
-		res[i] = m
-	}
-	return res
+	return nil
 }
 
 // oaDocumented reports whether a parameter is listed (include_in_schema of the parameter
@@ -809,6 +1032,14 @@ func (g *oaGen) requestBody(b *oaBody) *rawMap {
 	}
 	mt := newRaw()
 	mt.Set("schema", s)
+	if b.examples.Len() > 0 {
+		er, err := oaJSONRaw(b.examples)
+		if err != nil {
+			g.err = errors.Join(g.err, err)
+		} else {
+			mt.Set("examples", er)
+		}
+	}
 	content := newRaw()
 	content.Set(b.media, mt)
 	rb.Set("content", content)
@@ -817,8 +1048,9 @@ func (g *oaGen) requestBody(b *oaBody) *rawMap {
 
 // oaClassMedia describes the response class of a route.
 type oaClassMedia struct {
-	media string
-	json  bool // a JSONResponse (or a subclass): its schema is the response model's
+	status int // the default status of the class, 0 for 200
+	media  string
+	json   bool // a JSONResponse (or a subclass): its schema is the response model's
 }
 
 func oaResponseClass(t reflect.Type) oaClassMedia {
@@ -834,7 +1066,7 @@ func oaResponseClass(t reflect.Type) oaClassMedia {
 		return oaClassMedia{}
 	}
 	info := rc.ResponseClass()
-	cm := oaClassMedia{media: info.MediaType}
+	cm := oaClassMedia{media: info.MediaType, status: info.StatusCode}
 	switch {
 	case base == jsonResponseType, oaEmbeds(base, jsonResponseType, map[reflect.Type]bool{}):
 		cm.json = true
@@ -880,8 +1112,11 @@ func (g *oaGen) responses(p *oaPlan) (*rawMap, error) {
 	rr := p.rr
 	cls := oaResponseClass(rr.common.responseClass)
 	status := "200"
-	if rr.status != 0 {
+	switch {
+	case rr.status != 0:
 		status = strconv.Itoa(rr.status)
+	case cls.status != 0:
+		status = strconv.Itoa(cls.status)
 	}
 	res := newRaw()
 	main := newRaw()
@@ -998,13 +1233,7 @@ func (g *oaGen) responses(p *oaPlan) (*rawMap, error) {
 		if desc == "" {
 			desc = "Additional Response"
 		}
-		if g.mut.noContentMerge {
-			for kk, vv := range process.All() {
-				openapiResp.Set(kk, vv)
-			}
-		} else {
-			deepUpdate(openapiResp, process)
-		}
+		g.hooks.mergeResponse(openapiResp, process)
 		openapiResp.Set("description", desc)
 	}
 	return res, nil

@@ -6,15 +6,18 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/exitstack"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -42,8 +45,18 @@ type cuIn struct {
 	DB *cuDB `depends:""`
 }
 
+// cuServe serves one request and waits for what runs after it (the request-scoped
+// cleanups run on a tracked goroutine).
 func cuServe(a *App, c *collector, target string) *httptest.ResponseRecorder {
-	return serveWithReporter(a, c, httptest.NewRequest("GET", target, nil))
+	rec := serveWithReporter(a, c, httptest.NewRequest("GET", target, nil))
+	cuWait(a)
+	return rec
+}
+
+func cuWait(a *App) {
+	if err := a.waitBackground(context.Background()); err != nil {
+		panic(err)
+	}
 }
 
 func TestCleanupReceivesTheHandlerErrorItself(t *testing.T) {
@@ -267,6 +280,7 @@ func TestCleanupContextIsNotCancelled(t *testing.T) {
 				target = "/x"
 			}
 			a.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", target, nil).WithContext(ctx))
+			cuWait(a)
 			if cerr != nil || val != "v" {
 				t.Fatalf("ctx.Err() = %v, value = %v", cerr, val)
 			}
@@ -293,6 +307,7 @@ func TestCleanupAfterClientDisconnect(t *testing.T) {
 	}, Name("x"))
 	rec := httptest.NewRecorder()
 	a.ServeHTTP(rec, httptest.NewRequest("GET", "/x", nil))
+	cuWait(a)
 	if rec.Body.Len() != 0 || len(rec.Header()) != 0 {
 		t.Fatalf("a disconnected client got %q %v", rec.Body, rec.Header())
 	}
@@ -338,23 +353,6 @@ func TestRequestCleanupWaitsForBackgroundTasksAndIsTracked(t *testing.T) {
 	}
 	if got := strings.Join(log.all(), ","); got != "task,cleanup" {
 		t.Fatalf("log = %s", got)
-	}
-}
-
-// Without background tasks the request-scoped cleanups run before ServeHTTP returns, after
-// the response was written and flushed: the client does not wait for them.
-func TestRequestCleanupRunsAfterTheFlush(t *testing.T) {
-	t.Parallel()
-	rec := httptest.NewRecorder()
-	var flushed, bodyThere bool
-	a := cuApp(func(context.Context, error) error {
-		flushed, bodyThere = rec.Flushed, rec.Body.Len() > 0
-		return nil
-	})
-	Get(a, "/x", func(context.Context, cuIn) (clOut, error) { return clOut{"ok": true}, nil }, Name("x"))
-	a.ServeHTTP(rec, httptest.NewRequest("GET", "/x", nil))
-	if !flushed || !bodyThere {
-		t.Fatalf("at the cleanup: flushed = %v, body written = %v", flushed, bodyThere)
 	}
 }
 
@@ -503,6 +501,7 @@ func TestFormFilesCloseAfterCleanupsAndTheExceptionHandler(t *testing.T) {
 				return responses.NewResponse(http.StatusTeapot, []byte("handled"), "text/plain"), nil
 			})
 			fgDoMultipart(a, tc.path, rfBody(rfFile("f", "a.bin", strings.Repeat("x", 2<<20), "")))
+			cuWait(a)
 			if closedAtCleanup.Load() {
 				t.Error("the file was closed before the cleanup of the dependency ran")
 			}
@@ -574,5 +573,272 @@ func TestCleanupTheNewestReplacementIsHandled(t *testing.T) {
 	rec := cuServe(a, &collector{}, "/x")
 	if rec.Code != http.StatusTeapot || rec.Body.String() != `{"detail":"outer"}` {
 		t.Fatalf("= %d %q", rec.Code, rec.Body)
+	}
+}
+
+// ---- the ways out of the pipeline that the golden cannot show -------------------------
+
+// A function-scoped cleanup that fails is not lost when the request then ends without an
+// answer (a later dependency reports a disconnect): the failure is reported.
+func TestFunctionCleanupFailureSurvivesADisconnect(t *testing.T) {
+	t.Parallel()
+	a := New()
+	ProvideWithCleanup(a, func(context.Context, struct{}) (*cuDB, di.Cleanup, error) {
+		return &cuDB{}, func(context.Context, error) error { return &clBoom{"d1 failed"} }, nil
+	})
+	Provide(a, func(context.Context, struct{}) (*cuTx, error) { return nil, responses.ErrClientDisconnect })
+	Get(a, "/x", func(context.Context, struct {
+		D1 *cuDB `depends:"scope=function"`
+		D2 *cuTx `depends:""`
+	}) (any, error) {
+		return nil, nil
+	}, Name("x"))
+	c := &collector{}
+	rec := cuServe(a, c, "/x")
+	if rec.Body.Len() != 0 {
+		t.Fatalf("a disconnected client got %q", rec.Body)
+	}
+	var b *clBoom
+	if len(c.errs) != 1 || !errors.As(c.errs[0], &b) {
+		t.Fatalf("reported %v, want the failure of the cleanup", c.errs)
+	}
+}
+
+// The handler's goroutine exits (runtime.Goexit): the request did not succeed, and a
+// cleanup that commits on a nil error must not commit.
+func TestCleanupSeesGoexitAsAFailure(t *testing.T) {
+	t.Parallel()
+	for _, scope := range []string{"function", "request"} {
+		t.Run(scope, func(t *testing.T) {
+			t.Parallel()
+			var got error
+			committed := false
+			a := cuApp(func(_ context.Context, err error) error {
+				got = err
+				if err == nil {
+					committed = true
+				}
+				return nil
+			})
+			Get(a, "/x", func(context.Context, struct {
+				DB *cuDB `depends:"scope=function"`
+			}) (any, error) {
+				runtime.Goexit()
+				return nil, nil
+			}, Name("fn"))
+			Get(a, "/y", func(context.Context, cuIn) (any, error) {
+				runtime.Goexit()
+				return nil, nil
+			}, Name("req"))
+			target := "/y"
+			if scope == "function" {
+				target = "/x"
+			}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				a.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", target, nil))
+			}()
+			<-done
+			cuWait(a)
+			if committed || got == nil {
+				t.Fatalf("committed = %v, err = %v", committed, got)
+			}
+		})
+	}
+}
+
+// cuBrokenWriter fails every write, the way a connection that the client closed does.
+type cuBrokenWriter struct{ http.ResponseWriter }
+
+func (cuBrokenWriter) Write([]byte) (int, error) { return 0, syscall.EPIPE }
+
+// The response cannot be written (the client is gone): each cleanup still runs exactly
+// once, the function-scoped one before the write, the request-scoped one after it; neither
+// sees an error, as with uvicorn where sending to a closed connection is ignored. The
+// tasks of a response that failed before the sink took them do not run (Starlette: the
+// exception of the send skips the background).
+func TestCleanupWhenTheWriteFails(t *testing.T) {
+	t.Parallel()
+	for _, bg := range []bool{false, true} {
+		t.Run(map[bool]string{false: "no tasks", true: "tasks"}[bg], func(t *testing.T) {
+			t.Parallel()
+			log := &diLog{}
+			a := New()
+			ProvideWithCleanup(a, func(context.Context, struct{}) (*cuDB, di.Cleanup, error) {
+				return &cuDB{}, func(_ context.Context, err error) error { log.add("request:" + clKind(err)); return nil }, nil
+			})
+			ProvideWithCleanup(a, func(context.Context, struct{}) (*cuTx, di.Cleanup, error) {
+				return &cuTx{}, func(_ context.Context, err error) error { log.add("function:" + clKind(err)); return nil }, nil
+			})
+			Get(a, "/x", func(_ context.Context, in struct {
+				R  *cuDB `depends:""`
+				F  *cuTx `depends:"scope=function"`
+				BG *responses.BackgroundTasks
+			}) (clOut, error) {
+				if bg {
+					in.BG.AddTask(func(context.Context) error { log.add("task"); return nil })
+				}
+				return clOut{"ok": true}, nil
+			}, Name("x"))
+			rec := httptest.NewRecorder()
+			a.ServeHTTP(cuBrokenWriter{rec}, httptest.NewRequest("GET", "/x", nil))
+			cuWait(a)
+			want := "function:None,request:None"
+			if got := strings.Join(log.all(), ","); got != want {
+				t.Fatalf("log = %s, want %s", got, want)
+			}
+		})
+	}
+}
+
+// A Responder that fails before it wrote anything: the function-scoped cleanups ran before
+// the write and do not run again, the request-scoped ones see the failure.
+func TestFunctionCleanupDoesNotRunTwiceWhenWriteResponseFails(t *testing.T) {
+	t.Parallel()
+	log := &diLog{}
+	a := New()
+	ProvideWithCleanup(a, func(context.Context, struct{}) (*cuDB, di.Cleanup, error) {
+		return &cuDB{}, func(_ context.Context, err error) error { log.add("request:" + clKind(err)); return nil }, nil
+	})
+	ProvideWithCleanup(a, func(context.Context, struct{}) (*cuTx, di.Cleanup, error) {
+		return &cuTx{}, func(_ context.Context, err error) error { log.add("function:" + clKind(err)); return nil }, nil
+	})
+	Get(a, "/x", func(context.Context, struct {
+		R *cuDB `depends:""`
+		F *cuTx `depends:"scope=function"`
+	}) (any, error) {
+		return responses.ResponderFunc(func(http.ResponseWriter, *http.Request) error { return &clBoom{"write"} }), nil
+	}, Name("x"))
+	rec := cuServe(a, &collector{}, "/x")
+	if rec.Code != 500 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if got := strings.Join(log.all(), ","); got != "function:None,request:Boom" {
+		t.Fatalf("log = %s", got)
+	}
+}
+
+// When no layer around the pipeline takes the closing of the form files over, they are
+// closed at once.
+func TestDeferCloseFallback(t *testing.T) {
+	t.Parallel()
+	req := NewRequest(httptest.NewRequest("GET", "/", nil))
+	if deferClose(httptest.NewRecorder(), req) {
+		t.Fatal("a plain ResponseWriter cannot take the files over")
+	}
+	tw, out := wrapWriter(httptest.NewRecorder())
+	defer tw.release()
+	if !deferClose(&cuWatch{ResponseWriter: out}, req) { // through an Unwrap chain
+		t.Fatal("the tracked layer takes the files over")
+	}
+	if len(tw.closers) != 1 {
+		t.Fatalf("closers = %d", len(tw.closers))
+	}
+}
+
+// A cleanup that panics does not stop the ones outside it; they see the panic.
+func TestCleanupPanicDoesNotStopTheOthers(t *testing.T) {
+	t.Parallel()
+	log := &diLog{}
+	a := New()
+	var outer error
+	ProvideWithCleanup(a, func(context.Context, struct{}) (*cuDB, di.Cleanup, error) {
+		return &cuDB{}, func(_ context.Context, err error) error { log.add("outer"); outer = err; return nil }, nil
+	})
+	ProvideWithCleanup(a, func(context.Context, struct{}) (*cuTx, di.Cleanup, error) {
+		return &cuTx{}, func(context.Context, error) error { panic("inner failed") }, nil
+	})
+	Get(a, "/x", func(context.Context, struct {
+		O *cuDB `depends:""`
+		I *cuTx `depends:""`
+	}) (clOut, error) {
+		return clOut{"ok": true}, nil
+	}, Name("x"))
+	c := &collector{}
+	rec := cuServe(a, c, "/x")
+	if rec.Code != 200 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	// The outer cleanup runs and sees the panic as an error.
+	var pe *exitstack.PanicError
+	if got := strings.Join(log.all(), ","); got != "outer" || !errors.As(outer, &pe) || pe.Value != "inner failed" {
+		t.Fatalf("log = %q, the outer cleanup got %v", got, outer)
+	}
+	if len(c.errs) != 1 {
+		t.Fatalf("reported %v", c.errs)
+	}
+}
+
+// The uploaded files stay open until the last background task is done, and the cleanups
+// of the dependencies run after the tasks and before the files are closed.
+func TestFormFilesAndCleanupsWaitForTheLastTask(t *testing.T) {
+	t.Parallel()
+	type in struct {
+		F  *upl  `file:"f"`
+		DB *cuDB `depends:""`
+		BG *responses.BackgroundTasks
+	}
+	log := &diLog{}
+	var f *upl
+	a := New()
+	ProvideWithCleanup(a, func(context.Context, struct{}) (*cuDB, di.Cleanup, error) {
+		return &cuDB{}, func(context.Context, error) error {
+			log.add("cleanup open=" + strconv.FormatBool(!fpClosed(f)))
+			return nil
+		}, nil
+	})
+	release := make(chan struct{})
+	Post(a, "/up", func(_ context.Context, i in) (any, error) {
+		f = i.F
+		for _, name := range []string{"t1", "t2"} {
+			i.BG.AddTask(func(context.Context) error {
+				if name == "t1" {
+					<-release
+				}
+				log.add(name + " open=" + strconv.FormatBool(!fpClosed(f)))
+				return nil
+			})
+		}
+		return "ok", nil
+	}, Name("up"))
+	rec := fgDoMultipart(a, "/up", rfBody(rfFile("f", "a.bin", strings.Repeat("x", 2<<20), "")))
+	if rec.Code != 200 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if fpClosed(f) {
+		t.Fatal("the file was closed while a task had not run")
+	}
+	close(release)
+	cuWait(a)
+	if got := strings.Join(log.all(), ","); got != "t1 open=true,t2 open=true,cleanup open=true" {
+		t.Fatalf("log = %s", got)
+	}
+	if !fpClosed(f) {
+		t.Fatal("the file is still open after the cleanups")
+	}
+}
+
+// The first failure of a background task that ran inside WriteResponse reaches the
+// request-scoped cleanups (a Responder that runs the tasks itself and reports a
+// BackgroundError).
+func TestCleanupSeesABackgroundErrorOfTheResponder(t *testing.T) {
+	t.Parallel()
+	var got error
+	a := cuApp(func(_ context.Context, err error) error { got = err; return nil })
+	Get(a, "/x", func(context.Context, cuIn) (any, error) {
+		return responses.ResponderFunc(func(w http.ResponseWriter, _ *http.Request) error {
+			_, _ = w.Write([]byte("ok"))
+			return &responses.BackgroundError{Err: &clBoom{"task"}}
+		}), nil
+	}, Name("x"))
+	c := &collector{}
+	rec := cuServe(a, c, "/x")
+	if rec.Code != 200 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	var b *clBoom
+	if !errors.As(got, &b) {
+		t.Fatalf("the cleanup got %v, want the failure of the task", got)
 	}
 }

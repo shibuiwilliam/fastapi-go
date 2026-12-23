@@ -184,19 +184,56 @@ grpcx.Unary(svc, "GetItem", getItem)
 - 文字列を返すスキームは利用者が型名を選ぶ（`[T ~string]`）。同じアプリで複数のスキームを併用でき、型キーが衝突しない。
 - **基盤（P6-01）**: `security.Base`（`SecuritySchemeName()` と `OpenAPISecurityScheme()`。FastAPI の `SecurityBase` の `scheme_name` / `model`）は、資格情報の型に依存しないスキームの共通部分。スキーム名の既定は FastAPI のクラス名（`HTTPBearer`、`APIKeyHeader` など）。`SecuritySchemeObject`（`fastapi.SecuritySchemeObject`）は `openapi.SecurityScheme` の別名で、スキームは `*openapi.HTTPBearer`、`*openapi.APIKey` などを返す（キー順は FastAPI のモデルどおり）。
 - **`auto_error` の失敗**は `*fastapi.HTTPException`: 401、`{"detail":"Not authenticated"}`、`WWW-Authenticate`（HTTPBearer は `Bearer`、APIKey 系は `APIKey`）。`make_not_authenticated_error` をサブクラスで差し替える代わりに、各スキームの `NotAuthenticatedError func() *fastapi.HTTPException` フィールドで差し替える（how-to「古い 403 の認証エラー」は `NotAuthenticatedError: func() *fastapi.HTTPException { return fastapi.NewHTTPException(403, "Not authenticated") }`）。既定のエラーは `MakeNotAuthenticatedError()` が毎回新しく作る。
+- **`DisableAutoError` の落とし穴**: FastAPI の `None` は、文字列型のスキーム（`APIKeyHeader[T]` など）ではゼロ値 `""` になる（`APIKeyHeader` の既定の型をポインタにすると API が変わるので採らない）。`""` は「未認証」を表すので、`in.Key == Key(cfg.APIKey)` と書くと、`cfg.APIKey` が空のときにヘッダのないリクエストが認証済みになる。`in.Key != "" && in.Key == Key(cfg.APIKey)` のように空でないことを先に確かめる（`security.ExampleAPIKeyHeader_optional`）。`Name` が空の `APIKeyHeader` はキーを見つけられず、常に未認証（fail closed）。
+- `NotAuthenticatedError` が nil、または nil を返したときは、既定の 401（`WWW-Authenticate` 付き）に落とす（`*HTTPException` の nil を `error` に入れると nil にならないため）。
+- **ヘッダの文字コード**: `Headers()` は全バイトを latin-1 でデコードする（Starlette と同じ）。`Authorization: Bearer tok\xa0` の `\xa0` は U+00A0 になり、`GetAuthorizationSchemeParam` が削る。UTF-8 の `Bearer é` の credentials は `"Ã©"`（FastAPI と同じ mojibake）。
+- **スコープは宣言であって強制ではない**: `security:"scope"`（`Security[T]("scope")`）は OpenAPI のスコープと `SecurityScopes` の注入値になるだけで、スコープの検査はしない。検査は `SecurityScopes` を受け取る依存（利用者のコード）の責務で、FastAPI と同じ。`SecurityScopes` を受けて必要なスコープをトークンの許可と比べ、足りなければ 401 を返す最小例が `security.Example_scopes`（`core/di.SecurityScopes` の godoc にもある）:
+
+  ```go
+  func currentUser(ctx context.Context, in struct {
+  	Creds  *security.HTTPAuthorizationCredentials `security:""`
+  	Scopes fastapi.SecurityScopes
+  }) (User, error) {
+  	granted := scopesOf(in.Creds)
+  	for _, s := range in.Scopes.Scopes {
+  		if !slices.Contains(granted, s) {
+  			e := fastapi.NewHTTPException(401, "Not enough permissions")
+  			e.Headers = map[string]string{"WWW-Authenticate": `Bearer scope="` + in.Scopes.ScopeStr() + `"`}
+  			return User{}, e
+  		}
+  	}
+  	return userOf(in.Creds), nil
+  }
+  ```
+
+  スコープを受ける依存がなければ、ルートは「スコープが要る」と文書化されるが、有効な資格情報ならすべて通る。`SecurityScopes` に入るのは**その依存を要求した側**のスコープ（`security:"items read"` を付けた使用箇所のスコープ）で、依存が持つ `Creds` フィールドのタグは子のスキームのスコープ。
 - `GetAuthorizationSchemeParam` は `get_authorization_scheme_param` と同じ（最初の空白で分け、後半を Python の `str.strip` で削る。U+001C〜U+001F も空白）。Authorization の値は `fastapi.HTTPConnection` の `Headers().Get`（最初の値）から取る。
 
 ### 2.4 `fastapitest`
 
-`Client`、`New(t, h, opts...)`、`Option`（`WithLifespan` / `NoLifespan` / `BaseURL` / `RaiseServerExceptions` / `RootPath` / `ClientAddr`）、`(*Client).Get / Post / Put / Patch / Delete / Head / Options / Request / Stream / WebSocketConnect / Cookies / Transport / HTTPClient / Close`、`RequestOption`（`Query` / `JSON` / `Form` / `File` / `Body` / `Context`）、`SharedOption`（`Header` / `Cookie` / `BasicAuth` / `FollowRedirects`。`New` に渡すとクライアントの既定値、リクエストに渡すとそのリクエストだけに効く）、`Response`、`StreamResponse`、`WebSocketSession`、`Lifespan`。
+`Client`、`New(t, h, opts...)`、`Option`（`WithLifespan` / `NoLifespan` / `BaseURL` / `RaiseServerExceptions` / `RootPath` / `ClientAddr`）、`(*Client).Get / Post / Put / Patch / Delete / Head / Options / Request / Stream / WebSocketConnect / WithT / Cookies / Transport / HTTPClient / Close`、`RequestOption`（`Query` / `JSON` / `Form` / `File` / `Body` / `Context`）、`SharedOption`（`Header` / `Cookie` / `BasicAuth` / `FollowRedirects`。`New` に渡すとクライアントの既定値、リクエストに渡すとそのリクエストだけに効く）、`Response`、`StreamResponse`、`WebSocketSession`、`Lifespan`。
 
 - 任意の `http.Handler` を受ける。`Build() error` を持てば `New` が呼び、失敗したらテストを落とす。`Startup` / `Shutdown`（`Lifespan`）を持てば、**`New` が `Startup` を実行し、`t.Cleanup`（`Close`）が `Shutdown` を実行する**（Starlette の `with TestClient(app)`）。Starlette では `with` を使わなければ lifespan が動かないが、Go では `t.Cleanup` があって後始末を忘れないので既定で動かす。動かしたくないときは `NoLifespan()`（`WithLifespan()` は既定値を明示するだけ）。同じ App の複数のクライアントは lifespan を共有する（`App.Startup` は 2 回続けて呼べないため。最初の `New` が起動し、最後の `Close` が停止する）。
 - **in-process の `http.RoundTripper`**（`Client.Transport()`）がハンドラをゴルーチンで呼ぶ。ネットワークは使わない。ハンドラが見るのは net/http サーバと同じ形のリクエスト（`RequestURI`、`Host`、`RemoteAddr`、本文、キャンセルされる ctx）。応答は pipe で流す。ヘッダが確定した時点（最初の `Write` / `Flush`、またはハンドラの復帰）で `RoundTrip` が戻り、本文は逐次読める。読み手が遅ければハンドラの `Write` は待たされる（背圧）。`Stream` は本文を読む前に戻り、`Close` が未読なら ctx をキャンセルしてハンドラの終了を待つ。
-- 既定値は Starlette / httpx に合わせる。`base_url` は `http://testserver`、クライアントは `testclient:50000`、ヘッダは `User-Agent: testclient`・`Accept: */*`・`Accept-Encoding: gzip, deflate`（応答は gzip / deflate を復号する）・`Connection: keep-alive`。Cookie は `http.CookieJar` に保持する。リダイレクトは既定で追従し（最大 20、`FollowRedirects(false)` で無効）、メソッドと本文の扱いは httpx と同じ（303 / 302 は GET、301 は POST のみ GET、307 / 308 は維持。別オリジンへは `Authorization` を送らない）。
+- 既定値は Starlette / httpx に合わせる。`base_url` は `http://testserver`、クライアントは `testclient:50000`、ヘッダは `User-Agent: testclient`・`Accept: */*`・`Accept-Encoding: gzip, deflate`（応答は gzip / deflate を復号する）・`Connection: keep-alive`。Cookie は jar に保持する（下記）。リダイレクトは既定で追従し（最大 20、`FollowRedirects(false)` で無効）、メソッドと本文の扱いは httpx と同じ（303 / 302 は GET、301 は POST のみ GET、307 / 308 は維持。メソッドが変わると本文と `Content-Length` は落とすが `Content-Type` は残す。別オリジンへは `Authorization` を送らない。ただし同じホストの http から https へのアップグレードでは送る）。
 - Starlette と同じく、未処理のエラー（panic、例外ハンドラのないエラー、Background タスクの失敗）は既定でテストを落とす（`RaiseServerExceptions(false)` で 500 を受け取り、`Response.ServerErrors` で見る）。サーバエラー層は `internal/srverr` の `Reporter` を通じて報告するので、テストクライアントはそれを集めて `t.Fatalf` にする（スタック付き）。
 - **1 リクエストごとに** 本文を読み切り、ハンドラの復帰を待ち、`App.WaitBackground(ctx)` で BackgroundTasks の完了を待ってから戻る（D-043。Starlette の TestClient がアプリのタスクの完了を待つのと同じ）。
 - `templating.DebugReceiver` を実装し、`Response.TemplateName` / `Template` / `Context` で TemplateResponse の中身を見られる（Starlette の `response.template` / `response.context`）。
-- 失敗は `t` 経由で報告するので、戻り値のエラー検査は不要（`c.Get("/").AssertStatus(200).AssertJSON(...)`）。`t.Fatalf` を使うので、テストを実行しているゴルーチンから呼ぶこと。
+- 失敗は `t` 経由で報告するので、戻り値のエラー検査は不要（`c.Get("/").AssertStatus(200).AssertJSON(...)`）。`t.Fatalf` を使うので、**そのテストを実行しているゴルーチンから呼ぶこと**。親テストで作ったクライアントをサブテストで使うときは `(*Client).WithT(t)`（jar・transport・lifespan を共有し、失敗の報告先 `t` だけを差し替えたビュー）を使う。これを忘れると、サブテストのゴルーチンから親の `t.Fatalf` が呼ばれてテストランナーが壊れる。
+  ```go
+  c := fastapitest.New(t, app)
+  for _, tc := range cases {
+  	t.Run(tc.name, func(t *testing.T) {
+  		t.Parallel()
+  		c := c.WithT(t) // 失敗はこのサブテストだけを落とす
+  		c.Get(tc.path).AssertStatus(tc.status)
+  	})
+  }
+  ```
+- **`Host` ヘッダ**: `Header("Host", x)` は net/http の `http.Request.Host` になり（ヘッダのマップには入らない）、ハンドラの Host（Host ルーティング、TrustedHost）はそれを見る。Starlette の `headers={"host": ...}` と同じ。リダイレクトで別オリジンへ行くときは新しい URL の Host に戻る。
+- **Cookie jar は自前**（`net/http/cookiejar` ではない）。Python の `http.cookiejar`（httpx が使う）と同じく、Starlette の `set_cookie` が出す引用符付きの値（`k="a\073b"`）を**そのまま保持して再送**する（net/http の jar は値にバックスラッシュがあると捨てる）。Domain 属性の規則も `http.cookiejar` の Netscape cookie と同じ（ドットのないホストは `<host>.local` として扱い、`Domain=testserver.local` を受理する）。`New` に渡した `Cookie` は domain なしで、どのホストにも送る（httpx の `Cookies.set(name, value)`）。`Client.Cookies()` は保持している全部を返す。
+- **`Query`** は httpx の `params=` と同じく、パスのクエリ文字列を**置き換える**（`Get("/p?a=1", Query("a", "2"))` は `a=2`）。足したいときはパスに書く。
+- `Close` 済みのクライアントへのリクエストは `t.Fatalf`（`Transport` は error）で、exchange を残さない。
 - `WebSocketConnect` は P9-06 で実装する（今は呼ぶとテストを落とす）。
 
 ### 2.5 `uvicorn`
@@ -246,16 +283,17 @@ grpcx.Unary(svc, "GetItem", getItem)
 
 **TLS と HTTP/2（P8-07。`uvicorn/tls.go`・`tls_ciphers.go`・`tls_key.go`・`http2.go`）**
 
-- **証明書と鍵**: `SSLCertfile` は PEM の証明書チェーン（先頭が leaf）。鍵は `SSLKeyfile`、なければ `SSLCertfile` から読む（uvicorn の `load_cert_chain`）。暗号化された鍵は `SSLKeyfilePassword` で復号する: PKCS#8 の `ENCRYPTED PRIVATE KEY`（PBES2 + PBKDF2、AES-128/192/256-CBC と 3DES-CBC。標準ライブラリだけで実装）と、従来の PEM 暗号化（`Proc-Type: 4,ENCRYPTED`）。scrypt と PKCS#12 の PBES1 は未対応で、そう言うエラーにする。パスワード無しで暗号化鍵を渡されたとき OpenSSL は端末で入力を求めるが、Go ではエラーにする。
-- **起動時の fail fast**: ファイルが読めない・PEM が不正・鍵と証明書が合わない・CA が空・暗号スイートが 1 つも選べない、は `*ConfigError`（`Option` に `--ssl-*`）で、リスナを開く前（`Build()` より前）に返す。証明書の再読み込み（SIGHUP）は対象外。
-- **`--ssl-version`**（Python の `ssl.PROTOCOL_*` の番号）: 2・17（既定）は TLS 1.2 以上、3・4・5 は**その版だけ**（Python の版固有メソッドと同じ。`PROTOCOL_TLSv1_2` は 1.2 のみ）、16（`PROTOCOL_TLS_CLIENT`）は 17 と同じだが `--ssl-cert-reqs 0` との併用は Python と同じくエラー。
+- **証明書と鍵**: `SSLCertfile` は PEM の証明書チェーン（先頭が leaf）。鍵は `SSLKeyfile`、なければ `SSLCertfile` から読む（uvicorn の `load_cert_chain`）。暗号化された鍵は `SSLKeyfilePassword` で復号する: PKCS#8 の `ENCRYPTED PRIVATE KEY`（PBES2 + PBKDF2、AES-128/192/256-CBC と 3DES-CBC。標準ライブラリだけで実装）と、従来の PEM 暗号化（`Proc-Type: 4,ENCRYPTED`）。scrypt と PKCS#12 の PBES1 は未対応で、そう言うエラーにする。パスワード無しで暗号化鍵を渡されたとき OpenSSL は端末で入力を求めるが、Go ではエラーにする。パスワード（`Config.SSLKeyfilePassword`）と復号した鍵（`*tls.Config` 内）はプロセスの存続中メモリに残る（消去しない）。
+- **起動時の fail fast**: ファイルが読めない・PEM が不正・鍵と証明書が合わない・CA が空・暗号スイートが 1 つも選べない、**証明書・鍵のファイルが無いのに他の `ssl_*`（`--ssl-cert-reqs`・`--ssl-ca-certs`・`--ssl-ciphers`・`--ssl-version`・`--ssl-keyfile-password`）を指定した**（uvicorn は `is_ssl` が偽になり、それらを無視して平文で配信する。mTLS を期待して平文を公開する事故を防ぐため Go では `Validate` のエラー。`TLSConfigFactory` があれば TLS 有効とみなす）、は `*ConfigError`（`Option` に `--ssl-*`）で、リスナを開く前（`Build()` より前）に返す。証明書の再読み込み（SIGHUP）は対象外。
+- **`--ssl-version`**（Python の `ssl.PROTOCOL_*` の番号）: 2・17（既定）は TLS 1.2 以上、3・4・5 は**その版だけ**（Python の版固有メソッドと同じ。`PROTOCOL_TLSv1_2` は 1.2 のみ）、3・4（TLS 1.0・1.1）は uvicorn 互換のために許すが、起動時に非推奨で安全でない旨の WARNING を出す。16（`PROTOCOL_TLS_CLIENT`）は**常に起動エラー**（実物の Python 3.13 では `--ssl-cert-reqs 0` は `check_hostname` との矛盾で ValueError、1・2 はサーバが起動しても全ハンドシェイクが `check_hostname requires server_hostname` で失敗する）。
 - **`--ssl-cert-reqs`**: 0 = `NoClientCert`、1 = `VerifyClientCertIfGiven`、2 = `RequireAndVerifyClientCert`。クライアント証明書は `--ssl-ca-certs` だけで検証する（CA を読まなかった Python のサーバ文脈と同じく、無ければ何も信頼しない。システムの CA は使わない）。
-- **`--ssl-ciphers`**（OpenSSL の文字列）: `ciphers(1)` の文法（`:` ` ` `;` `,` 区切り、`!` `-` `+`、`A+B` の積、`ALL` `DEFAULT` `HIGH` `ECDHE` `AESGCM` `kRSA` `aECDSA` `TLSv1.2` ほかの別名、`@STRENGTH`、`@SECLEVEL=n`）を解釈し、`crypto/tls` が実装する TLS 1.2 以下の 17 スイートの部分集合に写す。結果は実物の Python（OpenSSL）の `set_ciphers` と突き合わせて検証する（`testdata/ssl_ciphers.golden.json`、生成は `testdata/gen_ssl_ciphers.py`）。DHE・CCM・ARIA・Camellia・PSK・RC4・3DES など Go が配信できないスイートと未知の名前は無視して警告し（OpenSSL も未知の名前は無視する）、1 つも残らなければエラー。TLS 1.3 のスイートは Go が設定させないので指定できない（TLS 1.3 名は無視して警告）。Go は順序を無視する。
+- **`--ssl-ciphers`**（OpenSSL の文字列）: `ciphers(1)` の文法（`:` ` ` `;` `,` 区切り、`!` `-` `+`、`A+B` の積、`ALL` `DEFAULT` `HIGH` `ECDHE` `AESGCM` `kRSA` `aECDSA` `TLSv1.2` ほかの別名、`@STRENGTH`、`@SECLEVEL=n`）を解釈し、`crypto/tls` が実装する TLS 1.2 以下の 17 スイートの部分集合に写す。結果は実物の Python（OpenSSL）の `set_ciphers` と突き合わせて検証する（`testdata/ssl_ciphers.golden.json`、生成は `testdata/gen_ssl_ciphers.py`）。DHE・CCM・ARIA・Camellia・PSK・RC4・3DES など Go が配信できないスイートと未知の名前は無視して警告し（OpenSSL も未知の名前は無視する）、1 つも残らなければエラー。`ALL` `HIGH` `DEFAULT` などで `crypto/tls` が既定で無効にするスイート（`tls.InsecureCipherSuites` の CBC-SHA256 系と、前方秘匿性の無い静的 RSA 鍵交換）が選ばれたときは、その名前を列挙して WARNING を出す。TLS 1.3 のスイートは Go が設定させないので指定できない（TLS 1.3 名は無視して警告）。Go は順序を無視する。
 - **`TLSConfigFactory`**（`ssl_context_factory`）: `def()` が上のオプションから作る `*tls.Config`。`SSLCertfile` が無いと `def()` はエラー。返された設定はそのまま使う（ALPN は net/http が足す）。
-- **HTTP/2**: 既定は HTTP/1.1 のみ（uvicorn と同じ。TLS でも h2 を ALPN に出さない）。`Config.HTTP2`（`--http2`）か、ハンドラが `HTTP2Requirer`（`RequiresHTTP2() bool`）を実装して true を返すと有効になる（`Build()` の後に問い合わせる。gRPC を載せたアプリが自動で有効にする仕組み）。TLS では ALPN で `h2` と `http/1.1`、平文では prior knowledge の h2c（`http.Protocols.SetUnencryptedHTTP2`）で HTTP/1.1 と同じポートに載る。`Upgrade: h2c` は uvicorn と同じく非対応（HTTP/1.1 として処理する）。TLS の設定が h2 を許さない（`--ssl-ciphers` に ECDHE の AES-128-GCM が無い、`--ssl-version` が TLS 1.2 未満）ときは、`--http2` なら警告して HTTP/1.1 で配信、`HTTP2Requirer` ならエラーで起動しない。
+- **HTTP/2**: 既定は HTTP/1.1 のみ（uvicorn と同じ。TLS でも h2 を ALPN に出さない）。`Config.HTTP2`（`--http2`）か、ハンドラが `HTTP2Requirer`（`RequiresHTTP2() bool`）を実装して true を返すと有効になる（`Build()` の後に問い合わせる。gRPC を載せたアプリが自動で有効にする仕組み）。マーカーは渡されたハンドラと、`Unwrap() http.Handler` をたどって（最大 32 段）包まれたハンドラから探す。`Unwrap` を持たないラッパの内側は見えないので、そのときは `Config.HTTP2` を明示する。マーカーは HTTP/2 を**有効にするだけ**で、`Config.HTTP2` が真ならマーカーが false でも有効のまま。TLS では ALPN で `h2` と `http/1.1`、平文では prior knowledge の h2c（`http.Protocols.SetUnencryptedHTTP2`）で HTTP/1.1 と同じポートに載る。`Upgrade: h2c` は uvicorn と同じく非対応（HTTP/1.1 として処理する）。TLS の設定が h2 を許さない（`--ssl-ciphers` に ECDHE の AES-128-GCM が無い、`--ssl-version` が TLS 1.2 未満）ときは、`--http2` なら警告して HTTP/1.1 で配信、`HTTP2Requirer` ならエラーで起動しない。
 - **HTTP/2 の設定**: `MaxConcurrentStreams` 250、`MaxReadFrameSize` 1 MiB（どちらも net/http の既定を明示）、`SendPingTimeout` 30s / `PingTimeout` 15s（無音の接続に ping して死んだ相手を検出する。net/http の既定は無効）。オプションにはしない。
 - **early hints と trailers**: ハンドラの `w.WriteHeader(103)`（`Link` ヘッダを付けておく）と `Trailer` / `http.TrailerPrefix` はそのまま通る。`httpguard` は 1xx を「レスポンス開始」と数えない（103 だけで戻ったら 500、`Content-Length` の検査は最終応答に対して行う）。HTTP/2 では `Connection: close` を付けずに 500 を返し（接続は他のストリームのために残す）、`Content-Length` 超過は HTTP/1.1 と同じ `http.ErrContentLength` とログにする。`http.Hijacker` は HTTP/2 のライタに無いので提供しない（WebSocket は HTTP/1.1 の接続で行う）。
 - 起動ログは TLS なら `Uvicorn running on https://...`。
+- **Go のパッチ版**: HTTP/2 のセキュリティ修正（Rapid Reset、CONTINUATION flood など）は標準ライブラリの Go のパッチ版に依存する。`go.mod` の `go 1.25` は言語の最低版であって、ビルドに使う Go は最新の 1.25.x / 1.26.x にする。CI とリリースも最新のパッチ版を使うこと。
 
 ### 2.6 後続パッケージの方針（本タスクではスタブを作っていない）
 
@@ -353,6 +391,7 @@ func (a *App) URLPathFor(name string, params map[string]string) (URLPath, error)
 | `examples` | `examples=` | JSON 配列 |
 | `deprecated` | `deprecated=True` | ブール |
 | `hidden` | `include_in_schema=False` | ブール |
+| `openapi_examples`（**提案・未実装**） | `openapi_examples=` | 名前 → Example の JSON オブジェクト。当面は `ParameterExamples` / `BodyExamples` オプション（§8.3） |
 
 - **ブール値のタグ**は、値が `""` か `"true"` なら真、`"false"` なら偽、それ以外は panic。`deprecated:""` のように存在だけで真になる。
 - **ユニオンのタグ（P1-16 で設計。要確認）**: `discriminator:"pet_type"`（使用箇所）、`discriminator:""`（メンバー側の判別フィールドの印）、`discriminator:"-"`、`union_mode:"left_to_right"`。union のフィールドに制約タグは付けられない。詳細は [`union.md`](union.md) §3.2。
@@ -504,20 +543,21 @@ func (a *App) ClearOverrides()
 
 ### 5.2.3 yield 依存の終了処理（P3-04。実装は `core/pipeline_cleanup.go`）
 
-FastAPI の `request_response`（routing.py）は `async with request_stack: async with function_stack: response = await f(request)`、続いて `await response(scope, receive, send)`（送信とバックグラウンドタスク）の順に走らせる。ルートレベルの例外ハンドラはその外側、`AsyncExitStackMiddleware`（フォームのファイル）はさらに外側にある。ソルバが保持した cleanup（§5.2.2）を、次の順で `internal/exitstack.Unwind`（`Stack.Close` と同じ規則。スタックを作らずに slice を 1 回閉じる）に渡して LIFO で実行する。期待値は実物の FastAPI から作った golden（`core/testdata/cleanup_golden.json.gz`、生成は `core/testdata/gen_cleanup_golden.py`。34 リクエスト。ステータス・ヘッダ・本文と、依存の開始と終了（受け取った例外のクラス名）・ハンドラ・送信・タスク・チャンクの実行順のログを比べる）で検証している。
+FastAPI の `request_response`（routing.py）は `async with request_stack: async with function_stack: response = await f(request)`、続いて `await response(scope, receive, send)`（送信とバックグラウンドタスク）の順に走らせる。ルートレベルの例外ハンドラはその外側、`AsyncExitStackMiddleware`（フォームのファイル）はさらに外側にある。ソルバが保持した cleanup（§5.2.2）を、次の順で `internal/exitstack.Unwind`（`Stack.Close` と同じ規則。スタックを作らずに slice を 1 回閉じる）に渡して LIFO で実行する。期待値は実物の FastAPI から作った golden（`core/testdata/cleanup_golden.json.gz`、生成は `core/testdata/gen_cleanup_golden.py`。42 リクエスト。ステータス・ヘッダ・本文と、依存の開始と終了（受け取った例外のクラス名）・ハンドラ・送信・タスク・チャンクの実行順のログを比べる。ストリーミング中の例外、`FileResponse`、同じ依存の両スコープでの使用、cleanup の例外、本文の送信が失敗する ASGI 呼び出しを含む）で検証している。
 
 | 段 | 対象 | 実行する場所 |
 |---|---|---|
 | function スコープ | `node.Computed == function` の cleanup | レスポンスを作り終えて**書き込む前**（`injectValues.beforeSend`）。ハンドラ・ソルバ・シリアライズが失敗したときは `ServeHTTP` の defer |
-| request スコープ | それ以外の cleanup（lifespan スコープは P3-05 まではリクエストごとに解くので request 扱い） | レスポンスを書いて flush した後。Background タスクがあるときは、そのタスクの goroutine で最後のタスクの後（D-043。`runAfter`）。失敗したときは `ServeHTTP` の defer で、例外層が応答する**前** |
+| request スコープ | それ以外の cleanup（lifespan スコープは P3-05 まではリクエストごとに解くので request 扱い） | レスポンスを書いた後に、**追跡付きの goroutine** で実行する（D-043。cleanup を持つルートだけが goroutine を作る）。Background タスクがあるときは、そのタスクの goroutine で最後のタスクの後（`runAfter`）、無いときは `ServeHTTP` の最後に起動する goroutine（`App.finishRequest`）。失敗したリクエストでは `ServeHTTP` の defer で、例外層が応答する**前**（同期） |
 | フォームのファイル | `Request.Close` | request スコープの後。失敗したときは例外層が応答した**後**（`trackedWriter.deferClose`。層が無い `ResponseWriter` なら即座） |
 
 - **cleanup が受け取る `err`**: 成功なら nil。失敗したリクエストでは、そのエラー（ハンドラのエラー、422 の `*RequestValidationError`、`*ResponseValidationError`、プロバイダのエラー）。panic は値が `error` ならその値、そうでなければ `*srverr.PanicError`。クライアント切断（`ErrClientDisconnect`）で何も返さずに終わるリクエストにはそのエラー。Background タスクが失敗したときは最初の失敗（FastAPI も `await response(...)` の例外が request_stack の exit に届く）。内側の cleanup がエラーを返したあとは、その新しいエラーを先頭にした `errors.Join(新, 旧)`（`errors.As` は新しい方を先に見つける）。
 - **戻り値の規則（C-3、D-031）**: nil、または渡された `err` そのものを返すと何も変わらない。それ以外の非 nil は現在のエラーを**置き換える**: 例外層が処理するのは新しいエラーだけ（`*replacedError`。`Unwrap` は新しい方だけを返し、メッセージには置き換えた元のエラーが残る。FastAPI で exit が送出した例外が処理中の例外を置き換え、元の例外が `__context__` に残るのと同じ）。握りつぶしは提供しない。cleanup が panic したときは `*exitstack.PanicError`（値が `error` ならそれに `Unwrap`）として同じに扱い、残りの cleanup は実行する。
 - **応答への反映**: function スコープの cleanup のエラーは、書き込み前なのでそのまま応答になる（例外層が処理する。`HTTPException` なら 4xx/5xx、それ以外は 500）。request スコープの cleanup のエラーは、成功した応答の後なら応答を変えられないので `srverr.Reporter`（無ければ slog）に報告する（接続は中断しない）。失敗したリクエストでは例外層が応答する前なので、置き換えが応答に反映される（FastAPI と同じ）。
 - **コンテキスト**: cleanup の `ctx` はリクエストの値を持ち、キャンセルを持たない（`context.WithoutCancel`）。クライアントが切断しても、リクエストがタイムアウトしても、cleanup は最後まで走る。ブロックする cleanup は呼び出し側の責任（Background タスクがあるとき、`Shutdown` は cleanup の完了も待つ）。
-- **応答を先に送る**: Background タスクが無いとき request スコープの cleanup は `ServeHTTP` が戻る前、ハンドラの goroutine で走る。Content-Length のある応答は書いた後に flush するので、遅い cleanup がクライアントの受信を遅らせない。Content-Length の無い応答（ストリーミング以外）は net/http が戻りのときに枠組みを決めるので flush しない（HTTP/1.1 の keep-alive の次のリクエストは、ハンドラが戻るまで始まらない点は FastAPI と違う）。
-- **確保量**: cleanup の無いルートは追加なし（hello は 8 allocs/op のまま）。function スコープの cleanup 1 個で +2 allocs（保持用の slice と `WithoutCancel`）、request スコープで +2（flush の `ResponseController` が flush 非対応の writer で作るエラーを除く。`core/cleanup_bench_test.go`）。
+- **応答の完了を待たせない**: request スコープの cleanup は、Background タスクの有無にかかわらずハンドラが戻った後の goroutine で走る。net/http は HTTP/1.1 の keep-alive の次のリクエストと chunked 本文の終端、HTTP/2 の END_STREAM を、ハンドラが戻ってから送るので、ハンドラの goroutine で走らせると遅い cleanup（接続のロールバックなど）が応答の完了を遅らせる。FastAPI + uvicorn はレスポンスが先に完了するので、これと同じにする。goroutine は `App` の task registry が追跡し（`Shutdown` は cleanup の完了も待つ。`fastapitest` は 1 リクエストごとに `WaitBackground` で待つ）、ctx はリクエストの値と shutdown の合成でキャンセルを持たず（`WithoutCancel`）、cleanup の panic は `*exitstack.PanicError` として回収して報告する。実サーバ（HTTP/1.1・HTTP/2）で cleanup が止まっていても応答が完了することを `core/cleanup_server_test.go` で検証している。フォームのファイルだけを閉じるリクエスト（request スコープの cleanup なし）は goroutine を作らず、`ServeHTTP` の最後で閉じる。
+- **goroutine が終わる場合**: ハンドラの goroutine が `runtime.Goexit` で終わるときは panic でも成功でもないが、cleanup には失敗（`errGoexit`）として渡す（`exitstack.Stack.Run` と同じ。commit-on-nil の cleanup が commit しない）。
+- **確保量**: cleanup の無いルートは追加なし（hello は 8 allocs/op のまま）。function スコープの cleanup 1 個で +2 allocs（保持用の slice と `WithoutCancel`）、request スコープで追加の goroutine と closure の分が増える（実測は `core/cleanup_bench_test.go`）。
 - **FastAPI との差**（`docs/compat.md` に記録）: cleanup は例外を握りつぶせない。FastAPI で握りつぶすと 500（Python 側で `UnboundLocalError`）になるが、Go では元のエラーがそのまま処理される（`HTTPException` を握りつぶした依存では、FastAPI の 500 に対して Go は元の 404）。例外の握りつぶしを含む tutorial008c の再現は「500 とログ」で、FastAPI のログ（`Response not awaited`）とは異なる。
 
 ### 5.3 副作用だけの依存
@@ -714,7 +754,12 @@ type DocOption   interface{ AppOption; RouteOption }                            
 - **responses**: 主レスポンスのステータスは `Status`、なければクラスの既定（200）。本文を持てないステータス（1xx、204、205、304）には `content` を付けない。media type は response class のもの（`Response` と `StreamingResponse` は無し）。JSON クラスは response model の schema（なければ `{}`）、それ以外は `{"type":"string"}`。`iter.Seq` は JSON Lines なら `application/jsonl`、SSE なら `text/event-stream` の `itemSchema`。追加の `Responses` は挿入順（外側のレベルが先）に取り込み、キーは大文字化（`default` は小文字）、`content` は deep merge、description は「指定 → 既存 → `4XX` などの範囲名 → Python の `http.client.responses` の句 → `Additional Response`」。パラメータか body を持ち、`422`・`4XX`・`default` のいずれも無いときだけ、`422`（`HTTPValidationError`）と `ValidationError` / `HTTPValidationError` の定義を足す。
 - **その他**: `Description` は最初の `\f` までを `strip` して使い、モデルの description も `\f` で切る。`OpenAPIExtra` は deep merge（dict は再帰、list は連結、それ以外は置換）。Go の `map` には順序がないので、キーはソート順になる。順序を指定したいときは `*openapi.Map[any]`（または `*schema.Object`）を値に渡す。callbacks は `Callbacks(router...)` の各ルートを `{name: {path: operation}}` にする（`include_in_schema=false` のルートも空の path item として残る。FastAPI と同じ）。webhooks は `App.Webhooks()` のルート。`components.schemas` はキー順。`securitySchemes` と operation の `security` は `routeSecurity`（P6-01）。
 - **servers と root_path**: `Servers` は `servers`。リクエストの `root_path`（末尾の `/` を除く）が空でなく `RootPathInServers` が有効で、まだ `servers` に無ければ、先頭に `{"url": root_path}` を足す（`servers` が無い文書では `servers` が文書の最後に付く。FastAPI は出来上がった dict を書き換える）。
-- **未対応（FastAPI との差）**: パラメータの `style` / `explode` と `openapi_examples`（タグが無い）、複数 body に form model が混ざるときの `_apply_form_body_schema`（`$ref` のプロパティとして出す）、`include_in_schema=false` のモデルフィールド。1 ルートに複数メソッドがあるときの operation の順は登録順（FastAPI は `set` なので不定）。
+- **form model**: body の先頭が `*FormModel`（null 可）のとき、または body が複数あって form model が混ざるときは、FastAPI の `_apply_form_body_schema` と同じく `Body_<operationId>` モデルを作り、フィールド名を `field_<index>` にして生成した後で定義を書き換える（`properties` に form model 以外、`allOf` に form model と、null 可のときの `not` / `maxProperties: 0` の条件）。
+- **response class**: `RedirectResponse`（既定 307、content なし）と `FileResponse`（content なし）も `ResponseClass[...]()` に渡せる。`ResponseClassInfo.StatusCode` がクラスの既定ステータス（FastAPI: コンストラクタの `status_code` の既定値。0 は 200）で、`Render` はハンドラが返した文字列（URL / パス）を応答にする。Starlette の `FileResponse` はクラスに media type を持たない（インスタンスに付く）ので、OpenAPI にも content は出ない。
+- **examples**: `examples` タグ（JSON 配列）は schema の `examples`。名前付きの `openapi_examples` は `ParameterExamples(in, name, *openapi.Map[*openapi.Example])` と `BodyExamples(...)`（ルートの `RouteOption`）で渡し、パラメータの `examples` と body の media type の `examples` になる（body は単一のフィールドのときだけ。埋め込みでは FastAPI も失う）。**提案（未実装）**: 宣言の隣に書ける `openapi_examples:"{\"normal\":{\"summary\":\"..\",\"value\":..}}"` タグ（値は名前 → `openapi.Example` の JSON オブジェクト。キー順は JSON の順）。`internal/reflectx` のタグ表の変更が要るので別タスクにする。FastAPI には `style` / `explode` の引数が無く（`params.py` に無い）、移植は要らない。
+- **ValidationError という名前のモデル**: 422 の定義（`ValidationError`・`HTTPValidationError`）が要るときは、同名のアプリのモデルを FastAPI と同じく上書きする（`definitions.update`）。
+- **応答の順序**: `Responses` の 1 回の呼び出しのキーはソート順。FastAPI の挿入順にしたいときは、キーごとに `Responses` を呼ぶ（呼び出しは順に適用され、同じキーの上書きは位置を保つ）。`ResponsesOrdered` のような専用の API は足さない。
+- **未対応（FastAPI との差）**: `include_in_schema=false` のモデルフィールド、form model の別名（`validation_alias` の選択肢）による `_get_form_model_schema`。1 ルートに複数メソッドがあるときの operation の順は登録順（FastAPI は `set` なので不定）。
 
 ---
 

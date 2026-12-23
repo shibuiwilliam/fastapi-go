@@ -193,3 +193,23 @@ func TestJSONEqualNumbers(t *testing.T) {
 		}
 	}
 }
+
+func FuzzSetCookie(f *testing.F) {
+	for _, s := range []string{`a=b`, `k="a\073b"; Path=/; Secure`, `a=b; Domain=.example.com; Max-Age=5`, `=x`, `a`, `a=b; Expires=Wed, 21 Oct 2015 07:28:00 GMT`, `a=b;;;Path`, `a=b; Max-Age=`} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, header string) {
+		u, _ := url.Parse("http://testserver/a/b")
+		j := newJar()
+		j.extract(u, []string{header})
+		// Whatever was accepted is sent back without failing, and a stored cookie
+		// keeps the name and the raw value.
+		for _, c := range j.matching(u) {
+			if c.name == "" {
+				t.Fatalf("stored a cookie without a name from %q", header)
+			}
+		}
+		_ = j.all()
+		_ = j.Cookies(u)
+	})
+}

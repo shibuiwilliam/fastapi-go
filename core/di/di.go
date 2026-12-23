@@ -136,6 +136,30 @@ func Security[T any](scopes ...string) Dependency {
 // dependant up the chain, deduplicated in order. Each dependency gets its own copy
 // of the slice, so it may be changed freely; it is never shared with another
 // request or another dependency.
+//
+// Scopes are a declaration, not a check. A `security:"read"` tag (or
+// Security[T]("read")) only puts the scope in the OpenAPI document and in the
+// SecurityScopes that the dependencies below it receive; nothing compares them with
+// what the credential grants. As in FastAPI, a dependency that takes SecurityScopes
+// has to do that itself and fail when the credential lacks a required scope:
+//
+//	func currentUser(ctx context.Context, in struct {
+//		Token  Token `security:"me"`
+//		Scopes fastapi.SecurityScopes
+//	}) (User, error) {
+//		granted := scopesOf(in.Token) // decode the token
+//		for _, s := range in.Scopes.Scopes {
+//			if !slices.Contains(granted, s) {
+//				e := fastapi.NewHTTPException(http.StatusUnauthorized, "Not enough permissions")
+//				e.Headers = map[string]string{"WWW-Authenticate": `Bearer scope="` + in.Scopes.ScopeStr() + `"`}
+//				return User{}, e
+//			}
+//		}
+//		return userOf(in.Token), nil
+//	}
+//
+// A route that depends on a scheme without any such dependency is documented as
+// requiring the scopes but accepts every valid credential.
 type SecurityScopes struct {
 	Scopes []string
 }

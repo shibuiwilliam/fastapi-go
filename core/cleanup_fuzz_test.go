@@ -215,6 +215,7 @@ func FuzzCleanupModel(f *testing.F) {
 		log.reset()
 		rec := httptest.NewRecorder()
 		a.ServeHTTP(&clSendWriter{ResponseWriter: rec, log: log}, httptest.NewRequest("GET", url, nil))
+		cuWait(a)
 		wantLog, wantStatus := cfModel(r, h, modes)
 		if rec.Code != wantStatus {
 			t.Errorf("%s: status = %d, want %d (%s)", url, rec.Code, wantStatus, rec.Body)

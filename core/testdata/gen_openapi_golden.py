@@ -31,6 +31,7 @@ sys.dont_write_bytecode = True
 
 from fastapi import (  # noqa: E402
     APIRouter,
+    WebSocket,
     Body,
     Cookie,
     Depends,
@@ -43,7 +44,7 @@ from fastapi import (  # noqa: E402
     Response,
     UploadFile,
 )
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, StreamingResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent  # noqa: E402
 from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
@@ -1054,6 +1055,206 @@ def paths_merge():
 
     @app.get("/a/{y}")
     async def get_a_other(y: str):
+        return {}
+
+    return app
+
+
+# ---- cases added by the review of P4-02 ---------------------------------------------
+
+
+class ValidationError(BaseModel):
+    reason: str
+
+
+class HTTPValidationError(BaseModel):
+    code: int
+
+
+class Other(BaseModel):
+    code: int | None = None
+
+
+@case
+def validation_names():
+    app = FastAPI()
+
+    @app.post("/a/{item_id}", response_model=ValidationError)
+    async def a(item_id: int, body: HTTPValidationError):
+        return {}
+
+    return app
+
+
+@case
+def form_models():
+    app = FastAPI()
+
+    @app.post("/opt/")
+    async def opt(data: Annotated[FormModel | None, Form()] = None):
+        pass
+
+    @app.post("/multi/")
+    async def multi(data: Annotated[FormModel, Form()], token: Annotated[str, Form()]):
+        pass
+
+    @app.post("/multi-opt/")
+    async def multi_opt(token: Annotated[str, Form()], data: Annotated[FormModel | None, Form()] = None):
+        pass
+
+    @app.post("/strict-opt/")
+    async def strict_opt(data: Annotated[Strict | None, Form()] = None):
+        pass
+
+    @app.post("/twice/")
+    async def twice(a: Annotated[FormModel, Form()], b: Annotated[Other, Form()]):
+        pass
+
+    @app.post("/req-null/")
+    async def req_null(data: Annotated[FormModel | None, Form()]):
+        pass
+
+    return app
+
+
+@case
+def callback_body_only():
+    cb = APIRouter()
+
+    @cb.post("{$callback_url}/events")
+    def notify(body: InvoiceEvent):
+        pass
+
+    app = FastAPI()
+
+    @app.post("/subscribe/", callbacks=cb.routes)
+    def subscribe():
+        return {}
+
+    return app
+
+
+def body_dep_a(item: Annotated[Item, Body(embed=True)]):
+    return item
+
+
+def body_dep_b(item: Annotated[Item, Body(embed=True)]):
+    return item
+
+
+@case
+def body_dup_names():
+    app = FastAPI()
+
+    @app.post("/dup/")
+    async def dup(
+        a: Annotated[Item, Depends(body_dep_a)],
+        b: Annotated[Item, Depends(body_dep_b)],
+        user: User,
+    ):
+        return {}
+
+    return app
+
+
+@case
+def default_responses():
+    app = FastAPI()
+
+    @app.get("/x/", responses={"default": {}, "1XX": {}, "5XX": {"description": "Server"}, "2XX": {}, 303: {}})
+    async def x():
+        return {}
+
+    return app
+
+
+@case
+def websocket_route():
+    app = FastAPI()
+
+    @app.websocket("/ws")
+    async def ws(websocket: WebSocket):
+        await websocket.accept()
+
+    @app.get("/http/")
+    async def http_route():
+        return {}
+
+    return app
+
+
+@case
+def hidden_router():
+    app = FastAPI()
+    hidden = APIRouter(include_in_schema=False)
+
+    @hidden.get("/hidden/")
+    async def read_hidden(q: str | None = None):
+        return {}
+
+    shown = APIRouter()
+
+    @shown.get("/shown/")
+    async def read_shown():
+        return {}
+
+    app.include_router(hidden)
+    app.include_router(shown, prefix="/s")
+    app.include_router(shown, prefix="/t", include_in_schema=False)
+    return app
+
+
+@case
+def response_class_files():
+    app = FastAPI()
+
+    @app.get("/redirect/", response_class=RedirectResponse)
+    async def redirect():
+        return "/x"
+
+    @app.get("/redirect-302/", response_class=RedirectResponse, status_code=302)
+    async def redirect_302():
+        return "/x"
+
+    @app.get("/file/", response_class=FileResponse)
+    async def file():
+        return "/tmp/x"
+
+    @app.get("/file-206/", response_class=FileResponse, status_code=206)
+    async def file_206():
+        return "/tmp/x"
+
+    return app
+
+
+@case
+def openapi_examples():
+    app = FastAPI()
+    ex = {
+        "normal": {"summary": "A normal example", "description": "A **normal** item.", "value": "foo"},
+        "other": {"summary": "Other", "value": "bar"},
+    }
+    item_ex = {
+        "normal": {"summary": "A normal example", "value": {"name": "Foo", "price": 35.4}},
+        "invalid": {"summary": "Invalid", "description": "rejected", "value": {"name": "Baz", "price": "x"}},
+    }
+
+    @app.put("/items/{item_id}")
+    async def update_item(
+        *,
+        item_id: Annotated[int, Path(openapi_examples={"one": {"value": 1}, "two": {"value": 2}})],
+        q: Annotated[str | None, Query(openapi_examples=ex)] = None,
+        x_token: Annotated[str | None, Header(openapi_examples=ex)] = None,
+        session: Annotated[str | None, Cookie(openapi_examples=ex)] = None,
+        item: Annotated[Item, Body(openapi_examples=item_ex)],
+    ):
+        return {}
+
+    @app.put("/embedded/")
+    async def embedded(
+        item: Annotated[Item, Body(openapi_examples=item_ex)],
+        user: Annotated[User, Body(openapi_examples=item_ex)],
+    ):
         return {}
 
     return app

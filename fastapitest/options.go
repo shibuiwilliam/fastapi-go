@@ -46,11 +46,11 @@ type option func(c *config)
 
 func (o option) apply(c *config) { o(c) }
 
-// shared applies the same change to the client defaults and to a request.
-type shared func(r *requestConfig)
+// sharedOption applies the same change to the client defaults and to a request.
+type sharedOption func(r *requestConfig)
 
-func (o shared) apply(c *config)               { o(&c.req) }
-func (o shared) applyRequest(r *requestConfig) { o(r) }
+func (o sharedOption) apply(c *config)               { o(&c.req) }
+func (o sharedOption) applyRequest(r *requestConfig) { o(r) }
 
 // WithLifespan runs the handler's Startup in New and Shutdown in t.Cleanup
 // (Starlette: using TestClient as a context manager). It is the default, so
@@ -105,9 +105,10 @@ type followOption struct{ follow bool }
 func (f *followOption) apply(c *config)               { c.followRedirects = f.follow }
 func (f *followOption) applyRequest(r *requestConfig) { v := f.follow; r.follow = &v }
 
-// Query adds a query parameter (httpx: params=). The parameters keep their
-// order, are appended to the query of the path and are encoded with
-// url.QueryEscape.
+// Query sets a query parameter (httpx: params=). The parameters keep their order
+// and are encoded with url.QueryEscape. As in httpx they replace the query string
+// of the path: Get("/p?a=1", Query("a", "2")) sends a=2, and Query("b", "1") alone
+// drops a=1. To add to the query of the path, write it into the path.
 func Query(key, value string) RequestOption {
 	return requestOption(func(r *requestConfig) { r.query = append(r.query, pair{key, value}) })
 }
@@ -116,7 +117,7 @@ func Query(key, value string) RequestOption {
 // values. Given to New it is a default header of the client; a header of the
 // same name given to a request replaces the default for that request.
 func Header(key, value string) SharedOption {
-	return shared(func(r *requestConfig) { r.headers = append(r.headers, pair{key, value}) })
+	return sharedOption(func(r *requestConfig) { r.headers = append(r.headers, pair{key, value}) })
 }
 
 // Cookie adds a request cookie (httpx: cookies=). Given to New it is a cookie of
@@ -124,7 +125,7 @@ func Header(key, value string) SharedOption {
 // to a request it is sent with that request only and replaces a cookie of the
 // same name.
 func Cookie(name, value string) SharedOption {
-	return shared(func(r *requestConfig) { r.cookies = append(r.cookies, pair{name, value}) })
+	return sharedOption(func(r *requestConfig) { r.cookies = append(r.cookies, pair{name, value}) })
 }
 
 // JSON sends v as a JSON body (httpx: json=): compact, UTF-8 and without HTML
@@ -156,9 +157,10 @@ func Body(content []byte, contentType string) RequestOption {
 }
 
 // BasicAuth sets HTTP Basic credentials (httpx: auth=BasicAuth(...)). Given to
-// New it is the default of the client.
+// New it is the default of the client. As in httpx the credentials replace an
+// Authorization header of the same request.
 func BasicAuth(username, password string) SharedOption {
-	return shared(func(r *requestConfig) {
+	return sharedOption(func(r *requestConfig) {
 		r.auth = "Basic " + base64.StdEncoding.EncodeToString([]byte(username+":"+password))
 	})
 }
@@ -175,6 +177,6 @@ type requestOption func(r *requestConfig)
 func (o requestOption) applyRequest(r *requestConfig) { o(r) }
 
 var (
-	_ SharedOption = shared(nil)
+	_ SharedOption = sharedOption(nil)
 	_ SharedOption = (*followOption)(nil)
 )

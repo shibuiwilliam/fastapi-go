@@ -92,7 +92,7 @@
     - Host ルーティング。
     - 名前付きの `URLPathFor` / `Request.URLFor`。名前は `mount:child` の階層形式にする。
   - DoD: Starlette の Mount / Host テスト相当が通る。
-- [x] **P2-13** TestClient（基本） — deps: P2-08 — agent: `impl`（2026-12-23 完了。レビュー待ち）
+- [x] **P2-13** TestClient（基本） — deps: P2-08 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容:
     - `fastapitest.New(t, app)`: in-process の RoundTripper で動かす。
     - base_url `http://testserver`、Cookie の保持、follow_redirects、サーバ例外の再送出、ストリーミングボディ。

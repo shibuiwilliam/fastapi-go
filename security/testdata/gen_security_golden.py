@@ -156,22 +156,70 @@ AUTH_VALUES: list[str | None] = [
 
 KEY_VALUES: list[str | None] = [None, "", "abc", " abc ", "a b", "0"]
 
+# Header values that are not ASCII. httpx cannot encode them from str, so they are sent
+# as bytes; Starlette decodes every header value as latin-1 (so U+00A0 is stripped by
+# get_authorization_scheme_param, and UTF-8 text arrives as mojibake).
+RAW_AUTH: list[bytes] = [
+    b"Bearer tok\xa0",
+    b"Bearer \xa0tok",
+    b"Bearer\xa0tok",
+    b"\xa0Bearer tok",
+    b"Bearer \xe9",
+    b"Bearer \xc3\xa9",
+    "Bearer 日本語".encode(),
+    b"Bearer \xa0",
+    b"Bearer \x85tok\x85",
+]
+RAW_KEY: list[bytes] = [b"\xc3\xa9", b"\xe9", b"\xa0", b" \xa0x\xa0 "]
 
-def run(client: TestClient, path: str, headers: dict[str, str]) -> dict[str, Any]:
-    resp = client.get(path, headers=headers)
+
+def record(path, shown, raw, status, raw_headers, body):
     out_headers = []
-    for k, v in resp.headers.raw:
+    for k, v in raw_headers:
         k = k.decode("latin-1")
         if k in ("date", "server"):
             continue
         out_headers.append([k, v.decode("latin-1")])
     return {
         "path": path,
-        "req_headers": headers,
-        "status": resp.status_code,
+        "req_headers": shown,
+        "raw": raw,
+        "status": status,
         "headers": out_headers,
-        "body": resp.content.decode("utf-8"),
+        "body": body.decode("utf-8"),
     }
+
+
+def run(client: TestClient, path: str, headers: dict[str, str]) -> dict[str, Any]:
+    resp = client.get(path, headers=headers)
+    return record(path, headers, False, resp.status_code, resp.headers.raw, resp.content)
+
+
+def run_raw(app: FastAPI, path: str, headers: dict[str, bytes]) -> dict[str, Any]:
+    """Call the ASGI app with the header bytes as a server such as uvicorn would pass
+    them. Starlette's TestClient cannot be used: it re-encodes every header value as
+    UTF-8 (so a byte 0xA0 would arrive as 0xC2 0xA0)."""
+    import asyncio
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET",
+        "scheme": "http", "path": path, "raw_path": path.encode(), "root_path": "",
+        "query_string": b"", "server": ("testserver", 80), "client": ("testclient", 50000),
+        "headers": [(k.lower().encode(), v) for k, v in headers.items()],
+    }
+    sent: list[dict[str, Any]] = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    asyncio.run(app(scope, receive, send))
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    shown = {k: v.decode("latin-1") for k, v in headers.items()}
+    return record(path, shown, True, start["status"], start["headers"], body)
 
 
 def main(out_path: str) -> None:
@@ -196,6 +244,11 @@ def main(out_path: str) -> None:
     for value in KEY_VALUES:
         headers = {} if value is None else {"X-Token": value}
         results.append(run(client, "/apikey-described", headers))
+    for raw_value in RAW_AUTH:
+        for path in ("/bearer", "/bearer-noerror"):
+            results.append(run_raw(app, path, {"Authorization": raw_value}))
+    for raw_value in RAW_KEY:
+        results.append(run_raw(app, "/apikey", {"X-API-Key": raw_value}))
     # The wrong header name is a missing key.
     results.append(run(client, "/apikey", {"X-Token": "abc"}))
     # Authorization is not the API key header.

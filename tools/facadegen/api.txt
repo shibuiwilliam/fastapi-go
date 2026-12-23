@@ -21,7 +21,7 @@ core Get Post Put Patch Delete Head Options Trace APIRoute WebSocketRoute
 # Options (the sealed option interfaces and the option constructors).
 core Option AppOption RouterOption RouteOption IncludeOption GroupOption DocOption
 core Title Version Description TermsOfService Contact License Servers RootPathInServers Debug
-core DocsURL RedocURL OpenAPIURL OpenAPITags OpenAPIExternalDocs OpenAPIExtra
+core DocsURL RedocURL OpenAPIURL OpenAPITags OpenAPIExternalDocs OpenAPIExtra ParameterExamples BodyExamples
 core SwaggerUIParameters SwaggerUIInitOAuth SwaggerUIOAuth2RedirectURL
 core SeparateInputOutputSchemas RedirectSlashes Lifespan Webhooks
 core MaxBodySize MaxFormFields MaxFormFiles MaxFormPartSize

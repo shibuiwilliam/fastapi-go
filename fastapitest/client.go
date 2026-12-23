@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"strconv"
 	"strings"
@@ -34,12 +33,22 @@ const (
 // served by calling the handler directly, without a network listener. Failed
 // assertions, transport errors and (unless disabled) server exceptions fail the
 // test through t. A Client is safe for concurrent use.
+//
+// A Client reports failures to the testing.TB it was made with, and t.Fatalf must
+// be called from the goroutine of that test. To use a client made in a parent
+// test inside a subtest, take a view with WithT.
 type Client struct {
-	t      testing.TB
+	*shared
+	t testing.TB
+}
+
+// shared is the state that a Client and its WithT views have in common.
+type shared struct {
+	root   testing.TB // the test New was called with: Close reports to it
 	h      http.Handler
 	cfg    config
 	base   *url.URL
-	jar    http.CookieJar
+	jar    *jar
 	rt     *transport
 	waiter backgroundWaiter
 	ls     Lifespan
@@ -73,12 +82,12 @@ func New(t testing.TB, h http.Handler, opts ...Option) *Client {
 	if err != nil {
 		t.Fatalf("fastapitest: invalid base URL %q: %v", cfg.baseURL, err)
 	}
-	jar, _ := cookiejar.New(nil)
-	c := &Client{t: t, h: h, cfg: cfg, base: base, jar: jar, open: map[*exchange]struct{}{}}
-	c.rt = &transport{c: c}
-	c.waiter, _ = h.(backgroundWaiter)
+	sh := &shared{root: t, h: h, cfg: cfg, base: base, jar: newJar(), open: map[*exchange]struct{}{}}
+	c := &Client{shared: sh, t: t}
+	sh.rt = &transport{c: sh}
+	sh.waiter, _ = h.(backgroundWaiter)
 	for _, p := range cfg.req.cookies {
-		jar.SetCookies(base, []*http.Cookie{{Name: p.k, Value: p.v, Path: "/"}})
+		sh.jar.setDefault(p.k, p.v)
 	}
 	t.Cleanup(c.Close)
 
@@ -88,14 +97,40 @@ func New(t testing.TB, h http.Handler, opts ...Option) *Client {
 		}
 	}
 	if ls, ok := h.(Lifespan); ok && cfg.lifespan {
-		c.ls = ls
+		sh.ls = ls
 		life, err := startLifespan(context.WithoutCancel(t.Context()), ls)
 		if err != nil {
-			t.Fatalf("fastapitest: lifespan startup failed: %v", err)
+			t.Fatalf("fastapitest: lifespan startup failed: %v (an app whose lifespan was started elsewhere needs fastapitest.NoLifespan())", err)
 		}
-		c.life, c.started = life, true
+		sh.life, sh.started = life, true
 	}
 	return c
+}
+
+// WithT returns a view of the client that reports failures to t, and shares
+// everything else with c: the cookie jar, the transport, the lifespan and the
+// open responses. Use it when a client made in a parent test is used inside a
+// subtest, because a failure calls t.Fatalf, which must run on the goroutine of
+// the test that owns t (calling the parent's t.Fatalf from a subtest breaks the
+// test runner):
+//
+//	c := fastapitest.New(t, app)
+//	for _, tc := range cases {
+//		t.Run(tc.name, func(t *testing.T) {
+//			t.Parallel()
+//			c := c.WithT(t) // a failure now fails this subtest only
+//			c.Get(tc.path).AssertStatus(tc.status)
+//		})
+//	}
+//
+// The responses of the view report to t as well. Close on a view closes the
+// shared client, like Close on c; the cleanup registered by New does it once.
+func (c *Client) WithT(t testing.TB) *Client {
+	if t == nil {
+		c.t.Fatal("fastapitest: WithT: nil testing.TB")
+	}
+	t.Helper()
+	return &Client{shared: c.shared, t: t}
 }
 
 // Close ends the client (Starlette: TestClient.close and leaving the
@@ -116,7 +151,8 @@ func (c *Client) Close() {
 	}
 	c.mu.Unlock()
 
-	c.t.Helper()
+	t := c.root
+	t.Helper()
 	var errs []error
 	for _, ex := range exs {
 		ex.abort()
@@ -124,25 +160,30 @@ func (c *Client) Close() {
 	}
 	if c.cfg.raise {
 		for _, err := range errs {
-			c.t.Errorf("fastapitest: unhandled server error:\n%s", describe(err))
+			t.Errorf("fastapitest: unhandled server error:\n%s", describe(err))
 		}
 	}
 	if c.started {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(c.t.Context()), backgroundTimeout)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), backgroundTimeout)
 		defer cancel()
 		if err := stopLifespan(ctx, c.ls, c.life); err != nil {
-			c.t.Errorf("fastapitest: lifespan shutdown failed: %v", err)
+			t.Errorf("fastapitest: lifespan shutdown failed: %v", err)
 		}
 	}
 }
 
-func (c *Client) register(ex *exchange) {
+// register adds ex to the open exchanges; it fails when the client is closed.
+func (c *shared) register(ex *exchange) bool {
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return false
+	}
 	c.open[ex] = struct{}{}
-	c.mu.Unlock()
+	return true
 }
 
-func (c *Client) unregister(ex *exchange) {
+func (c *shared) unregister(ex *exchange) {
 	c.mu.Lock()
 	delete(c.open, ex)
 	c.mu.Unlock()
@@ -161,9 +202,10 @@ func (c *Client) HTTPClient() *http.Client {
 	return &http.Client{Transport: c.rt, Jar: c.jar}
 }
 
-// Cookies returns the cookies the client would send to the base URL (httpx:
-// client.cookies): those given to New and those the server set.
-func (c *Client) Cookies() []*http.Cookie { return c.jar.Cookies(c.base) }
+// Cookies returns the cookies the client holds (httpx: client.cookies): those
+// given to New and the ones servers set, whether or not they would be sent to the
+// base URL. A value is as the server wrote it, quotes included.
+func (c *Client) Cookies() []*http.Cookie { return c.jar.all() }
 
 // Get sends a GET request.
 func (c *Client) Get(path string, opts ...RequestOption) *Response {
@@ -240,6 +282,7 @@ type sent struct {
 type spec struct {
 	method  string
 	url     *url.URL
+	host    string // an explicit Host header; "" means the host of the URL
 	header  http.Header
 	body    []byte
 	hasBody bool
@@ -290,13 +333,20 @@ func (c *Client) prepare(method, path string, opts []RequestOption) *spec {
 		}
 	}
 	apply(c.cfg.req.headers, true)
-	if c.cfg.req.auth != "" {
+	apply(rc.headers, true)
+	// Credentials of an auth option replace an Authorization header, as httpx's auth
+	// flow does; the request's own win over the client's.
+	switch {
+	case rc.auth != "":
+		h.Set("Authorization", rc.auth)
+	case c.cfg.req.auth != "":
 		h.Set("Authorization", c.cfg.req.auth)
 	}
-	if rc.auth != "" {
-		h.Set("Authorization", rc.auth)
-	}
-	apply(rc.headers, true)
+	// An explicit Host header is the Host the handler sees (httpx sends it as is;
+	// Starlette's TestClient uses it instead of the one of the URL). In net/http it
+	// is http.Request.Host, not a header.
+	host := h.Get("Host")
+	h.Del("Host")
 	if b.present && b.contentType != "" && h.Get("Content-Type") == "" {
 		h.Set("Content-Type", b.contentType)
 	}
@@ -315,7 +365,7 @@ func (c *Client) prepare(method, path string, opts []RequestOption) *spec {
 	if ctx == nil {
 		ctx = c.t.Context()
 	}
-	return &spec{method: method, url: u, header: h, body: b.data, hasBody: b.present, follow: follow, cookies: rc.cookies, ctx: ctx}
+	return &spec{method: method, url: u, host: host, header: h, body: b.data, hasBody: b.present, follow: follow, cookies: rc.cookies, ctx: ctx}
 }
 
 // build makes the client request of one hop.
@@ -330,6 +380,9 @@ func (c *Client) build(s *spec) *http.Request {
 		c.t.Fatalf("fastapitest: invalid request %s %s: %v", s.method, s.url, err)
 	}
 	req.Header = s.header.Clone()
+	if s.host != "" {
+		req.Host = s.host
+	}
 	if ck := c.cookieHeader(s.url, s.cookies, req.Header.Get("Cookie")); ck != "" {
 		req.Header.Set("Cookie", ck)
 	}
@@ -350,9 +403,9 @@ func (c *Client) cookieHeader(u *url.URL, extra []pair, existing string) string 
 	if existing != "" {
 		parts = append(parts, existing)
 	}
-	for _, ck := range c.jar.Cookies(u) {
-		if !override[ck.Name] {
-			parts = append(parts, ck.Name+"="+ck.Value)
+	for _, ck := range c.jar.matching(u) {
+		if !override[ck.name] {
+			parts = append(parts, ck.name+"="+ck.value)
 		}
 	}
 	for _, p := range extra {
@@ -365,6 +418,12 @@ func (c *Client) cookieHeader(u *url.URL, extra []pair, existing string) string 
 // read to the end and kept in the history.
 func (c *Client) send(method, path string, opts []RequestOption) *sent {
 	c.t.Helper()
+	c.mu.Lock()
+	closed := c.closed
+	c.mu.Unlock()
+	if closed {
+		c.t.Fatalf("fastapitest: %s %s: the client is closed", method, path)
+	}
 	sp := c.prepare(method, path, opts)
 	var history []*Response
 	for hops := 0; ; hops++ {
@@ -373,8 +432,8 @@ func (c *Client) send(method, path string, opts []RequestOption) *sent {
 		if err != nil {
 			c.t.Fatalf("fastapitest: %s %s: %v", sp.method, sp.url, err)
 		}
-		if rcs := resp.Cookies(); len(rcs) > 0 {
-			c.jar.SetCookies(sp.url, rcs)
+		if sc := resp.Header.Values("Set-Cookie"); len(sc) > 0 {
+			c.jar.extract(sp.url, sc)
 		}
 		s := &sent{c: c, req: req, resp: resp, ex: resp.Body.(*pipeBody).ex, url: sp.url, history: history}
 		loc := resp.Header.Get("Location")
@@ -407,7 +466,6 @@ func isRedirect(code int) bool {
 func redirect(prev *spec, code int, next *url.URL) *spec {
 	s := *prev
 	next = normalized(next)
-	s.url = next
 	method := s.method
 	switch {
 	case code == http.StatusSeeOther && method != http.MethodHead,
@@ -417,18 +475,38 @@ func redirect(prev *spec, code int, next *url.URL) *spec {
 	}
 	s.header = prev.header.Clone()
 	if method != prev.method {
-		// The body goes with the method change.
+		// The body goes with the method change, and so do the headers that describe
+		// it; httpx keeps Content-Type.
 		s.method, s.body, s.hasBody = method, nil, false
 		s.header.Del("Content-Length")
-		s.header.Del("Content-Type")
 		s.header.Del("Transfer-Encoding")
 	}
 	if !sameOrigin(prev.url, next) {
-		s.header.Del("Authorization")
+		// Authorization does not follow a redirect to another origin, except the
+		// upgrade of the same host from http to https; the Host header is the
+		// one of the new URL.
+		if !isHTTPSUpgrade(prev.url, next) {
+			s.header.Del("Authorization")
+		}
+		s.host = ""
 	}
+	s.url = next
 	s.header.Del("Cookie")
 	s.cookies = nil
 	return &s
+}
+
+// isHTTPSUpgrade reports whether next is prev with the scheme changed from http
+// to https (default ports): httpx's _is_https_redirect.
+func isHTTPSUpgrade(prev, next *url.URL) bool {
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		return defaultPort(u.Scheme)
+	}
+	return prev.Hostname() == next.Hostname() && prev.Scheme == "http" && port(prev) == "80" &&
+		next.Scheme == "https" && port(next) == "443"
 }
 
 func normalized(u *url.URL) *url.URL {
@@ -456,11 +534,11 @@ func (s *sent) buffer() *Response {
 	data, rerr := io.ReadAll(newDecoder(s.resp.Header, s.resp.Body))
 	_ = s.resp.Body.Close()
 	errs := s.ex.finish()
-	truncated := errors.Is(rerr, io.ErrUnexpectedEOF) || s.ex.wasTruncated()
+	truncated := s.ex.wasTruncated()
 	r := s.response(errs, truncated)
 	r.Body = data
 	c.raise(s.req, errs)
-	if rerr != nil && !truncated {
+	if rerr != nil && (!truncated || !errors.Is(rerr, io.ErrUnexpectedEOF)) {
 		c.t.Fatalf("fastapitest: reading the response of %s %s: %v", s.req.Method, s.url, rerr)
 	}
 	return r

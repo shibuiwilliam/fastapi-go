@@ -180,12 +180,18 @@ func unwind(ctx context.Context, fns []func(ctx context.Context, err error) erro
 	return failures
 }
 
-// sameError reports whether a and b are the same error value. An error whose type cannot
-// be compared is never the same: comparing would panic.
-func sameError(a, b error) bool {
+// sameError reports whether a and b are the same error value. An error whose type
+// cannot be compared is never the same, and neither is one whose comparison panics (a
+// comparable struct with an interface field that holds a map or a slice).
+func sameError(a, b error) (same bool) {
 	if a == nil || b == nil || !reflect.TypeOf(a).Comparable() || !reflect.TypeOf(b).Comparable() {
 		return false
 	}
+	defer func() {
+		if recover() != nil {
+			same = false
+		}
+	}()
 	return a == b
 }
 

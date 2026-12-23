@@ -24,17 +24,20 @@ return a Cleanup, and compares status, headers, body and log.
 
 The output is gzip with modification time 0, so regenerating gives the same bytes.
 """
+import asyncio
 import gzip
 import io
 import json
+import os
 import sys
+import tempfile
 from typing import Annotated, Any
 
 sys.dont_write_bytecode = True
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
-from starlette.responses import StreamingResponse  # noqa: E402
+from starlette.responses import FileResponse, StreamingResponse  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
 LOG: list[str] = []
@@ -324,6 +327,50 @@ def build(app: FastAPI) -> None:
         LOG.append("handler")
         return StreamingResponse(chunks(), media_type="text/plain")
 
+    # Added by the review of P3-04 (the requests above are unchanged).
+
+    # An exception in the middle of a streamed body.
+    def chunks_then_fail():
+        LOG.append("chunk:1")
+        yield b"c1;"
+        LOG.append("chunk:fail")
+        raise Boom("stream")
+
+    @app.get("/y/stream_err")
+    def stream_err(da: A):
+        LOG.append("handler")
+        return StreamingResponse(chunks_then_fail(), media_type="text/plain")
+
+    # A file.
+    @app.get("/y/file_req")
+    def file_req(da: A):
+        LOG.append("handler")
+        return FileResponse(FILE_PATH, media_type="text/plain")
+
+    @app.get("/y/file_fn")
+    def file_fn(da: AF):
+        LOG.append("handler")
+        return FileResponse(FILE_PATH, media_type="text/plain")
+
+    # The same dependency in both scopes is two uses of it.
+    @app.get("/y/two_scopes")
+    def two_scopes(dr: A, df: AF):
+        LOG.append("handler")
+        return {"r": dr, "f": df}
+
+    # An exit raises and the ones outside it still run and see the new exception.
+    @app.get("/y/boom_fn_chain")
+    def boom_fn_chain(
+        do: Annotated[str, Depends(observe, scope="function")],
+        di: Annotated[str, Depends(ok_boom, scope="function")],
+    ):
+        LOG.append("handler")
+        return {"ok": True}
+
+
+FILE_PATH = os.path.join(tempfile.mkdtemp(), "golden.txt")
+with open(FILE_PATH, "w") as _fh:
+    _fh.write("file-content")
 
 requests: list[dict[str, Any]] = []
 
@@ -352,6 +399,11 @@ def plan_requests() -> None:
         "boom_ok_req", "swallow_boom", "swallow_http", "bg", "bg_fail", "bg_err", "stream_req", "stream_fn",
     ):
         case(f"/y/{path}")
+    for path in ("stream_err", "file_req", "file_fn", "two_scopes", "boom_fn_chain"):
+        case(f"/y/{path}")
+    requests.append({"method": "GET", "url": "/y/basic", "send_fails": True})
+    requests.append({"method": "GET", "url": "/y/fn_scope", "send_fails": True})
+    requests.append({"method": "GET", "url": "/y/bg", "send_fails": True})
 
 
 class SendLogger:
@@ -370,7 +422,41 @@ class SendLogger:
         await self.app(scope, receive, snd)
 
 
-def run(client: TestClient, r: dict[str, Any]) -> dict[str, Any]:
+def run_send_fails(app: FastAPI, r: dict[str, Any]) -> dict[str, Any]:
+    """The client is gone: sending the body fails (what the server sees as a closed
+    connection). Called as an ASGI app, without TestClient."""
+    LOG.clear()
+    sent: list[dict[str, Any]] = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            LOG.append("send")
+            sent.append(message)
+            return
+        raise OSError("client disconnected")
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": r["method"],
+        "path": r["url"], "raw_path": r["url"].encode(), "query_string": b"", "root_path": "",
+        "scheme": "http", "headers": [], "client": ("testclient", 50000), "server": ("testserver", 80),
+    }
+    error = ""
+    try:
+        asyncio.run(app(scope, receive, send))
+    except BaseException as e:  # noqa: BLE001
+        error = type(e).__name__
+    return {
+        "method": r["method"], "url": r["url"], "send_fails": True,
+        "status": sent[0]["status"] if sent else 0, "headers": [], "body": "", "log": list(LOG), "error": error,
+    }
+
+
+def run(client: TestClient, r: dict[str, Any], app: FastAPI | None = None) -> dict[str, Any]:
+    if r.get("send_fails"):
+        return run_send_fails(app, r)
     LOG.clear()
     resp = client.request(r["method"], r["url"])
     headers = []
@@ -394,7 +480,7 @@ def main(out_path: str) -> None:
     build(app)
     plan_requests()
     client = TestClient(SendLogger(app), raise_server_exceptions=False, follow_redirects=False)
-    results = [run(client, r) for r in requests]
+    results = [run(client, r, app) for r in requests]
     import fastapi
 
     doc = {"fastapi": fastapi.__version__, "results": results}

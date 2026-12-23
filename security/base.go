@@ -2,6 +2,7 @@ package security
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"unicode"
 
@@ -63,6 +64,19 @@ func notAuthenticated(challenge string) *fastapi.HTTPException {
 	return e
 }
 
+// notAuthenticatedOr returns custom() when it is set and gives an exception, else the
+// default 401 with the challenge. A custom function that returns nil falls back to the
+// default: the result is returned as an error, and a nil *HTTPException in an error
+// interface is not nil.
+func notAuthenticatedOr(custom func() *fastapi.HTTPException, challenge string) *fastapi.HTTPException {
+	if custom != nil {
+		if e := custom(); e != nil {
+			return e
+		}
+	}
+	return notAuthenticated(challenge)
+}
+
 // authorizationHeader returns the first Authorization header of conn, "" when there
 // is none or conn is nil (FastAPI: request.headers.get("Authorization")).
 func authorizationHeader(conn fastapi.HTTPConnection) string {
@@ -70,11 +84,22 @@ func authorizationHeader(conn fastapi.HTTPConnection) string {
 }
 
 // headerValue returns the first value of the header name of conn (Starlette:
-// headers.get), "" when it is absent or conn is nil.
+// headers.get), "" when it is absent, name is empty, or conn is nil. A typed nil
+// (a nil *Request or *WebSocket in the interface) counts as nil: it must not panic,
+// and a scheme that cannot see the request is not authenticated.
 func headerValue(conn fastapi.HTTPConnection, name string) string {
-	if conn == nil {
+	if name == "" || isNilConn(conn) {
 		return ""
 	}
 	v, _ := conn.Headers().Get(name)
 	return v
+}
+
+// isNilConn reports whether conn is nil or holds a nil pointer.
+func isNilConn(conn fastapi.HTTPConnection) bool {
+	if conn == nil {
+		return true
+	}
+	rv := reflect.ValueOf(conn)
+	return rv.Kind() == reflect.Pointer && rv.IsNil()
 }

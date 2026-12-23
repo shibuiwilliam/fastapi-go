@@ -62,6 +62,10 @@ type ResponseClassInfo struct {
 	// insertion order. status is the status the response will have (the injected
 	// Response's, else the route's, else 0).
 	Render func(status int, content any) (Responder, error)
+	// StatusCode is the status the class gives a response when the route sets none
+	// (FastAPI: the default of the status_code parameter of the class constructor,
+	// which OpenAPI documents: 307 for RedirectResponse). 0 means 200.
+	StatusCode int
 }
 
 // Response is a response with a raw body (Starlette: Response). A field of type
@@ -236,6 +240,22 @@ func (r *RedirectResponse) WriteResponse(w http.ResponseWriter, req *http.Reques
 		Status: status, Redirect: true, Location: respx.QuoteLocation(r.URL),
 		Headers: r.Headers, Background: r.Background,
 	})
+}
+
+// ResponseClass implements ResponseClassType. As a response class, RedirectResponse
+// redirects to the string that the handler returns (FastAPI: response_class=
+// RedirectResponse); the default status is 307 and OpenAPI documents no content.
+func (RedirectResponse) ResponseClass() ResponseClassInfo {
+	return ResponseClassInfo{
+		StatusCode: http.StatusTemporaryRedirect,
+		Render: func(status int, content any) (Responder, error) {
+			url, ok := content.(string)
+			if !ok {
+				return nil, fmt.Errorf("RedirectResponse as a response class needs a string URL, got %T", content)
+			}
+			return &RedirectResponse{URL: url, StatusCode: status}, nil
+		},
+	}
 }
 
 // StreamingResponse streams chunks (Starlette: StreamingResponse). Each chunk

@@ -2,11 +2,16 @@ package core
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/openapi"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -317,5 +322,91 @@ func TestOpenAPIRegenerationAfterLateRoute(t *testing.T) {
 	}
 	if d1 == d2 || d1.Paths.Len() != 1 || d2.Paths.Len() != 2 {
 		t.Errorf("paths %d then %d", d1.Paths.Len(), d2.Paths.Len())
+	}
+}
+
+// A panic while generating is kept as the error of the generation: later calls return it
+// too, instead of a nil document that OpenAPIJSON would marshal.
+func TestOpenAPIResultKeepsPanic(t *testing.T) {
+	t.Parallel()
+	r := &oaResult{gen: func() (*openapi.Document, error) { panic("boom") }}
+	for range 2 {
+		doc, err := r.get()
+		if doc != nil || err == nil || !strings.Contains(err.Error(), "boom") {
+			t.Fatalf("get = %v, %v", doc, err)
+		}
+	}
+	var be interface{ Unwrap() []error }
+	if !errors.As(func() error { _, err := r.get(); return err }(), &be) {
+		t.Error("the error is not a *BuildError")
+	}
+}
+
+// OpenAPI, OpenAPIJSON, requests and late registrations (which invalidate the build) from
+// many goroutines at once.
+func TestOpenAPIConcurrent(t *testing.T) {
+	t.Parallel()
+	a := New()
+	oatGet[oatNone, oatItem](a, "/", "root")
+	var wg sync.WaitGroup
+	errc := make(chan error, 64)
+	for g := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 20 {
+				if _, err := a.OpenAPI(); err != nil {
+					errc <- err
+					return
+				}
+				b, err := a.OpenAPIJSON()
+				if err != nil || len(b) == 0 {
+					errc <- fmt.Errorf("OpenAPIJSON: %d bytes, %v", len(b), err)
+					return
+				}
+				if g%2 == 0 {
+					if code := serveStatus(a, "/"); code != 0 && code != http.StatusOK {
+						errc <- fmt.Errorf("status %d", code)
+						return
+					}
+				}
+			}
+		}()
+	}
+	for i := range 10 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			oatGet[oatNone, any](a, fmt.Sprintf("/late%d", i), fmt.Sprintf("late%d", i))
+		}()
+	}
+	wg.Wait()
+	close(errc)
+	for err := range errc {
+		t.Error(err)
+	}
+	doc, err := a.OpenAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Paths.Len() != 11 {
+		t.Errorf("paths = %d, want 11", doc.Paths.Len())
+	}
+}
+
+// RedirectResponse as the response class redirects to the returned string, at run time as
+// well as in the document.
+func TestRedirectResponseClassServes(t *testing.T) {
+	t.Parallel()
+	a := New()
+	Get(a, "/go", func(context.Context, oatNone) (string, error) { return "/target", nil },
+		Name("go"), ResponseClass[responses.RedirectResponse]())
+	rec := httptest.NewRecorder()
+	a.ServeHTTP(rec, mustRequest("/go"))
+	if rec.Code != http.StatusTemporaryRedirect || rec.Header().Get("Location") != "/target" {
+		t.Errorf("got %d %v", rec.Code, rec.Header())
+	}
+	if got := oatJSON(t, a); !strings.Contains(got, `"307":{"description":"Successful Response"}`) {
+		t.Errorf("document: %s", got)
 	}
 }

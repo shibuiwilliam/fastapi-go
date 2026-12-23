@@ -7,7 +7,7 @@
     - `openapi/models.go`: フィールド順を保持する。`x-` などの拡張キーを保持する。null を除去する。
     - 全オブジェクトを用意する: Info、Server、PathItem、Operation、Parameter、RequestBody、MediaType、Response、Components、SecurityScheme 群、OAuthFlows、Tag、ExternalDocumentation、Example、Link、Header、Encoding、Schema。
   - DoD: シリアライズの golden が一致する。
-- [x] **P4-02** 生成器（パスとオペレーション） — deps: P4-01, P1-07, P2-11 — agent: `impl`（2026-12-23 完了。レビュー待ち）
+- [x] **P4-02** 生成器（パスとオペレーション） — deps: P4-01, P1-07, P2-11 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
   - 内容:
     - operation の metadata（tags、summary、description、operationId と重複時の警告、deprecated）。
     - parameters: path → query → header → cookie の順。重複は `(in, name)` で除去し、required を優先する。examples。

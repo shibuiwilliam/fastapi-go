@@ -37,10 +37,11 @@ import (
 //	function scope  beforeSend, when the response is built and not yet written; or the
 //	                deferred function of ServeHTTP when the handler, the solver or the
 //	                serialization failed
-//	request scope   after the response was written and flushed: at the end of ServeHTTP,
-//	                or, when the response has background tasks, in the goroutine of the
-//	                tasks after the last one (runAfter, D-043); or the deferred function
-//	                of ServeHTTP when anything failed, before the exception layer answers
+//	request scope   after the response was written, on a tracked goroutine so that the
+//	                client does not wait (D-043): started when ServeHTTP is done, or, when
+//	                the response has background tasks, the goroutine of the tasks after the
+//	                last one (runAfter); the deferred function of ServeHTTP when anything
+//	                failed, before the exception layer answers
 //	form files      after the request scope, and on a failure after the exception layer
 //	                answered (trackedWriter.deferClose)
 //
@@ -152,40 +153,47 @@ func (iv *injectValues) detach() *injectValues {
 	return &injectValues{request: iv.request, cleanups: iv.cleanups, fnDone: true}
 }
 
+// errGoexit is the error of the cleanups of a request whose goroutine called
+// runtime.Goexit (the same case as exitstack.Stack.Run): the request did not succeed.
+var errGoexit = errors.New("fastapi: the goroutine of the request exited via runtime.Goexit")
+
 // finishDeferred is called by the deferred function of routePlan.ServeHTTP when the
 // request has something to clean up, with what it recovered (v is nil when the request
-// did not panic). A panic is recovered only to run the cleanups with it and is raised
-// again: unchanged when the cleanups did not change it, else as the error that they left.
-// endErr is the error with which a request that did not panic ended (a disconnect), nil
-// on success.
-func (p *routePlan) finishDeferred(w http.ResponseWriter, r *http.Request, iv *injectValues, endErr error, v any) {
+// did not panic) and whether ServeHTTP got to its end. A panic is recovered only to run
+// the cleanups with it and is raised again: unchanged when the cleanups did not change
+// it, else as the error that they left. endErr is the error with which a request that
+// did not panic ended (a disconnect), nil on success.
+func (p *routePlan) finishDeferred(w http.ResponseWriter, r *http.Request, iv *injectValues, endErr error, v any, completed bool) {
 	ctx := r.Context()
+	goexit := v == nil && !completed
 	err := endErr
-	if v != nil {
+	switch {
+	case v != nil:
 		err = errorOf(v)
+	case goexit:
+		err = errGoexit
+	case err == nil:
+		err = iv.taskErr
 	}
 	var changed bool
 	if !iv.fnDone {
 		iv.fnDone = true
-		var c bool
-		c, err = iv.unwind(ctx, true, err)
-		changed = changed || c
+		changed, err = iv.unwind(ctx, true, err)
 	}
-	if v == nil {
-		if iv.hasRequestScope() {
-			// The client gets the response now, not when the cleanups are done.
-			flushForCleanup(w)
-		}
-		changed, err = iv.finishRequest(ctx, err)
-		if changed {
-			// The response is sent (or there was nothing to send): the failure is the
-			// server's to log.
-			p.app.reportCleanup(r, err)
-		}
+	if v == nil && !goexit {
+		p.app.finishRequest(r, iv, err, changed)
 		return
 	}
 	c, err := iv.unwind(ctx, false, err)
 	changed = changed || c
+	if goexit {
+		// Nothing will answer: the goroutine is going away.
+		_ = iv.request.Close()
+		if changed {
+			p.app.reportCleanup(r, err)
+		}
+		return
+	}
 	// The files stay open for the exception handler; closed at once when no layer takes
 	// them over.
 	if iv.request != nil && !deferClose(w, iv.request) {
@@ -197,6 +205,31 @@ func (p *routePlan) finishDeferred(w http.ResponseWriter, r *http.Request, iv *i
 	panic(v)
 }
 
+// finishRequest ends a request that was answered, or that nothing will answer (the client
+// is gone): the request-scoped cleanups and the closing of the files run on a tracked
+// goroutine, so that the response is complete for the client (HTTP/1.1 keep-alive and the
+// end of a chunked body, HTTP/2 END_STREAM: net/http finishes them when the handler
+// returns) without waiting for the cleanups, as in FastAPI where the response is sent
+// before request_astack unwinds. The goroutine is only made for a request that holds a
+// request-scoped cleanup. err is the error in flight, changed whether the cleanups
+// have already changed it.
+func (a *App) finishRequest(r *http.Request, iv *injectValues, err error, changed bool) {
+	if !iv.hasRequestScope() {
+		_ = iv.request.Close() // only the form's files: nothing to wait for
+		if changed {
+			a.reportCleanup(r, err)
+		}
+		return
+	}
+	end := iv.detach()
+	a.tasks.spawn(r.Context(), func(ctx context.Context) {
+		c, e := end.finishRequest(ctx, err)
+		if changed || c {
+			a.reportCleanup(r, e)
+		}
+	})
+}
+
 // hasRequestScope reports whether a request-scoped cleanup is held.
 func (iv *injectValues) hasRequestScope() bool {
 	for i := range iv.cleanups {
@@ -205,16 +238,6 @@ func (iv *injectValues) hasRequestScope() bool {
 		}
 	}
 	return false
-}
-
-// flushForCleanup sends what was written, if the response has a Content-Length (the
-// response is complete, and flushing cannot change how it is framed). Without one
-// net/http would pick the framing when the handler returns.
-func flushForCleanup(w http.ResponseWriter) {
-	if w.Header().Get("Content-Length") == "" {
-		return
-	}
-	_ = http.NewResponseController(w).Flush()
 }
 
 // requestCloser is implemented by the layer that closes the form files of a request when

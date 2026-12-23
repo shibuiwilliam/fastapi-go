@@ -138,5 +138,145 @@
   "/mid",
   "/inherit",
   "/all"
- ]
+ ],
+ "extra": {
+  "app_deps": {
+   "operations": {
+    "/none": [
+     {
+      "S1": [
+       "g"
+      ]
+     }
+    ],
+    "/plain": [
+     {
+      "S1": [
+       "g"
+      ]
+     },
+     {
+      "S2": []
+     }
+    ],
+    "/same": [
+     {
+      "S1": [
+       "g",
+       "a"
+      ]
+     }
+    ],
+    "/route-deps": [
+     {
+      "S1": [
+       "g"
+      ]
+     },
+     {
+      "S3": [
+       "z"
+      ]
+     }
+    ]
+   },
+   "schemes": {
+    "S1": "{\"type\":\"http\",\"scheme\":\"bearer\"}",
+    "S2": "{\"type\":\"apiKey\",\"in\":\"header\",\"name\":\"X-S2\"}",
+    "S3": "{\"type\":\"http\",\"description\":\"third\",\"scheme\":\"bearer\",\"bearerFormat\":\"JWT\"}"
+   },
+   "scheme_order": [
+    "S1",
+    "S2",
+    "S3"
+   ],
+   "path_order": [
+    "/none",
+    "/plain",
+    "/same",
+    "/route-deps"
+   ]
+  },
+  "router_deps": {
+   "operations": {
+    "/api/items": [
+     {
+      "S3": [
+       "app"
+      ]
+     },
+     {
+      "S1": [
+       "include"
+      ]
+     },
+     {
+      "S2": [
+       "router"
+      ]
+     }
+    ],
+    "/api/scoped": [
+     {
+      "S3": [
+       "app"
+      ]
+     },
+     {
+      "S1": [
+       "include",
+       "route"
+      ]
+     },
+     {
+      "S2": [
+       "router"
+      ]
+     }
+    ],
+    "/api/inner/deep": [
+     {
+      "S3": [
+       "app"
+      ]
+     },
+     {
+      "S1": [
+       "include",
+       "inner"
+      ]
+     },
+     {
+      "S2": [
+       "router",
+       "inc"
+      ]
+     }
+    ],
+    "/outside": [
+     {
+      "S3": [
+       "app"
+      ]
+     }
+    ]
+   },
+   "schemes": {
+    "S3": "{\"type\":\"http\",\"description\":\"third\",\"scheme\":\"bearer\",\"bearerFormat\":\"JWT\"}",
+    "S1": "{\"type\":\"http\",\"scheme\":\"bearer\"}",
+    "S2": "{\"type\":\"apiKey\",\"in\":\"header\",\"name\":\"X-S2\"}"
+   },
+   "scheme_order": [
+    "S3",
+    "S1",
+    "S2"
+   ],
+   "path_order": [
+    "/api/items",
+    "/api/scoped",
+    "/api/inner/deep",
+    "/outside"
+   ]
+  }
+ }
 }

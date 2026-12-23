@@ -289,6 +289,8 @@ func unsupportedWebSocketOptions(c routeConfig) (out []string) {
 		{"Status", c.status != 0},
 		{"ResponseDescription", c.responseDescription != ""},
 		{"OpenAPIExtra", c.openAPIExtra != nil},
+		{"ParameterExamples", len(c.paramExamples) > 0},
+		{"BodyExamples", c.bodyExamples != nil},
 		{"ResponseModel", c.responseModel != nil},
 		{"ResponseModelExcludeUnset", c.excludeUnset},
 		{"ResponseModelExcludeDefaults", c.excludeDefaults},

@@ -527,3 +527,19 @@ func multipartLength(ranges []byteRange, boundary, contentType string, size int6
 	}
 	return total
 }
+
+// ResponseClass implements ResponseClassType. As a response class, FileResponse sends
+// the file whose path the handler returns (FastAPI: response_class=FileResponse). The
+// class has no media type of its own (Starlette sets it on the instance), so OpenAPI
+// documents no content.
+func (FileResponse) ResponseClass() ResponseClassInfo {
+	return ResponseClassInfo{
+		Render: func(status int, content any) (Responder, error) {
+			path, ok := content.(string)
+			if !ok {
+				return nil, fmt.Errorf("FileResponse as a response class needs a string path, got %T", content)
+			}
+			return &FileResponse{Path: path, StatusCode: status}, nil
+		},
+	}
+}

@@ -160,6 +160,9 @@ type injectValues struct {
 	// written). handed: the request-scoped ones were handed to the goroutine of the
 	// background tasks (detach).
 	fnDone, handed bool
+	// taskErr is the failure of a background task that ran inside WriteResponse (no sink
+	// took it), for the request-scoped cleanups.
+	taskErr error
 }
 
 // ServeHTTP runs the pipeline for one request (FastAPI: the app function of
@@ -171,8 +174,11 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var iv injectValues
 	iv.request = req
 	// endErr is the error with which a request ends without answering (the client is
-	// gone), for the cleanups.
+	// gone), for the cleanups. completed is set when ServeHTTP returns normally: a
+	// deferred function that finds neither a panic nor completed runs because the
+	// goroutine called runtime.Goexit.
 	var endErr error
+	completed := false
 	// The cleanup phase (pipeline_cleanup.go): the cleanups of the dependencies that ran
 	// and the uploaded files of the form, on every way out. A request that has neither
 	// pays nothing: the panic that goes through is not even recovered.
@@ -180,7 +186,7 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if iv.handed || (len(iv.cleanups) == 0 && req.form == nil) {
 			return
 		}
-		p.finishDeferred(w, r, &iv, endErr, recover())
+		p.finishDeferred(w, r, &iv, endErr, recover(), completed)
 	}()
 	if pg.needResp {
 		// FastAPI: the sub-response of solve_dependencies, a Response without a status.
@@ -194,23 +200,22 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The body is read before any dependency runs (FastAPI order), so a body that
 	// cannot be read or parsed answers before anything else is looked at.
 	res, err := p.buildInput(r.Context(), pg, req, &iv)
-	if err != nil {
+	switch {
+	case err != nil:
 		endErr = err
 		p.fail(w, r, err)
-		return
-	}
-	if len(res.Errs) > 0 {
+	case len(res.Errs) > 0:
 		p.fail(w, r, p.newRequestValidationError(res.Errs, res.Body.Value()))
-		return
+	default:
+		out, err := p.entry.call(r.Context(), res.In.Addr().Interface())
+		if err != nil {
+			endErr = err
+			p.fail(w, r, err)
+		} else {
+			p.respond(w, r, out, &iv)
+		}
 	}
-
-	out, err := p.entry.call(r.Context(), res.In.Addr().Interface())
-	if err != nil {
-		endErr = err
-		p.fail(w, r, err)
-		return
-	}
-	p.respond(w, r, out, &iv)
+	completed = true
 }
 
 // graphFor returns the dependency graph of the route for the current overrides.

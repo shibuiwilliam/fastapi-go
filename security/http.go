@@ -61,7 +61,7 @@ type HTTPBearer struct {
 	// Go form of overriding make_not_authenticated_error in a subclass (for example
 	// to answer 403 as FastAPI did before 0.122, see the how-to
 	// "Use Old 403 Authentication Error Status Codes"). It is called for every
-	// failure and must return a new value.
+	// failure and must return a new value; one that returns nil gives the default 401.
 	NotAuthenticatedError func() *fastapi.HTTPException
 }
 
@@ -69,10 +69,7 @@ type HTTPBearer struct {
 // credentials (FastAPI: make_not_authenticated_error): NotAuthenticatedError()
 // when set, else 401 "Not authenticated" with WWW-Authenticate: Bearer.
 func (s HTTPBearer) MakeNotAuthenticatedError() *fastapi.HTTPException {
-	if s.NotAuthenticatedError != nil {
-		return s.NotAuthenticatedError()
-	}
-	return notAuthenticated("Bearer")
+	return notAuthenticatedOr(s.NotAuthenticatedError, "Bearer")
 }
 
 // Authenticate implements fastapi.SecurityScheme. The result is nil, with a nil

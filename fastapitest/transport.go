@@ -23,11 +23,14 @@ import (
 // response before the end.
 var errAborted = errors.New("fastapitest: the client closed the response")
 
+// errClientClosed is returned by RoundTrip after Client.Close.
+var errClientClosed = errors.New("fastapitest: the client is closed")
+
 // transport is the in-process http.RoundTripper of a Client. It serves a request
 // by calling the handler on its own goroutine and returns as soon as the response
 // is committed (the header is written and flushed, or the handler returned), with
 // a Body that reads the rest through a pipe.
-type transport struct{ c *Client }
+type transport struct{ c *shared }
 
 // RoundTrip implements http.RoundTripper.
 func (tr *transport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -53,7 +56,11 @@ func (tr *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	ex.pr, ex.pw = io.Pipe()
 	ex.rw = &responseWriter{ex: ex, header: http.Header{}, head: req.Method == http.MethodHead}
-	c.register(ex)
+	if !c.register(ex) {
+		cancel()
+		closeBody(req)
+		return nil, errClientClosed
+	}
 	go ex.serve(sreq)
 
 	select {
@@ -86,7 +93,7 @@ func closeBody(req *http.Request) {
 
 // serverRequest converts a client request into the request a net/http server
 // would hand to the handler.
-func (c *Client) serverRequest(ctx context.Context, req *http.Request) (*http.Request, error) {
+func (c *shared) serverRequest(ctx context.Context, req *http.Request) (*http.Request, error) {
 	u := req.URL
 	uri := u.RequestURI()
 	su, err := url.ParseRequestURI(uri)
@@ -142,7 +149,7 @@ func defaultPortNumber(scheme string) int {
 
 // exchange is one request being served by the handler.
 type exchange struct {
-	c      *Client
+	c      *shared
 	req    *http.Request // the client request
 	cancel context.CancelFunc
 	done   chan struct{} // closed when the handler goroutine has returned
@@ -335,8 +342,10 @@ func (rw *responseWriter) commit(first []byte) {
 			resp.ContentLength = n
 		}
 	}
+	// The map is filled in when the handler returns, before the body ends, so a
+	// reader that holds it (Stream) sees the trailers after the last byte.
+	resp.Trailer = http.Header{}
 	if declared := h.Values("Trailer"); len(declared) > 0 {
-		resp.Trailer = http.Header{}
 		for _, d := range declared {
 			for _, k := range strings.Split(d, ",") {
 				if k = strings.TrimSpace(k); k != "" {
@@ -375,9 +384,6 @@ func (rw *responseWriter) finish(failed, aborted bool) {
 	if ex.resp != nil {
 		for k, vs := range rw.header {
 			if name, ok := strings.CutPrefix(k, http.TrailerPrefix); ok {
-				if ex.resp.Trailer == nil {
-					ex.resp.Trailer = http.Header{}
-				}
 				ex.resp.Trailer[http.CanonicalHeaderKey(name)] = vs
 			}
 		}

@@ -178,6 +178,25 @@ type Subscription struct {
 	StartDate  string  `json:"start_date"`
 }
 
+// ValidationError and HTTPValidationError are models of the application that have the
+// names of FastAPI's own 422 definitions.
+type ValidationError struct {
+	Reason string `json:"reason"`
+}
+
+type HTTPValidationError struct {
+	Code int `json:"code"`
+}
+
+type Other struct {
+	Code *int `json:"code"`
+}
+
+type (
+	BodyA string
+	BodyB string
+)
+
 type Tree struct {
 	Name     string `json:"name"`
 	Children []Tree `json:"children" default:"[]"`
@@ -674,6 +693,139 @@ var ogApps = map[string]func() *core.App{
 		add[struct {
 			Item Item `body:""`
 		}, iter.Seq[Message]](a, "POST", "/sse-post/", "sse_post", core.ResponseClass[responses.EventSourceResponse]())
+		return a
+	},
+	"validation_names": func() *core.App {
+		a := core.New()
+		add[struct {
+			ItemID int                 `path:"item_id"`
+			Body   HTTPValidationError `body:""`
+		}, ValidationError](a, "POST", "/a/{item_id}", "a")
+		return a
+	},
+	"form_models": func() *core.App {
+		a := core.New()
+		add[struct {
+			Data *FormModel `form:""`
+		}, any](a, "POST", "/opt/", "opt")
+		add[struct {
+			Data  FormModel `form:""`
+			Token string    `form:"token"`
+		}, any](a, "POST", "/multi/", "multi")
+		add[struct {
+			Token string     `form:"token"`
+			Data  *FormModel `form:""`
+		}, any](a, "POST", "/multi-opt/", "multi_opt")
+		add[struct {
+			Data *Strict `form:""`
+		}, any](a, "POST", "/strict-opt/", "strict_opt")
+		add[struct {
+			A FormModel `form:""`
+			B Other     `form:""`
+		}, any](a, "POST", "/twice/", "twice")
+		add[struct {
+			Data *FormModel `form:"" required:"true"`
+		}, any](a, "POST", "/req-null/", "req_null")
+		return a
+	},
+	"callback_body_only": func() *core.App {
+		cb := core.NewRouter()
+		add[struct {
+			Body InvoiceEvent `body:""`
+		}, any](cb, "POST", "{$callback_url}/events", "notify")
+		a := core.New()
+		add[none, any](a, "POST", "/subscribe/", "subscribe", core.Callbacks(cb))
+		return a
+	},
+	"body_dup_names": func() *core.App {
+		a := core.New()
+		core.Provide(a, func(_ context.Context, in struct {
+			Item Item `body:",embed"`
+		}) (BodyA, error) {
+			return "", nil
+		})
+		core.Provide(a, func(_ context.Context, in struct {
+			Item Item `body:",embed"`
+		}) (BodyB, error) {
+			return "", nil
+		})
+		add[struct {
+			A    BodyA `depends:""`
+			B    BodyB `depends:""`
+			User User  `body:""`
+		}, any](a, "POST", "/dup/", "dup")
+		return a
+	},
+	"default_responses": func() *core.App {
+		a := core.New()
+		add[none, any](a, "GET", "/x/", "x",
+			resp(map[string]core.ResponseSpec{"default": {}}),
+			resp(map[string]core.ResponseSpec{"1XX": {}}),
+			resp(map[string]core.ResponseSpec{"5XX": {Description: "Server"}}),
+			resp(map[string]core.ResponseSpec{"2XX": {}}),
+			resp(map[string]core.ResponseSpec{"303": {}}))
+		return a
+	},
+	"websocket_route": func() *core.App {
+		a := core.New()
+		core.WebSocketRoute(a, "/ws", func(context.Context, *core.WebSocket, none) error { return nil }, core.Name("ws"))
+		add[none, any](a, "GET", "/http/", "http_route")
+		return a
+	},
+	"hidden_router": func() *core.App {
+		a := core.New()
+		hidden := core.NewRouter(core.IncludeInSchema(false))
+		add[struct {
+			Q *string `query:"q"`
+		}, any](hidden, "GET", "/hidden/", "read_hidden")
+		shown := core.NewRouter()
+		add[none, any](shown, "GET", "/shown/", "read_shown")
+		a.IncludeRouter(hidden)
+		a.IncludeRouter(shown, core.Prefix("/s"))
+		a.IncludeRouter(shown, core.Prefix("/t"), core.IncludeInSchema(false))
+		return a
+	},
+	"response_class_files": func() *core.App {
+		a := core.New()
+		add[none, string](a, "GET", "/redirect/", "redirect", core.ResponseClass[responses.RedirectResponse]())
+		add[none, string](a, "GET", "/redirect-302/", "redirect_302", core.ResponseClass[responses.RedirectResponse](), core.Status(302))
+		add[none, string](a, "GET", "/file/", "file", core.ResponseClass[responses.FileResponse]())
+		add[none, string](a, "GET", "/file-206/", "file_206", core.ResponseClass[responses.FileResponse](), core.Status(206))
+		return a
+	},
+	"openapi_examples": func() *core.App {
+		a := core.New()
+		ex := func() *openapi.Map[*openapi.Example] {
+			m := openapi.NewMap[*openapi.Example](2)
+			m.Set("normal", &openapi.Example{Summary: "A normal example", Description: "A **normal** item.", Value: "foo"})
+			m.Set("other", &openapi.Example{Summary: "Other", Value: "bar"})
+			return m
+		}
+		itemEx := func() *openapi.Map[*openapi.Example] {
+			m := openapi.NewMap[*openapi.Example](2)
+			m.Set("normal", &openapi.Example{Summary: "A normal example", Value: map[string]any{"name": "Foo", "price": 35.4}})
+			m.Set("invalid", &openapi.Example{Summary: "Invalid", Description: "rejected", Value: map[string]any{"name": "Baz", "price": "x"}})
+			return m
+		}
+		pathEx := openapi.NewMap[*openapi.Example](2)
+		pathEx.Set("one", &openapi.Example{Value: 1})
+		pathEx.Set("two", &openapi.Example{Value: 2})
+		add[struct {
+			ItemID  int     `path:"item_id"`
+			Q       *string `query:"q"`
+			XToken  *string `header:""`
+			Session *string `cookie:"session"`
+			Item    Item    `body:""`
+		}, any](a, "PUT", "/items/{item_id}", "update_item",
+			core.ParameterExamples(openapi.InPath, "item_id", pathEx),
+			core.ParameterExamples(openapi.InQuery, "q", ex()),
+			core.ParameterExamples(openapi.InHeader, "x-token", ex()),
+			core.ParameterExamples(openapi.InCookie, "session", ex()),
+			core.BodyExamples(itemEx()))
+		add[struct {
+			Item Item `body:""`
+			User User `body:""`
+		}, any](a, "PUT", "/embedded/", "embedded", core.BodyExamples(itemEx()))
 		return a
 	},
 	"get_with_body": func() *core.App {

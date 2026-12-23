@@ -1,6 +1,8 @@
 package core
 
 import (
+	"fmt"
+	"runtime/debug"
 	"strings"
 	"sync"
 
@@ -24,8 +26,19 @@ type oaResult struct {
 	gen  func() (*openapi.Document, error)
 }
 
+// get generates the document on the first call. A panic of the generator (a hook of a
+// user type, say) is kept as the error, like Build keeps it, so that every later call
+// returns the same error instead of a nil document.
 func (r *oaResult) get() (*openapi.Document, error) {
-	r.once.Do(func() { r.doc, r.err = r.gen() })
+	r.once.Do(func() {
+		defer func() {
+			if v := recover(); v != nil {
+				r.doc = nil
+				r.err = joinBuildErrors([]error{fmt.Errorf("fastapi: OpenAPI generation panicked: %v\n%s", v, debug.Stack())})
+			}
+		}()
+		r.doc, r.err = r.gen()
+	})
 	return r.doc, r.err
 }
 
@@ -34,11 +47,10 @@ func (r *oaResult) get() (*openapi.Document, error) {
 // It does not contain the request's root_path; see the servers rule in the OpenAPI
 // endpoint (FastAPI.setup).
 //
-// Not covered, compared with FastAPI: the style / explode of a parameter and the
-// openapi_examples of parameters and bodies (there are no tags for them), the examples of
-// a form-model body inside a body with several parameters (a form-model field of an
-// embedded body is documented as a reference) and include_in_schema=False on a model
-// field.
+// Not covered, compared with FastAPI: include_in_schema=False on a model field, and the
+// aliases of a form model (_get_form_model_schema). The named examples of parameters and
+// of the body come from ParameterExamples and BodyExamples; see docs/design/api.md
+// section 8.3.
 func (a *App) OpenAPI() (*openapi.Document, error) {
 	b := a.built.Load()
 	if b == nil {

@@ -287,3 +287,125 @@ func FuzzGetAuthorizationSchemeParam(f *testing.F) {
 		}
 	})
 }
+
+// A NotAuthenticatedError that returns nil must not turn into a typed nil error (which
+// the solver would take for a failure with no message, or worse): the default 401 is
+// used instead.
+func TestNotAuthenticatedErrorReturningNil(t *testing.T) {
+	t.Parallel()
+	none := func() *fastapi.HTTPException { return nil }
+	ctx := context.Background()
+	for name, call := range map[string]func() error{
+		"HTTPBearer": func() error {
+			_, err := security.HTTPBearer{NotAuthenticatedError: none}.Authenticate(ctx, req())
+			return err
+		},
+		"APIKeyHeader": func() error {
+			_, err := security.APIKeyHeader[string]{Name: "X-API-Key", NotAuthenticatedError: none}.Authenticate(ctx, req())
+			return err
+		},
+	} {
+		err := call()
+		var he *fastapi.HTTPException
+		if !errors.As(err, &he) || he == nil || he.StatusCode != http.StatusUnauthorized || he.Headers["WWW-Authenticate"] == "" {
+			t.Errorf("%s: err = %#v, want the default 401 with a challenge", name, err)
+		}
+	}
+	if e := (security.HTTPBearer{NotAuthenticatedError: none}).MakeNotAuthenticatedError(); e == nil || e.StatusCode != 401 {
+		t.Errorf("MakeNotAuthenticatedError = %v", e)
+	}
+}
+
+// A typed nil connection (a nil *Request or *WebSocket in the interface) is the same
+// as no connection: not authenticated, no panic.
+func TestAuthenticateWithTypedNilConnection(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, conn := range map[string]fastapi.HTTPConnection{
+		"nil *Request":   (*fastapi.Request)(nil),
+		"nil *WebSocket": (*fastapi.WebSocket)(nil),
+	} {
+		_, err := security.HTTPBearer{}.Authenticate(ctx, conn)
+		var he *fastapi.HTTPException
+		if !errors.As(err, &he) || he.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s: HTTPBearer err = %v, want 401", name, err)
+		}
+		_, err = security.APIKeyHeader[string]{Name: "k"}.Authenticate(ctx, conn)
+		if !errors.As(err, &he) || he.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s: APIKeyHeader err = %v, want 401", name, err)
+		}
+		if k, err := (security.APIKeyHeader[string]{Name: "k", DisableAutoError: true}).Authenticate(ctx, conn); err != nil || k != "" {
+			t.Errorf("%s: optional = %q, %v", name, k, err)
+		}
+	}
+}
+
+// An APIKeyHeader without a Name is a misconfiguration: it must fail closed (every
+// request is unauthenticated), never authenticate.
+func TestAPIKeyHeaderWithoutName(t *testing.T) {
+	t.Parallel()
+	_, err := security.APIKeyHeader[string]{}.Authenticate(context.Background(), req("X-API-Key", "abc", "", "abc"))
+	if err == nil {
+		t.Fatal("a scheme without a Name authenticated a request")
+	}
+}
+
+func FuzzHTTPBearerAuthenticate(f *testing.F) {
+	for _, s := range []string{"", "Bearer tok", "bearer  tok  ", "Bearer", "Basic x", " Bearer tok", "BEARER \xa0x", "Bearer \x1c"} {
+		f.Add(s, false)
+		f.Add(s, true)
+	}
+	f.Fuzz(func(t *testing.T, authorization string, disable bool) {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header["Authorization"] = []string{authorization}
+		creds, err := security.HTTPBearer{DisableAutoError: disable}.Authenticate(context.Background(), fastapi.NewRequest(r))
+		if creds != nil {
+			if err != nil {
+				t.Fatalf("credentials %+v and error %v", creds, err)
+			}
+			if creds.Credentials == "" || !strings.EqualFold(creds.Scheme, "bearer") {
+				t.Fatalf("authenticated %q as %+v", authorization, creds)
+			}
+			return
+		}
+		if disable {
+			if err != nil {
+				t.Fatalf("DisableAutoError: err = %v", err)
+			}
+			return
+		}
+		var he *fastapi.HTTPException
+		if !errors.As(err, &he) || he == nil || he.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("%q: err = %v, want 401", authorization, err)
+		}
+	})
+}
+
+func FuzzAPIKeyHeaderAuthenticate(f *testing.F) {
+	for _, s := range []string{"", "abc", " a ", "\xff", "a\x00b"} {
+		f.Add(s, false)
+		f.Add(s, true)
+	}
+	f.Fuzz(func(t *testing.T, value string, disable bool) {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header["X-Api-Key"] = []string{value}
+		key, err := security.APIKeyHeader[string]{Name: "X-API-Key", DisableAutoError: disable}.Authenticate(context.Background(), fastapi.NewRequest(r))
+		if key != "" {
+			if err != nil || key == "" {
+				t.Fatalf("key %q, err %v", key, err)
+			}
+			return
+		}
+		if value != "" {
+			t.Fatalf("a non-empty header %q gave no key (err %v)", value, err)
+		}
+		var he *fastapi.HTTPException
+		if disable {
+			if err != nil {
+				t.Fatalf("DisableAutoError: err = %v", err)
+			}
+		} else if !errors.As(err, &he) || he == nil || he.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("err = %v, want 401", err)
+		}
+	})
+}

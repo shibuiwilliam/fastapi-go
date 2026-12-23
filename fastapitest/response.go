@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Response is a complete response: the body was read to the end, the handler has
@@ -66,10 +68,18 @@ func (r *Response) IsRedirect() bool {
 	return isRedirect(r.StatusCode) && r.Header.Get("Location") != ""
 }
 
-// Cookies returns the cookies of the Set-Cookie headers of the response. The
+// Cookies returns the cookies of the Set-Cookie headers of the response, with
+// the values as the server wrote them (a quoted value keeps its quotes). The
 // cookies the client accepted are in Client.Cookies.
 func (r *Response) Cookies() []*http.Cookie {
-	return (&http.Response{Header: r.Header}).Cookies()
+	var out []*http.Cookie
+	for _, h := range r.Header.Values("Set-Cookie") {
+		if c := parseSetCookie(h, r.URL, time.Now()); c != nil {
+			out = append(out, &http.Cookie{Name: c.name, Value: c.value, Path: c.path,
+				Domain: strings.TrimPrefix(c.domain, "."), Secure: c.secure, HttpOnly: c.httpOnly, Expires: c.expires})
+		}
+	}
+	return out
 }
 
 // JSON decodes the body into v (httpx: response.json()) and fails the test on
@@ -290,13 +300,19 @@ func (sr *StreamResponse) Close() error {
 	return nil
 }
 
+// aborted reports whether err is the end of a response that the handler cut with
+// http.ErrAbortHandler (see Truncated); any other error is a failure.
+func (sr *StreamResponse) aborted(err error) bool {
+	return errors.Is(err, io.ErrUnexpectedEOF) && sr.s.ex.wasTruncated()
+}
+
 // ReadAll reads the rest of the body. A body cut by http.ErrAbortHandler is not
 // an error here (see Truncated); any other read error fails the test.
 func (sr *StreamResponse) ReadAll() []byte {
 	t := sr.s.c.t
 	t.Helper()
 	b, err := io.ReadAll(sr.Body)
-	if err != nil && err != io.ErrUnexpectedEOF {
+	if err != nil && !sr.aborted(err) {
 		t.Fatalf("fastapitest: reading the response body: %v", err)
 	}
 	return b
@@ -316,7 +332,7 @@ func (sr *StreamResponse) Chunks() iter.Seq[[]byte] {
 			if n > 0 && !yield(bytes.Clone(buf[:n])) {
 				return
 			}
-			if err == io.EOF || err == io.ErrUnexpectedEOF {
+			if err == io.EOF || sr.aborted(err) {
 				return
 			}
 			if err != nil {
@@ -345,7 +361,7 @@ func (sr *StreamResponse) Lines() iter.Seq[string] {
 				return
 			}
 		}
-		if err := sc.Err(); err != nil && err != io.ErrUnexpectedEOF {
+		if err := sc.Err(); err != nil && !sr.aborted(err) {
 			t.Fatalf("fastapitest: reading the response body: %v", err)
 		}
 	}
@@ -426,8 +442,19 @@ func (d *lazyDecoder) Read(p []byte) (int, error) {
 		d.r = r
 	}
 	n, err := d.r.Read(p)
+	if err == io.EOF {
+		// zlib and flate stop at the end of their stream without reading the end
+		// of the source. Read it, so that the body counts as read to the end and
+		// closing it does not cancel the handler that is still finishing.
+		if _, derr := io.Copy(io.Discard, d.src); derr != nil {
+			err = derr
+		}
+	}
 	if err != nil && err != io.EOF {
 		d.err = err
+	}
+	if err == io.EOF {
+		d.err = io.EOF
 	}
 	return n, err
 }

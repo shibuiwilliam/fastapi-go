@@ -399,6 +399,7 @@ func (p *routePlan) writeFailed(_ http.ResponseWriter, r *http.Request, st *afte
 	switch {
 	case errors.As(err, &be):
 		p.app.reportBackground(r, err)
+		iv.taskErr = err
 		p.app.runAfter(r, st, iv)
 	case isTransportError(err), r.Context().Err() != nil:
 		// The client is gone (or the write failed because it is): nothing to answer.

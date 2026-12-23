@@ -63,8 +63,8 @@ func TestClientCookies(t *testing.T) {
 	if names["session"] != "abc" {
 		t.Fatalf("Cookies() = %v", got)
 	}
-	if _, ok := names["other"]; ok {
-		t.Fatalf("a cookie for /only must not be returned for the base URL path: %v", got)
+	if names["other"] != "1" {
+		t.Fatalf("Cookies() lists every cookie the client holds: %v", got)
 	}
 	r := c.Get("/set")
 	if cs := r.Cookies(); len(cs) != 2 {
@@ -84,8 +84,8 @@ func TestDomainRestrictedCookies(t *testing.T) {
 		{"localhost", false},
 		{"example.com", false},
 		// Python's http.cookiejar accepts "testserver.local" (RFC 2965 adds .local
-		// to a dotless host); Go's does not. See docs/compat.md.
-		{"testserver.local", false},
+		// to a dotless host), and so does the jar of the client.
+		{"testserver.local", true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.domain, func(t *testing.T) {
@@ -176,11 +176,12 @@ func TestRedirectMethodAndBody(t *testing.T) {
 		want   string
 	}{
 		// httpx: 303 and 302 turn non-HEAD requests into GET; 301 only POST.
-		{"POST", "/r301", `GET /ok?from=301 body="" ct="" host=testserver`},
+		// A method change drops the body and its length, but not Content-Type (httpx).
+		{"POST", "/r301", `GET /ok?from=301 body="" ct="text/plain" host=testserver`},
 		{"PUT", "/r301", `PUT /ok?from=301 body="data" ct="text/plain" host=testserver`},
-		{"POST", "/r302", `GET /ok?from=302 body="" ct="" host=testserver`},
-		{"PUT", "/r302", `GET /ok?from=302 body="" ct="" host=testserver`},
-		{"POST", "/r303", `GET /ok?from=303 body="" ct="" host=testserver`},
+		{"POST", "/r302", `GET /ok?from=302 body="" ct="text/plain" host=testserver`},
+		{"PUT", "/r302", `GET /ok?from=302 body="" ct="text/plain" host=testserver`},
+		{"POST", "/r303", `GET /ok?from=303 body="" ct="text/plain" host=testserver`},
 		{"POST", "/r307", `POST /ok?from=307 body="data" ct="text/plain" host=testserver`},
 		{"POST", "/r308", `POST /ok?from=308 body="data" ct="text/plain" host=testserver`},
 		{"HEAD", "/r303", ``},

@@ -21,7 +21,7 @@ from typing import Annotated, Any
 
 sys.dont_write_bytecode = True
 
-from fastapi import Depends, FastAPI, Security  # noqa: E402
+from fastapi import APIRouter, Depends, FastAPI, Security  # noqa: E402
 from fastapi.security import APIKeyHeader, HTTPBearer  # noqa: E402
 
 s1 = HTTPBearer(scheme_name="S1")
@@ -135,12 +135,62 @@ def build() -> FastAPI:
     return app
 
 
-def main(out_path: str) -> None:
-    import fastapi
+def build_app_deps() -> FastAPI:
+    """Dependencies of the whole app: every operation gets the scheme."""
+    app = FastAPI(dependencies=[Security(s1, scopes=["g"])])
 
-    spec = build().openapi()
-    doc = {
-        "fastapi": fastapi.__version__,
+    @app.get("/none")
+    def none():
+        return {}
+
+    @app.get("/plain")
+    def plain(b: Annotated[Any, Depends(s2)]):
+        return {}
+
+    @app.get("/same")
+    def same(t: Annotated[Any, Security(s1, scopes=["a"])]):
+        return {}
+
+    @app.get("/route-deps", dependencies=[Security(s3, scopes=["z"])])
+    def route_deps():
+        return {}
+
+    return app
+
+
+def build_router_deps() -> FastAPI:
+    """Dependencies of a router, of its include_router call and of a route, with the
+    app's own: the order is app, include, router, route."""
+    app = FastAPI(dependencies=[Security(s3, scopes=["app"])])
+    router = APIRouter(dependencies=[Security(s2, scopes=["router"])])
+
+    @router.get("/items")
+    def items(t: Annotated[Any, Depends(s1)]):
+        return {}
+
+    @router.get("/scoped", dependencies=[Security(s1, scopes=["route"])])
+    def scoped():
+        return {}
+
+    inner = APIRouter(dependencies=[Security(s1, scopes=["inner"])])
+
+    @inner.get("/deep")
+    def deep():
+        return {}
+
+    router.include_router(inner, prefix="/inner", dependencies=[Security(s2, scopes=["inc"])])
+    app.include_router(router, prefix="/api", dependencies=[Security(s1, scopes=["include"])])
+
+    @app.get("/outside")
+    def outside():
+        return {}
+
+    return app
+
+
+def describe(app: FastAPI) -> dict[str, Any]:
+    spec = app.openapi()
+    return {
         "operations": {
             path: item["get"].get("security") for path, item in spec["paths"].items()
         },
@@ -150,6 +200,16 @@ def main(out_path: str) -> None:
         },
         "scheme_order": list(spec["components"]["securitySchemes"].keys()),
         "path_order": list(spec["paths"].keys()),
+    }
+
+
+def main(out_path: str) -> None:
+    import fastapi
+
+    doc = {"fastapi": fastapi.__version__, **describe(build())}
+    doc["extra"] = {
+        "app_deps": describe(build_app_deps()),
+        "router_deps": describe(build_router_deps()),
     }
     with open(out_path, "w") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)

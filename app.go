@@ -297,6 +297,24 @@ func OpenAPIExtra(m map[string]any) RouteOption {
 	return core.OpenAPIExtra(m)
 }
 
+// ParameterExamples documents named examples of a path, query, header or cookie
+// parameter (FastAPI: openapi_examples= of Path(), Query(), Header() and Cookie()). The
+// parameter is found by its location and its external name, the one in the OpenAPI
+// document ("x-token" for a header). The examples appear as the parameter's "examples"
+// in the order of the map. A parameter that comes from a dependency or a param model
+// member is found the same way. FastAPI Go has no struct tag for this (decision pending,
+// api.md section 8.3).
+func ParameterExamples(in openapi.ParameterIn, name string, examples *openapi.Map[*openapi.Example]) RouteOption {
+	return core.ParameterExamples(in, name, examples)
+}
+
+// BodyExamples documents named examples of the request body (FastAPI: openapi_examples=
+// of Body()). They appear as the "examples" of the body's media type, and only when the
+// body is a single field: FastAPI builds a new field for an embedded body and loses them.
+func BodyExamples(examples *openapi.Map[*openapi.Example]) RouteOption {
+	return core.BodyExamples(examples)
+}
+
 // SwaggerUIParameters overrides Swagger UI parameters (FastAPI:
 // swagger_ui_parameters=).
 func SwaggerUIParameters(m map[string]any) AppOption {
@@ -386,7 +404,8 @@ func Dependencies(deps ...Dependency) Option {
 
 // Responses documents additional responses (FastAPI: responses=). Keys are a
 // status code ("404"), a range ("4XX") or "default". More specific levels win
-// on key clashes.
+// on key clashes. To order the responses as you like, call Responses once per key:
+// the keys of one call are sorted, while the calls are applied in order.
 //
 // A Go map has no order, so the keys of one call are taken in sorted order; the
 // responses of the levels (App, router, include, route) are ordered outermost

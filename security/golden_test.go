@@ -25,9 +25,12 @@ import (
 type sgResult struct {
 	Path       string            `json:"path"`
 	ReqHeaders map[string]string `json:"req_headers"`
-	Status     int               `json:"status"`
-	Headers    [][]string        `json:"headers"`
-	Body       string            `json:"body"`
+	// Raw: the header values are bytes; the golden shows one rune per byte (latin-1).
+	// They are sent as they are, like a server passes them.
+	Raw     bool       `json:"raw"`
+	Status  int        `json:"status"`
+	Headers [][]string `json:"headers"`
+	Body    string     `json:"body"`
 }
 
 type sgDoc struct {
@@ -183,6 +186,13 @@ func TestGoldenBehaviour(t *testing.T) {
 		}
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		for k, v := range r.ReqHeaders {
+			if r.Raw {
+				b := make([]byte, 0, len(v))
+				for _, c := range v {
+					b = append(b, byte(c))
+				}
+				v = string(b)
+			}
 			req.Header[http.CanonicalHeaderKey(k)] = []string{v}
 		}
 		rec := httptest.NewRecorder()
