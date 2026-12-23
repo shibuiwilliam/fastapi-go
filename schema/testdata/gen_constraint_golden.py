@@ -40,6 +40,25 @@ from pydantic_core import PydanticCustomError
 
 import gen_decode_golden as dg  # enc, run, jt, loads, usable; its main() is not run
 
+def jsonable(x):
+    """dg.jsonable, but a timedelta is its total_seconds() (a float): that is what
+    FastAPI's jsonable_encoder makes of the timedelta pydantic reports as the input
+    of a failing duration constraint."""
+    if isinstance(x, dt.timedelta):
+        return x.total_seconds()
+    if isinstance(x, float) and not math.isfinite(x):
+        return "<float:%s>" % repr(x)
+    if isinstance(x, (str, int, float, bool)) or x is None:
+        return x
+    if isinstance(x, (list, tuple)):
+        return [jsonable(i) for i in x]
+    if isinstance(x, dict):
+        return {k: jsonable(v) for k, v in x.items()}
+    return repr(x)
+
+
+dg.jsonable = jsonable
+
 SEED = 20261225
 rnd = random.Random(SEED)
 jt = dg.jt
@@ -222,6 +241,36 @@ def int_corpus(points, lo, hi):
     return numbers(points, floats=True) + GEN + rand_numbers(60, lo, hi, False) + \
         ["0", "1", "-1", "2", "4", "5", "10", "-10", "100", "127", "128", "255", "256", "-128", "-129", "1000", "-1000",
          "2147483647", "2147483648", "-2147483648", "-2147483649", "4294967296"]
+
+
+BIGS = ["9223372036854775806", "9223372036854775807", "9223372036854775808", "9223372036854775809",
+        "18446744073709551614", "18446744073709551615", "18446744073709551616", "18446744073709551617",
+        "-9223372036854775808", "-9223372036854775809", "100000000000000000000", "100000000000000000001",
+        "-100000000000000000000", "-100000000000000000001", "99999999999999999999", "36893488147419103232",
+        "36893488147419103231", "55340232221128654848", "0", "1", "-1"]
+
+
+def big_corpus():
+    out = list(BIGS) + [jt(b) for b in BIGS] + GEN
+    return out + ["1e19", "1.8446744073709552e19", "9.223372036854776e18", "-1e20"]
+
+
+def order_dur_corpus():
+    pts = [-30, -25, -21, -20, -19, -16, -15, -14, -10, -5, -1, 0, 1, 5, 10, 14, 15, 16, 19, 20, 21, 25, 30]
+    out = []
+    for p in pts:
+        out += [str(p), jt(str(p)), str(p + 0.5), jt("PT%dS" % abs(p) if p >= 0 else "-PT%dS" % abs(p))]
+    return out + GEN[:12]
+
+
+def order_time_corpus():
+    pts = [1499999999, 1500000000, 1500000001, 1509999999, 1510000000, 1510000001, 1589999999, 1590000000,
+           1590000001, 1599999999, 1600000000, 1600000001, 0, 2000000000]
+    out = []
+    for p in pts:
+        out += [str(p), str(p + 0.5), jt(dt.datetime.fromtimestamp(p, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
+                jt(dt.datetime.fromtimestamp(p, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"))]
+    return out + GEN[:12]
 
 
 def float_corpus(points, lo, hi):
@@ -419,6 +468,10 @@ SPECS = {
     "u64_le": S(IB(*U64, le=1000), int_corpus([1000, 0], -5, 1100)),
     "u64_mult": S(IB(*U64, multiple_of=7), int_corpus([0, 7, 14], -10, 50) + ["18446744073709551615", "18446744073709551614", "18446744073709551616",
                                                                            "9223372036854775808", "126"]),
+    "u64_max": S(IB(*U64, le=2 ** 64 - 1), big_corpus()),
+    "u64_hi": S(IB(*U64, ge=2 ** 63), big_corpus()),
+    "i_huge": S(IB(*I64, le=10 ** 20, ge=-10 ** 20), big_corpus()),
+    "u64_hugemult": S(IB(*U64, multiple_of=2 ** 64), big_corpus()),
     "i_whole": S(IB(*I64, ge=1.0, le=10.0), int_corpus([1, 10], -5, 20)),
     "i_big": S(IB(*I64, multiple_of=3, ge=-9), int_corpus([-9, 0], -20, 20) + ["9223372036854775807", "-9223372036854775808",
                                                                           "9223372036854775806", "1" + "0" * 30, "-1" + "0" * 30, "3" + "0" * 30,
@@ -452,6 +505,10 @@ SPECS = {
     "d_gt": S(Dur(gt=5), dur_corpus(), "dur"),
     "d_mult": S(Dur(multiple_of=5), dur_corpus(), "dur"),
     "d_range": S(Dur(ge=1.5, le=3600), dur_corpus(), "dur"),
+    "d_order": S(Dur(multiple_of=5, le=20, lt=15, ge=-20, gt=-15), order_dur_corpus(), "dur"),
+    "t_lele": S(Annotated[dt.datetime, Field(le=1600000000, lt=1590000000)], order_time_corpus()),
+    "t_gege": S(Annotated[dt.datetime, Field(ge=1500000000, gt=1510000000)], order_time_corpus()),
+    "t_order": S(Annotated[dt.datetime, Field(le=1600000000, lt=1590000000, ge=1500000000, gt=1510000000)], order_time_corpus()),
     "u_max": S(Annotated[AnyUrl, Field(max_length=30)], url_corpus(), "url"),
     # collections
     "l_len": S(Annotated[List[B8], Field(min_length=2, max_length=3)], list_corpus_mixed(ELEMS)),

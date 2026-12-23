@@ -38,13 +38,9 @@ import (
 // ValueError or an AssertionError propagate out of validation, and so does the
 // decoder. The panic reaches the server's panic recovery, which answers 500.
 
-// runValidate calls the Validate method of the decoded value, if there is one.
-func (d *decoder) runValidate(st *decState, dst reflect.Value, in any) {
-	runValidateHook(st, dst, in)
-}
-
 // runValidateHook calls dst.Addr().Validate() when dst's type has one and records
-// the errors. A value that is not addressable is not validated.
+// the errors. A value that is not addressable is not validated. in may be
+// valueInput, replaced by the value when there is an error.
 func runValidateHook(st *decState, dst reflect.Value, in any) {
 	if !dst.CanAddr() {
 		return
@@ -54,6 +50,9 @@ func runValidateHook(st *decState, dst reflect.Value, in any) {
 		return
 	}
 	if err := v.Validate(); err != nil {
+		if in == valueInput && dst.CanInterface() {
+			in = dst.Interface()
+		}
 		st.addValidateError(err, in)
 	}
 }

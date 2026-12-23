@@ -354,3 +354,9 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **判別子**: 外部名（json 名）1 つだけを使う。tag は string / 整数の Literal のみ。callable の判別子、`Tag` による独自ラベル、union 単位の `custom_error_*` は未対応。（理由: 初期実装の範囲外。`docs/design/union.md` §9）
 - **制約付きメンバー**: Python の `Annotated[str, Field(max_length=2)]` に相当するメンバーは書けない。（理由: 初期実装の範囲外。`docs/design/union.md` §9）
 - **候補数**: 候補は 8 個まで。（理由: 初期実装の範囲。拡張する場合は `docs/design/union.md` §12 の案 D で追加できる）
+
+### 4.20 schema の制約検証（P1-05、P1-06）
+- **Duration の範囲外の入力**: `time.Duration` の範囲（約 ±292 年）を超える入力のエラー（D-027 D1）は元の入力を `input` に載せる。pydantic の timedelta にはこの上限が無いので対応する挙動が無い。制約（`gt` など）違反の `input` は pydantic と同じく秒の float。（理由: Go の `time.Duration` が int64 ナノ秒であるため）
+- **ctx の境界**: 整数の境界が uint64 を超えるときは `*big.Int`。型の範囲より緩い境界（`int8` に `le:"1000"`）は型の範囲（`le: 127`）で報告する。
+- **定義エラー**: 制約タグの誤り（整数への小数の境界、変換できない境界、コンパイルできない pattern）は `Compile` / `CompileField` が返す（fail fast。pydantic はモデル定義時に例外）。
+- **JSON Schema フック**: `JSONSchemaer` が `map[string]any` を返すと `properties` / `default` 配下のキー順が失われる。順序が要る場合の扱いは P1-07 で決める。

@@ -50,7 +50,7 @@ func (d *decoder) decodeScalar(st *decState, dst reflect.Value, in any) {
 			str := string(b)
 			if cons != nil {
 				if e := cons.checkString(str); e != nil {
-					e.Input = in
+					e.setInput(in)
 					st.addDetail(e)
 					return
 				}
@@ -63,7 +63,7 @@ func (d *decoder) decodeScalar(st *decState, dst reflect.Value, in any) {
 		if b, ok := in.([]byte); ok {
 			if cons != nil {
 				if e := cons.checkBytes(len(b)); e != nil {
-					e.Input = in
+					e.setInput(in)
 					st.addDetail(e)
 					return
 				}
@@ -172,7 +172,7 @@ func (d *decoder) decodeInt(st *decState, dst reflect.Value, in any) {
 			v = pyIntOfBig(bv)
 		}
 		if e := p.checkInt(v); e != nil {
-			e.Input = in
+			e.setInput(in)
 			st.addDetail(e)
 			return
 		}
@@ -243,7 +243,7 @@ func (d *decoder) decodeFloat(st *decState, dst reflect.Value, in any) {
 	if p := d.activeCons(st); p != nil {
 		// the plan checks the range of a float32 in its place among the bounds
 		if e := p.checkFloat(f); e != nil {
-			e.Input = in
+			e.setInput(in)
 			st.addDetail(e)
 			return
 		}
@@ -308,7 +308,7 @@ func (d *decoder) decodeTime(st *decState, dst reflect.Value, in any) {
 	tm := dt.goTime()
 	if p := d.activeCons(st); p != nil {
 		if e := p.checkTime(tm); e != nil {
-			e.Input = in
+			e.setInput(in)
 			st.addDetail(e)
 			return
 		}
@@ -356,7 +356,7 @@ func (d *decoder) decodeDuration(st *decState, dst reflect.Value, in any) {
 	}
 	if p := d.activeCons(st); p != nil {
 		if e := p.checkDuration(time.Duration(us * 1000)); e != nil {
-			e.Input = in
+			e.setInput(in)
 			st.addDetail(e)
 			return
 		}

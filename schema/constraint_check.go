@@ -16,8 +16,8 @@ import (
 
 // checkInt checks an integer (an exact Python int, whatever the Go type can hold).
 func (p *constraintPlan) checkInt(v pyInt) *ErrorDetail {
-	if p.mult != 0 && !v.multipleOf(p.mult) {
-		return errDetail("multiple_of", nil, "multiple_of", int64(p.mult))
+	if p.mult.set && !v.multipleOf(p.mult) {
+		return errDetail("multiple_of", nil, "multiple_of", p.mult.ctx())
 	}
 	if p.le.set && v.cmp(p.le) > 0 {
 		return errDetail("less_than_equal", nil, "le", p.le.ctx())
@@ -34,14 +34,17 @@ func (p *constraintPlan) checkInt(v pyInt) *ErrorDetail {
 	return nil
 }
 
-func (v pyInt) multipleOf(m uint64) bool {
-	if v.huge {
-		if v.bv == nil {
-			return true
+func (v pyInt) multipleOf(m ibound) bool {
+	if m.big != nil {
+		if !v.huge {
+			return v.mag == 0 // only zero is a multiple of a bound larger than any uint64
 		}
-		return new(big.Int).Rem(v.bv, new(big.Int).SetUint64(m)).Sign() == 0
+		return new(big.Int).Rem(v.bv, m.big).Sign() == 0
 	}
-	return v.mag%m == 0
+	if v.huge {
+		return new(big.Int).Rem(v.bv, new(big.Int).SetUint64(m.mag)).Sign() == 0
+	}
+	return v.mag%m.mag == 0
 }
 
 // checkFloat checks a float: pydantic-core's ConstrainedFloatValidator. multiple_of
@@ -125,27 +128,40 @@ func (p *constraintPlan) checkTime(t time.Time) *ErrorDetail {
 	return nil
 }
 
-// checkDuration checks a timedelta, in microseconds. (pydantic reports the
-// timedelta as the input of these errors; here the input stays what the caller
-// gave, a string or a number.)
+// checkDuration checks a timedelta, in microseconds. pydantic reports the timedelta
+// object as the input of these errors, which FastAPI writes as its seconds (a
+// float: 4.0), whatever the timedelta was read from; so the error carries that
+// float and the caller's input does not replace it (see setInput).
 func (p *constraintPlan) checkDuration(d time.Duration) *ErrorDetail {
 	us := int64(d / time.Microsecond)
+	fail := func(typ, key, text string) *ErrorDetail {
+		e := errDetail(typ, durationSeconds(d), key, text)
+		return e
+	}
 	if p.dmult > 0 && us%p.dmult != 0 {
-		return errDetail("multiple_of", nil, "multiple_of", humanTimedelta(p.dmult))
+		return fail("multiple_of", "multiple_of", humanTimedelta(p.dmult))
 	}
 	if p.dle.set && us > p.dle.us {
-		return errDetail("less_than_equal", nil, "le", p.dle.text)
+		return fail("less_than_equal", "le", p.dle.text)
 	}
 	if p.dlt.set && us >= p.dlt.us {
-		return errDetail("less_than", nil, "lt", p.dlt.text)
+		return fail("less_than", "lt", p.dlt.text)
 	}
 	if p.dge.set && us < p.dge.us {
-		return errDetail("greater_than_equal", nil, "ge", p.dge.text)
+		return fail("greater_than_equal", "ge", p.dge.text)
 	}
 	if p.dgt.set && us <= p.dgt.us {
-		return errDetail("greater_than", nil, "gt", p.dgt.text)
+		return fail("greater_than", "gt", p.dgt.text)
 	}
 	return nil
+}
+
+// setInput records the input of an error from a check, unless the check chose one
+// (a duration's seconds).
+func (e *ErrorDetail) setInput(in any) {
+	if e.Input == nil {
+		e.Input = in
+	}
 }
 
 // checkURL checks the length of a URL. pydantic applies Field(max_length=N) to an

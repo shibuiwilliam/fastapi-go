@@ -75,7 +75,14 @@ func ParseJSON(data []byte, loc ...any) (any, error) {
 // the top of this file. The common cases cost one type switch.
 func canon(in any) any {
 	switch x := in.(type) {
-	case nil, bool, string, int64, float64, []any, map[string]any, *jsonx.Object, *big.Int, []byte:
+	case nil, bool, string, int64, float64, []any, map[string]any, *jsonx.Object, []byte:
+		return in
+	case *big.Int:
+		// a big integer that fits an int64 is an int64 (every decoder reads small
+		// ints as int64; *big.Int is for the values beyond it)
+		if x != nil && x.IsInt64() {
+			return x.Int64()
+		}
 		return in
 	case int:
 		return int64(x)

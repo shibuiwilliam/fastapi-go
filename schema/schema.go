@@ -36,9 +36,17 @@ type Validator interface {
 // given mode, and uses the returned object as the schema of the type, with the
 // title, description, default and the other keywords of a field added around it as
 // for any other type. The map is a JSON Schema object (nested values are
-// map[string]any, []any, strings, numbers and bools); the generator writes its
-// keys in sorted order. The method may have a value or a pointer receiver and must
-// not depend on the value's fields.
+// map[string]any, []any, strings, numbers and bools). The method may have a value or
+// a pointer receiver and must not depend on the value's fields.
+//
+// Key order: a Go map has none. pydantic's generator sorts the keys of every object
+// at the end (GenerateJsonSchema.sort: alphabetical, except under "properties" and
+// "default", which keep their order), and the generator here does the same, so the
+// order of the keys of a returned map never matters except below those two keys: the
+// order of the "properties" of a schema returned as a map is lost (it is sorted). A
+// type that needs a particular property order has to be described by its struct
+// instead. Whether to let this method return an ordered object is a question for
+// P1-07.
 type JSONSchemaer interface {
 	JSONSchema(mode Mode) map[string]any
 }
@@ -46,12 +54,13 @@ type JSONSchemaer interface {
 // JSONSchemaExtender is implemented by a type that adds keywords to the JSON
 // Schema generated for it (pydantic: json_schema_extra, and a
 // __get_pydantic_json_schema__ that modifies what the handler returns). The
-// generator calls it on a zero value of the type, for the given mode, and merges
-// the returned keywords into the generated object: in sorted key order, a keyword
-// that already exists is replaced in place and a new one is appended after the
-// generated ones (dict.update). If the type also implements JSONSchemaer, the
-// keywords are merged into the schema it returned. The method may have a value or
-// a pointer receiver and must not depend on the value's fields.
+// generator calls it on a zero value of the type, for the given mode, and merges the
+// returned keywords into the generated object (dict.update: a keyword that exists is
+// replaced, a new one is added); the keys of the result are then sorted like every
+// other object of the schema, as pydantic does (see JSONSchemaer). If the type also
+// implements JSONSchemaer, the keywords are merged into the schema it returned. The
+// method may have a value or a pointer receiver and must not depend on the value's
+// fields.
 //
 // For example a secret string, which pydantic documents as
 // {"type": "string", "format": "password", "writeOnly": true}, extends the

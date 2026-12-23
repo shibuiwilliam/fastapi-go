@@ -214,6 +214,10 @@ type Type struct {
 	// on canonical nodes.
 	Base *Type
 
+	// cons is the compiled check of Constraints (P1-05), built with the node by
+	// constrain; nil when the node has no constraint tags.
+	cons *constraintPlan
+
 	byName map[string]int
 	cells  [numStages]atomic.Pointer[cell]
 }
@@ -241,7 +245,7 @@ func (t *Type) derive() *Type {
 		Kind: t.Kind, GoType: t.GoType, Name: t.Name, Bits: t.Bits, Len: t.Len,
 		Elem: t.Elem, Key: t.Key, Fields: t.Fields, Config: t.Config, Enum: t.Enum,
 		Constraints: t.Constraints, Literal: t.Literal, Hooks: t.Hooks,
-		Base: t, byName: t.byName,
+		cons: t.cons, Base: t, byName: t.byName,
 	}
 }
 

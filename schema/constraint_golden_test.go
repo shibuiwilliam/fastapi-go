@@ -5,7 +5,9 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"math/big"
 	"net/url"
 	"os"
 	"reflect"
@@ -57,51 +59,59 @@ func loadConstraintGolden(t testing.TB) *constraintGolden {
 // cgFields has one member per constrained type of the golden; the json tag is the
 // name of the spec in the generator.
 type cgFields struct {
-	IGe     int             `json:"i_ge" ge:"1"`
-	IGt     int32           `json:"i_gt" gt:"0"`
-	ILele   int64           `json:"i_lele" lt:"100" le:"50"`
-	IMult   int             `json:"i_mult" multiple_of:"5"`
-	IOrder  int64           `json:"i_order" multiple_of:"4" le:"100" lt:"96" ge:"-40" gt:"-44"`
-	I8Ge    int8            `json:"i8_ge" ge:"1"`
-	I8Le    int8            `json:"i8_le" le:"100" multiple_of:"2"`
-	U8Gt    uint8           `json:"u8_gt" gt:"5"`
-	U8Neg   uint8           `json:"u8_neg" ge:"-3"`
-	U64Le   uint64          `json:"u64_le" le:"1000"`
-	U64Mult uint64          `json:"u64_mult" multiple_of:"7"`
-	IWhole  int             `json:"i_whole" ge:"1.0" le:"10.0"`
-	IBig    int64           `json:"i_big" multiple_of:"3" ge:"-9"`
-	PGe     *int32          `json:"p_ge" ge:"1"`
-	OLe     Opt[int32]      `json:"o_le" le:"5"`
-	FGt     float64         `json:"f_gt" gt:"0"`
-	FGeLt   float64         `json:"f_ge_lt" ge:"0.5" lt:"100"`
-	FMult   float64         `json:"f_mult" multiple_of:"0.1"`
-	FMult5  float64         `json:"f_mult5" multiple_of:"5"`
-	FLeI    float64         `json:"f_le_i" le:"10"`
-	FAll    float64         `json:"f_all" multiple_of:"0.25" le:"100.5" lt:"100.5" ge:"-1" gt:"-1"`
-	F32Le   float32         `json:"f32_le" le:"100"`
-	F32Gt   float32         `json:"f32_gt" gt:"-5.5"`
-	SLen    string          `json:"s_len" min_length:"2" max_length:"4"`
-	SMin1   string          `json:"s_min1" min_length:"1"`
-	SPat    string          `json:"s_pat" pattern:"^[a-z]+$"`
-	SPatw   string          `json:"s_patw" pattern:"^\\w+$"`
-	SPatd   string          `json:"s_patd" pattern:"^\\d{2,3}$"`
-	SSearch string          `json:"s_search" pattern:"b.n"`
-	SAll    string          `json:"s_all" min_length:"2" max_length:"5" pattern:"^[a-z0-9]+$"`
-	SPtr    *string         `json:"s_ptr" max_length:"3"`
-	BLen    []byte          `json:"b_len" min_length:"2" max_length:"3"`
-	TGt     time.Time       `json:"t_gt" gt:"1577836800"`
-	TRange  time.Time       `json:"t_range" ge:"1500000000" lt:"1600000000.5"`
-	TMs     time.Time       `json:"t_ms" le:"1577836800000"`
-	DGt     time.Duration   `json:"d_gt" gt:"5"`
-	DMult   time.Duration   `json:"d_mult" multiple_of:"5"`
-	DRange  time.Duration   `json:"d_range" ge:"1.5" le:"3600"`
-	UMax    url.URL         `json:"u_max" max_length:"30"`
-	LLen    []int8          `json:"l_len" min_length:"2" max_length:"3"`
-	LMin    []int8          `json:"l_min" min_length:"2"`
-	LMax1   []string        `json:"l_max1" max_length:"1"`
-	LElems  []cgElem        `json:"l_elems" max_length:"2"`
-	MLen    map[string]int8 `json:"m_len" min_length:"1" max_length:"2"`
-	MInt    map[int32]int8  `json:"m_int" max_length:"2"`
+	IGe         int             `json:"i_ge" ge:"1"`
+	IGt         int32           `json:"i_gt" gt:"0"`
+	ILele       int64           `json:"i_lele" lt:"100" le:"50"`
+	IMult       int             `json:"i_mult" multiple_of:"5"`
+	IOrder      int64           `json:"i_order" multiple_of:"4" le:"100" lt:"96" ge:"-40" gt:"-44"`
+	I8Ge        int8            `json:"i8_ge" ge:"1"`
+	I8Le        int8            `json:"i8_le" le:"100" multiple_of:"2"`
+	U8Gt        uint8           `json:"u8_gt" gt:"5"`
+	U8Neg       uint8           `json:"u8_neg" ge:"-3"`
+	U64Le       uint64          `json:"u64_le" le:"1000"`
+	U64Mult     uint64          `json:"u64_mult" multiple_of:"7"`
+	U64Max      uint64          `json:"u64_max" le:"18446744073709551615"`
+	U64Hi       uint64          `json:"u64_hi" ge:"9223372036854775808"`
+	IHuge       int64           `json:"i_huge" le:"100000000000000000000" ge:"-100000000000000000000"`
+	U64HugeMult uint64          `json:"u64_hugemult" multiple_of:"18446744073709551616"`
+	IWhole      int             `json:"i_whole" ge:"1.0" le:"10.0"`
+	IBig        int64           `json:"i_big" multiple_of:"3" ge:"-9"`
+	PGe         *int32          `json:"p_ge" ge:"1"`
+	OLe         Opt[int32]      `json:"o_le" le:"5"`
+	FGt         float64         `json:"f_gt" gt:"0"`
+	FGeLt       float64         `json:"f_ge_lt" ge:"0.5" lt:"100"`
+	FMult       float64         `json:"f_mult" multiple_of:"0.1"`
+	FMult5      float64         `json:"f_mult5" multiple_of:"5"`
+	FLeI        float64         `json:"f_le_i" le:"10"`
+	FAll        float64         `json:"f_all" multiple_of:"0.25" le:"100.5" lt:"100.5" ge:"-1" gt:"-1"`
+	F32Le       float32         `json:"f32_le" le:"100"`
+	F32Gt       float32         `json:"f32_gt" gt:"-5.5"`
+	SLen        string          `json:"s_len" min_length:"2" max_length:"4"`
+	SMin1       string          `json:"s_min1" min_length:"1"`
+	SPat        string          `json:"s_pat" pattern:"^[a-z]+$"`
+	SPatw       string          `json:"s_patw" pattern:"^\\w+$"`
+	SPatd       string          `json:"s_patd" pattern:"^\\d{2,3}$"`
+	SSearch     string          `json:"s_search" pattern:"b.n"`
+	SAll        string          `json:"s_all" min_length:"2" max_length:"5" pattern:"^[a-z0-9]+$"`
+	SPtr        *string         `json:"s_ptr" max_length:"3"`
+	BLen        []byte          `json:"b_len" min_length:"2" max_length:"3"`
+	TGt         time.Time       `json:"t_gt" gt:"1577836800"`
+	TRange      time.Time       `json:"t_range" ge:"1500000000" lt:"1600000000.5"`
+	TMs         time.Time       `json:"t_ms" le:"1577836800000"`
+	DGt         time.Duration   `json:"d_gt" gt:"5"`
+	DMult       time.Duration   `json:"d_mult" multiple_of:"5"`
+	DRange      time.Duration   `json:"d_range" ge:"1.5" le:"3600"`
+	DOrder      time.Duration   `json:"d_order" multiple_of:"5" le:"20" lt:"15" ge:"-20" gt:"-15"`
+	TLele       time.Time       `json:"t_lele" le:"1600000000" lt:"1590000000"`
+	TGege       time.Time       `json:"t_gege" ge:"1500000000" gt:"1510000000"`
+	TOrder      time.Time       `json:"t_order" le:"1600000000" lt:"1590000000" ge:"1500000000" gt:"1510000000"`
+	UMax        url.URL         `json:"u_max" max_length:"30"`
+	LLen        []int8          `json:"l_len" min_length:"2" max_length:"3"`
+	LMin        []int8          `json:"l_min" min_length:"2"`
+	LMax1       []string        `json:"l_max1" max_length:"1"`
+	LElems      []cgElem        `json:"l_elems" max_length:"2"`
+	MLen        map[string]int8 `json:"m_len" min_length:"1" max_length:"2"`
+	MInt        map[int32]int8  `json:"m_int" max_length:"2"`
 }
 
 type cgElem struct {
@@ -319,7 +329,7 @@ func TestConstraintGolden(t *testing.T) {
 			}
 		})
 	}
-	if total < 6000 {
+	if total < 7000 {
 		t.Errorf("only %d golden cases", total)
 	}
 }
@@ -345,18 +355,50 @@ func stringConvertible(t *Type) bool {
 	return true
 }
 
-// compareConstraintResult is compareDecodeResult for the golden of this file. The
+// compareConstraintResult is compareDecodeResult for the golden of this file, plus
+// two things it does not look at: the ctx values keep their Python type (an int
+// bound is an int, a float bound a float: jsonEqual reads 5 and 5.0 as equal), and a
+// duration's input is its seconds, not the repr the generic comparison skips. The
 // ctx.error of a value_error is the exception object, which the generator records
 // with repr (ValueError('...')); FastAPI's JSON of it is {}, and so is Go's.
 func compareConstraintResult(spec string, want laxGoldenResult, gotVal any, gotErrs []ErrorDetail) string {
 	for _, e := range want.E {
+		if s, ok := e["input"].(string); ok && strings.HasPrefix(s, "datetime.timedelta(") {
+			return "the golden has a timedelta repr as an input: regenerate it"
+		}
 		if ctx, ok := e["ctx"].(map[string]any); ok {
 			if s, ok := ctx["error"].(string); ok && strings.HasPrefix(s, "ValueError(") {
 				ctx["error"] = map[string]any{}
 			}
 		}
 	}
-	return compareDecodeResult(spec, want, gotVal, gotErrs)
+	if msg := compareDecodeResult(spec, want, gotVal, gotErrs); msg != "" {
+		return msg
+	}
+	if want.V == nil && len(want.E) == len(gotErrs) {
+		for i, we := range want.E {
+			ctx, _ := we["ctx"].(map[string]any)
+			for k, wv := range ctx {
+				n, ok := wv.(json.Number)
+				if !ok {
+					continue
+				}
+				wantInt := !strings.ContainsAny(string(n), ".eE")
+				var gotInt bool
+				switch gotErrs[i].Ctx[k].(type) {
+				case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, *big.Int:
+					gotInt = true
+				case float32, float64:
+				default:
+					return fmt.Sprintf("error %d: ctx %s is %T, want a number", i, k, gotErrs[i].Ctx[k])
+				}
+				if wantInt != gotInt {
+					return fmt.Sprintf("error %d: ctx %s is %v (%T), want %s", i, k, gotErrs[i].Ctx[k], gotErrs[i].Ctx[k], n)
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // encodeConstraintValue is encodeDecoded, with a URL written as the lax golden does.

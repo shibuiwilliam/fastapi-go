@@ -194,13 +194,7 @@ const (
 var decoders = NewBuilder(StageDecode, func(s *Session[decoder], t *Type, out *decoder) error {
 	out.t, out.kind = t, t.Kind
 	out.validate = t.Hooks.Validate
-	if t.Constraints != nil {
-		p, err := planOf(t)
-		if err != nil {
-			return &CompileError{GoType: t.GoType, Err: err}
-		}
-		out.cons = p
-	}
+	out.cons = t.cons
 	switch {
 	case t.Literal != nil:
 		out.mode = modeLiteral
@@ -230,22 +224,6 @@ var decoders = NewBuilder(StageDecode, func(s *Session[decoder], t *Type, out *d
 		out.forbid = t.Config.Extra == reflectx.ExtraForbid
 		out.fields = make([]decField, len(t.Fields))
 		var errs []error
-		// definition mistakes in constraint tags, all of them, with the member's name
-		for _, f := range t.Fields {
-			for n := f.Type; n != nil; n = n.Elem {
-				if n.Constraints != nil {
-					if _, err := planOf(n); err != nil {
-						errs = append(errs, &CompileError{GoType: t.GoType, Field: f.GoName, Err: err})
-					}
-				}
-				if n.Kind != KindPtr && n.Kind != KindOpt {
-					break
-				}
-			}
-		}
-		if len(errs) > 0 {
-			return errors.Join(errs...)
-		}
 		for i, f := range t.Fields {
 			fd, err := s.Build(f.Type)
 			if err != nil {
@@ -397,13 +375,13 @@ func (d *decoder) decode(st *decState, dst reflect.Value, in any) {
 	// Validate hook, which runs after every constraint and only when nothing failed.
 	if d.mode == modeJSON && d.cons != nil {
 		if e := d.cons.checkValue(dst, in); e != nil {
-			e.Input = in
+			e.setInput(in)
 			st.addDetail(e)
 			return
 		}
 	}
 	if d.validate {
-		d.runValidate(st, dst, in)
+		runValidateHook(st, dst, in)
 	}
 }
 
@@ -514,7 +492,7 @@ func (d *decoder) decodeSlice(st *decState, dst reflect.Value, in any) {
 		// one beyond max_length, dropping the errors of the earlier items: so the
 		// only error is too_long, and the items need not be validated at all
 		e := p.tooLong("List", len(list))
-		e.Input = in
+		e.setInput(in)
 		st.addDetail(e)
 		return
 	}
@@ -528,7 +506,7 @@ func (d *decoder) decodeSlice(st *decState, dst reflect.Value, in any) {
 	if p != nil && p.minLen >= 0 && len(list) < p.minLen && len(st.errs) == before {
 		// min_length is checked after the items, and only when they are all valid
 		e := p.tooShort("List", len(list))
-		e.Input = in
+		e.setInput(in)
 		st.addDetail(e)
 		return
 	}
@@ -603,13 +581,13 @@ func (d *decoder) decodeMap(st *decState, dst reflect.Value, in any) {
 	if tooLong {
 		st.errs = st.errs[:before]
 		e := p.tooLong("Dictionary", -1)
-		e.Input = in
+		e.setInput(in)
 		st.addDetail(e)
 		return
 	}
 	if p != nil && p.minLen >= 0 && out.Len() < p.minLen && len(st.errs) == before {
 		e := p.tooShort("Dictionary", out.Len())
-		e.Input = in
+		e.setInput(in)
 		st.addDetail(e)
 		return
 	}

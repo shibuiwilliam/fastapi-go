@@ -134,7 +134,7 @@ func (t *Type) setStrings(dst reflect.Value, ss []string) []ErrorDetail {
 		if p != nil && p.maxLen >= 0 && n > p.maxLen {
 			// too_long is the only error: pydantic stops at the first item beyond it
 			e := p.tooLong("List", n)
-			e.Input = ss
+			e.setInput(ss)
 			return []ErrorDetail{*e}
 		}
 		out := reflect.MakeSlice(t.GoType, n, n)
@@ -150,7 +150,7 @@ func (t *Type) setStrings(dst reflect.Value, ss []string) []ErrorDetail {
 		}
 		if p != nil && p.minLen >= 0 && n < p.minLen {
 			e := p.tooShort("List", n)
-			e.Input = ss
+			e.setInput(ss)
 			return []ErrorDetail{*e}
 		}
 		dst.Set(out)

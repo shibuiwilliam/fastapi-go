@@ -25,7 +25,7 @@ func (t *Type) setStringChecked(dst reflect.Value, s string) *ErrorDetail {
 			return intError(s, st)
 		}
 		if e := p.checkInt(pyIntOfLax(v, s)); e != nil {
-			e.Input = s
+			e.setInput(s)
 			return e
 		}
 		if t.Kind == KindInt {
@@ -40,26 +40,26 @@ func (t *Type) setStringChecked(dst reflect.Value, s string) *ErrorDetail {
 			return errDetail("float_parsing", s)
 		}
 		if e := p.checkFloat(f); e != nil {
-			e.Input = s
+			e.setInput(s)
 			return e
 		}
 		dst.SetFloat(f)
 	case KindString:
 		if e := p.checkString(s); e != nil {
-			e.Input = s
+			e.setInput(s)
 			return e
 		}
 		dst.SetString(s)
 	case KindText:
 		// the constraints are on the text, which is checked before the type reads it
 		if e := p.checkString(s); e != nil {
-			e.Input = s
+			e.setInput(s)
 			return e
 		}
 		return t.convertString(dst, s)
 	case KindBytes:
 		if e := p.checkBytes(len(s)); e != nil {
-			e.Input = s
+			e.setInput(s)
 			return e
 		}
 		dst.SetBytes([]byte(s))
@@ -69,7 +69,7 @@ func (t *Type) setStringChecked(dst reflect.Value, s string) *ErrorDetail {
 			return e
 		}
 		if e := p.checkTime(tm); e != nil {
-			e.Input = s
+			e.setInput(s)
 			return e
 		}
 		setValue(dst, tm)
@@ -79,7 +79,7 @@ func (t *Type) setStringChecked(dst reflect.Value, s string) *ErrorDetail {
 			return e
 		}
 		if e := p.checkDuration(d); e != nil {
-			e.Input = s
+			e.setInput(s)
 			return e
 		}
 		dst.SetInt(int64(d))
@@ -89,7 +89,7 @@ func (t *Type) setStringChecked(dst reflect.Value, s string) *ErrorDetail {
 			return e
 		}
 		if e := p.checkURL(u); e != nil {
-			e.Input = s
+			e.setInput(s)
 			return e
 		}
 		setValue(dst, *u)
@@ -99,7 +99,7 @@ func (t *Type) setStringChecked(dst reflect.Value, s string) *ErrorDetail {
 			return e
 		}
 		if e := p.checkValue(tmp, s); e != nil {
-			e.Input = s
+			e.setInput(s)
 			return e
 		}
 		dst.Set(tmp)

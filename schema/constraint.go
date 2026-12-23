@@ -41,7 +41,7 @@ type constraintPlan struct {
 	kind Kind
 
 	// integers (KindInt, KindUint): the type's range is folded into le and ge
-	mult           uint64
+	mult           ibound
 	le, lt, ge, gt ibound
 
 	// floats (KindFloat)
@@ -62,15 +62,33 @@ type constraintPlan struct {
 }
 
 // ibound is a bound of an integer check, as a sign and a magnitude (so that the
-// bounds of both int64 and uint64 fit).
+// bounds of both int64 and uint64 fit). A bound beyond the uint64 magnitudes (valid
+// for pydantic, whose ints are unbounded) is held in big and mag is meaningless.
 type ibound struct {
 	set bool
 	neg bool
 	mag uint64
+	big *big.Int
 }
 
-// ctx is the bound as the ctx value of an error: int64, or uint64 above MaxInt64.
+// asBig returns the bound as a big integer.
+func (b ibound) asBig() *big.Int {
+	if b.big != nil {
+		return b.big
+	}
+	x := new(big.Int).SetUint64(b.mag)
+	if b.neg {
+		x.Neg(x)
+	}
+	return x
+}
+
+// ctx is the bound as the ctx value of an error: int64, uint64 above MaxInt64, or
+// *big.Int beyond that.
 func (b ibound) ctx() any {
+	if b.big != nil {
+		return b.big
+	}
 	if b.neg {
 		return -int64(b.mag)
 	}
@@ -87,8 +105,20 @@ func mkBound(v int64) ibound {
 	return ibound{set: true, mag: uint64(v)}
 }
 
+// boundOfBig converts a big integer to a bound.
+func boundOfBig(b *big.Int) ibound {
+	abs := new(big.Int).Abs(b)
+	if abs.IsUint64() {
+		return ibound{set: true, neg: b.Sign() < 0, mag: abs.Uint64()}
+	}
+	return ibound{set: true, neg: b.Sign() < 0, big: b}
+}
+
 // cmpBound compares two set bounds.
 func cmpBound(a, b ibound) int {
+	if a.big != nil || b.big != nil {
+		return a.asBig().Cmp(b.asBig())
+	}
 	switch {
 	case a.neg && !b.neg:
 		return -1
@@ -128,43 +158,9 @@ type constraintError struct{ err error }
 func (e *constraintError) Error() string { return e.err.Error() }
 func (e *constraintError) Unwrap() error { return e.err }
 
-var planCache sync.Map // *Type -> *planEntry
-
-type planEntry struct {
-	plan *constraintPlan
-	err  error
-}
-
-// planOf returns the plan of a node that has constraints, and the definition
-// error the tags have for the node's type (nil plan when there is one). The
-// result is computed once per node.
-func planOf(t *Type) (*constraintPlan, error) {
-	if t.Constraints == nil {
-		return nil, nil
-	}
-	if e, ok := planCache.Load(t); ok {
-		pe := e.(*planEntry)
-		return pe.plan, pe.err
-	}
-	p, err := buildPlan(t)
-	if err != nil {
-		p = nil
-	}
-	e, _ := planCache.LoadOrStore(t, &planEntry{plan: p, err: err})
-	pe := e.(*planEntry)
-	return pe.plan, pe.err
-}
-
-// consPlan returns the plan used to check values of t, or nil when t has no
-// constraints or its constraint tags are a definition mistake (Decoder reports
-// those; a check never panics on them).
-func (t *Type) consPlan() *constraintPlan {
-	if t.Constraints == nil {
-		return nil
-	}
-	p, _ := planOf(t)
-	return p
-}
+// consPlan returns the plan used to check values of t: the one built when the
+// constraint tags were applied to the node (constrain.go), nil when t has none.
+func (t *Type) consPlan() *constraintPlan { return t.cons }
 
 // hasLengths reports whether the plan checks the length of a slice or map.
 func (p *constraintPlan) hasLengths() bool { return p.minLen >= 0 || p.maxLen >= 0 }
@@ -205,20 +201,22 @@ func buildPlan(t *Type) (*constraintPlan, error) {
 }
 
 // intBoundOf converts a tag number to an integer bound the way pydantic's
-// validate_as_int does for an int schema: an integer, or a float with no
-// fractional part ("'gt' must be coercible to an integer" otherwise).
+// validate_as_int does for an int schema: an integer of any size, or a float with no
+// fractional part ("'gt' must be coercible to an integer" otherwise). A bound beyond
+// the Go type is fine: the type's own range is the tighter one.
 func intBoundOf(tag string, n *reflectx.Number) (ibound, error) {
 	if n.IsInt {
 		return mkBound(n.Int), nil
+	}
+	if b, ok := new(big.Int).SetString(n.Raw, 10); ok { // an integer beyond int64
+		return boundOfBig(b), nil
 	}
 	f := n.Float
 	if f != math.Trunc(f) {
 		return ibound{}, fmt.Errorf("tag %q: %s is not an integer (pydantic: '%s' must be coercible to an integer)", tag, n.Raw, tag)
 	}
-	if f <= -(1<<63) || f >= 1<<63 {
-		return ibound{}, fmt.Errorf("tag %q: %s is out of the range supported for an integer bound", tag, n.Raw)
-	}
-	return mkBound(int64(f)), nil
+	b, _ := new(big.Float).SetFloat64(f).Int(nil)
+	return boundOfBig(b), nil
 }
 
 func buildIntPlan(t *Type, p *constraintPlan, cs *reflectx.Constraints, fail func(string, ...any)) {
@@ -249,10 +247,10 @@ func buildIntPlan(t *Type, p *constraintPlan, cs *reflectx.Constraints, fail fun
 	}
 	if cs.MultipleOf != nil {
 		m := conv("multiple_of", cs.MultipleOf)
-		if m.set && (m.neg || m.mag == 0) {
+		if m.set && (m.neg || (m.big == nil && m.mag == 0)) {
 			fail("tag \"multiple_of\": %s must be greater than 0", cs.MultipleOf.Raw)
 		} else if m.set {
-			p.mult = m.mag
+			p.mult = m
 		}
 	}
 }
@@ -428,6 +426,15 @@ func pyIntOfLax(v laxInt, s string) pyInt {
 
 // cmp compares v with a bound (-1, 0 or 1 for v less than, equal to, greater than b).
 func (v pyInt) cmp(b ibound) int {
+	if b.big != nil {
+		if v.huge {
+			return v.bv.Cmp(b.big)
+		}
+		if b.neg {
+			return 1
+		}
+		return -1
+	}
 	if v.huge {
 		if v.neg {
 			return -1

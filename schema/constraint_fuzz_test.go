@@ -72,10 +72,27 @@ func FuzzConstraints(f *testing.F) {
 			}
 			return "", nil, reflect.Value{}
 		}
-		a, _, _ := run()
+		a, _, got := run()
 		b, _, _ := run()
 		if a != b {
 			t.Fatalf("not deterministic: %s vs %s", a, b)
+		}
+		if stringConvertible(typ) {
+			// a string parameter and the same text as a JSON string are one conversion
+			dst := reflect.New(typ.GoType).Elem()
+			errs := dec.Decode(dst, in, nil)
+			check("decode string", errs)
+			eb, _ := json.Marshal(errs)
+			if string(eb) != a && (a != "null" || len(errs) != 0) {
+				t.Fatalf("SetFromString(%q) gives %s, Decode of the JSON string gives %s", in, a, eb)
+			}
+			if errs == nil {
+				gb, _ := json.Marshal(encodeConstraintValue(got))
+				db, _ := json.Marshal(encodeConstraintValue(dst))
+				if string(gb) != string(db) {
+					t.Fatalf("SetFromString(%q) stores %s, Decode stores %s", in, gb, db)
+				}
+			}
 		}
 
 		v, err := jsonx.ParseOrdered([]byte(in))

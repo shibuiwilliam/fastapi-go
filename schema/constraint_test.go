@@ -3,6 +3,8 @@ package schema
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math/big"
 	"net/url"
 	"reflect"
 	"strings"
@@ -48,6 +50,9 @@ func TestConstraintMessagesAndCtx(t *testing.T) {
 		When  time.Time     `json:"when" gt:"1577836800"`
 		Span  time.Duration `json:"span" le:"90061"`
 		Name  string        `json:"name" min_length:"1" max_length:"3" pattern:"^[a-z]+$"`
+		Mult  float64       `json:"mult" multiple_of:"0.5"`
+		Le    float64       `json:"le" le:"2"`
+		Step  time.Duration `json:"step" multiple_of:"5"`
 	}
 	ta, err := NewTypeAdapter[M]()
 	if err != nil {
@@ -55,7 +60,7 @@ func TestConstraintMessagesAndCtx(t *testing.T) {
 	}
 	_, err = ta.Validate(map[string]any{
 		"port": int64(0), "big": "18446744073709551616", "ratio": 1.0,
-		"when": "2019-12-31T00:00:00Z", "span": "P2D", "name": "ABCD",
+		"when": "2019-12-31T00:00:00Z", "span": "P2D", "name": "ABCD", "mult": 2.75, "le": int64(3), "step": "PT4S",
 	})
 	got := errsOf(t, err)
 	want := []string{
@@ -65,6 +70,9 @@ func TestConstraintMessagesAndCtx(t *testing.T) {
 		`greater_than ["when"]: Input should be greater than 2020-01-01T00:00:00Z`,
 		`less_than_equal ["span"]: Input should be less than or equal to 1 day and 1 hour and 1 minute and 1 second`,
 		`string_too_long ["name"]: String should have at most 3 characters`,
+		`multiple_of ["mult"]: Input should be a multiple of 0.5`,
+		`less_than_equal ["le"]: Input should be less than or equal to 2`,
+		`multiple_of ["step"]: Input should be a multiple of 5 seconds`,
 	}
 	if !equalStrings(summary(got), want) {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(summary(got), "\n"), strings.Join(want, "\n"))
@@ -72,8 +80,14 @@ func TestConstraintMessagesAndCtx(t *testing.T) {
 	// the ctx values have the types pydantic gives them
 	ctxType := func(i int, key string) string { return reflect.TypeOf(got[i].Ctx[key]).String() }
 	if ctxType(0, "ge") != "int64" || ctxType(1, "le") != "uint64" || ctxType(2, "lt") != "float64" ||
-		ctxType(3, "gt") != "string" || ctxType(4, "le") != "string" || ctxType(5, "max_length") != "int" {
+		ctxType(3, "gt") != "string" || ctxType(4, "le") != "string" || ctxType(5, "max_length") != "int" ||
+		ctxType(6, "multiple_of") != "float64" || ctxType(7, "le") != "float64" || ctxType(8, "multiple_of") != "string" {
 		t.Errorf("ctx types: %+v", got)
+	}
+	// the input of a failing duration constraint is its seconds, as FastAPI's JSON of
+	// pydantic's timedelta is; the other inputs are what was given
+	if got[4].Input != 172800.0 || got[8].Input != 4.0 || got[0].Input != int64(0) || got[1].Input != "18446744073709551616" {
+		t.Errorf("inputs: %v %v %v %v", got[4].Input, got[8].Input, got[0].Input, got[1].Input)
 	}
 }
 
@@ -185,31 +199,119 @@ func TestConstraintDefinitionErrors(t *testing.T) {
 		{"behind a pointer", reflect.TypeFor[viaPtr](), "P: tag \"ge\": 2.5 is not an integer"},
 	}
 	for _, tt := range tests {
-		node, err := Compile(tt.typ)
-		if err != nil {
-			t.Errorf("%s: Compile: %v", tt.name, err)
-			continue
-		}
-		_, err = node.Decoder()
+		// the mistakes are found when the type is compiled, not when a decoder is built
+		_, err := Compile(tt.typ)
 		var ce *CompileError
 		if err == nil || !errors.As(err, &ce) || !strings.Contains(err.Error(), tt.want) {
-			t.Errorf("%s: Decoder() = %v, want a CompileError containing %q", tt.name, err, tt.want)
+			t.Errorf("%s: Compile() = %v, want a CompileError containing %q", tt.name, err, tt.want)
 		}
-		// a check on such a node never panics and skips the broken constraint
-		_ = node.Fields[0].Type.ValidateValue(reflect.Zero(node.Fields[0].Type.GoType), nil, nil)
 	}
-	// both mistakes of one struct are reported
-	node, _ := Compile(reflect.TypeFor[two]())
-	_, err := node.Decoder()
+	// every mistake of one struct is reported at once
+	_, err := Compile(reflect.TypeFor[two]())
 	if err == nil || !strings.Contains(err.Error(), "A: tag \"gt\"") || !strings.Contains(err.Error(), "B: tag \"lt\"") {
 		t.Errorf("want both mistakes, got %v", err)
 	}
-	// whole floats are fine for an integer
-	type whole struct {
-		N int `json:"n" ge:"1.0" multiple_of:"2.0"`
+	// a parameter field is compiled with CompileField, which reports it too
+	type params struct {
+		Limit int    `query:"limit" le:"100.5"`
+		Q     string `query:"q" pattern:"("`
 	}
-	if _, err := NewTypeAdapter[whole](); err != nil {
-		t.Errorf("whole float bounds: %v", err)
+	pt := reflect.TypeFor[params]()
+	for i := range pt.NumField() {
+		if _, err := CompileField(pt.Field(i)); err == nil {
+			t.Errorf("CompileField(%s): want an error", pt.Field(i).Name)
+		}
+	}
+	// whole floats are fine for an integer, and so are integers beyond int64
+	type fine struct {
+		N int    `json:"n" ge:"1.0" multiple_of:"2.0"`
+		U uint64 `json:"u" le:"18446744073709551615" ge:"9223372036854775808"`
+		H int64  `json:"h" le:"100000000000000000000000" ge:"-1e30"`
+	}
+	if _, err := NewTypeAdapter[fine](); err != nil {
+		t.Errorf("valid bounds: %v", err)
+	}
+}
+
+func TestConstraintBigBounds(t *testing.T) {
+	t.Parallel()
+	type M struct {
+		U  uint64 `json:"u" le:"18446744073709551615" ge:"9223372036854775808"`
+		H  int64  `json:"h" le:"100000000000000000000000" ge:"-100000000000000000000000"`
+		I8 int8   `json:"i8" le:"1000"`
+		G  int64  `json:"g" gt:"18446744073709551616" `
+		MM uint64 `json:"mm" multiple_of:"18446744073709551616"`
+	}
+	ta, err := NewTypeAdapter[M]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := map[string]any{"u": "9223372036854775808", "h": int64(5), "i8": int64(5), "g": int64(0), "mm": int64(0)}
+	_, err = ta.Validate(ok)
+	// g can never pass: gt is above every int64
+	got := summary(errsOf(t, err))
+	if !equalStrings(got, []string{`greater_than ["g"]: Input should be greater than 18446744073709551616`}) {
+		t.Fatalf("got %v", got)
+	}
+	_, err = ta.Validate(map[string]any{"u": "9223372036854775807", "h": new(big.Int).Lsh(big.NewInt(1), 90), "i8": int64(500), "g": int64(1), "mm": int64(3)})
+	got = summary(errsOf(t, err))
+	want := []string{
+		`greater_than_equal ["u"]: Input should be greater than or equal to 9223372036854775808`,
+		`less_than_equal ["h"]: Input should be less than or equal to 9223372036854775807`,
+		`less_than_equal ["i8"]: Input should be less than or equal to 127`,
+		`greater_than ["g"]: Input should be greater than 18446744073709551616`,
+		`multiple_of ["mm"]: Input should be a multiple of 18446744073709551616`,
+	}
+	if !equalStrings(got, want) {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if v := errsOf(t, err)[3].Ctx["gt"]; fmt.Sprintf("%T", v) != "*big.Int" {
+		t.Errorf("a bound beyond uint64 is a *big.Int in ctx, got %T", v)
+	}
+}
+
+func TestBigIntInputs(t *testing.T) {
+	t.Parallel()
+	// a *big.Int that fits is the int it holds, for every integer and float type, with or
+	// without constraints (it used to decode as 0 without an error)
+	type M struct {
+		A int8    `json:"a" ge:"1"`
+		B int8    `json:"b"`
+		C int64   `json:"c" ge:"1"`
+		D uint64  `json:"d"`
+		E uint64  `json:"e" gt:"1"`
+		F float64 `json:"f" ge:"1"`
+		G float64 `json:"g"`
+		H int     `json:"h"`
+	}
+	ta, err := NewTypeAdapter[M]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	five := func() *big.Int { return big.NewInt(5) }
+	m, err := ta.Validate(map[string]any{"a": five(), "b": five(), "c": five(), "d": five(), "e": five(), "f": five(), "g": five(), "h": five()})
+	if err != nil || m.A != 5 || m.B != 5 || m.C != 5 || m.D != 5 || m.E != 5 || m.F != 5 || m.G != 5 || m.H != 5 {
+		t.Fatalf("small big.Int: %+v %v", m, err)
+	}
+	huge := new(big.Int).Lsh(big.NewInt(1), 70)
+	_, err = ta.Validate(map[string]any{"a": huge, "b": huge, "c": huge, "d": huge, "e": huge, "f": huge, "g": huge, "h": huge})
+	got := summary(errsOf(t, err))
+	want := []string{
+		`less_than_equal ["a"]: Input should be less than or equal to 127`,
+		`less_than_equal ["b"]: Input should be less than or equal to 127`,
+		`less_than_equal ["c"]: Input should be less than or equal to 9223372036854775807`,
+		`less_than_equal ["d"]: Input should be less than or equal to 18446744073709551615`,
+		`less_than_equal ["e"]: Input should be less than or equal to 18446744073709551615`,
+		`less_than_equal ["h"]: Input should be less than or equal to 9223372036854775807`,
+	}
+	if !equalStrings(got, want) {
+		t.Fatalf("huge big.Int: got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// 2**63 fits a uint64 but not an int64
+	b63 := new(big.Int).Lsh(big.NewInt(1), 63)
+	m, err = ta.Validate(map[string]any{"a": five(), "b": five(), "c": five(), "d": b63, "e": b63, "f": five(), "g": five(), "h": five()})
+	if err != nil || m.D != 1<<63 || m.E != 1<<63 {
+		t.Fatalf("2**63: %+v %v", m, err)
 	}
 }
 
@@ -490,20 +592,22 @@ func TestURLLengthIsApproximatelyPydantics(t *testing.T) {
 	}
 }
 
-func TestConstraintPlanIsCached(t *testing.T) {
+func TestConstraintPlanIsBuiltWithTheNode(t *testing.T) {
 	t.Parallel()
 	type M struct {
 		N int `json:"n" ge:"1"`
+		P int `json:"p"`
 	}
 	node, _ := Compile(reflect.TypeFor[M]())
 	n := node.FieldByName("n").Type
-	p1, err := planOf(n)
-	p2, _ := planOf(n)
-	if err != nil || p1 == nil || p1 != p2 {
-		t.Fatalf("plans: %p %p %v", p1, p2, err)
+	if n.consPlan() == nil || n.consPlan() != n.cons {
+		t.Fatalf("a constrained node has its plan: %v", n.cons)
 	}
-	if p, err := planOf(node); p != nil || err != nil { // no constraints
-		t.Errorf("node without constraints: %v %v", p, err)
+	if node.consPlan() != nil || node.FieldByName("p").Type.consPlan() != nil {
+		t.Errorf("a node without constraints has no plan")
+	}
+	if n.Base == nil || n.Base.cons != nil {
+		t.Errorf("the shared canonical node must stay free of the field's plan")
 	}
 }
 
@@ -536,6 +640,113 @@ func TestConstraintChecksDoNotAllocateOnSuccess(t *testing.T) {
 		base := testing.AllocsPerRun(100, func() { _ = typ.SetFromStringUnchecked(dst, in) })
 		if got > base {
 			t.Errorf("%s: %v allocs with the checks, %v without", name, got, base)
+		}
+	}
+}
+
+// slugText is a string-kind text type; slugStruct a struct one with a value-receiver MarshalText.
+type slugText string
+
+func (s *slugText) UnmarshalText(b []byte) error { *s = slugText(b); return nil }
+
+type slugStruct struct{ a, b string }
+
+func (s *slugStruct) UnmarshalText(b []byte) error { s.a = string(b); return nil }
+func (s slugStruct) MarshalText() ([]byte, error)  { return []byte(s.a + s.b), nil }
+
+func TestValidateValueTextTypeWithoutInput(t *testing.T) {
+	t.Parallel()
+	type M struct {
+		A slugText   `json:"a" min_length:"3"`
+		B slugStruct `json:"b" min_length:"3"`
+	}
+	node, err := Compile(reflect.TypeFor[M]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// reflect.ValueOf of a plain value is not addressable, and there is no input
+	for _, tt := range []struct {
+		field string
+		v     any
+	}{{"a", slugText("ab")}, {"b", slugStruct{a: "a", b: "b"}}} {
+		es := node.FieldByName(tt.field).Type.ValidateValue(reflect.ValueOf(tt.v), nil, nil)
+		if len(es) != 1 || es[0].Type != "string_too_short" {
+			t.Errorf("%s: %+v", tt.field, es)
+		}
+	}
+	if es := node.FieldByName("a").Type.ValidateValue(reflect.ValueOf(slugText("abc")), nil, nil); es != nil {
+		t.Errorf("long enough: %+v", es)
+	}
+}
+
+func TestValidateHookDescendsIntoElements(t *testing.T) {
+	t.Parallel()
+	type M struct {
+		Evens []hkEven  `query:"evens" min_length:"1"`
+		Arr   [2]hkEven `query:"arr"`
+		Ptrs  []*hkEven `query:"ptrs"`
+	}
+	field := func(name string) *Type {
+		sf, _ := reflect.TypeFor[M]().FieldByName(name)
+		f, err := CompileField(sf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Type
+	}
+	ev := field("Evens")
+	loc := Loc{"query", "evens"}
+	// SetFromStrings checks the constraints of the list (and of the elements) ...
+	dst := reflect.New(ev.GoType).Elem()
+	if errs := ev.SetFromStrings(dst, []string{"2", "3", "5"}); errs != nil {
+		t.Fatalf("SetFromStrings: %+v", errs)
+	}
+	// ... and ValidateHook then calls Validate of each element, located at its index
+	got := summary(ev.ValidateHook(dst, []string{"2", "3", "5"}, loc))
+	want := []string{
+		`value_error ["query","evens",1]: Value error, not even`,
+		`value_error ["query","evens",2]: Value error, not even`,
+	}
+	if !equalStrings(got, want) {
+		t.Errorf("got %v want %v", got, want)
+	}
+	es := ev.ValidateHook(dst, []string{"2", "3", "5"}, loc)
+	if es[0].Input != "3" || es[1].Input != "5" {
+		t.Errorf("element inputs: %+v", es)
+	}
+	// ValidateValue does the same after the constraints of the slice, once each
+	if got := summary(ev.ValidateValue(dst, nil, loc)); !equalStrings(got, want) {
+		t.Errorf("ValidateValue: %v", got)
+	}
+	if es := ev.ValidateValue(reflect.ValueOf([]hkEven{}), nil, loc); len(es) != 1 || es[0].Type != "too_short" {
+		t.Errorf("ValidateValue empty: %+v", es)
+	}
+	// arrays and pointer elements
+	arr := field("Arr")
+	if got := summary(arr.ValidateHook(reflect.ValueOf([2]hkEven{2, 3}), nil, Loc{"q"})); !equalStrings(got, []string{`value_error ["q",1]: Value error, not even`}) {
+		t.Errorf("array: %v", got)
+	}
+	one, two := hkEven(1), hkEven(2)
+	pt := field("Ptrs")
+	if got := summary(pt.ValidateHook(reflect.ValueOf([]*hkEven{&two, nil, &one}), nil, nil)); !equalStrings(got, []string{`value_error [2]: Value error, not even`}) {
+		t.Errorf("pointers: %v", got)
+	}
+}
+
+func TestValidateValueSuccessDoesNotAllocate(t *testing.T) {
+	type M struct {
+		N int32  `json:"n" ge:"1"`
+		S string `json:"s" min_length:"1"`
+		E hkEven `json:"e"`
+	}
+	node, _ := Compile(reflect.TypeFor[M]())
+	m := M{N: 300, S: "x", E: 4}
+	rv := reflect.ValueOf(&m).Elem()
+	for _, name := range []string{"n", "s", "e"} {
+		f := node.FieldByName(name)
+		v, _ := f.Value(rv, false)
+		if a := testing.AllocsPerRun(100, func() { _ = f.Type.ValidateValue(v, nil, nil) }); a != 0 {
+			t.Errorf("%s: %v allocs", name, a)
 		}
 	}
 }

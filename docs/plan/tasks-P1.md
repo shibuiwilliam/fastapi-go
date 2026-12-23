@@ -34,7 +34,7 @@
     - エラー型: `missing`、`extra_forbidden`、型エラー各種、`json_invalid`（`ctx.error` を含む）、`model_attributes_type`。
     - 最初は 2 パス方式（トークナイズしてから代入）で実装し、最適化は P13-02 で行う。
   - DoD: エラーの loc / type / msg / input が Pydantic と一致する。
-- [x] **P1-05** `schema`: 制約の検証と Pydantic 互換のエラー文言 — deps: P1-04, P0-08 — agent: `impl`（2026-12-23 完了。約 6960 件の golden と一致。レビュー待ち。定義エラーは Decoder() で出る）
+- [x] **P1-05** `schema`: 制約の検証と Pydantic 互換のエラー文言 — deps: P1-04, P0-08 — agent: `impl`（2026-12-23 完了。約 6960 件の golden と一致。レビュー待ち。定義エラーは Decoder() で出る。レビュー指摘 11 件を修正済み。golden 7556 件、変異テスト 12 件すべて検出）
   - 内容:
     - 制約: gt、ge、lt、le、multiple_of、min_length / max_length（文字列とシーケンス）、pattern、enum。
     - エラーの `ctx` を付ける。

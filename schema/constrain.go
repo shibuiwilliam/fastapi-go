@@ -43,6 +43,15 @@ func (c *compiler) constrain(s site, t *Type, cs *reflectx.Constraints, depth in
 	}
 	d := t.derive()
 	d.Constraints = cs
+	// Compile the checks now: a bound that does not suit the type (a fraction on an
+	// integer, a pattern that does not compile) is a definition error, found with the
+	// rest of them when the type is compiled, not on the first request.
+	plan, err := buildPlan(d)
+	if err != nil {
+		c.errorf(s, "%v", err)
+		return nil
+	}
+	d.cons = plan
 	if cs.Enum != nil {
 		lit, err := parseLiteral(t, cs.Enum)
 		if err != nil {
@@ -61,7 +70,7 @@ func (c *compiler) constrain(s site, t *Type, cs *reflectx.Constraints, depth in
 // strings take length and pattern; bytes, lists and dicts take length; URLs take
 // max_length. pydantic raises the same mistake as "Unable to apply constraint
 // ... to schema of type ..." when the TypeAdapter is built. Here the constraint
-// is only held on the node (P1-05 checks values).
+// is held on the node together with its compiled check (constraint.go).
 //
 // Numeric constraints on a slice or map are an error at compile time; pydantic
 // accepts them when building and fails with a TypeError on each request.
