@@ -80,3 +80,19 @@ func BenchmarkBindBaseline(b *testing.B) {
 		_ = mk()
 	}
 }
+
+type benchBase struct {
+	Limit int `query:"limit" default:"10"`
+}
+
+type benchEmbedded struct {
+	benchBase
+	Q  *string `query:"q"`
+	ID int     `path:"item_id"`
+}
+
+// BenchmarkBindEmbeddedFields: fields reached through an embedded struct (the slot
+// walks the index path without allocating).
+func BenchmarkBindEmbeddedFields(b *testing.B) {
+	benchBind[benchEmbedded](b, benchRequest("GET", "/items/7?q=hello&limit=20", ""))
+}

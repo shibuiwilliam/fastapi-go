@@ -84,8 +84,8 @@ UNSET = object()
 
 
 def req(name, *, path=None, query="", headers=None, cookie=None, json_body=UNSET, text=None, raw=None,
-        content_type=None, form=None, path_params=None):
-    return {"name": name, "path": path, "query": query, "headers": headers or [], "cookie": cookie,
+        content_type=None, form=None, path_params=None, multipart=None):
+    return {"multipart": multipart, "name": name, "path": path, "query": query, "headers": headers or [], "cookie": cookie,
             "json": None if json_body is UNSET else json_body, "has_json": json_body is not UNSET, "text": text, "raw": raw,
             "content_type": content_type, "form": form, "path_params": path_params}
 
@@ -157,6 +157,12 @@ def build_endpoint(app, ep, ns):
             default = " = None"
         parts.append(f"{f['name']}: Annotated[{py_ann(f)}, {param}]{default}")
     def value_expr(f):
+        n = f["name"]
+        one = lambda v: f"{{'filename': {v}.filename, 'size': {v}.size, 'content_type': {v}.content_type}}"  # noqa: E731
+        if f.get("source") == "file" and f.get("type") == "upload":
+            return f"(None if {n} is None else {one(n)})"
+        if f.get("source") == "file" and f.get("type") == "uploads":
+            return f"(None if {n} is None else [{one('x')} for x in {n}])"
         if "model" not in f:
             return f["name"]
         members = ", ".join(f"{m['name']!r}: {f['name']}.{m['name']}" for m in f["model"]["members"])
@@ -176,10 +182,21 @@ class Capture:
     def __init__(self, app):
         self.app = app
         self.last = None
+        self.body = b""
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
             self.last = scope
+            self.body = b""
+
+            async def tee():
+                msg = await receive()
+                if msg["type"] == "http.request":
+                    self.body += msg.get("body", b"")
+                return msg
+
+            await self.app(scope, tee, send)
+            return
         await self.app(scope, receive, send)
 
 
@@ -211,7 +228,20 @@ def run_request(client, cap, ep, r):
         content = r["form"].encode()
         headers.append(["content-type", r["content_type"] or "application/x-www-form-urlencoded"])
     cap.last = None
-    resp = client.request(ep["method"], url, headers=[(k, v) for k, v in headers], content=content)
+    files = None
+    if r["multipart"] is not None:
+        files = []
+        for item in r["multipart"]:
+            if item[1] == "text":
+                files.append((item[0], (None, item[2])))
+            else:  # ["name", "file", filename, content, content_type]
+                files.append((item[0], (item[2], item[3].encode("latin-1"), item[4])))
+    cap.body = b""
+    if files is not None:
+        resp = client.request(ep["method"], url, headers=[(k, v) for k, v in headers], files=files)
+        content = cap.body
+    else:
+        resp = client.request(ep["method"], url, headers=[(k, v) for k, v in headers], content=content)
     scope = cap.last
     sent = {
         "method": scope["method"],
@@ -411,6 +441,7 @@ def model_endpoints():
             ("empty-name", "name="),
             ("extra", "name=a&other=1&other=2&z=9"),
             ("extra-only", "other=1"),
+            ("extra-order", "name=a&z=1&a=2&z=3&b=4"),
             ("alias", "name=a&aliasName=z"),
             ("two-limit", "name=a&limit=3&limit=4"),
         ],
@@ -625,6 +656,97 @@ def form_endpoints():
         req("short", form="file=a&note=x"), req("ok", form="file=ab"), req("missing", form="note=x")])
 
 
+def T(name, value):
+    return [name, "text", value]
+
+
+def Fl(name, filename, content, ctype="text/plain"):
+    return [name, "file", filename, content, ctype]
+
+
+def multipart_endpoints():
+    """multipart/form-data bodies. The Go side cannot parse them through Request.FormData
+    until P5-01, so the test replays the recorded body through internal/multipart and hands the
+    resulting form to the binder."""
+    up = field("f", "file", "upload")
+    endpoint("p001", "POST", "/p001", [up], [
+        req("ok", multipart=[Fl("f", "a.txt", "hello")]),
+        req("two-files-last-wins", multipart=[Fl("f", "a.txt", "one"), Fl("f", "b.txt", "three")]),
+        req("missing", multipart=[T("other", "x")]),
+        req("empty-input", multipart=[Fl("f", "", "")]),
+        req("empty-content-with-name", multipart=[Fl("f", "e.txt", "")]),
+        req("text-in-file-position", multipart=[T("f", "abc")]),
+        req("empty-text", multipart=[T("f", "")]),
+        req("file-then-text", multipart=[Fl("f", "a.txt", "hello"), T("f", "abc")]),
+    ])
+    endpoint("p002", "POST", "/p002", [field("f", "file", "upload", nullable=True)], [
+        req("ok", multipart=[Fl("f", "a.txt", "hello")]),
+        req("absent", multipart=[T("x", "1")]),
+        req("empty-input", multipart=[Fl("f", "", "")]),
+        req("text", multipart=[T("f", "abc")]),
+    ])
+    endpoint("p003", "POST", "/p003", [field("fs", "file", "uploads")], [
+        req("two", multipart=[Fl("fs", "a.txt", "1"), Fl("fs", "b.txt", "22")]),
+        req("one", multipart=[Fl("fs", "a.txt", "1")]),
+        req("none", multipart=[T("x", "1")]),
+        req("only-empty-input", multipart=[Fl("fs", "", "")]),
+        req("empty-input-mixed", multipart=[Fl("fs", "", ""), Fl("fs", "a.txt", "1")]),
+        req("text-mixed", multipart=[Fl("fs", "a.txt", "1"), T("fs", "abc")]),
+        req("texts", multipart=[T("fs", "a"), T("fs", "b")]),
+    ])
+    endpoint("p004", "POST", "/p004", [field("fs", "file", "uploads", nullable=True)], [
+        req("two", multipart=[Fl("fs", "a.txt", "1"), Fl("fs", "b.txt", "22")]),
+        req("none", multipart=[T("x", "1")]),
+    ])
+    endpoint("p005", "POST", "/p005", [field("b", "file", "bytes")], [
+        req("ok", multipart=[Fl("b", "a.txt", "hello")]),
+        req("text", multipart=[T("b", "plain")]),
+        req("empty-input", multipart=[Fl("b", "", "")]),
+        req("empty-text", multipart=[T("b", "")]),
+        req("missing", multipart=[]),
+        req("two", multipart=[Fl("b", "a.txt", "one"), Fl("b", "b.txt", "two")]),
+    ])
+    endpoint("p006", "POST", "/p006", [field("b", "file", "bytes", cons={"min_length": 3})], [
+        req("short", multipart=[Fl("b", "a.txt", "ab")]), req("ok", multipart=[Fl("b", "a.txt", "abc")])])
+    endpoint("p007", "POST", "/p007", [field("bs", "file", "bytes_list")], [
+        req("two", multipart=[Fl("bs", "a.txt", "1"), Fl("bs", "b.txt", "2")]),
+        req("mixed-text", multipart=[Fl("bs", "a.txt", "1"), T("bs", "t")]),
+        req("empty-input-mixed", multipart=[Fl("bs", "", ""), Fl("bs", "b.txt", "2")]),
+        req("none", multipart=[T("x", "1")]),
+    ])
+    # form fields and a file in one request
+    endpoint("p010", "POST", "/p010", [field("n", "form", "int"), field("f", "file", "upload"), field("note", "form", "str", nullable=True)], [
+        req("ok", multipart=[T("n", "5"), Fl("f", "a.txt", "hello"), T("note", "hi")]),
+        req("bad-n", multipart=[T("n", "x"), Fl("f", "a.txt", "hello")]),
+        req("all-missing", multipart=[T("other", "1")]),
+        req("file-in-text-position", multipart=[Fl("n", "n.txt", "5"), Fl("f", "a.txt", "hello")]),
+        req("file-in-str-position", multipart=[T("n", "5"), Fl("f", "a.txt", "hello"), Fl("note", "n.txt", "x")]),
+        req("order", multipart=[Fl("f", "a.txt", "hello"), T("note", "z"), T("n", "7")]),
+        req("empty-n", multipart=[T("n", ""), Fl("f", "a.txt", "hello")]),
+    ])
+    # text fields of every type, and list fields, sent as multipart
+    endpoint("p011", "POST", "/p011", [field("a", "form", "int"), field("ls", "form", "list[str]"), field("ns", "form", "list[int]", nullable=True), field("fl", "form", "float", has_default=True, default=1.5)], [
+        req("ok", multipart=[T("a", "1"), T("ls", "x"), T("ls", "y"), T("ns", "3"), T("fl", "2.5")]),
+        req("file-in-int", multipart=[Fl("a", "a.txt", "1"), T("ls", "x")]),
+        req("file-in-list-str", multipart=[T("a", "1"), T("ls", "x"), Fl("ls", "b.txt", "y"), T("ls", "z")]),
+        req("file-in-list-int", multipart=[T("a", "1"), T("ls", "x"), T("ns", "1"), Fl("ns", "n.txt", "2"), T("ns", "q")]),
+        req("file-in-float", multipart=[T("a", "1"), T("ls", "x"), Fl("fl", "f.txt", "2")]),
+        req("empty-input-in-list", multipart=[T("a", "1"), T("ls", "x"), Fl("ls", "", "")]),
+        req("empty-input-in-int", multipart=[Fl("a", "", ""), T("ls", "x")]),
+    ])
+    # a bool form field and a form model next to files
+    endpoint("p012", "POST", "/p012", [field("flag", "form", "bool", has_default=True, default=False), field("f", "file", "upload", nullable=True)], [
+        req("file-in-bool", multipart=[Fl("flag", "f.txt", "true")]),
+        req("ok", multipart=[T("flag", "true")]),
+    ])
+    model = model_field("m", "form", [member("name", "str", source="form"), member("ids", "list[int]", has_default=True, default=[], source="form")], extra="ignore")
+    endpoint("p013", "POST", "/p013", [model, field("f", "file", "upload", nullable=True)], [
+        req("ok", multipart=[T("name", "n"), T("ids", "1"), T("ids", "2"), Fl("f", "a.txt", "x")]),
+        req("missing", multipart=[Fl("f", "a.txt", "x")]),
+        req("bad", multipart=[T("name", "n"), T("ids", "x")]),
+    ])
+
+
 # ---------------------------------------------------------------------------
 
 
@@ -634,6 +756,7 @@ def main(out_path):
     model_endpoints()
     body_endpoints()
     form_endpoints()
+    multipart_endpoints()
 
     ids = [e["id"] for e in endpoints]
     assert len(set(ids)) == len(ids), "duplicate endpoint ids"

@@ -77,12 +77,20 @@ func (md *multiDict) path(name string) (string, bool) {
 // content when no file was selected.
 func isEmptyFile(f *UploadFile) bool { return f != nil && f.Filename == "" && f.Size == 0 }
 
+// fileAt is an uploaded file found among the values of a list parameter, at its
+// position in the combined sequence of values.
+type fileAt struct {
+	idx  int
+	file *UploadFile
+}
+
 // lookup is _get_multidict_value for a text parameter: the value of p, or
 // present=false for Undefined (not in the request, or, for a form, an empty string
 // or no values). A list parameter gets every value, a scalar one (the last, or the
 // first for a header). A file where a text value was expected is returned as
-// file; the caller reports it.
-func (md *multiDict) lookup(p *param) (one string, many []string, file *UploadFile, present bool) {
+// file (scalar) or files (list, with the positions it had among the values; many
+// holds the text values only); the caller reports it.
+func (md *multiDict) lookup(p *param) (one string, many []string, file *UploadFile, files []fileAt, present bool) {
 	name := p.alias
 	if p.multi {
 		switch md.kind {
@@ -91,9 +99,16 @@ func (md *multiDict) lookup(p *param) (one string, many []string, file *UploadFi
 		case mdHeader:
 			many = md.h.GetList(name)
 		case mdForm:
+			n := 0
 			for _, it := range md.f.GetList(name) {
-				if it.File == nil {
+				switch {
+				case it.File == nil:
 					many = append(many, it.Value)
+					n++
+				case isEmptyFile(it.File): // filtered out, as FastAPI does
+				default:
+					files = append(files, fileAt{idx: n, file: it.File})
+					n++
 				}
 			}
 		default:
@@ -101,7 +116,7 @@ func (md *multiDict) lookup(p *param) (one string, many []string, file *UploadFi
 				many = []string{v}
 			}
 		}
-		return "", many, nil, len(many) > 0
+		return "", many, nil, files, len(many)+len(files) > 0
 	}
 	switch md.kind {
 	case mdQuery:
@@ -111,19 +126,19 @@ func (md *multiDict) lookup(p *param) (one string, many []string, file *UploadFi
 	case mdForm:
 		it, ok := md.f.Get(name)
 		if !ok {
-			return "", nil, nil, false
+			return "", nil, nil, nil, false
 		}
 		if it.File != nil {
 			if isEmptyFile(it.File) {
-				return "", nil, nil, false
+				return "", nil, nil, nil, false
 			}
-			return "", nil, it.File, true
+			return "", nil, it.File, nil, true
 		}
-		return it.Value, nil, nil, it.Value != ""
+		return it.Value, nil, nil, nil, it.Value != ""
 	default:
 		one, present = md.single(name)
 	}
-	return one, nil, nil, present
+	return one, nil, nil, nil, present
 }
 
 // single is the lookup of a collection that has one value per key.
@@ -162,12 +177,14 @@ func (b *binder) bindFrom(ps []*param, md *multiDict) {
 			continue
 		}
 		dst := p.of(b.root)
-		one, many, file, ok := md.lookup(p)
+		one, many, file, files, ok := md.lookup(p)
 		switch {
 		case !ok:
 			b.absent(p, dst, p.bind.loc)
 		case file != nil:
-			b.errs = append(b.errs, fileForTextError(p, file))
+			b.errs = append(b.errs, fileForTextError(p, file, p.typ, nil))
+		case len(files) > 0:
+			b.setManyWithFiles(p, many, files)
 		case p.multi:
 			b.setMany(p, dst, many)
 		default:
@@ -177,11 +194,91 @@ func (b *binder) bindFrom(ps []*param, md *multiDict) {
 }
 
 // fileForTextError is the error of an uploaded file sent for a field that takes
-// text (pydantic: the UploadFile object is not a str).
-func fileForTextError(p *param, f *UploadFile) schema.ErrorDetail {
-	e := schema.NewErrorDetail("string_type", f, nil)
+// text: the file is not a str, int, float or bool for pydantic, and the error type
+// is the one of the field's type (idx is the position in a list, nil for a scalar).
+func fileForTextError(p *param, f *UploadFile, t *schema.Type, idx *int) schema.ErrorDetail {
+	typ := "string_type"
+	if t != nil {
+		n := stripNullable(t)
+		if n.Kind == schema.KindSlice || n.Kind == schema.KindArray {
+			n = stripNullable(n.Elem)
+		}
+		switch n.Kind {
+		case schema.KindInt, schema.KindUint:
+			typ = "int_type"
+		case schema.KindFloat:
+			typ = "float_type"
+		case schema.KindBool:
+			typ = "bool_type"
+		case schema.KindBytes:
+			typ = "bytes_type"
+		case schema.KindUUID:
+			typ = "uuid_type"
+		case schema.KindDuration:
+			typ = "time_delta_type"
+		case schema.KindTime:
+			typ = "datetime_type"
+		}
+	}
+	e := schema.NewErrorDetail(typ, f, nil)
 	e.Loc = append(schema.Loc(nil), p.bind.loc...)
+	if idx != nil {
+		e.Loc = append(e.Loc, *idx)
+	}
 	return e
+}
+
+// setManyWithFiles validates a list parameter of a form that has uploaded files
+// among its values: each file is a type error at its position, and the text
+// values are converted as usual, their errors reported at their own positions
+// (pydantic validates every element independently).
+func (b *binder) setManyWithFiles(p *param, many []string, files []fileAt) {
+	tmp := reflect.New(p.goType).Elem()
+	errs := p.typ.SetFromStrings(tmp, many)
+	total := len(many) + len(files)
+	// Map the position of a text value in many to its position among all values.
+	pos := make([]int, 0, len(many))
+	fi := 0
+	for i := 0; i < total; i++ {
+		if fi < len(files) && files[fi].idx == i {
+			fi++
+			continue
+		}
+		pos = append(pos, i)
+	}
+	out := make([]schema.ErrorDetail, 0, len(errs)+len(files))
+	ei := 0
+	for i := 0; i < total; i++ {
+		if fi := slicesIndexFile(files, i); fi >= 0 {
+			idx := i
+			out = append(out, fileForTextError(p, files[fi].file, p.typ, &idx))
+			continue
+		}
+		for ei < len(errs) && len(errs[ei].Loc) > 0 {
+			ti, ok := errs[ei].Loc[0].(int)
+			if !ok || ti >= len(pos) || pos[ti] != i {
+				break
+			}
+			e := errs[ei]
+			e.Loc = append(append(schema.Loc(nil), p.bind.loc...), append(schema.Loc{i}, e.Loc[1:]...)...)
+			out = append(out, e)
+			ei++
+		}
+	}
+	// What is left (an error of the list itself) goes last.
+	for ; ei < len(errs); ei++ {
+		out = append(out, withLoc(p.bind.loc, errs[ei:ei+1])...)
+	}
+	b.errs = append(b.errs, out...)
+}
+
+func slicesIndexFile(files []fileAt, idx int) int {
+	for i, f := range files {
+		if f.idx == idx {
+			return i
+		}
+	}
+	return -1
 }
 
 // bindModel binds a param model (FastAPI: _request_param_model_to_args). The
@@ -199,7 +296,7 @@ func (b *binder) bindModel(p *param, md *multiDict) {
 		if md.has(mp.alias) {
 			own = true
 		}
-		one, many, _, ok := md.lookup(mp)
+		one, many, _, _, ok := md.lookup(mp)
 		if !ok {
 			continue
 		}

@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/shibuiwilliam/fastapi-go/schema"
@@ -537,7 +538,7 @@ func TestBindFileWhereTextIsExpected(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: NewFormData(FormItem{Key: "n", File: upload("a", "1")})}, bindOptions{})
-	if got, want := btLocs(res.Errs), []string{"string_type [body n]"}; !slices.Equal(got, want) {
+	if got, want := btLocs(res.Errs), []string{"int_type [body n]"}; !slices.Equal(got, want) {
 		t.Errorf("errors = %q, want %q", got, want)
 	}
 }
@@ -724,4 +725,131 @@ func TestBindErrorOrderIsPathQueryHeaderCookieBody(t *testing.T) {
 	if got := btLocs(errs); !slices.Equal(got, want) {
 		t.Errorf("errors = %q, want %q", got, want)
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Element hooks of lists.
+
+type btOptHookIn struct {
+	Ns schema.Opt[[]btEven] `query:"ns"`
+}
+
+type btHookArrayIn struct {
+	A [2]btEven `query:"a"`
+}
+
+// Every element is validated on its own: a conversion error of one element does
+// not hide the Validate failure of another.
+func TestBindListElementHooksAreIndependent(t *testing.T) {
+	t.Parallel()
+	_, errs, _ := btBind[btHookIn](t, btReq("GET", "/?n=2&ns=3&ns=x&ns=4&ns=5", ""))
+	want := []string{"value_error [query ns 0]", "int_parsing [query ns 1]", "value_error [query ns 3]"}
+	if got := btLocs(errs); !slices.Equal(got, want) {
+		t.Fatalf("errors = %q, want %q", got, want)
+	}
+	// An Opt list reaches its elements too.
+	_, errs, _ = btBind[btOptHookIn](t, btReq("GET", "/?ns=2&ns=3", ""))
+	if got, want := btLocs(errs), []string{"value_error [query ns 1]"}; !slices.Equal(got, want) {
+		t.Fatalf("Opt errors = %q, want %q", got, want)
+	}
+	in := btMust[btOptHookIn](t, btReq("GET", "/?ns=2&ns=4", ""))
+	if v, ok := in.Ns.Get(); !ok || len(v) != 2 {
+		t.Errorf("Ns = %+v", in.Ns)
+	}
+	// A fixed-size array.
+	_, errs, _ = btBind[btHookArrayIn](t, btReq("GET", "/?a=1&a=2", ""))
+	if got, want := btLocs(errs), []string{"value_error [query a 0]"}; !slices.Equal(got, want) {
+		t.Fatalf("array errors = %q, want %q", got, want)
+	}
+	// A list that fails as a whole reports no element.
+	_, errs, _ = btBind[btHookArrayIn](t, btReq("GET", "/?a=1&a=2&a=3", ""))
+	if len(errs) != 1 || errs[0].Type != "too_long" {
+		t.Errorf("array too long: %q", btLocs(errs))
+	}
+}
+
+// Files among the values of a list field are type errors at their positions,
+// next to the errors of the text values around them.
+type btFormList struct {
+	Ls []string `form:"ls"`
+	Ns []int    `form:"ns"`
+}
+
+func TestBindFilesInFormLists(t *testing.T) {
+	t.Parallel()
+	dep := dependantOfT[btFormList](t)
+	if err := dep.prepare(); err != nil {
+		t.Fatal(err)
+	}
+	f := upload("a.txt", "x")
+	res := bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: NewFormData(
+		FormItem{Key: "ls", Value: "a"}, FormItem{Key: "ls", File: f}, FormItem{Key: "ls", Value: "b"},
+		FormItem{Key: "ns", Value: "1"}, FormItem{Key: "ns", File: f}, FormItem{Key: "ns", Value: "q"},
+	)}, bindOptions{})
+	want := []string{"string_type [body ls 1]", "int_type [body ns 1]", "int_parsing [body ns 2]"}
+	if got := btLocs(res.Errs); !slices.Equal(got, want) {
+		t.Fatalf("errors = %q, want %q", got, want)
+	}
+	if res.Errs[0].Input != f {
+		t.Errorf("input = %v, want the file", res.Errs[0].Input)
+	}
+	// An empty file input in a list is dropped, as FastAPI does.
+	res = bindInputWith(btReq("POST", "/", ""), dep, &requestBody{kind: bodyFormData, form: NewFormData(
+		FormItem{Key: "ls", Value: "a"}, FormItem{Key: "ls", File: upload("", "")},
+		FormItem{Key: "ns", Value: "1"},
+	)}, bindOptions{})
+	if len(res.Errs) != 0 || !slices.Equal(res.In.Interface().(btFormList).Ls, []string{"a"}) {
+		t.Errorf("res = %+v", res)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Concurrency: one dependant, many requests.
+
+type btConcIn struct {
+	ID   int             `path:"id" ge:"1"`
+	Q    []int           `query:"q"`
+	H    string          `header:"x-h" default:"d"`
+	C    *string         `cookie:"c"`
+	M    btPtrIgnore     `query:""`
+	Item btDefItem       `body:"item,embed"`
+	Even []btEven        `query:"even"`
+	Opt  schema.Opt[int] `query:"opt"`
+}
+
+func TestBindConcurrentUse(t *testing.T) {
+	t.Parallel()
+	dep := dependantOfT[btConcIn](t) // a fresh dependant: prepare runs under contention
+	var wg sync.WaitGroup
+	for g := range 32 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 200 {
+				n := g*1000 + i
+				target := fmt.Sprintf("/?q=%d&q=%d&a=%d&even=2&even=4&opt=%d", n, n+1, n, n)
+				r := httptest.NewRequest("POST", target, strings.NewReader(fmt.Sprintf(`{"item":{"n":%d}}`, n)))
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("X-H", fmt.Sprint(n))
+				r.Header.Set("Cookie", "c=k")
+				req := NewRequest(r).withConn(&connInfo{pathParams: map[string]string{"id": fmt.Sprint(n + 1)}})
+				res, err := bindInput(req, dep, bindOptions{})
+				if err != nil || len(res.Errs) > 0 {
+					t.Errorf("n=%d: err=%v errs=%v", n, err, res.Errs)
+					return
+				}
+				in := res.In.Interface().(btConcIn)
+				if in.ID != n+1 || !slices.Equal(in.Q, []int{n, n + 1}) || in.H != fmt.Sprint(n) || *in.C != "k" ||
+					in.M.A != n || in.Item.N != n || len(in.Even) != 2 {
+					t.Errorf("n=%d: in = %+v", n, in)
+					return
+				}
+				if v, ok := in.Opt.Get(); !ok || v != n {
+					t.Errorf("n=%d: Opt = %+v", n, in.Opt)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }

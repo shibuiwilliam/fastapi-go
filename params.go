@@ -95,7 +95,17 @@ func (s slot) of(root reflect.Value) reflect.Value {
 	if len(s.index) == 1 {
 		return root.Field(s.index[0])
 	}
-	v, _ := (&reflectx.Field{Index: s.index}).Value(root, true)
+	// The same walk as reflectx.Field.Value(root, true), without allocating a Field.
+	v := root
+	for _, i := range s.index {
+		if v.Kind() == reflect.Pointer {
+			if v.IsNil() {
+				v.Set(reflect.New(v.Type().Elem()))
+			}
+			v = v.Elem()
+		}
+		v = v.Field(i)
+	}
 	return v
 }
 

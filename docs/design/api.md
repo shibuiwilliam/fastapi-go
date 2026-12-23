@@ -363,7 +363,10 @@ JSON Schema をカスタマイズするフック（`schema.JSONSchemaer` / `sche
 - **body**: 空の body は「未定義」。`application/json` と `application/*+json`（`email.message` と同じ型の読み方）は JSON として解析し、それ以外は生のバイト列（`[]byte` / `string` の body パラメータはそれを受ける）。Content-Type が無い（または空）ときは `strict_content_type`（既定 true）なら解析せず、false なら JSON として解析する。JSON の構文エラーは 422 の `json_invalid`（`loc: ["body", 文字位置]`）を**他の検証より前に 1 件だけ**返し、UTF-8 でない・深すぎる・巨大整数は 400 `There was an error parsing the body`。
 - **埋め込み**: body パラメータが 1 つで埋め込みでなければ body 全体が値。複数、`embed`、またはルートが埋め込む（`embedBody`）なら body は object で、各パラメータは自分の名前のメンバーを取る。object でない body（null、配列、文字列、数値）はすべてのパラメータが `missing`。
 - **失敗の分類**（`bindInput` の戻り値）: `*bodyJSONError`（422、1 件）、`*HTTPException` 400（解析できない body、form の上限超過は Starlette の文言）、`*http.MaxBytesError`（413 は P5-02）、`ErrClientDisconnect` を包んだエラー（リクエストを中止）。multipart/form-data は P5-01 まで「解析できない body」の 400 として扱う。
-- **検証エラー数の上限は設けない**（FastAPI と同じ）。巨大な配列の全要素が不正なときのメモリは body の上限（P5-02）とデコーダ側の対策に委ねる（followup）。
+- **契約（P2-08 / P3）**: `bindInput` は 1 つの dependant の media・埋め込みで動く。依存ツリー全体の body パラメータから `media` と `shouldEmbedBody` を計算するのは P3 で、**本文はルートで 1 回だけ `readBody` し、依存ごとに `bindInputWith` を呼ぶ**。FastAPI は本文を依存の解決より前に読むので、body の 400 / `json_invalid` が依存のエラー（401 など）より先に出る順序を P2-08 / P3-03 が守る。
+- **本文は上限なしで全読みする**（`BodyBytes`）。呼び出し側が先に `http.MaxBytesReader`（P5-02 の `max_body_size`）を掛けること。既定で無制限のままではサーバ側（uvicorn の設定）で守る必要がある。
+- **検証エラー数の上限は設けない**（FastAPI と同じ）。巨大な配列の全要素が不正なときのメモリは body の上限（P5-02）とデコーダ側の対策（P5-02 / P13 で決める）に委ねる。
+- **リスト要素**: `Validate()` フックは要素ごとに独立に実行する（`?ns=3&ns=x` は要素 0 のフック失敗と要素 1 の `int_parsing` の両方を報告。`Opt[[]T]` と固定長配列も同じ）。form のリスト値にファイルが混ざると、そのファイルは位置（`["body", name, idx]`）に型エラー（`int_type` / `string_type` など、フィールド型に応じた pydantic の `*_type`）になり、周りのテキスト値の変換エラーも同じ位置で報告する。ファイル名が空でサイズ 0 の入力は「無い」扱い（実際の multipart パーサは空のファイル名を空のテキスト値にする）。
 
 ---
 
@@ -412,11 +415,25 @@ func (a *App) ClearOverrides()
 - **実行順**: フィールドの宣言順。サブ依存を先に解決してから自分のパラメータを検証する（FastAPI と同じ）。パラメータの検証エラーは集約して最後に 422 にする。プロバイダが返した error はその場でリクエストを止める（FastAPI の「依存が送出した例外」と同じ）。
 - **キャッシュ**: リクエスト単位で `(T, スコープを使うならソート済みの security scopes, 計算済みスコープ)` をキーにする。`depends:"nocache"` / `UseCache(false)` は参照を飛ばす（結果は未登録のときだけ保存。FastAPI と同じ）。
 - **スコープ**: 実効スコープは「使用箇所のタグ / `DepScope`」→「`ProvideScope`」→「計算値（Cleanup を返すなら request、それ以外はなし）」の順。検証規則（Build エラー）は FastAPI の `DependencyScopeError` と同じ。
-  - lifespan の依存は lifespan の依存だけに依存できる（リクエストのパラメータも不可）。
-  - request スコープの yield 依存は function スコープの依存に依存できない。
-  - lifespan と nocache は併用できない。`max_concurrency` は 1 以上。
+  - lifespan の依存は lifespan の依存だけに依存できる。パラメータ（path / query / header / cookie / body）と注入型（`*Request`、`SecurityScopes` など）も持てない（FastAPI の `get_dependant`: lifespan 依存の引数はすべて `scope="lifespan"` の Depends でなければならない）。`ProvideValue` / `OverrideValue` の値は解決するものがないので例外として許す。`ProvideSecurity` はリクエストを読むので lifespan にできない。
+  - Cleanup を持つ依存（`ProvideWithCleanup`、`CleanupHook` を実装する struct 依存）の計算済みスコープが request のとき、**明示的に** function スコープ（使用箇所のタグ / `DepScope`、または依存側の `ProvideScope`）の依存には依存できない。計算値だけが function の依存（なし）は対象外（FastAPI は `Depends(scope=...)` の明示値だけを見る）。ハンドラ自身は function スコープで、何にでも依存できる。
+  - lifespan と nocache は併用できない（`Depends(scope="lifespan")` は `use_cache=True` が必要）。`max_concurrency` は 1 以上（タグの構文エラー）。
+  - `Override` は、置き換える `Provide` が宣言した `ProvideScope` を、自分で宣言しなければ引き継ぐ（lifespan の依存をテストで差し替えても lifespan のまま）。
 - **max_concurrency**: `MaxConcurrency(n)` はプロバイダ単位（全ルートで 1 つのセマフォ）。タグの `max_concurrency=N` はフィールド宣言単位（struct 型 + フィールド番号で 1 つ）。FastAPI の「`Depends` オブジェクト単位」に対して、タグの宣言 1 か所が `Annotated` エイリアス 1 つに当たる。
 - **Cleanup の意味論**: `err` は現在のエラー（成功なら nil）。非 nil を返すとそれが現在のエラーを置き換える（例: ドメインエラーを `*HTTPException` に変える）。nil を返しても現在のエラーは変わらない（**エラーを握りつぶせない**）。function スコープは送信前、request スコープは送信後に LIFO で実行する。送信後のクリーンアップのエラーはレスポンスを変えられないのでログに出す。
+
+### 5.2.1 コンパイル済みグラフ（P3-02。実装は `graph.go`）
+
+`Build()` はルートごとに依存グラフ `depGraph` を作る（FastAPI の `get_dependant` が作る `Dependant` の木に当たる）。ソルバ（P3-03）は型の解決・タグの読み取り・スコープの判定をリクエストで行わず、このグラフをたどるだけにする。
+
+- **ノード**（`depNode`）は 1 つの依存: プロバイダ / override（`func`）、固定値、セキュリティスキーム、struct 依存、ルート自身（`root`）。持つもの: 型キー、`dependant`（`In` のパラメータとサブ依存）、宣言スコープと計算済みスコープ、Cleanup の有無、`nocache` か、OAuth2 scopes（親から継承）、キャッシュキー、`Concurrent` / `MaxConcurrency`。
+- **辺**（`depEdge`）は 1 回の使用: `depends` / `security` フィールド、または `Dependencies(...)` の要素（値は捨てる）。持つもの: 行き先のノード、フィールド（`depRef`）、使用箇所のスコープ・`nocache`・scopes・`max_concurrency`（宣言単位のキー）。
+- **ルートの辺の順序**: `Dependencies` の要素（app → 親ルータ → include → ルータ → ルートの順。FastAPI の `get_parameterless_sub_dependant` を先頭へ挿入）、次に入力 struct のフィールドの宣言順。ノードの順（`depGraph.nodes`）は深さ優先・宣言順の後行順で、依存先が依存元より前に来る。逐次解決はこの順に走らせればよい。
+- **共有**: キャッシュキー（型、scopes を使う依存ならソート済み scopes、計算済みスコープ）が同じなら、どの経路から来ても 1 ノード。`nocache` の使用は同じキーを持つ別ノードになる。scopes を使う依存とは、自分が `security` タグを受ける、`SecurityScopes` を注入する、セキュリティスキームである、またはそれらに依存する依存（FastAPI の `_uses_scopes`）。scopes は親から子へ伝わり（親の scopes、続いて自分の scopes のうち未登録のもの）、`SecurityScopes` の注入値になる。
+- **ルート全体の入力**: `depGraph.params` は全ノードの path / query / header / cookie（param model はメンバーに展開）と body を平坦化したもの（`get_flat_dependant`）。`embedBody`（`_should_embed_body_fields`）と body の種類 `media` はここで決め、`bindOptions()` が `bindOptions.embedBody` / `lenientContentType`（`StrictContentType(false)`）を返す。body は 1 回だけ読み、全ノードの `dependant` に渡す。
+- **検査**（すべて `Build()` がまとめて返す。同じ問題を複数のルートが踏んでも 1 件にまとめ、ルートを最大 5 件示す）: 提供元の無い型（P3-01）、**循環**（`dependency cycle: *A -> *B -> *A`。同じ循環はどこから入っても同じ文言）、スコープ違反（§5.2 のスコープ）、`Dependencies` に零値の `Dependency` を渡した、使用箇所の不正なスコープ、プロバイダの `In` を binder がコンパイルできない（`prepare` の失敗）。
+- **override**: グラフは Build 時点の override を使ってコンパイルする。override は Build の後でも変わるので、ソルバは override の世代（`overrideStore.generation`）ごとに `App.compileGraph` で作り直す。
+- コンパイルのコストは 1000 ルート（共有するプロバイダ 4 つ、struct 依存 1 つ）で約 5 ms（`BenchmarkCompileGraph`）。
 
 ### 5.3 副作用だけの依存
 

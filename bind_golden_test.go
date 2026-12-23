@@ -3,12 +3,14 @@ package fastapi
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/textproto"
 	"os"
 	"reflect"
 	"sort"
@@ -16,6 +18,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
+	"github.com/shibuiwilliam/fastapi-go/internal/multipart"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -320,6 +324,14 @@ func bgValue(t *testing.T, f bgField, v reflect.Value) any {
 		v = v.Elem()
 	}
 	switch x := v.Interface().(type) {
+	case UploadFile:
+		return bgUpload(&x)
+	case []*UploadFile:
+		out := make([]any, len(x))
+		for i, f := range x {
+			out[i] = bgUpload(f)
+		}
+		return out
 	case []byte:
 		return string(x)
 	case [][]byte:
@@ -335,6 +347,122 @@ func bgValue(t *testing.T, f bgField, v reflect.Value) any {
 		}
 	}
 	return v.Interface()
+}
+
+func bgUpload(f *UploadFile) map[string]any {
+	return map[string]any{"filename": f.Filename, "size": f.Size, "content_type": f.ContentType()}
+}
+
+// bgMultipartForm parses the recorded multipart body with internal/multipart (the
+// request's own FormData cannot until P5-01) and builds the FormData the binder
+// takes.
+func bgMultipartForm(t *testing.T, s bgSent) *FormData {
+	t.Helper()
+	var ct string
+	for _, h := range s.Headers {
+		if h[0] == "content-type" {
+			ct = h[1]
+		}
+	}
+	body, err := base64.StdEncoding.DecodeString(*s.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form, err := multipart.Parse(context.Background(), ct, bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("multipart.Parse: %v", err)
+	}
+	t.Cleanup(func() { form.Close() })
+	var items []FormItem
+	for _, it := range form.Items {
+		if it.File == nil {
+			items = append(items, FormItem{Key: it.Name, Value: it.Value})
+			continue
+		}
+		h := textproto.MIMEHeader{}
+		for _, hh := range it.File.Headers() {
+			h.Add(hh.Name, hh.Value)
+		}
+		uf := NewUploadFile(it.File.Filename, h)
+		data, err := io.ReadAll(it.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := uf.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = uf.Seek(0, io.SeekStart)
+		items = append(items, FormItem{Key: it.Name, File: uf})
+	}
+	return NewFormData(items...)
+}
+
+// bgMaskFiles replaces the uploaded files in the inputs of errors by "<file>": FastAPI's
+// jsonable_encoder renders the UploadFile object's __dict__, which is not reproducible.
+func bgMaskFiles(errs []schema.ErrorDetail) []schema.ErrorDetail {
+	out := make([]schema.ErrorDetail, len(errs))
+	copy(out, errs)
+	for i := range out {
+		out[i].Input = bgMaskInput(out[i].Input)
+	}
+	return out
+}
+
+func bgMaskInput(v any) any {
+	switch x := v.(type) {
+	case *UploadFile:
+		return "<file>"
+	case *jsonx.Object:
+		m := map[string]any{}
+		for k, val := range x.All() {
+			m[k] = bgMaskInput(val)
+		}
+		return m
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = bgMaskInput(e)
+		}
+		return out
+	}
+	return v
+}
+
+// bgMaskWant does the same to the recorded answer, where the file is the dict of
+// its attributes.
+func bgMaskWant(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		if _, ok := x["filename"]; ok {
+			if _, ok := x["file"]; ok {
+				return "<file>"
+			}
+		}
+		out := map[string]any{}
+		for k, e := range x {
+			out[k] = bgMaskWant(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = bgMaskWant(e)
+		}
+		return out
+	}
+	return v
+}
+
+// bgHasHeaderModel reports whether the endpoint has a header param model, the only
+// case where the order of extra_forbidden errors differs from FastAPI's: net/http does
+// not keep the wire order of headers.
+func bgHasHeaderModel(ep bgEndpoint) bool {
+	for _, f := range ep.Fields {
+		if f.Model != nil && f.Source == "header" {
+			return true
+		}
+	}
+	return false
 }
 
 // bgNormalize round-trips through JSON so that numbers and containers have the
@@ -355,7 +483,7 @@ func bgNormalize(t *testing.T, v any) any {
 // bgDetail renders errors as FastAPI's 422 body.
 func bgDetail(t *testing.T, errs []schema.ErrorDetail) any {
 	t.Helper()
-	b, err := schema.DumpJSONable(map[string]any{"detail": errs})
+	b, err := schema.DumpJSONable(map[string]any{"detail": bgMaskFiles(errs)})
 	if err != nil {
 		t.Fatalf("encode detail: %v", err)
 	}
@@ -366,9 +494,10 @@ func bgDetail(t *testing.T, errs []schema.ErrorDetail) any {
 	return out
 }
 
-// bgSortExtras puts the extra_forbidden errors in a fixed order: net/http does not
-// keep the wire order of headers (see Headers), so the order of the errors about
-// extra headers differs from Python's. Nothing else is reordered.
+// bgSortExtras puts the extra_forbidden errors in a fixed order. It is applied to
+// endpoints with a header model only (see bgHasHeaderModel); every other source
+// keeps FastAPI's first-seen order and is compared as it is. Nothing else is
+// reordered.
 func bgSortExtras(v any) {
 	m, ok := v.(map[string]any)
 	if !ok {
@@ -431,7 +560,14 @@ func TestBindGolden(t *testing.T) {
 					continue
 				}
 				req := bgRequest(t, r.Sent)
-				res, err := bindInput(req, dep, bindOptions{lenientContentType: !ep.Strict})
+				opts := bindOptions{lenientContentType: !ep.Strict}
+				var res bindResult
+				var err error
+				if bgIsMultipart(r.Sent) {
+					res = bindInputWith(req, dep, &requestBody{kind: bodyFormData, form: bgMultipartForm(t, r.Sent)}, opts)
+				} else {
+					res, err = bindInput(req, dep, opts)
+				}
 				name := ep.ID + "/" + r.Name
 				var status int
 				var got any
@@ -452,8 +588,11 @@ func TestBindGolden(t *testing.T) {
 				}
 				want := r.JSON
 				if status == 422 && r.Status == 422 {
-					bgSortExtras(got)
-					bgSortExtras(want)
+					if bgHasHeaderModel(ep) {
+						bgSortExtras(got)
+						bgSortExtras(want)
+					}
+					want = bgMaskWant(want)
 				}
 				if status != r.Status || !reflect.DeepEqual(got, want) {
 					gb, _ := json.Marshal(got)
@@ -466,6 +605,15 @@ func TestBindGolden(t *testing.T) {
 		total += len(ep.Results)
 	}
 	t.Logf("%d endpoints, %d requests", len(doc.Endpoints), total)
+}
+
+func bgIsMultipart(s bgSent) bool {
+	for _, h := range s.Headers {
+		if h[0] == "content-type" && strings.HasPrefix(h[1], "multipart/form-data") {
+			return true
+		}
+	}
+	return false
 }
 
 func bgBodyText(b *string) string {

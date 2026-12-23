@@ -60,6 +60,24 @@ type bindResult struct {
 // the request (FastAPI: get_request_handler's body read followed by
 // solve_dependencies for the endpoint's own parameters).
 //
+// Contract. bindInput works on ONE dependant: the media of the body it reads and
+// the embedding it applies come from dep alone (plus o.embedBody). A route whose
+// dependency tree has body parameters in several dependants must read the body
+// once with readBody, using the media and the embed decision computed over the
+// body parameters of the whole tree (P3), and then call bindInputWith for every
+// dependant. FastAPI reads the body before it solves any dependency, so a body
+// that fails to parse (400, or the json_invalid 422) is answered before an
+// error of a dependency (a 401 from a security scheme, say): P2-08 and P3-03 must
+// keep that order and call readBody first.
+//
+// The body is read in full (BodyBytes), whatever its size: nothing here limits
+// it. The server (uvicorn.Config) and the route must put a limit on the body
+// reader first (http.MaxBytesReader, P5-02's max_body_size); without one a client
+// can make the process buffer an arbitrarily large body.
+//
+// The number of validation errors is not limited (FastAPI has no limit either):
+// a huge list whose elements all fail yields one error per element.
+//
 // The error is not a list of 422 details; it is one of
 //
 //   - *bodyJSONError: the body is not JSON (loc ["body", pos]); a 422 with one
@@ -297,33 +315,54 @@ func (b *binder) setOne(p *param, dst reflect.Value, s string) {
 
 // setMany converts the values of a repeated parameter into the list dst.
 func (b *binder) setMany(p *param, dst reflect.Value, ss []string) {
-	if errs := p.typ.SetFromStrings(dst, ss); len(errs) > 0 {
+	errs := p.typ.SetFromStrings(dst, ss)
+	if p.bind.elemHook {
+		errs = b.withElemHooks(p, ss, errs)
+	}
+	if len(errs) > 0 {
 		b.errs = append(b.errs, withLoc(p.bind.loc, errs)...)
 		return
-	}
-	if p.bind.elemHook {
-		b.elemHooks(p, dst, ss)
 	}
 	if p.bind.hook {
 		b.errs = append(b.errs, p.typ.ValidateHook(dst, ss, slices.Clone(p.bind.loc))...)
 	}
 }
 
-// elemHooks runs the Validate hook of every element of a converted list.
-func (b *binder) elemHooks(p *param, dst reflect.Value, ss []string) {
-	v := dst
-	for v.Kind() == reflect.Pointer {
-		if v.IsNil() {
-			return
+// withElemHooks runs the Validate hook of every element of a list that converted,
+// and merges the hook errors with the conversion errors errs in element order:
+// pydantic validates each element on its own, so `?ns=3&ns=x` reports both the
+// hook failure of 3 and the int_parsing of x. The elements are converted again
+// into scratch values (so the destination needs no unwrapping, whether it is a
+// slice, an array, a pointer or an Opt). When the list as a whole failed (an error
+// without an element index, such as too_long) no element is looked at, as in
+// pydantic, which stops at the list.
+func (b *binder) withElemHooks(p *param, ss []string, errs []schema.ErrorDetail) []schema.ErrorDetail {
+	for _, e := range errs {
+		if len(e.Loc) == 0 {
+			return errs
 		}
-		v = v.Elem()
+		if _, ok := e.Loc[0].(int); !ok {
+			return errs
+		}
 	}
-	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
-		return // an Opt: its elements are not reachable here
+	elem := stripNullable(p.typ).Elem
+	var out []schema.ErrorDetail
+	ei := 0
+	for i, s := range ss {
+		for ei < len(errs) && errs[ei].Loc[0].(int) == i {
+			out = append(out, errs[ei])
+			ei++
+		}
+		failed := len(out) > 0 && out[len(out)-1].Loc[0] == i
+		if failed {
+			continue
+		}
+		tmp := reflect.New(elem.GoType).Elem()
+		if elem.SetFromString(tmp, s) != nil {
+			continue
+		}
+		out = append(out, elem.ValidateHook(tmp, s, schema.Loc{i})...)
 	}
-	node := stripNullable(p.typ).Elem
-	for i := 0; i < v.Len() && i < len(ss); i++ {
-		loc := append(slices.Clone(p.bind.loc), i)
-		b.errs = append(b.errs, node.ValidateHook(v.Index(i), ss[i], loc)...)
-	}
+	out = append(out, errs[ei:]...) // errors past the last value (a missing tuple element)
+	return out
 }
