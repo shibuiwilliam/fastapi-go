@@ -192,10 +192,12 @@ func (a *App) Startup(ctx context.Context) error {
 // does nothing when the app has not been started or was already shut down, so it
 // is safe to call it unconditionally. The app can be started again afterwards.
 func (a *App) Shutdown(ctx context.Context) error {
-	err := a.lifespan.stop(ctx)
-	// The server waits for the background tasks that are still running (api.md §6);
-	// when ctx ends first they are cancelled.
-	return errors.Join(err, a.waitBackground(ctx))
+	// The server lets the requests in flight finish, background tasks included,
+	// before the lifespan shutdown runs (uvicorn waits for the request tasks, then
+	// sends lifespan.shutdown), so that a task can still use what the lifespan
+	// closes. When ctx ends first the tasks are cancelled and the shutdown runs.
+	werr := a.waitBackground(ctx)
+	return errors.Join(werr, a.lifespan.stop(ctx))
 }
 
 // IncludeRouter includes r (FastAPI: app.include_router). Inclusion is live:

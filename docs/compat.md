@@ -431,3 +431,12 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **`response_model` のオプション**（include / exclude / exclude_*）は、response model が無いときは無視される（FastAPI と同じ）。
 - **本文が UTF-16 の BOM で始まる JSON**: Python は UTF-16 と判定して 422 `json_invalid`、Go は 400（`bind_body.go` の対応が必要。followup）。
 - **`iter.Seq` の結果**は未実装（P5-06）。現状は 500 とエラー報告。
+- **`App.Shutdown` の順序**（P2-08 のレビュー対応）: 実行中の Background タスクの完了を待ってから lifespan の shutdown を実行する（uvicorn と同じ）。`Shutdown` の ctx の期限が来たらタスクを取り消す。
+- **Enum 型の検証**: 結果が enum の定義外の値なら `ResponseValidationError`（500）。FastAPI はモデルのインスタンスを再検証しないが、Go の型は構築時に検証されないのでその分を補う。
+- **`response_model_by_alias`** に相当するルートオプションは無い（followup）。
+- **注入した `*Response` が `Content-Type` / `Content-Length` を持つ**とき、FastAPI は同名ヘッダを 2 本出す。Go は 1 本で、注入した側が優先する。
+- **`NaN` を含む検証型**（制約・`Validate`・Enum を持つ型）は 500。FastAPI は NaN を通し null で出力する。
+- **`omitempty` / `omitzero`**: 検証は `schema.ForValidation()`（これらを無視して全メンバーを書く）で行うので、ゼロ値の必須フィールドで誤検出しない。出力 JSON は従来どおりこれらのメンバーを省く（Python に無い Go の概念）。`Opt` の未設定は検証では未設定扱いで、必須タグ付きなら `missing`。
+- **不正な最終ステータス**（`HTTPException` の 0、1xx（101 以外）、999 超）は、何も書く前に 500。
+- **カスタム `Render`** に渡す content は順序を保つ `*schema.Object`（FastAPI の dict の挿入順）。
+- **クライアント切断**: 書き込みの失敗（`EPIPE`、`ECONNRESET`、`net.ErrClosed`、`http.ErrAbortHandler`）は、リクエストの ctx がまだ生きていても切断として扱い、ServerError 層に報告しない。

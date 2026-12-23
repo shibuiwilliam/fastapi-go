@@ -27,6 +27,17 @@ func PythonFloats() DumpOption {
 	return dumpOption(func(c *dumpConfig) { c.pyFloat = true })
 }
 
+// ForValidation writes the value for a validator that will read it back, not for a
+// client: every member is written, whatever its omitempty and omitzero options, so
+// that a required member that holds its zero value is present (pydantic validates
+// the attributes of a model, which always exist). An Opt that is unset is left out,
+// as exclude_unset does, so that it reads back as unset. The other options are
+// independent: Include, Exclude and the Exclude* options still apply, and ByAlias
+// and PythonFloats are honoured.
+func ForValidation() DumpOption {
+	return dumpOption(func(c *dumpConfig) { c.forValidation = true })
+}
+
 // DumpSettings is a set of DumpOptions compiled once, for a route that dumps with
 // the same options on every request (FastAPI: response_model_include,
 // response_model_exclude, response_model_exclude_unset ...). Passing it as the
@@ -64,6 +75,7 @@ func (s *DumpSettings) applyDump(c *dumpConfig) {
 	c.excludeNone = c.excludeNone || s.cfg.excludeNone
 	c.noAlias = c.noAlias || s.cfg.noAlias
 	c.pyFloat = c.pyFloat || s.cfg.pyFloat
+	c.forValidation = c.forValidation || s.cfg.forValidation
 	if fresh {
 		// Share the (clipped) lists: a later Include / Exclude appends to a copy.
 		c.include, c.exclude, c.pre = s.cfg.include, s.cfg.exclude, s

@@ -52,6 +52,15 @@ type ResponseClassInfo struct {
 	// class. The built-in classes leave it nil and use the framework's
 	// rendering (response-model JSON for JSONResponse, strings for
 	// HTMLResponse and PlainTextResponse, streams for the streaming classes).
+	//
+	// content is what FastAPI's serialize_response returns: the result after the
+	// response model (include, exclude and the other options applied) or, without
+	// one, after jsonable_encoder. It is built from nil, bool, string, int64 (or
+	// *big.Int beyond it), float64, []any and *schema.Object for an object; the
+	// members of a *schema.Object are in the order they were written (struct
+	// fields in declaration order, map keys sorted), as a Python dict keeps its
+	// insertion order. status is the status the response will have (the injected
+	// Response's, else the route's, else 0).
 	Render func(status int, content any) (Responder, error)
 }
 

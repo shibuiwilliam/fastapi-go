@@ -82,6 +82,7 @@ type encState struct {
 	excludeNone, excludeUnset, excludeDefaults bool
 	noAlias                                    bool
 	pyFloat                                    bool // floats as json.dumps writes them
+	forValidation                              bool // ForValidation(): omitempty and omitzero are ignored
 	jsonable                                   bool // jsonable_encoder semantics outside models
 	inc, exc                                   *pathSet
 
@@ -145,6 +146,7 @@ func (st *encState) apply(c *dumpConfig) {
 	st.excludeNone, st.excludeUnset, st.excludeDefaults = c.excludeNone, c.excludeUnset, c.excludeDefaults
 	st.noAlias = c.noAlias
 	st.pyFloat = st.pyFloat || c.pyFloat
+	st.forValidation = c.forValidation
 }
 
 // stateMark is the part of an encState that an aborted encode leaves dirty.
@@ -600,7 +602,11 @@ func (e *encoder) appendStruct(st *encState, dst []byte, v reflect.Value, inc, e
 		if !ok {
 			continue
 		}
-		if f.omitZero && f.isZero(fv) || f.omitEmpty && isEmptyValue(fv) {
+		if st.forValidation {
+			if f.enc.op == opOpt && f.enc.isUnset(fv) {
+				continue
+			}
+		} else if f.omitZero && f.isZero(fv) || f.omitEmpty && isEmptyValue(fv) {
 			continue
 		}
 		name, key, sa := f.name, f.key, f.sa

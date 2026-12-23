@@ -112,19 +112,47 @@ func writeValidationDetail(w http.ResponseWriter, r *http.Request, errs []schema
 			panic(fmt.Errorf("fastapi: encoding the 422 detail: %w", err))
 		}
 	}
-	_ = writeOut(w, r, &outgoing{status: http.StatusUnprocessableEntity, body: body, contentType: "application/json"})
+	writeErrorResponse(w, r, &outgoing{status: http.StatusUnprocessableEntity, body: body, contentType: "application/json"})
+}
+
+// writeErrorResponse writes the response of an error. A status that cannot be sent
+// is a server error (the error handler is wrong), raised before anything is
+// written; a failing write means that the client is gone.
+func writeErrorResponse(w http.ResponseWriter, r *http.Request, o *outgoing) {
+	if err := checkFinalStatus(o.status); err != nil {
+		panic(err)
+	}
+	_ = writeOut(w, r, o)
+}
+
+// checkFinalStatus is the check that writeOut makes before it writes anything: a
+// final response needs a status from 200 to 999 (101 aside). 0 is not accepted
+// here, where a response class would default it to 200.
+func checkFinalStatus(status int) error {
+	if status == 0 {
+		return nil
+	}
+	if status < 100 || status > 999 || (status < 200 && status != http.StatusSwitchingProtocols) {
+		return fmt.Errorf("fastapi: invalid final response status %d", status)
+	}
+	return nil
 }
 
 // writeHTTPException is http_exception_handler: the status of the exception, its
 // headers and {"detail": detail}. A nil detail is the phrase of the status. A body
 // is not sent for the statuses that have none (Starlette: is_body_allowed_for_status_code).
 func writeHTTPException(w http.ResponseWriter, r *http.Request, e *HTTPException) {
+	if e.StatusCode == 0 {
+		// FastAPI's HTTPException requires a status code, so a zero one is a mistake
+		// in the application, not an answer of 200.
+		panic(errors.New("fastapi: an HTTPException has no StatusCode"))
+	}
 	hdr := make(http.Header, len(e.Headers))
 	for k, v := range e.Headers {
 		hdr.Add(k, v)
 	}
 	if !bodyAllowedForStatus(e.StatusCode) {
-		_ = writeOut(w, r, &outgoing{status: e.StatusCode, headers: hdr})
+		writeErrorResponse(w, r, &outgoing{status: e.StatusCode, headers: hdr})
 		return
 	}
 	detail := e.Detail
@@ -135,7 +163,7 @@ func writeHTTPException(w http.ResponseWriter, r *http.Request, e *HTTPException
 	if err != nil {
 		panic(fmt.Errorf("fastapi: encoding the detail of an HTTPException: %w", err))
 	}
-	_ = writeOut(w, r, &outgoing{status: e.StatusCode, body: body, contentType: "application/json", headers: hdr})
+	writeErrorResponse(w, r, &outgoing{status: e.StatusCode, body: body, contentType: "application/json", headers: hdr})
 }
 
 // statusPhrase is Python's http.HTTPStatus(code).phrase, which differs from

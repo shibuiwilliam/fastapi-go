@@ -120,9 +120,12 @@ func TestHelloAllocations(t *testing.T) {
 		clear(w.h)
 		a.ServeHTTP(w, req)
 	})
-	const budget = 10
+	budget := 8.0 // measured: 8 allocs/op
+	if raceEnabled {
+		budget = 9 // under -race sync.Pool drops items, which costs one allocation
+	}
 	if n > budget {
-		t.Fatalf("hello world: %v allocs/op, budget %d", n, budget)
+		t.Fatalf("hello world: %v allocs/op, budget %v", n, budget)
 	}
 	t.Logf("hello world: %v allocs/op", n)
 }

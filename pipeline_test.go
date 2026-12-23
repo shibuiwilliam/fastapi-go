@@ -2,15 +2,19 @@ package fastapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -508,7 +512,7 @@ type plRenderClass struct{}
 
 func (plRenderClass) ResponseClass() ResponseClassInfo {
 	return ResponseClassInfo{MediaType: "application/x-custom", Render: func(status int, content any) (Responder, error) {
-		return &Response{StatusCode: status, Content: []byte(fmt.Sprintf("custom:%v", content)), MediaType: "application/x-custom"}, nil
+		return &Response{StatusCode: status, Content: []byte(fmt.Sprintf("custom:%s", mustJSON(content))), MediaType: "application/x-custom"}, nil
 	}}
 }
 
@@ -527,7 +531,7 @@ func TestPipelineCustomRenderClass(t *testing.T) {
 		return map[string]int{"a": 1}, nil
 	}, Name("x"), ResponseClass[plRenderClass]())
 	rec, _ := plDo(a, "GET", "/x", "")
-	if rec.Code != 201 || rec.Body.String() != "custom:map[a:1]" || rec.Header().Get("X-Merged") != "1" ||
+	if rec.Code != 201 || rec.Body.String() != `custom:{"a":1}` || rec.Header().Get("X-Merged") != "1" ||
 		rec.Header().Get("Content-Type") != "application/x-custom" {
 		t.Fatalf("= %d %q %v", rec.Code, rec.Body, rec.Header())
 	}
@@ -935,4 +939,293 @@ func TestPipelineWriteFailureOfAGoneClient(t *testing.T) {
 
 func srverrCtx(ctx context.Context, c *collector) context.Context {
 	return srverr.WithReporter(ctx, c.report)
+}
+
+// ---- validation of values that the JSON would leave out ----------------------------
+
+type plInner struct {
+	N int `json:"n,omitempty" ge:"0"`
+}
+
+// plOmit has required members that hold their zero value: omitempty and omitzero keep
+// them out of the response JSON, but they are there for the validation, as the
+// attributes of a pydantic model are.
+type plOmit struct {
+	Name  string          `json:"name" min_length:"1"`
+	Qty   int             `json:"qty,omitempty" ge:"0"`
+	When  time.Time       `json:"when,omitzero"`
+	Inner plInner         `json:"inner"`
+	List  []plInner       `json:"list,omitempty"`
+	Maybe schema.Opt[int] `json:"maybe,omitempty" ge:"0"`
+}
+
+func TestPipelineValidationIgnoresOmitempty(t *testing.T) {
+	t.Parallel()
+	a := New()
+	Get(a, "/direct", func(context.Context, struct{}) (plOmit, error) {
+		return plOmit{Name: "a", List: []plInner{{}}}, nil
+	}, Name("direct"))
+	Get(a, "/convert", func(context.Context, struct{}) (plOmit, error) {
+		return plOmit{Name: "a"}, nil
+	}, Name("convert"), ResponseModel[plOmit]())
+	Get(a, "/any", func(context.Context, struct{}) (any, error) {
+		return map[string]any{"name": "a", "qty": 0, "inner": map[string]any{"n": 0}, "when": "2020-01-02T03:04:05Z", "list": []any{}}, nil
+	}, Name("any"), ResponseModel[plOmit]())
+	Get(a, "/bad", func(context.Context, struct{}) (plOmit, error) {
+		return plOmit{Name: "", Qty: -1}, nil
+	}, Name("bad"))
+	Get(a, "/bad_nested", func(context.Context, struct{}) (plOmit, error) {
+		return plOmit{Name: "a", Inner: plInner{N: -5}}, nil
+	}, Name("bad_nested"))
+	plBuild(t, a)
+	if p := plPlanOf(t, a, "/direct"); p.model.mode != respValidate {
+		t.Fatalf("mode = %v", p.model.mode)
+	}
+	// The valid results are answered, with the JSON the client always got.
+	for path, want := range map[string]string{
+		"/direct":  `{"name":"a","inner":{},"list":[{}],"maybe":null}`,
+		"/convert": `{"name":"a","inner":{},"maybe":null}`,
+		"/any":     `{"name":"a","when":"2020-01-02T03:04:05Z","inner":{},"maybe":null}`,
+	} {
+		rec, c := plDo(a, "GET", path, "")
+		if rec.Code != 200 || rec.Body.String() != want {
+			t.Errorf("%s = %d %q (reported %v), want %q", path, rec.Code, rec.Body, c.errs, want)
+		}
+	}
+	// The invalid ones are still caught, with the location of the value.
+	for path, wantLocs := range map[string][]string{
+		"/bad":        {"response.name", "response.qty"},
+		"/bad_nested": {"response.inner.n"},
+	} {
+		rec, c := plDo(a, "GET", path, "")
+		var rve *responseValidationError
+		if rec.Code != 500 || len(c.errs) != 1 || !errors.As(c.errs[0], &rve) {
+			t.Errorf("%s = %d reported %v", path, rec.Code, c.errs)
+			continue
+		}
+		var locs []string
+		for _, e := range rve.Errors() {
+			parts := make([]string, len(e.Loc))
+			for i, l := range e.Loc {
+				parts[i] = fmt.Sprint(l)
+			}
+			locs = append(locs, strings.Join(parts, "."))
+		}
+		if strings.Join(locs, ",") != strings.Join(wantLocs, ",") {
+			t.Errorf("%s: locs = %v, want %v", path, locs, wantLocs)
+		}
+	}
+}
+
+func plPlanOf(t *testing.T, a *App, path string) *routePlan {
+	t.Helper()
+	for _, it := range a.dispatch.Load().items {
+		if p, ok := it.handler.(*routePlan); ok && it.rr.path == path {
+			return p
+		}
+	}
+	t.Fatalf("no plan for %s", path)
+	return nil
+}
+
+type plColor string
+
+func (plColor) EnumValues() []any { return []any{"red", "green"} }
+
+type plPaint struct {
+	Color plColor `json:"color"`
+}
+
+func TestPipelineValidatesEnums(t *testing.T) {
+	t.Parallel()
+	a := New()
+	Get(a, "/ok", func(context.Context, struct{}) (plPaint, error) { return plPaint{"red"}, nil }, Name("ok"))
+	Get(a, "/bad", func(context.Context, struct{}) (plPaint, error) { return plPaint{"purple"}, nil }, Name("bad"))
+	Get(a, "/bad_scalar", func(context.Context, struct{}) (plColor, error) { return "purple", nil }, Name("bad_scalar"))
+	if rec, _ := plDo(a, "GET", "/ok", ""); rec.Code != 200 || rec.Body.String() != `{"color":"red"}` {
+		t.Fatalf("/ok = %d %q", rec.Code, rec.Body)
+	}
+	for _, p := range []string{"/bad", "/bad_scalar"} {
+		rec, c := plDo(a, "GET", p, "")
+		var rve *responseValidationError
+		if rec.Code != 500 || len(c.errs) != 1 || !errors.As(c.errs[0], &rve) || rve.Errors()[0].Type != "enum" {
+			t.Errorf("%s = %d reported %v", p, rec.Code, c.errs)
+		}
+	}
+}
+
+// ---- Shutdown order ----------------------------------------------------------------
+
+// uvicorn waits for the requests in flight, background tasks included, before the
+// lifespan shutdown: a task can still use what the lifespan closes.
+func TestShutdownWaitsForTasksBeforeTheLifespanShutdown(t *testing.T) {
+	t.Parallel()
+	var resource atomic.Bool // open while true
+	var usedAfterClose atomic.Bool
+	release := make(chan struct{})
+	a := New(Lifespan(func(ctx context.Context, app *App) (State, ShutdownFunc, error) {
+		resource.Store(true)
+		return nil, func(context.Context) error { resource.Store(false); return nil }, nil
+	}))
+	Get(a, "/x", func(_ context.Context, in struct{ BG *BackgroundTasks }) (pgAB, error) {
+		in.BG.AddTask(func(context.Context) error {
+			<-release
+			if !resource.Load() {
+				usedAfterClose.Store(true)
+			}
+			return nil
+		})
+		return pgAB{1}, nil
+	}, Name("x"))
+	if err := a.Startup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	a.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/x", nil))
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		close(release)
+	}()
+	if err := a.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if usedAfterClose.Load() {
+		t.Fatal("the lifespan shut down before the background task finished")
+	}
+	if resource.Load() {
+		t.Fatal("the lifespan shutdown did not run")
+	}
+}
+
+// ---- HTTPException with a status that cannot be sent --------------------------------
+
+func TestPipelineBadHTTPExceptionStatusIsServerError(t *testing.T) {
+	t.Parallel()
+	for name, status := range map[string]int{"zero": 0, "interim": 150, "huge": 1000, "negative": -1} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := New()
+			Get(a, "/x", func(context.Context, struct{}) (any, error) {
+				return nil, &HTTPException{StatusCode: status, Detail: "x"}
+			}, Name("x"))
+			rec, c := plDo(a, "GET", "/x", "")
+			if rec.Code != 500 || rec.Body.String() != "Internal Server Error" || len(c.errs) != 1 {
+				t.Fatalf("= %d %q reported %v", rec.Code, rec.Body, c.errs)
+			}
+		})
+	}
+	// 101 is the one interim status that can be a final response.
+	a := New()
+	Get(a, "/x", func(context.Context, struct{}) (any, error) { return nil, NewHTTPException(101, nil) }, Name("x"))
+	if rec, _ := plDo(a, "GET", "/x", ""); rec.Code != 101 {
+		t.Fatalf("101 = %d", rec.Code)
+	}
+}
+
+// ---- the content of a custom response class is ordered ------------------------------
+
+type plOrderClass struct{}
+
+func (plOrderClass) ResponseClass() ResponseClassInfo {
+	return ResponseClassInfo{MediaType: "text/x-order", Render: func(status int, content any) (Responder, error) {
+		obj, ok := content.(*schema.Object)
+		if !ok {
+			return nil, fmt.Errorf("content is %T", content)
+		}
+		var keys []string
+		for k := range obj.Keys() {
+			keys = append(keys, k)
+		}
+		return NewPlainTextResponse(status, strings.Join(keys, ",")), nil
+	}}
+}
+
+func TestPipelineRenderContentKeepsMemberOrder(t *testing.T) {
+	t.Parallel()
+	type ordered struct {
+		Zed   int `json:"zed"`
+		Alpha int `json:"alpha"`
+		Mid   int `json:"mid"`
+	}
+	a := New()
+	// no response model: jsonable_encoder
+	Get(a, "/plain", func(context.Context, struct{}) (any, error) { return ordered{}, nil }, Name("plain"), ResponseClass[plOrderClass]())
+	// a response model
+	Get(a, "/model", func(context.Context, struct{}) (ordered, error) { return ordered{}, nil }, Name("model"), ResponseClass[plOrderClass]())
+	for _, p := range []string{"/plain", "/model"} {
+		if rec, _ := plDo(a, "GET", p, ""); rec.Body.String() != "zed,alpha,mid" {
+			t.Errorf("%s = %d %q", p, rec.Code, rec.Body)
+		}
+	}
+}
+
+// ---- losing the client is not a server error -----------------------------------------
+
+func TestPipelineTransportErrorsAreNotReported(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		err    error
+		report bool
+	}{
+		"EPIPE":        {&net.OpError{Op: "write", Err: syscall.EPIPE}, false},
+		"bare EPIPE":   {syscall.EPIPE, false},
+		"ECONNRESET":   {fmt.Errorf("write: %w", syscall.ECONNRESET), false},
+		"closed":       {net.ErrClosed, false},
+		"closed pipe":  {io.ErrClosedPipe, false},
+		"abort":        {http.ErrAbortHandler, false},
+		"app bug":      {errors.New("render failed"), true},
+		"invalid file": {os.ErrNotExist, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := New()
+			Get(a, "/x", func(context.Context, struct{}) (Responder, error) {
+				return ResponderFunc(func(http.ResponseWriter, *http.Request) error { return tc.err }), nil
+			}, Name("x"))
+			rec, c := plDo(a, "GET", "/x", "")
+			if (len(c.errs) > 0) != tc.report {
+				t.Fatalf("%d reported %v, want report=%v (status %d)", len(c.errs), c.errs, tc.report, rec.Code)
+			}
+		})
+	}
+}
+
+// A write that fails because the connection broke, while the request context is
+// still alive.
+type plBrokenWriter struct{ *httptest.ResponseRecorder }
+
+func (plBrokenWriter) Write([]byte) (int, error) {
+	return 0, &net.OpError{Op: "write", Net: "tcp", Err: syscall.EPIPE}
+}
+
+func TestPipelineBrokenPipeOnWrite(t *testing.T) {
+	t.Parallel()
+	a := New()
+	Get(a, "/x", func(context.Context, struct{}) (pgAB, error) { return pgAB{1}, nil }, Name("x"))
+	Get(a, "/err", func(context.Context, struct{}) (any, error) { return nil, NewHTTPException(404, "gone") }, Name("err"))
+	Post(a, "/bad", func(_ context.Context, in struct {
+		B pgBody `body:""`
+	}) (any, error) {
+		return nil, nil
+	}, Name("bad"))
+	for _, req := range []*http.Request{
+		httptest.NewRequest("GET", "/x", nil),
+		httptest.NewRequest("GET", "/err", nil),
+		httptest.NewRequest("POST", "/bad", strings.NewReader(`{`)),
+	} {
+		req.Header.Set("Content-Type", "application/json")
+		c := &collector{}
+		req = req.WithContext(srverrCtx(req.Context(), c))
+		a.ServeHTTP(plBrokenWriter{httptest.NewRecorder()}, req)
+		if len(c.errs) != 0 {
+			t.Errorf("%s: reported %v", req.URL.Path, c.errs)
+		}
+	}
+}
+
+func mustJSON(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err.Error()
+	}
+	return string(b)
 }

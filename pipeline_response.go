@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/afterresp"
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
@@ -231,7 +234,7 @@ func hasChecks(t *schema.Type, seen map[*schema.Type]bool) bool {
 		return false
 	}
 	seen[t] = true
-	if t.Constraints != nil || t.Literal != nil || t.Hooks.Validate {
+	if t.Constraints != nil || t.Literal != nil || t.Hooks.Validate || t.Enum != nil {
 		return true
 	}
 	if hasChecks(t.Elem, seen) || hasChecks(t.Key, seen) {
@@ -347,8 +350,13 @@ func (p *routePlan) writeOutgoing(w http.ResponseWriter, r *http.Request, o *out
 	if o.background != nil && len(o.background.tasks) > 0 {
 		st, r = withAfterState(r)
 	}
+	if err := checkFinalStatus(o.status); err != nil {
+		panic(err)
+	}
 	if err := writeOut(w, r, o); err != nil {
-		p.writeFailed(w, r, st, err)
+		// The status was checked, so this is a write (or flush) that failed: the
+		// client is gone.
+		p.writeFailed(w, r, st, errTransport{err})
 		return
 	}
 	p.app.runAfter(r, st)
@@ -385,7 +393,7 @@ func (p *routePlan) writeFailed(w http.ResponseWriter, r *http.Request, st *afte
 	case errors.As(err, &be):
 		p.app.reportBackground(r, err)
 		p.app.runAfter(r, st)
-	case isDisconnect(err), r.Context().Err() != nil:
+	case isTransportError(err), r.Context().Err() != nil:
 		// The client is gone (or the write failed because it is): nothing to answer.
 		// Background tasks still run after a disconnect (D-044); they were handed to
 		// the sink already.
@@ -393,6 +401,24 @@ func (p *routePlan) writeFailed(w http.ResponseWriter, r *http.Request, st *afte
 	default:
 		panic(err)
 	}
+}
+
+// errTransport marks an error of writing to the connection.
+type errTransport struct{ error }
+
+func (e errTransport) Unwrap() error { return e.error }
+
+// isTransportError reports whether err is the loss of the client rather than a
+// failure of the application: a disconnect, a write to a closed or reset
+// connection, a broken pipe. Such errors never reach the server-error layer, so a
+// client that goes away does not fill the log. An error that a Responder made up
+// (a missing file, a bad status) is not one.
+func isTransportError(err error) bool {
+	var te errTransport
+	var ne *net.OpError
+	return errors.Is(err, ErrClientDisconnect) || errors.As(err, &te) || errors.As(err, &ne) ||
+		errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, io.ErrClosedPipe) || errors.Is(err, http.ErrAbortHandler)
 }
 
 // responderOf returns the Responder that the result is, if it is one.
@@ -552,15 +578,17 @@ func (p *routePlan) value(out any) (any, error) {
 	return out, nil
 }
 
-// validate checks the result against the response model: it is serialized and read
-// back through the model's decoder, which is what pydantic's validation of the
+// validate checks the result against the response model: it is serialized (with
+// schema.ForValidation, so that a member that omitempty or omitzero would leave out
+// is still there, as the attribute of a pydantic model always is) and read back
+// through the model's decoder, which is what pydantic's validation of the
 // response content does (FastAPI: field.validate(response_content, loc=("response",))).
 // The error is a *responseValidationError, a server error.
 func (p *routePlan) validate(out any) (reflect.Value, error) {
 	m := p.model
 	var tree any
 	if out != nil && (!m.ptrOut || !isNilPointer(out)) {
-		b, err := schema.DumpJSON(out)
+		b, err := schema.DumpJSON(out, schema.ForValidation())
 		if err != nil {
 			return reflect.Value{}, err
 		}
@@ -576,16 +604,15 @@ func (p *routePlan) validate(out any) (reflect.Value, error) {
 }
 
 // jsonValue is the result as a JSON-compatible value (FastAPI: the content that
-// serialize_response returns, which a response class is given).
+// serialize_response returns, which a response class is given): nil, bool, string,
+// int64 or *big.Int, float64, []any, and *schema.Object for an object, which keeps
+// the order in which the members were written (a Python dict keeps insertion order).
 func (p *routePlan) jsonValue(out any) (any, error) {
-	if p.model == nil {
-		return schema.JSONable(out)
-	}
 	b, err := p.encodeJSON(nil, out)
 	if err != nil {
 		return nil, err
 	}
-	return jsonx.Parse(b)
+	return jsonx.ParseOrdered(b)
 }
 
 // withAfterState returns r with an after-response sink in its context and the state

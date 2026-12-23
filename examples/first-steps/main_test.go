@@ -8,7 +8,8 @@ import (
 
 // TestRoot is test_tutorial/test_first_steps of FastAPI: GET / answers 200 with
 // {"message": "Hello World"}. fastapitest (P2-13) is not available yet, so the app
-// is driven through httptest.
+// is driven through httptest. TODO(P2-13): use fastapitest.New and its assertions
+// (the stub test that was here) once it exists.
 func TestRoot(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newApp().ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
