@@ -11,13 +11,23 @@ import (
 )
 
 // formLimits are the per-request form limits (FastAPI: form_limits, Starlette:
-// request.form(max_files=, max_fields=, max_part_size=)). A zero field means the
-// Starlette default.
+// request.form(max_files=, max_fields=, max_part_size=)). A limit is "set" when
+// its value is not 0 or when its bit in set is on; an unset limit means the
+// Starlette default. The bit is what lets an explicit 0 (for example
+// MaxFormFiles(0): no uploads) differ from "not specified". Use the with*
+// methods to set a limit, so that 0 is recorded.
 type formLimits struct {
 	maxFiles    int
 	maxFields   int
 	maxPartSize int
+	set         uint8
 }
+
+const (
+	limitFiles uint8 = 1 << iota
+	limitFields
+	limitPartSize
+)
 
 const (
 	defaultMaxFiles    = 1000
@@ -25,15 +35,42 @@ const (
 	defaultMaxPartSize = 1024 * 1024
 )
 
+func (l formLimits) hasFiles() bool    { return l.maxFiles != 0 || l.set&limitFiles != 0 }
+func (l formLimits) hasFields() bool   { return l.maxFields != 0 || l.set&limitFields != 0 }
+func (l formLimits) hasPartSize() bool { return l.maxPartSize != 0 || l.set&limitPartSize != 0 }
+
+func (l formLimits) withFiles(n int) formLimits  { l.maxFiles, l.set = n, l.set|limitFiles; return l }
+func (l formLimits) withFields(n int) formLimits { l.maxFields, l.set = n, l.set|limitFields; return l }
+func (l formLimits) withPartSize(n int) formLimits {
+	l.maxPartSize, l.set = n, l.set|limitPartSize
+	return l
+}
+
+// override returns l with every limit that is set in o replacing the one in l:
+// each key inherits independently, and the level closer to the route wins.
+func (l formLimits) override(o formLimits) formLimits {
+	if o.hasFiles() {
+		l = l.withFiles(o.maxFiles)
+	}
+	if o.hasFields() {
+		l = l.withFields(o.maxFields)
+	}
+	if o.hasPartSize() {
+		l = l.withPartSize(o.maxPartSize)
+	}
+	return l
+}
+
+// withDefaults fills every unset limit with the Starlette default.
 func (l formLimits) withDefaults() formLimits {
-	if l.maxFiles == 0 {
-		l.maxFiles = defaultMaxFiles
+	if !l.hasFiles() {
+		l = l.withFiles(defaultMaxFiles)
 	}
-	if l.maxFields == 0 {
-		l.maxFields = defaultMaxFields
+	if !l.hasFields() {
+		l = l.withFields(defaultMaxFields)
 	}
-	if l.maxPartSize == 0 {
-		l.maxPartSize = defaultMaxPartSize
+	if !l.hasPartSize() {
+		l = l.withPartSize(defaultMaxPartSize)
 	}
 	return l
 }

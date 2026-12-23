@@ -67,7 +67,7 @@
     - キー順を保持するオブジェクト型を用意する（OpenAPI 用）。
     - null の再帰的除去を行うエンコーダ。
   - DoD: 出力がバイト単位で期待どおりになる。ベンチマークがある。
-- [ ] **P1-10** `internal/routing`: パスのコンパイルとマッチャ — deps: P1-01 — agent: `impl`
+- [x] **P1-10** `internal/routing`: パスのコンパイルとマッチャ — deps: P1-01 — agent: `impl`（2026-12-23 完了。実物の Starlette との差分で約 2.6 万件一致。knownDiff 3 件（int 4300 桁、repr 文言、Host の Unicode 折り畳み）+ uuid-as-int）
   - 内容:
     - Starlette の `compile_path` 互換にする。
       - convertor: str、path、int、float、uuid、および独自登録。

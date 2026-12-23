@@ -2,6 +2,8 @@ package fastapi
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -102,13 +104,31 @@ type DependencyScopeError struct {
 // Error implements error.
 func (e *DependencyScopeError) Error() string { return e.Message }
 
-// BuildError collects every definition error found by Build.
+// BuildError collects every definition error found by Build, so that a wrong
+// app is reported completely at startup instead of one error per run (FastAPI
+// raises the first one). Retrieve it with errors.As; errors.Is and errors.As
+// also look into the collected errors.
 type BuildError struct {
 	Errs []error
 }
 
 // Error implements error.
-func (e *BuildError) Error() string { panic(notImplemented) }
+//
+// The message lists every error, one bullet each; the continuation lines of a
+// multi-line error are indented under its bullet:
+//
+//	Build failed with 2 error(s):
+//	  - GET /items/{item_id}: path parameter "item_id" is not declared
+//	  - no provider for *sql.DB
+func (e *BuildError) Error() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Build failed with %d error(s):", len(e.Errs))
+	for _, err := range e.Errs {
+		b.WriteString("\n  - ")
+		b.WriteString(strings.ReplaceAll(err.Error(), "\n", "\n    "))
+	}
+	return b.String()
+}
 
 // Unwrap returns the collected errors, for errors.Is and errors.As.
 func (e *BuildError) Unwrap() []error { return e.Errs }

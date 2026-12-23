@@ -18,7 +18,7 @@
     - ヘッダ初期化の規則: content-length を付けない条件（status < 200、204、304）、`text/*` には charset を付ける。
     - `SetCookie` / `DeleteCookie`: SimpleCookie 互換の書式（属性をソートし、特殊文字があればクォートする）、`samesite`、`partitioned`。
   - DoD: Starlette の responses テスト相当（FileResponse と Streaming 以外）が通る。
-- [ ] **P2-03** App と AppOption — deps: P2-01, P2-02 — agent: `impl`
+- [x] **P2-03** App と AppOption — deps: P2-01, P2-02 — agent: `impl`（2026-12-23 完了。ミドルウェア骨格・ServerError 層まで。ルーティング/例外/ExitStack は後続。BuildError は *BuildError）
   - 内容:
     - `fastapi.New` で FastAPI の全コンストラクタ引数に対応する（deprecated なものは除く）。
     - `Build()`: 定義エラーを集約し、冪等にする。初回の `ServeHTTP` で自動実行する。

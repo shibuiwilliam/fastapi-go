@@ -1,6 +1,10 @@
 package fastapi
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/shibuiwilliam/fastapi-go/openapi"
+)
 
 // Option levels.
 //
@@ -95,6 +99,15 @@ type appConfig struct {
 	rootPathInServers          bool
 	separateInputOutputSchemas bool
 	lifespan                   LifespanFunc
+	// OpenAPI info and servers (FastAPI: contact, license_info, servers,
+	// openapi_tags, openapi_external_docs). The App owns copies.
+	contact      *openapi.Contact
+	license      *openapi.License
+	servers      []openapi.Server
+	openAPITags  []openapi.Tag
+	externalDocs *openapi.ExternalDocumentation
+	// webhooks is the router given to Webhooks, or nil.
+	webhooks *APIRouter
 }
 
 type routerConfig struct {
@@ -381,6 +394,40 @@ func SeparateInputOutputSchemas(enabled bool) AppOption {
 // Lifespan sets the app lifespan function (FastAPI: lifespan=).
 func Lifespan(fn LifespanFunc) AppOption {
 	return appOption(func(c *appConfig) { c.lifespan = fn })
+}
+
+// Contact sets the OpenAPI info contact (FastAPI: contact=).
+func Contact(c openapi.Contact) AppOption {
+	return appOption(func(cfg *appConfig) { cfg.contact = &c })
+}
+
+// License sets the OpenAPI info license (FastAPI: license_info=).
+func License(l openapi.License) AppOption {
+	return appOption(func(cfg *appConfig) { cfg.license = &l })
+}
+
+// Servers appends OpenAPI servers (FastAPI: servers=). Repeated calls append.
+func Servers(servers ...openapi.Server) AppOption {
+	return appOption(func(c *appConfig) { c.servers = append(c.servers, servers...) })
+}
+
+// OpenAPITags appends OpenAPI tag metadata (FastAPI: openapi_tags=). The order
+// given here is the order in the document. Repeated calls append.
+func OpenAPITags(tags ...openapi.Tag) AppOption {
+	return appOption(func(c *appConfig) { c.openAPITags = append(c.openAPITags, tags...) })
+}
+
+// OpenAPIExternalDocs sets the OpenAPI top-level externalDocs (FastAPI:
+// openapi_external_docs=).
+func OpenAPIExternalDocs(d openapi.ExternalDocumentation) AppOption {
+	return appOption(func(c *appConfig) { c.externalDocs = &d })
+}
+
+// Webhooks makes r the router whose routes are documented as OpenAPI webhooks
+// (FastAPI: webhooks=). Without it the App creates its own router, available
+// from App.Webhooks.
+func Webhooks(r *APIRouter) AppOption {
+	return appOption(func(c *appConfig) { c.webhooks = r })
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,396 @@
+package fastapi
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"html"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
+)
+
+// The request stack (CLAUDE.md §4.3, FastAPI.build_middleware_stack), outermost
+// first:
+//
+//	server error      panic recovery, 500 handler, traceback page in debug mode
+//	body limit        max_body_size of the app            (placeholder, P5-02)
+//	user middleware   AddMiddleware; the last added is outermost
+//	exception         HTTPException, validation errors... (placeholder, P2-09)
+//	exit stack        UploadFile cleanup                  (placeholder, P2-08)
+//	router            route matching and dispatch         (placeholder, P2-10)
+//
+// A layer that is a placeholder is a method below that returns nil (or the 404
+// handler for the router). The task that implements it replaces the method body.
+//
+// Errors cross the stack the way exceptions cross ASGI middleware: an inner
+// layer that cannot handle an error panics with it, standard middleware lets the
+// panic through, and the server-error layer recovers it. A panic is therefore
+// the way to hand an unhandled error to the server-error layer, and
+// http.ErrAbortHandler is passed on to net/http untouched.
+
+// serverErrorHandler is the handler of the server-error layer.
+type serverErrorHandler = func(ctx context.Context, r *Request, err error) (Responder, error)
+
+// assemble builds the stack around the router.
+func (a *App) assemble(middlewares []Middleware) (http.Handler, error) {
+	h := a.routerHandler()
+	for _, layer := range []Middleware{a.exitStackLayer(), a.exceptionLayer()} {
+		if layer != nil {
+			h = layer(h)
+		}
+	}
+	for i, mw := range middlewares {
+		h = mw(h)
+		if h == nil {
+			return nil, fmt.Errorf("fastapi: middleware #%d (in the order of AddMiddleware) returned a nil handler", i+1)
+		}
+	}
+	if layer := a.bodyLimitLayer(); layer != nil {
+		h = layer(h)
+	}
+	return a.serverErrorLayer()(h), nil
+}
+
+// routerHandler is the innermost handler. Placeholder: P2-10 replaces it with
+// the router. Until then every request is a 404 with Starlette's default body.
+func (a *App) routerHandler() http.Handler {
+	notFound := NewResponse(http.StatusNotFound, []byte(`{"detail":"Not Found"}`), "application/json")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = notFound.WriteResponse(w, r)
+	})
+}
+
+// exceptionLayer is Starlette's ExceptionMiddleware. Placeholder (P2-09).
+func (a *App) exceptionLayer() Middleware { return nil }
+
+// exitStackLayer is FastAPI's AsyncExitStackMiddleware. Placeholder (P2-08).
+func (a *App) exitStackLayer() Middleware { return nil }
+
+// bodyLimitLayer is FastAPI's AppBodyLimitMiddleware. Placeholder (P5-02).
+func (a *App) bodyLimitLayer() Middleware { return nil }
+
+// withConn returns r with the connInfo of this app installed (the part of the
+// ASGI scope that net/http does not carry).
+//
+// Normally r has none, and a new one is created. If an outer layer installed one
+// (a proxy-headers layer that rewrote scheme, client or server, or an enclosing
+// App when this app is mounted), its overrides are kept and a copy is made for
+// this app, like Starlette's Mount which passes the same scope to the
+// sub-application with scope["app"] replaced.
+func (a *App) withConn(r *http.Request, b *builtApp) *http.Request {
+	ls := a.lifespan.state()
+	outer := connInfoOf(r)
+	if outer == nil {
+		ci := &connInfo{app: a, formLimits: b.formLimits}
+		if len(ls) > 0 {
+			ci.state = ls.Clone()
+		}
+		return withConnInfo(r, ci)
+	}
+	ci := *outer
+	ci.app = a
+	if ci.state == nil && len(ls) > 0 {
+		ci.state = ls.Clone()
+	}
+	if ci.appRootPath == "" {
+		ci.appRootPath = ci.rootPath
+	}
+	ci.formLimits = ci.formLimits.override(b.formLimits)
+	return withConnInfo(r, &ci)
+}
+
+// ---------------------------------------------------------------------------
+// Server-error layer (Starlette: ServerErrorMiddleware).
+
+// trackedWriter records whether the response has started, so that the
+// server-error layer does not write a 500 over a response that is already on the
+// wire, and remembers the headers that were present before the inner layers
+// touched them, so that a 500 does not carry headers (Set-Cookie, ETag,
+// Content-Encoding, Content-Length ...) that belong to the response that failed.
+// It forwards Flush (with FlushError), Hijack and, when the wrapped writer has
+// them, ReadFrom (so sendfile is kept) and Push, and exposes the wrapped writer
+// through Unwrap for http.ResponseController.
+//
+// One of four types is used, depending on which of io.ReaderFrom and
+// http.Pusher the wrapped writer implements, so that the wrapper never claims
+// an interface it cannot honour.
+type trackedWriter struct {
+	http.ResponseWriter
+	started  bool
+	hijacked bool
+	snapped  bool
+	// snap is a copy of the headers when the first inner layer asked for them;
+	// nil when there were none.
+	snap http.Header
+
+	pool *sync.Pool
+	self any
+}
+
+type (
+	trackedWriterRF struct{ trackedWriter }
+	trackedWriterPS struct{ trackedWriter }
+	trackedWriterBO struct{ trackedWriter }
+)
+
+var (
+	poolPlain = sync.Pool{New: func() any { x := new(trackedWriter); x.self = x; return x }}
+	poolRF    = sync.Pool{New: func() any { x := new(trackedWriterRF); x.self = x; return x }}
+	poolPS    = sync.Pool{New: func() any { x := new(trackedWriterPS); x.self = x; return x }}
+	poolBO    = sync.Pool{New: func() any { x := new(trackedWriterBO); x.self = x; return x }}
+)
+
+// wrapWriter returns the tracking wrapper around w. Both results are the same
+// object: tw for the layer's bookkeeping and out for the handlers below.
+func wrapWriter(w http.ResponseWriter) (tw *trackedWriter, out http.ResponseWriter) {
+	_, rf := w.(io.ReaderFrom)
+	_, ps := w.(http.Pusher)
+	switch {
+	case rf && ps:
+		x := poolBO.Get().(*trackedWriterBO)
+		tw, out = &x.trackedWriter, x
+		tw.pool = &poolBO
+	case rf:
+		x := poolRF.Get().(*trackedWriterRF)
+		tw, out = &x.trackedWriter, x
+		tw.pool = &poolRF
+	case ps:
+		x := poolPS.Get().(*trackedWriterPS)
+		tw, out = &x.trackedWriter, x
+		tw.pool = &poolPS
+	default:
+		tw = poolPlain.Get().(*trackedWriter)
+		out = tw
+		tw.pool = &poolPlain
+	}
+	tw.ResponseWriter = w
+	tw.started, tw.hijacked, tw.snapped, tw.snap = false, false, false, nil
+	return tw, out
+}
+
+func (t *trackedWriter) release() {
+	t.ResponseWriter, t.snap = nil, nil
+	t.pool.Put(t.self)
+}
+
+// Header implements http.ResponseWriter. The first call takes the snapshot
+// restoreHeaders goes back to.
+func (t *trackedWriter) Header() http.Header {
+	h := t.ResponseWriter.Header()
+	if !t.snapped {
+		t.snapped = true
+		if len(h) > 0 {
+			t.snap = h.Clone()
+		}
+	}
+	return h
+}
+
+// restoreHeaders puts the headers back to what they were before the inner
+// layers ran: whatever outer layers or the server set stays, whatever the
+// failed response set goes.
+func (t *trackedWriter) restoreHeaders() {
+	if !t.snapped {
+		return
+	}
+	h := t.ResponseWriter.Header()
+	clear(h)
+	for k, v := range t.snap {
+		h[k] = v
+	}
+	t.snap = nil
+}
+
+// WriteHeader implements http.ResponseWriter. Interim responses (1xx except 101)
+// do not start the final response.
+func (t *trackedWriter) WriteHeader(code int) {
+	if code < 100 || code > 199 || code == http.StatusSwitchingProtocols {
+		t.started = true
+	}
+	t.ResponseWriter.WriteHeader(code)
+}
+
+// Write implements http.ResponseWriter.
+func (t *trackedWriter) Write(p []byte) (int, error) {
+	t.started = true
+	return t.ResponseWriter.Write(p)
+}
+
+// Flush implements http.Flusher.
+func (t *trackedWriter) Flush() { _ = t.FlushError() }
+
+// FlushError makes http.ResponseController.Flush return the error of the
+// wrapped writer, including http.ErrNotSupported. A successful flush sends the
+// header, so the response has started even if nothing was written.
+func (t *trackedWriter) FlushError() error {
+	err := http.NewResponseController(t.ResponseWriter).Flush()
+	if err == nil {
+		t.started = true
+	}
+	return err
+}
+
+// Hijack implements http.Hijacker. A hijacked connection is not ours to write to.
+func (t *trackedWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	c, rw, err := http.NewResponseController(t.ResponseWriter).Hijack()
+	if err == nil {
+		t.started, t.hijacked = true, true
+	}
+	return c, rw, err
+}
+
+// Unwrap returns the wrapped writer, for http.ResponseController.
+func (t *trackedWriter) Unwrap() http.ResponseWriter { return t.ResponseWriter }
+
+// ReadFrom implements io.ReaderFrom for writers that have it.
+func (t *trackedWriterRF) ReadFrom(r io.Reader) (int64, error) {
+	t.started = true
+	return t.ResponseWriter.(io.ReaderFrom).ReadFrom(r)
+}
+
+// Push implements http.Pusher for writers that have it.
+func (t *trackedWriterPS) Push(target string, opts *http.PushOptions) error {
+	return t.ResponseWriter.(http.Pusher).Push(target, opts)
+}
+
+// ReadFrom implements io.ReaderFrom.
+func (t *trackedWriterBO) ReadFrom(r io.Reader) (int64, error) {
+	t.started = true
+	return t.ResponseWriter.(io.ReaderFrom).ReadFrom(r)
+}
+
+// Push implements http.Pusher.
+func (t *trackedWriterBO) Push(target string, opts *http.PushOptions) error {
+	return t.ResponseWriter.(http.Pusher).Push(target, opts)
+}
+
+// serverErrorLayer returns the outermost layer: it recovers panics (the way
+// unhandled errors travel, see above), answers with a 500 unless the response
+// has already started, and reports the error. Starlette re-raises the exception
+// after responding so that the server logs it; here the error is reported to the
+// srverr.Reporter of the request context, or logged when there is none.
+//
+// If the response had already started (and the connection was not hijacked) the
+// layer panics with http.ErrAbortHandler after reporting, so that net/http
+// aborts the connection and the client sees a truncated response instead of a
+// cleanly finished 200 (uvicorn closes the transport; Starlette re-raises).
+// net/http does not log ErrAbortHandler, which is why the error is reported
+// first. A 500 written here carries only the headers that were present before
+// the inner layers ran, never those of the failed response.
+//
+// The panic value is logged when there is no Reporter, and it may contain
+// sensitive data (for example an error that embeds a credential); install a
+// Reporter that filters, or keep panic values clean.
+func (a *App) serverErrorLayer() Middleware {
+	debugMode := a.cfg.debug
+	handler := a.serverError
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tw, out := wrapWriter(w)
+			defer func() {
+				abort := false
+				if v := recover(); v != nil {
+					abort = handleServerError(tw, r, v, debugMode, handler)
+				}
+				tw.release()
+				if abort {
+					panic(http.ErrAbortHandler)
+				}
+			}()
+			next.ServeHTTP(out, r)
+		})
+	}
+}
+
+// handleServerError is called from the deferred function that recovered v, so
+// the stack of the panic is still available. It reports whether the connection
+// must be aborted.
+func handleServerError(tw *trackedWriter, r *http.Request, v any, debugMode bool, handler serverErrorHandler) (abort bool) {
+	if v == http.ErrAbortHandler {
+		// net/http's way to abort a response without logging; not an error.
+		return true
+	}
+	pe := srverr.NewPanicError(v)
+	err, ok := v.(error)
+	if !ok {
+		err = pe
+	}
+	if tw.started {
+		reportServerError(r, pe)
+		return !tw.hijacked
+	}
+	var resp Responder
+	switch {
+	case debugMode:
+		resp = debugResponse(r, pe)
+	case handler != nil:
+		resp = callServerErrorHandler(r, err, handler)
+	}
+	if resp == nil {
+		resp = NewPlainTextResponse(http.StatusInternalServerError, "Internal Server Error")
+	}
+	tw.restoreHeaders()
+	if werr := resp.WriteResponse(tw, r); werr != nil {
+		slog.ErrorContext(r.Context(), "fastapi: writing the 500 response failed", "error", werr)
+	}
+	reportServerError(r, pe)
+	return false
+}
+
+// callServerErrorHandler runs the user's 500 handler. A handler that fails,
+// panics or returns nothing is logged and replaced by the default response.
+func callServerErrorHandler(r *http.Request, err error, handler serverErrorHandler) (resp Responder) {
+	defer func() {
+		if v := recover(); v != nil {
+			slog.ErrorContext(r.Context(), "fastapi: the server error handler panicked", "panic", v)
+			resp = nil
+		}
+	}()
+	resp, herr := handler(r.Context(), NewRequest(r), err)
+	if herr != nil {
+		slog.ErrorContext(r.Context(), "fastapi: the server error handler failed", "error", herr)
+		return nil
+	}
+	return resp
+}
+
+func reportServerError(r *http.Request, pe *srverr.PanicError) {
+	if srverr.Report(r.Context(), pe) {
+		return
+	}
+	slog.ErrorContext(r.Context(), "fastapi: unhandled error while serving "+r.Method+" "+r.URL.Path,
+		"error", pe.Error(), "stack", string(pe.Stack))
+}
+
+// debugResponse is ServerErrorMiddleware.debug_response: an HTML page when the
+// client accepts text/html, plain text otherwise. The traceback is the Go stack
+// of the panic.
+func debugResponse(r *http.Request, pe *srverr.PanicError) Responder {
+	if strings.Contains(r.Header.Get("Accept"), "text/html") {
+		return NewHTMLResponse(http.StatusInternalServerError, debugHTML(pe))
+	}
+	return NewPlainTextResponse(http.StatusInternalServerError, pe.Error()+"\n\n"+string(pe.Stack))
+}
+
+func debugHTML(pe *srverr.PanicError) string {
+	var b strings.Builder
+	b.WriteString("<html>\n<head>\n<style type='text/css'>\n")
+	b.WriteString(debugStyles)
+	b.WriteString("</style>\n<title>FastAPI Go Debugger</title>\n</head>\n<body>\n<h1>500 Server Error</h1>\n<h2>")
+	b.WriteString(html.EscapeString(pe.Error()))
+	b.WriteString("</h2>\n<div class=\"traceback-container\">\n<p class=\"traceback-title\">Traceback</p>\n<div><pre>")
+	b.WriteString(html.EscapeString(string(pe.Stack)))
+	b.WriteString("</pre></div>\n</div>\n</body>\n</html>\n")
+	return b.String()
+}
+
+const debugStyles = `p { color: #211c1c; }
+.traceback-container { border: 1px solid #038BB8; }
+.traceback-title { background-color: #038BB8; color: lemonchiffon; padding: 12px; font-size: 20px; margin-top: 0px; }
+`
