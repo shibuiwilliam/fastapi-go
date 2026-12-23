@@ -108,6 +108,7 @@ grpcx.Unary(svc, "GetItem", getItem)
 `Opt[T]`（`Some` / `Null` / `IsSet` / `IsNull` / `Get` / `IsZero` / JSON）、`Loc`、`ErrorDetail`、`ValidationError`、`NewValidationError`、`CustomError`、`NewCustomError`、`Validator`、`Enum`、`Mode`（`ModeValidation` / `ModeSerialization`）、`DumpOption`（`ExcludeUnset` / `ExcludeDefaults` / `ExcludeNone` / `Include` / `Exclude`）、`TypeAdapter[T]`（`NewTypeAdapter` / `Validate` / `ValidateJSON` / `DumpJSON` / `JSONSchema`）、デコーダ（P1-04: `(*Type).Decoder` / `Decoder` / `(*Decoder).Decode` / `ParseJSON` / `JSONParseError`）。
 
 - `Opt[T]` は `IsZero` を持つので、`json:"x,omitzero"`（Go 1.24 以降）で未設定を省ける。
+- **ユニオン（P1-16 で設計。公開 API は要確認、実装は P1-17 以降）**: `Union2[A, B]`〜`Union8`（`Value` / `GetN` / `SetN` / `IsZero`）、`KindUnion`、`Type.Members` / `Discriminator` / `UnionMode`。詳細は [`union.md`](union.md)。
 - **型モデル（P1-02）**:
   - `Compile(reflect.Type) (*Type, error)` / `CompileFor[T]()`: 型をコンパイルして `reflect.Type` 単位でキャッシュする（キャッシュヒットは lock-free・0 alloc）。再帰型のノードは自分自身を指す。
   - `CompileWith(t, src Source) (*Type, error)`: struct を `src` のモデルとしてコンパイルする。メンバー名は json タグ、なければ snake_case。`SourceHeader` は kebab-case。キャッシュのキーは (型, source)。`Compile(t)` は `SourceBody` に相当する。
@@ -242,7 +243,7 @@ func (a *App) Mount(path string, h http.Handler, opts ...RouteOption)           
   - `In` が struct でない、`Out` が `iter.Seq` / `iter.Seq2[T, error]` 以外の func や chan、HTTP メソッドが token でない、上限値が負、はエラー。
   - 同じ operationId が複数あると `Build()` が警告ログを出す（エラーにはしない。FastAPI は OpenAPI 生成時に警告する）。
 - **検査の分担**（CLAUDE.md §3.7）: タグの構文エラーなど登録時に局所的に分かる誤りは panic。パスパラメータと `{name}` の不一致、プロバイダ不足、循環、スコープ違反は `Build()` が `*BuildError` にまとめて返す（依存の `In` にもパスパラメータが現れるので、パスの照合は Build でまとめて行う）。
-- API ルートは GET に HEAD を自動で付けない（D-011）。`AddRoute` は Starlette と同じく付ける。`AddRoute` で methods が nil のときは、`http.HandlerFunc` なら GET（と HEAD）、それ以外の `http.Handler` なら全メソッド、空スライスも全メソッド（D-050）。`AddRoute` は `Name` と `IncludeInSchema` だけを受け付け、`MaxBodySize` は P5-02 まで Build エラー。`AddRoute` の handler には `(*http.Request).PathValue` でパスパラメータが見える。
+- API ルートは GET に HEAD を自動で付けない（D-011）。`AddRoute` は Starlette と同じく付ける。`AddRoute` で methods が nil のときは、`http.HandlerFunc` なら GET（と HEAD）、それ以外の `http.Handler` なら全メソッド、空スライスも全メソッド（D-050）。`AddRoute` は `Name` と `IncludeInSchema` だけを受け付け、`MaxBodySize` は P5-02 まで Build エラー。`AddRoute` の handler には `(*http.Request).PathValue` でパスパラメータが見える。`AddRoute` は Starlette の `add_route` と同じく、ルータ自身の `Prefix` を前置しない。include 側の prefix（include の `Prefix` と、include する側ルータの `Prefix`）だけが付く。raw ルートはルータ・include の `Dependencies`・`Tags` などを継承しない（FastAPI の include は Starlette `Route` を prefix 付きパス・name・include_in_schema だけでコピーする）。
 
 ---
 
@@ -296,6 +297,7 @@ func (a *App) Mount(path string, h http.Handler, opts ...RouteOption)           
 | `hidden` | `include_in_schema=False` | ブール |
 
 - **ブール値のタグ**は、値が `""` か `"true"` なら真、`"false"` なら偽、それ以外は panic。`deprecated:""` のように存在だけで真になる。
+- **ユニオンのタグ（P1-16 で設計。要確認）**: `discriminator:"pet_type"`（使用箇所）、`discriminator:""`（メンバー側の判別フィールドの印）、`discriminator:"-"`、`union_mode:"left_to_right"`。union のフィールドに制約タグは付けられない。詳細は [`union.md`](union.md) §3.2。
 - **必須かどうか**:
 
 | Go の型 | `default` | `required` | 必須 | スキーマ |
@@ -502,7 +504,7 @@ type DocOption   interface{ AppOption; RouteOption }                            
 |---|---|---|
 | `Tags(...string)` | `Option` | `tags=`（app は拡張） |
 | `Dependencies(...Dependency)` | `Option` | `dependencies=` |
-| `Responses(map[string]ResponseSpec)` | `Option` | `responses=`（キーは `"404"` / `"4XX"` / `"default"`） |
+| `Responses(map[string]ResponseSpec)` | `Option` | `responses=`（キーは `"404"` / `"4XX"` / `"default"`）。Go の map に順序はないので、1 回の呼び出しのキーはソート順にする。レベル間は外側が先（`{**app, **router, **include, **child, **route}` の挿入順）で、内側が同じキーを上書きしても位置は最初のまま。OpenAPI の `responses` はこの順序で出す |
 | `Callbacks(...*APIRouter)` | `Option` | `callbacks=` |
 | `Deprecated(bool)` | `Option` | `deprecated=`（OR で合成） |
 | `IncludeInSchema(bool)` | `Option` | `include_in_schema=`（AND で合成） |

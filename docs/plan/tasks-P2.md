@@ -114,3 +114,6 @@
 - [ ] **P2-16** `fastapi.Opt[T]` と部分更新 — deps: P1-08, P2-07 — agent: `impl`
   - 内容: 三状態の値（unset / null / value）を body-updates（PATCH）と `response_model_exclude_unset` で使えるようにする。
   - DoD: body-updates の互換テストが通る。
+- [ ] **P2-17** パラメータ/form の union モデルと examples — deps: P1-19, P2-07 — agent: `impl`
+  - 内容: query/form の union 値、`Union[A, B]` の body、`list[A | B]`、判別 union の body を扱い、チュートリアルの該当ページ相当を `examples/` に置く（union.md §8）。
+  - DoD: union を使うチュートリアルの互換テストが通る。

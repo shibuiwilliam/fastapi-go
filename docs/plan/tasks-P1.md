@@ -98,8 +98,23 @@
     - `reflectx` のタグ解析（`items_*` を `Tags.ItemConstraints` に）、`schema` の制約適用（スライス/配列/マップの要素ノードへ。ポインタを透過）、`LiteralNeverMatchesString` が要素型も見るようにする、JSON Schema の `items` への写像（P1-07 と接続）。
     - エラーの `loc` には要素の添字が入る（既に `SetFromStrings` が生成する）。
   - DoD: pydantic の `list[Annotated[...]]` の golden（P1-05 の方式）と一致する。`docs/design/api.md` §4 を更新する。
-- [ ] **P1-16** ユニオン型の表現（`int | str`、`Union[A, B]`、discriminated union） — deps: P1-04 — agent: `design`
+- [x] **P1-16** ユニオン型の表現（`int | str`、`Union[A, B]`、discriminated union） — deps: P1-04 — agent: `design`（2026-12-23 完了。設計は union.md。公開 API は暫定（Q-11、D-051/D-055）。pydantic.md §3.16 の訂正が必要）
   - 内容:
     - Go には直和型が無いので、`schema` の型モデルにユニオンをどう表すかを決める（例: `schema.OneOf[A, B]` ジェネリクス型、interface + 登録、`any` + タグ）。pydantic の smart mode（完全一致を優先し、最初に成功したもの）、エラーの `loc` に付く型名のラベル、`discriminator` の扱い、OpenAPI の `anyOf` / `oneOf` への写像を含める。
     - FastAPI のチュートリアルで使われる範囲（`Union[Item, ...]`、`Item | None`、`list[A | B]`、body の `Annotated[Union[A, B], Body(discriminator=...)]`）を実現できること。
   - DoD: `docs/design/union.md` に設計を記録し、P1-04 のデコーダへの接続点を決める。ユーザー確認が必要な公開 API の変更なら決定ログに記録する。
+- [ ] **P1-17** ユニオン型: 型・Compile・reflectx・エイリアス — deps: P1-16 — agent: `impl`
+  - 内容: `docs/design/union.md` §3・§4 に従い、`schema.Union2..Union8`、`KindUnion`（Members / Discriminator / UnionMode）、`Compile` の検査（null・any・入れ子・重複メンバーは Build エラー）、`reflectx` のタグ（`discriminator`）、`fastapi.UnionN` エイリアスを実装する。**Q-11（公開 API の確認）が未了のうちは暫定仕様**。
+  - DoD: コンパイルテストと定義エラーのテストが通る。
+- [ ] **P1-18** ユニオン型: 実物の pydantic の golden — deps: P1-17 — agent: `test`
+  - 内容: union.md 付録 A と §5 の挙動（smart / left_to_right / 判別 union のエラー loc・type・msg、exactness、ラベル）の golden を pydantic 2.14.4 から生成する。
+  - DoD: golden が生成され、`make compat` 方式で再生成できる。
+- [ ] **P1-19** ユニオン型: デコーダ — deps: P1-18, P1-05 — agent: `impl`
+  - 内容: union.md §5 のデコーダ接続（exactness の追跡、smart / left_to_right / 判別 union、文字列入力の経路）。
+  - DoD: P1-18 の golden と一致する。
+- [ ] **P1-20** ユニオン型: エンコーダ — deps: P1-17, P1-08 — agent: `impl`
+  - 内容: 保持値の型でメンバーの encoder に振り分ける（union.md §6）。
+  - DoD: シリアライズのテストが通る。
+- [ ] **P1-21** ユニオン型: JSON Schema — deps: P1-07, P1-17 — agent: `impl`
+  - 内容: `anyOf` の平坦化、`oneOf` + `discriminator.mapping`、null を最後にする方式（union.md §7）。
+  - DoD: FastAPI の components.schemas の golden と一致する。
