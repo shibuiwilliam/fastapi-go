@@ -72,7 +72,7 @@ type fakeObs struct {
 
 type opCtxKey struct{}
 
-func (o *fakeObs) Operation(ctx context.Context, op Operation, function string) (context.Context, func(error)) {
+func (o *fakeObs) Operation(ctx context.Context, op TelemetryOperation, function string) (context.Context, func(error)) {
 	o.f.log("start %s %s", op, shortSymbol(function))
 	return context.WithValue(ctx, opCtxKey{}, string(op)), func(err error) {
 		if err != nil {
@@ -377,7 +377,7 @@ func TestInstrumentationSkippedRequest(t *testing.T) {
 	a := New(Telemetry(f))
 	var sawObserver bool
 	Get(a, "/health", func(ctx context.Context, _ struct{}) (string, error) {
-		sawObserver = RequestObserverFrom(ctx) != nil
+		sawObserver = RequestObserverFromContext(ctx) != nil
 		return "ok", nil
 	}, Name("health"))
 	if rec := instrServe(a, "GET", "/health", ""); rec.Code != 200 {

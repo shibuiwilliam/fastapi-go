@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"testing"
 	"time"
 
@@ -368,11 +367,12 @@ func TestStreamGolden(t *testing.T) {
 			if got := pgHeaders(rec.snap); !pgEqualHeaders(got, want) {
 				t.Errorf("headers = %v, want %v", got, want)
 			}
-			var chunks []string
-			for _, ch := range rec.chunks {
-				chunks = append(chunks, base64.StdEncoding.EncodeToString(ch))
+			var wantRaw [][]byte
+			for _, ch := range c.Chunks {
+				b, _ := base64.StdEncoding.DecodeString(ch)
+				wantRaw = append(wantRaw, b)
 			}
-			if !slices.Equal(chunks, c.Chunks) {
+			if !coalescedEqual(rec.chunks, wantRaw) {
 				var got, wantc []string
 				for _, ch := range rec.chunks {
 					got = append(got, string(ch))

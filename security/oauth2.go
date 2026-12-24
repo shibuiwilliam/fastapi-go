@@ -304,7 +304,7 @@ func (s OpenIDConnect[T]) SecuritySchemeName() string {
 // OpenAPISecurityScheme implements fastapi.SecurityScheme: {"type": "openIdConnect",
 // "openIdConnectUrl": ...}.
 func (s OpenIDConnect[T]) OpenAPISecurityScheme() fastapi.SecuritySchemeObject {
-	return &openapi.OpenIdConnect{Description: s.Description, OpenIDConnectURL: s.OpenIDConnectURL}
+	return &openapi.OpenIDConnect{Description: s.Description, OpenIDConnectURL: s.OpenIDConnectURL}
 }
 
 // OAuth2PasswordRequestForm is a struct dependency that reads the OAuth2

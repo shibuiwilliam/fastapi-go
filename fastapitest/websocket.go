@@ -88,7 +88,7 @@ func (e *WebSocketCloseError) Error() string {
 	return s
 }
 
-// WebSocketDenial is the error of a handshake that was not accepted (Starlette:
+// WebSocketDenialError is the error of a handshake that was not accepted (Starlette:
 // WebSocketDisconnect when the app closes before accepting, and its subclass
 // WebSocketDenialResponse when it sends a denial response). Response is the HTTP
 // answer: the status, headers and body of a denial response, or the 403 that a server
@@ -99,7 +99,7 @@ func (e *WebSocketCloseError) Error() string {
 // them, as Starlette's does. A path that no WebSocket route matches is a close with
 // code 1000, as Starlette's router closes it. Code is 0 for a 403 that did not come
 // from a close of the app (for example a refused Origin).
-type WebSocketDenial struct {
+type WebSocketDenialError struct {
 	Response *Response
 	Closed   bool
 	Code     int
@@ -107,7 +107,7 @@ type WebSocketDenial struct {
 }
 
 // Error implements error.
-func (d *WebSocketDenial) Error() string {
+func (d *WebSocketDenialError) Error() string {
 	s := fmt.Sprintf("the WebSocket handshake was refused with status %d", d.Response.StatusCode)
 	if d.Closed {
 		s += fmt.Sprintf(": the app closed it before accepting with code %d", d.Code)
@@ -145,7 +145,7 @@ func (c *Client) WebSocketConnect(path string, opts ...RequestOption) *WebSocket
 	c.t.Helper()
 	s, err := c.TryWebSocketConnect(path, opts...)
 	if err != nil {
-		var d *WebSocketDenial
+		var d *WebSocketDenialError
 		if errors.As(err, &d) {
 			c.t.Fatalf("fastapitest: WebSocketConnect(%q): %v\nheaders: %v", path, d, d.Response.Header)
 		}
@@ -155,7 +155,7 @@ func (c *Client) WebSocketConnect(path string, opts ...RequestOption) *WebSocket
 }
 
 // TryWebSocketConnect is WebSocketConnect for a test that expects the handshake to
-// fail: when the app does not accept it, it returns a *WebSocketDenial (find it with
+// fail: when the app does not accept it, it returns a *WebSocketDenialError (find it with
 // errors.As) instead of failing the test. Anything else that goes wrong (an invalid
 // request, a handler that breaks the handshake) still fails the test.
 func (c *Client) TryWebSocketConnect(path string, opts ...RequestOption) (*WebSocketSession, error) {
@@ -245,7 +245,7 @@ func (c *Client) TryWebSocketConnect(path string, opts ...RequestOption) (*WebSo
 		// A response instead of an upgrade: the handshake is refused.
 		s := &sent{c: c, req: req, resp: resp, ex: ex, url: sp.url}
 		r := s.buffer()
-		d := &WebSocketDenial{Response: r}
+		d := &WebSocketDenialError{Response: r}
 		if rf := w.refusal(); rf != nil {
 			d.Closed, d.Code, d.Reason = true, rf.Code, rf.Reason
 		}

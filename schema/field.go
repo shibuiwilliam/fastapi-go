@@ -27,6 +27,9 @@ import (
 // errors. The shared canonical nodes are never modified.
 //
 // Errors are *CompileError values whose GoType is the field's type.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func CompileField(sf reflect.StructField) (*Field, error) {
 	fail := func(err error) (*Field, error) {
 		return nil, &CompileError{GoType: sf.Type, Field: sf.Name, Err: err}

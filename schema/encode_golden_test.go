@@ -325,13 +325,13 @@ func (o goldenOpts) options() []DumpOption {
 		opts = append(opts, Exclude(o.Exclude...))
 	}
 	if o.ExcludeNone != nil && *o.ExcludeNone {
-		opts = append(opts, ExcludeNone())
+		opts = append(opts, ExcludeNone(true))
 	}
 	if o.ExcludeUnset != nil && *o.ExcludeUnset {
-		opts = append(opts, ExcludeUnset())
+		opts = append(opts, ExcludeUnset(true))
 	}
 	if o.ExcludeDefaults != nil && *o.ExcludeDefaults {
-		opts = append(opts, ExcludeDefaults())
+		opts = append(opts, ExcludeDefaults(true))
 	}
 	if o.ByAlias != nil {
 		opts = append(opts, ByAlias(*o.ByAlias))

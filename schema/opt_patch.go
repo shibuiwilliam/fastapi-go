@@ -36,9 +36,9 @@ func FieldsSet(v any) []string {
 	return out
 }
 
-// optMembers is the members of a struct that FieldsSet and PatchFrom work on. It
-// is made from the tags alone (reflectx.ModelOf), without compiling the types of
-// the members, so a struct with a member that schema cannot describe (a mutex, a
+// optMembers is the members of a struct that FieldsSet and ApplyPatchFrom work
+// on. It is made from the tags alone (reflectx.ModelOf), without compiling the
+// types of the members, so a struct with a member that schema cannot describe (a mutex, a
 // channel) is still patched.
 type optMembers struct {
 	opts   []reflectx.Field           // the Opt members, in declaration order
@@ -92,8 +92,8 @@ func structOf(v any) (reflect.Value, *optMembers, bool) {
 	return rv, m, true
 }
 
-// Patch copies the Opt members of src that are set (a value or null) over the same
-// members of dst and leaves everything else of dst alone: the Go form of
+// ApplyPatch copies the Opt members of src that are set (a value or null) over
+// the same members of dst and leaves everything else of dst alone: the Go form of
 //
 //	stored_item_model.model_copy(update=item.model_dump(exclude_unset=True))
 //
@@ -102,17 +102,18 @@ func structOf(v any) (reflect.Value, *optMembers, bool) {
 // are not Opt are never copied (Go cannot tell whether they were given); a member
 // of src that is unset, or holds only its default, keeps the stored value.
 //
-// dst shares the slices, maps and pointers of src, and Patch does no locking: see
-// core.ApplyPatch. To patch a model of another type (plain or pointer members),
-// see PatchFrom.
-// Patch panics when T is not a struct that Compile accepts.
-func Patch[T any](dst *T, src T) {
-	if err := PatchFrom(dst, src); err != nil {
-		panic("schema.Patch: " + err.Error())
+// dst shares the slices, maps and pointers of src, and ApplyPatch does no
+// locking: see fastapi.ApplyPatch. To patch a model of another type (plain or pointer members),
+// see ApplyPatchFrom.
+//
+// ApplyPatch panics when T is not a struct that Compile accepts.
+func ApplyPatch[T any](dst *T, src T) {
+	if err := ApplyPatchFrom(dst, src); err != nil {
+		panic("schema.ApplyPatch: " + err.Error())
 	}
 }
 
-// PatchFrom copies the set Opt members of the struct src onto the members of the
+// ApplyPatchFrom copies the set Opt members of the struct src onto the members of the
 // struct *dst with the same external name; the types of dst and src may differ.
 // A member of src that is not an Opt, that is unset, or that dst does not have is
 // skipped. A set member is stored as follows, by the type of the dst member:
@@ -124,7 +125,7 @@ func Patch[T any](dst *T, src T) {
 // A dst member whose type cannot hold the value of the src member is an error
 // (the value must be assignable to it); members copied before the error stay.
 // dst is a non-nil pointer to a struct; src is a struct or a pointer to one.
-func PatchFrom(dst, src any) error {
+func ApplyPatchFrom(dst, src any) error {
 	dv := reflect.ValueOf(dst)
 	if dv.Kind() != reflect.Pointer || dv.IsNil() || dv.Elem().Kind() != reflect.Struct {
 		return fmt.Errorf("the destination must be a non-nil pointer to a struct, not %T", dst)

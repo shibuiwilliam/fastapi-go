@@ -7,9 +7,11 @@ import (
 )
 
 // Stage identifies one of the per-node artifacts that the stages after
-// compilation attach to a *Type: the decoder (P1-04), the serializer (P1-08) and
-// the JSON Schema fragment (P1-07). Each stage has one Builder and one cell per
-// node.
+// compilation attach to a *Type: the decoder, the serializer and the JSON Schema
+// fragment. Each stage has one Builder and one cell per node.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type Stage uint8
 
 // The stages.
@@ -33,7 +35,7 @@ type cell struct {
 // a pointer to the artifact of a node that is still being built, so a node can
 // refer to itself or to its ancestors before they are filled in.
 //
-// Example, a decoder for the decode stage (P1-04):
+// Example, a decoder for the decode stage:
 //
 //	type decoder struct {
 //		kind   Kind
@@ -72,6 +74,9 @@ type cell struct {
 // The fill function must reach other nodes only through Session.Build, never
 // through Builder.Build of the same builder (that would deadlock on the build
 // lock), and it must not call other builders' Build methods in a cycle.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type Builder[T any] struct {
 	stage Stage
 	fill  func(s *Session[T], t *Type, out *T) error
@@ -81,6 +86,9 @@ type Builder[T any] struct {
 // NewBuilder returns a Builder for the stage. fill populates out, a fresh zero T
 // owned by node t. It panics if the stage is invalid or fill is nil (a
 // programming error).
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func NewBuilder[T any](stage Stage, fill func(s *Session[T], t *Type, out *T) error) *Builder[T] {
 	if stage >= numStages || fill == nil {
 		panic("schema: NewBuilder needs a valid stage and a fill function")
@@ -90,6 +98,9 @@ func NewBuilder[T any](stage Stage, fill func(s *Session[T], t *Type, out *T) er
 
 // Build returns the artifact of t, building it and everything it reaches on
 // first use. The result is complete.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (b *Builder[T]) Build(t *Type) (*T, error) {
 	if c := t.cells[b.stage].Load(); c != nil && c.done.Load() {
 		return cellValue[T](c, t, b.stage) // lock-free hit
@@ -114,6 +125,9 @@ func (b *Builder[T]) Build(t *Type) (*T, error) {
 
 // Session is one Build call of a Builder. Fill functions receive it to build
 // the artifacts of the nodes they refer to.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type Session[T any] struct {
 	b       *Builder[T]
 	created []*Type
@@ -124,6 +138,9 @@ type Session[T any] struct {
 // not-yet-complete artifact is returned; otherwise it is allocated, registered
 // and filled in. The returned pointer may be incomplete until the outermost
 // Builder.Build returns, so a fill function must only store it.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (s *Session[T]) Build(t *Type) (*T, error) {
 	if c := t.cells[s.b.stage].Load(); c != nil {
 		return cellValue[T](c, t, s.b.stage)

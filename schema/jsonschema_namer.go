@@ -10,8 +10,8 @@ import (
 )
 
 // Namer decides how the JSON Schema generator names a model or an enum: its title
-// and the strings its $defs key is made of. The naming rules are decision P1-14,
-// written down in docs/design/schema-naming.md; DefaultNamer implements them and this
+// and the strings its $defs key is made of. The naming rules are written down in
+// docs/design/schema-naming.md; DefaultNamer implements them and this
 // interface is where an application changes them.
 //
 // The generator builds the candidates for the key of a definition from the two
@@ -40,7 +40,7 @@ type Namer interface {
 	QualifiedName(t *Type) string
 }
 
-// DefaultNamer is the naming of decision P1-14 (docs/design/schema-naming.md):
+// DefaultNamer is the default naming (docs/design/schema-naming.md):
 // pydantic's rules with Go types in place of Python classes.
 //
 //   - A model or enum is its Go type name: Item. Its title is the same.

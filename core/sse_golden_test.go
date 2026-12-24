@@ -311,15 +311,18 @@ func seApp(t testing.TB) *App {
 	return a
 }
 
-// squashPings makes consecutive keep-alive chunks one.
-func squashPings(chunks []string) []string {
-	ping := base64.StdEncoding.EncodeToString([]byte(responses.SSEKeepAliveComment))
+// squashPingEvents splits the stream into events (each ends in a blank line) and makes
+// consecutive keep-alive comments one.
+func squashPingEvents(chunks [][]byte) []string {
 	var out []string
-	for _, c := range chunks {
-		if c == ping && len(out) > 0 && out[len(out)-1] == ping {
+	for _, ev := range strings.SplitAfter(string(bytes.Join(chunks, nil)), "\n\n") {
+		if ev == "" {
 			continue
 		}
-		out = append(out, c)
+		if ev == responses.SSEKeepAliveComment && len(out) > 0 && out[len(out)-1] == ev {
+			continue
+		}
+		out = append(out, ev)
 	}
 	return out
 }
@@ -401,19 +404,26 @@ func seReplay(t *testing.T, a *App, c seCase) {
 		got = append(got, base64.StdEncoding.EncodeToString(ch))
 	}
 	wantChunks := c.Chunks
-	if strings.HasSuffix(c.Path, "/slow") {
-		got, wantChunks = squashPings(got), squashPings(wantChunks)
+	slow := strings.HasSuffix(c.Path, "/slow")
+	if slow {
 		if !slices.Contains(rec.chunksText(), responses.SSEKeepAliveComment) {
 			t.Errorf("no keep-alive ping in %q", rec.chunksText())
 		}
 	}
-	if c.Exception != "" {
+	gotRaw, wantRaw := decodeChunks(got), decodeChunks(wantChunks)
+	if slow {
+		// How many pings there are, and whether one shares a flush with an event, depends
+		// on the timing: compare the events, with consecutive pings made one.
+		if g, w := squashPingEvents(gotRaw), squashPingEvents(wantRaw); !slices.Equal(g, w) {
+			t.Errorf("events differ:\n got %q\nwant %q", g, w)
+		}
+	} else if c.Exception != "" {
 		// FastAPI cancels its tasks on the error and may drop the events it had
 		// buffered: what it sent must be the beginning of what we sent.
-		if len(got) < len(wantChunks) || !slices.Equal(got[:len(wantChunks)], wantChunks) {
+		if !coalescedPrefix(gotRaw, wantRaw) {
 			t.Errorf("chunks %q, FastAPI's %q is not a prefix", rec.chunksText(), seText(c.Chunks))
 		}
-	} else if !slices.Equal(got, wantChunks) {
+	} else if !coalescedEqual(gotRaw, wantRaw) {
 		t.Errorf("chunks differ:\n got %q\nwant %q", rec.chunksText(), seText(wantChunks))
 	}
 	if complete := !aborted; complete != c.Complete {
@@ -443,6 +453,15 @@ func seText(b64 []string) []string {
 	for _, c := range b64 {
 		b, _ := base64.StdEncoding.DecodeString(c)
 		out = append(out, string(b))
+	}
+	return out
+}
+
+// decodeChunks decodes base64 chunks.
+func decodeChunks(in []string) [][]byte {
+	out := make([][]byte, len(in))
+	for i, s := range in {
+		out[i], _ = base64.StdEncoding.DecodeString(s)
 	}
 	return out
 }

@@ -165,7 +165,7 @@ func (p *Provider) applyOptions(opts []di.ProvideOption) {
 		p.failf("invalid scope %q (want %q, %q or %q)", p.Cfg.Scope, di.ScopeFunction, di.ScopeRequest, di.ScopeLifespan)
 	}
 	if p.Cfg.MaxConcurrencySet && p.Cfg.MaxConcurrency < 1 {
-		p.failf("MaxConcurrency must be at least 1, got %d", p.Cfg.MaxConcurrency)
+		p.failf("ProvideMaxConcurrency must be at least 1, got %d", p.Cfg.MaxConcurrency)
 	}
 }
 

@@ -83,6 +83,9 @@ func (u URL) IsSecure() bool {
 // url.replace(**kwargs)). Nil fields are kept. Hostname, Port, NoPort, Username and
 // Password rebuild the netloc together, like Starlette does.
 type URLReplace struct {
+	// Scheme, Netloc, Path, Query and Fragment replace the component of that name
+	// (Starlette: scheme, netloc, path, query, fragment). Netloc replaces the host,
+	// the port and the user info together.
 	Scheme, Netloc, Path, Query, Fragment *string
 	// Hostname replaces the host. A bare IPv6 address is put in brackets.
 	Hostname *string

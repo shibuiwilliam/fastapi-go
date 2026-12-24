@@ -41,7 +41,7 @@ import (
 // router or App is a Build error. A problem with the registration (In is not a
 // struct, T is error or context.Context, ...) is a Build error as well; a nil fn
 // or a nil Registrar panics.
-func Provide[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, error), opts ...di.ProvideOption) {
+func Provide[T, In any](r Registrar, fn func(ctx context.Context, in In) (T, error), opts ...di.ProvideOption) {
 	if fn == nil {
 		panic("fastapi: Provide: nil provider function")
 	}
@@ -54,7 +54,7 @@ func Provide[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, err
 // ProvideWithCleanup registers a provider of T that needs teardown (FastAPI: a
 // dependency with yield). Its default scope is ScopeRequest. See Provide for the
 // registration rules. A nil Cleanup is allowed and means "nothing to clean up".
-func ProvideWithCleanup[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, di.Cleanup, error), opts ...di.ProvideOption) {
+func ProvideWithCleanup[T, In any](r Registrar, fn func(ctx context.Context, in In) (T, di.Cleanup, error), opts ...di.ProvideOption) {
 	if fn == nil {
 		panic("fastapi: ProvideWithCleanup: nil provider function")
 	}
@@ -181,6 +181,6 @@ type SecurityScheme[T any] interface {
 // SecuritySchemeObject is the OpenAPI Security Scheme Object of a scheme
 // (FastAPI: openapi.models.SecurityBase and its subclasses). It is an alias of
 // openapi.SecurityScheme: *openapi.APIKey, *openapi.HTTPBase, *openapi.HTTPBearer,
-// *openapi.OAuth2 and *openapi.OpenIdConnect, which marshal their members in the
+// *openapi.OAuth2 and *openapi.OpenIDConnect, which marshal their members in the
 // order FastAPI writes them.
 type SecuritySchemeObject = openapi.SecurityScheme

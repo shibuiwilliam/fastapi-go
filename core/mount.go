@@ -40,7 +40,7 @@ import (
 const mountOptionsNote = "only Name is accepted"
 
 // Mount serves h under path (Starlette: router.mount). It is registered in the
-// order of the calls, with the routes, like any other route (decision D-013).
+// order of the calls, with the routes, like any other route.
 //
 //   - path must be "" or start with "/", and may have parameters
 //     ("/{tenant}/api"); a trailing "/" is removed ("/" and "" mount at the root).

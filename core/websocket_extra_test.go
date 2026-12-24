@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"math"
 	"math/big"
@@ -52,7 +53,7 @@ func TestWebSocketCloseArgumentValidation(t *testing.T) {
 			errs = append(errs, ws.Close(wsCtx, code, ""))
 		}
 		errs = append(errs, ws.Close(wsCtx, 1000, strings.Repeat("x", 124)))
-		errs = append(errs, ws.Shutdown(1006, ""))
+		errs = append(errs, ws.Shutdown(wsCtx, 1006, ""))
 		// Still connected after all the rejected calls.
 		errs = append(errs, ws.SendText(wsCtx, "alive"))
 		res.put(errs)
@@ -133,7 +134,7 @@ func TestWebSocketAcceptConfigKeepsServerConfig(t *testing.T) {
 	if tracked.Load() != 1 {
 		t.Fatalf("tracked %d, want 1", tracked.Load())
 	}
-	_ = ws.Shutdown(1012, "")
+	_ = ws.Shutdown(wsCtx, 1012, "")
 	waitFor(t, func() bool { return untracked.Load() == 1 })
 }
 
@@ -164,7 +165,7 @@ func TestWebSocketAcceptConfigShutdownTarget(t *testing.T) {
 	}))
 	defer srv.Close()
 	c, _ := wsConnect(t, &wsTestServer{Server: srv}, wsDialOpts{})
-	if err := (<-reg).Shutdown(1012, "restart"); err != nil {
+	if err := (<-reg).Shutdown(wsCtx, 1012, "restart"); err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
 	if code, _ := wsClientCloseCode(t, c); code != 1012 {
@@ -456,7 +457,7 @@ func TestWebSocketShutdownRacesAbort(t *testing.T) {
 			return
 		}
 		var inner sync.WaitGroup
-		inner.Go(func() { _ = ws.Shutdown(1012, "restart") })
+		inner.Go(func() { _ = ws.Shutdown(wsCtx, 1012, "restart") })
 		inner.Go(ws.Abort)
 		inner.Go(func() { _, _ = ws.ReceiveText(wsCtx) })
 		inner.Go(func() { _ = ws.SendText(wsCtx, "x") })
@@ -489,4 +490,98 @@ func TestWebSocketStateReadableDuringHandshake(t *testing.T) {
 	})
 	c, _ := wsConnect(t, srv, wsDialOpts{})
 	wsClientCloseCode(t, c)
+}
+
+// Shutdown(ctx, ...) stops waiting for the peer's close frame when ctx ends: the
+// transport is dropped and the error is ctx's, long before the close timeout. The close
+// frame was sent first, and the application sees the same 1012.
+func TestWebSocketShutdownContext(t *testing.T) {
+	wsLeakCheck(t)
+	reg := make(chan *WebSocket, 1)
+	res := newWSResult[*WebSocketDisconnect]()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = WithWebSocketConfig(r, WebSocketConfig{Track: func(ws *WebSocket) func() { reg <- ws; return func() {} }})
+		ws := NewWebSocket(w, r)
+		defer ws.Abort()
+		if err := ws.Accept(wsCtx, AcceptConfig(WebSocketConfig{CloseTimeout: time.Minute})); err != nil {
+			return
+		}
+		_, err := ws.ReceiveText(wsCtx)
+		var d *WebSocketDisconnect
+		_ = errors.As(err, &d)
+		res.put(d)
+	}))
+	defer srv.Close()
+	// A raw client: nothing reads yet, so nothing answers the close frame.
+	_, _, br, nc := wsDial(t, &wsTestServer{Server: srv}, wsDialOpts{rawOnly: true})
+	defer nc.Close()
+	ws := <-reg
+	ctx, cancel := context.WithTimeout(wsCtx, 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	err := ws.Shutdown(ctx, 1012, "restart")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Shutdown with an expiring ctx = %v, want context.DeadlineExceeded", err)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("Shutdown took %v, want it to return when ctx ended (close timeout is a minute)", d)
+	}
+	// The client reads now: the close frame was written before the wait ended.
+	c := wsproto.NewConn(nc, br, wsproto.RoleClient, wsproto.Options{})
+	if code, reason := wsClientCloseCode(t, c); code != 1012 || reason != "restart" {
+		t.Fatalf("client saw %d %q, want 1012 \"restart\"", code, reason)
+	}
+	if d := res.get(t); d == nil || d.Code != 1012 {
+		t.Fatalf("application disconnect %+v, want 1012", d)
+	}
+}
+
+// A ctx that is already done must not drop the close frame (a server whose graceful
+// timeout is zero still says goodbye with 1012): the frame is sent, only the wait for the
+// peer's answer is given up.
+func TestWebSocketShutdownCancelledContext(t *testing.T) {
+	wsLeakCheck(t)
+	for _, silent := range []bool{true, false} {
+		reg := make(chan *WebSocket, 1)
+		res := newWSResult[*WebSocketDisconnect]()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r = WithWebSocketConfig(r, WebSocketConfig{Track: func(ws *WebSocket) func() { reg <- ws; return func() {} }})
+			ws := NewWebSocket(w, r)
+			defer ws.Abort()
+			if err := ws.Accept(wsCtx, AcceptConfig(WebSocketConfig{CloseTimeout: time.Minute})); err != nil {
+				return
+			}
+			_, err := ws.ReceiveText(wsCtx)
+			var d *WebSocketDisconnect
+			_ = errors.As(err, &d)
+			res.put(d)
+		}))
+		ctx, cancel := context.WithCancel(wsCtx)
+		cancel()
+		var c *wsproto.Conn
+		if silent {
+			_, _, br, nc := wsDial(t, &wsTestServer{Server: srv}, wsDialOpts{rawOnly: true})
+			ws := <-reg
+			if err := ws.Shutdown(ctx, 1012, "bye"); !errors.Is(err, context.Canceled) {
+				t.Fatalf("silent peer: Shutdown with a cancelled ctx = %v, want context.Canceled", err)
+			}
+			c = wsproto.NewConn(nc, br, wsproto.RoleClient, wsproto.Options{})
+			defer nc.Close()
+		} else {
+			// A reading client may answer before ctx is looked at, so the error is nil or
+			// context.Canceled; what must hold is that the frame arrives.
+			c, _ = wsConnect(t, &wsTestServer{Server: srv}, wsDialOpts{})
+			ws := <-reg
+			if err := ws.Shutdown(ctx, 1012, "bye"); err != nil && !errors.Is(err, context.Canceled) {
+				t.Fatalf("reading peer: Shutdown = %v", err)
+			}
+		}
+		if code, reason := wsClientCloseCode(t, c); code != 1012 || reason != "bye" {
+			t.Fatalf("silent=%v: client saw %d %q, want 1012 \"bye\"", silent, code, reason)
+		}
+		if d := res.get(t); d == nil || d.Code != 1012 {
+			t.Fatalf("silent=%v: application disconnect %+v, want 1012", silent, d)
+		}
+		srv.Close()
+	}
 }

@@ -118,7 +118,7 @@ func originStatus(t *testing.T, e *wsEnv, origin string) int {
 		s.Close()
 		return 101
 	}
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) {
 		t.Fatalf("handshake failed with %v", err)
 	}
@@ -165,7 +165,7 @@ func TestWSOriginIsRefusedForAClientWithoutTheSubprotocolToo(t *testing.T) {
 	// a refused origin.
 	e := wsMount(t)
 	_, err := e.c.TryWebSocketConnect("/graphql", fastapitest.Header("Origin", "https://evil.example"))
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) || d.Response.StatusCode != 403 {
 		t.Fatalf("handshake = %v, want a 403 denial", err)
 	}

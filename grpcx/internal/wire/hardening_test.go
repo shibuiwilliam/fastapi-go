@@ -1,6 +1,7 @@
 package wire_test
 
 import (
+	"bytes"
 	"errors"
 	"reflect"
 	"runtime"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/grpcx/internal/protogen"
 	"github.com/shibuiwilliam/fastapi-go/grpcx/internal/wire"
+	"github.com/shibuiwilliam/fastapi-go/internal/racecheck"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
 
@@ -207,7 +209,21 @@ func TestErrorFloodPackedList(t *testing.T) {
 		}
 	}
 	t.Logf("%d bytes -> %d errors in %v, %d MiB", len(data), len(errs), d, alloc>>20)
-	if d > 3*time.Second*slack() {
+	// The flood must cost about as much as a message of the same size with no
+	// errors at all (the decoder reads the values but stops recording errors at the
+	// limit). The comparison does not depend on the speed of the machine or on the
+	// race detector; the absolute limit is only a backstop for a stuck decoder.
+	ok := wb{}.bytes(6, bytes.Repeat([]byte{100}, len(packed)))
+	base, _ := measure(func() {
+		if _, err := m.Decode(ok, reflect.New(reflect.TypeFor[Narrow]()).Elem()); err != nil {
+			t.Errorf("Decode (no errors): %v", err)
+		}
+	})
+	t.Logf("the same size without errors: %v", base)
+	if limit := 10*base + time.Second; d > limit {
+		t.Errorf("took %v, but %v without errors (limit %v)", d, base, limit)
+	}
+	if d > racecheck.Scale(10*time.Second) {
 		t.Errorf("took %v", d)
 	}
 	if alloc > 64<<20 {

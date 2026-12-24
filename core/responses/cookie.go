@@ -129,18 +129,24 @@ func addCookie(h *http.Header, c *http.Cookie) {
 // delete_cookie). SetCookie takes the same attributes from *http.Cookie.
 type CookieOption func(*http.Cookie)
 
-// CookieSecure adds the Secure attribute.
-func CookieSecure() CookieOption { return func(c *http.Cookie) { c.Secure = true } }
+// CookieSecure sets whether the cookie carries the Secure attribute (Starlette:
+// delete_cookie(secure=)). false is the default (no Secure); when an option is given more
+// than once, the last one wins.
+func CookieSecure(on bool) CookieOption { return func(c *http.Cookie) { c.Secure = on } }
 
-// CookieHTTPOnly adds the HttpOnly attribute.
-func CookieHTTPOnly() CookieOption { return func(c *http.Cookie) { c.HttpOnly = true } }
+// CookieHTTPOnly sets whether the cookie carries the HttpOnly attribute (Starlette:
+// delete_cookie(httponly=)). false is the default (no HttpOnly); when an option is given
+// more than once, the last one wins.
+func CookieHTTPOnly(on bool) CookieOption { return func(c *http.Cookie) { c.HttpOnly = on } }
 
 // CookieSameSite sets the SameSite attribute. http.SameSiteDefaultMode omits it
 // (Starlette: samesite=None); the default is http.SameSiteLaxMode.
 func CookieSameSite(s http.SameSite) CookieOption { return func(c *http.Cookie) { c.SameSite = s } }
 
-// CookiePartitioned adds the Partitioned attribute (CHIPS).
-func CookiePartitioned() CookieOption { return func(c *http.Cookie) { c.Partitioned = true } }
+// CookiePartitioned sets whether the cookie carries the Partitioned attribute (CHIPS;
+// Starlette: delete_cookie(partitioned=)). false is the default (no Partitioned); when an
+// option is given more than once, the last one wins.
+func CookiePartitioned(on bool) CookieOption { return func(c *http.Cookie) { c.Partitioned = on } }
 
 // ValidCookieName reports whether SetCookie and DeleteCookie accept name: a
 // non-empty run of cookie token characters that is not the name of a cookie

@@ -29,7 +29,7 @@ package main
 //	extensions.MaxTokensLimiter, QueryDepthLimiter | graphql.SafeLimits, MaxDepth, MaxComplexity
 //	graphql_ide="graphiql"                         | on by default, graphql.GraphiQL(false) to turn off
 //	strawberry export-schema                       | graphql.SDLEndpoint(true), or the fastapi-go sdl command
-//	OpenTelemetry extension                        | fastapi.Telemetry(telemetry.New()) and graphql.TraceFields
+//	OpenTelemetry extension                        | fastapi.Telemetry(telemetry.New()) and graphql.FieldSpans
 
 import (
 	"context"
@@ -172,7 +172,7 @@ func newFullApp(store *Store, opts ...fastapi.AppOption) *fastapi.App {
 	app.IncludeRouter(graphql.NewRouter(newFullSchema(),
 		graphql.SafeLimits(),      // MaxTokens 15000, MaxDepth 12, MaxComplexity 5000, 32 operations per WebSocket
 		graphql.SDLEndpoint(true), // GET /graphql/schema.graphql
-		graphql.TraceFields(true), // a span for each resolver call; for looking into a slow operation
+		graphql.FieldSpans(true),  // a span for each resolver call; for looking into a slow operation
 		graphql.WebSocketAllowedOrigins("http://localhost:8000"),
 	), fastapi.Prefix("/graphql"))
 	return app

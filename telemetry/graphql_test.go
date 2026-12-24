@@ -275,7 +275,7 @@ func TestGraphQLRequestThatFailsBeforeAnOperationIsSelected(t *testing.T) {
 func TestGraphQLFieldSpans(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	app := gqlApp(h, []graphql.MountOption{graphql.TraceFields(true)})
+	app := gqlApp(h, []graphql.MountOption{graphql.FieldSpans(true)})
 	gqlDo(t, app, `{"query":"query Q { hello user { name shout } boom known }"}`)
 
 	op := spanByName(t, h, "query Q")
@@ -314,7 +314,7 @@ func TestGraphQLFieldSpansAreOffByDefault(t *testing.T) {
 	gqlDo(t, gqlApp(h, nil), `{"query":"{ hello user { shout } }"}`)
 	for _, n := range spanNames(h.finished()) {
 		if strings.HasPrefix(n, "Query.") || strings.Contains(n, ".shout") {
-			t.Errorf("field span %q without TraceFields", n)
+			t.Errorf("field span %q without FieldSpans", n)
 		}
 	}
 }
@@ -359,7 +359,7 @@ func TestGraphQLSpansFollowTheOptions(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h := newHarness(t)
-			gqlDo(t, gqlApp(h, []graphql.MountOption{graphql.TraceFields(true)}, opt), `{"query":"query Q { hello }"}`)
+			gqlDo(t, gqlApp(h, []graphql.MountOption{graphql.FieldSpans(true)}, opt), `{"query":"query Q { hello }"}`)
 			for _, n := range spanNames(h.finished()) {
 				if n == "query Q" || n == "Query.hello" || strings.HasPrefix(n, "fastapi.graphql") {
 					t.Errorf("span %q", n)
@@ -370,7 +370,7 @@ func TestGraphQLSpansFollowTheOptions(t *testing.T) {
 
 	// Excluded requests are not observed: there is nothing for GraphQL to report to.
 	h := newHarness(t)
-	app := gqlApp(h, []graphql.MountOption{graphql.TraceFields(true)}, telemetry.Exclude(func(*http.Request) bool { return true }))
+	app := gqlApp(h, []graphql.MountOption{graphql.FieldSpans(true)}, telemetry.Exclude(func(*http.Request) bool { return true }))
 	gqlDo(t, app, `{"query":"query Q { hello }"}`)
 	if n := len(h.finished()); n != 0 {
 		t.Errorf("spans of an excluded request: %v", spanNames(h.finished()))

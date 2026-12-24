@@ -29,7 +29,7 @@ func TestSetDefaultTag(t *testing.T) {
 	if !strings.Contains(got, `"default":["x"]`) {
 		t.Errorf("a pointer to a set has no default: %s", got)
 	}
-	if got := mustDump(t, setDefaults{Tags: Set[string]{}, Some: NewSet(1, 2, 3), Plain: []string{}}, ExcludeDefaults()); got != `{"ptr":null}` {
+	if got := mustDump(t, setDefaults{Tags: Set[string]{}, Some: NewSet(1, 2, 3), Plain: []string{}}, ExcludeDefaults(true)); got != `{"ptr":null}` {
 		t.Errorf("exclude_defaults: %s", got)
 	}
 }

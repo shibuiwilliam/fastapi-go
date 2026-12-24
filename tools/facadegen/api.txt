@@ -36,7 +36,7 @@ core ResponseModelExcludeUnset ResponseModelExcludeDefaults ResponseModelExclude
 # Lifespan, middleware and encoding.
 core LifespanFunc ShutdownFunc LifespanOption Middleware HTTPMiddleware CallNext JSONableEncoder Opt Some Null FieldsSet ApplyPatch ApplyPatchFrom
 # Telemetry hooks (the telemetry package implements them with OpenTelemetry; docs/design/telemetry.md).
-core Telemetry Instrumentation RequestObserver Operation TelemetryData ObserveRequest IsObserved RequestObserverFrom
+core Telemetry Instrumentation RequestObserver TelemetryOperation TelemetryData ObserveRequest IsObserved RequestObserverFromContext
 # Union types (pydantic: Union[A, B], docs/design/union.md).
 schema Union2 Union3 Union4 Union5 Union6 Union7 Union8
 # Value types of pydantic: set, date and time (P1-22).
@@ -45,7 +45,7 @@ schema Set NewSet Date DateOf ParseDate TimeOfDay ParseTimeOfDay Email ParseEmai
 [di.go]
 # Declarations of the dependency injection.
 core/di Scope Cleanup ResolveHook CleanupHook Dependency Dep Security DepOption UseCache DepScope DepMaxConcurrency
-core/di SecurityScopes ProvideOption ProvideScope MaxConcurrency Concurrent
+core/di SecurityScopes ProvideOption ProvideScope ProvideMaxConcurrency Concurrent
 # Providers, overrides and security schemes.
 core Provide ProvideWithCleanup ProvideValue ProvideSecurity
 core Override OverrideValue OverrideWithCleanup ClearOverride
@@ -54,7 +54,7 @@ core SecurityScheme SecuritySchemeObject
 [requests.go]
 # Request, connection and WebSocket.
 core Request NewRequest HTTPConnection IterJSON
-core ErrStreamConsumed ErrMultipartNotImplemented
+core ErrStreamConsumed
 core WebSocket NewWebSocket WebSocketState WebSocketMode WebSocketConfig WebSocketDeflate
 core WebSocketDisconnect WithWebSocketConfig AcceptOption AcceptConfig AcceptHeaders AcceptSubprotocol
 core ErrWebSocketDisconnected ErrWebSocketMessageType ErrWebSocketUsage

@@ -44,15 +44,20 @@ func (d descriptionOption) applyType(m *model.TypeMeta)     { m.Description = st
 func (d descriptionOption) applyAbstract(c *abstractConfig) { c.meta.Description = string(d) }
 func (d descriptionOption) applyField(m *model.FieldMeta)   { m.Description = string(d) }
 
-// Description sets the description of a schema, a type, a union or interface,
-// or a field. A description given here wins over the `description` tag of the
-// struct (Strawberry: description=; graphql-js: description).
-func Description(s string) interface {
+// DocOption is an option that can carry a description wherever one is allowed:
+// a [FieldOption], a [TypeOption], an [AbstractOption] and a [SchemaOption] at
+// once. [Description] returns it.
+type DocOption interface {
 	FieldOption
 	TypeOption
 	AbstractOption
 	SchemaOption
-} {
+}
+
+// Description sets the description of a schema, a type, a union or interface,
+// or a field. A description given here wins over the `description` tag of the
+// struct (Strawberry: description=; graphql-js: description).
+func Description(s string) DocOption {
 	return descriptionOption(s)
 }
 
@@ -61,6 +66,13 @@ type typeNameOption string
 func (n typeNameOption) applyType(m *model.TypeMeta)     { m.Name = string(n) }
 func (n typeNameOption) applyAbstract(c *abstractConfig) { c.meta.Name = string(n) }
 
+// NameOption is an option that can rename a type: a [TypeOption] and an
+// [AbstractOption] at once. [TypeName] returns it.
+type NameOption interface {
+	TypeOption
+	AbstractOption
+}
+
 // TypeName overrides the GraphQL name of a type (Strawberry: name=). Without it
 // the name is the Go type name without the package; a generic instance is named
 // the Strawberry way, with the names of the type arguments first: Page[Item] is
@@ -68,10 +80,7 @@ func (n typeNameOption) applyAbstract(c *abstractConfig) { c.meta.Name = string(
 // Edge[int] is IntEdge. Two Go types with the same name (from different
 // packages) need a TypeName on one of them. An input object is named
 // "<name>Input" unless [Input] is given a TypeName.
-func TypeName(name string) interface {
-	TypeOption
-	AbstractOption
-} {
+func TypeName(name string) NameOption {
 	return typeNameOption(name)
 }
 

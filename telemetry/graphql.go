@@ -23,7 +23,7 @@ import (
 //     internal span below the endpoint span of the route that serves the schema: the HTTP
 //     request already has its server span. A subscription is one span for its whole life;
 //     the events have none.
-//   - a resolver (graphql.TraceFields): a span named after the schema coordinate
+//   - a resolver (graphql.FieldSpans): a span named after the schema coordinate
 //     ("Query.item") with graphql.field.coordinate, graphql.field.name, graphql.field.type
 //     (the return type) and graphql.field.path ("items.0.name"). The conventions have no
 //     field spans, so these names follow the OpenTelemetry GraphQL instrumentation of

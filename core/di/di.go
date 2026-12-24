@@ -55,7 +55,7 @@ type CleanupHook interface {
 }
 
 // ProvideOption configures a provider registration. It is sealed: use
-// [ProvideScope], [MaxConcurrency] and [Concurrent].
+// [ProvideScope], [ProvideMaxConcurrency] and [Concurrent].
 type ProvideOption interface{ applyProvide(c *ProvideConfig) }
 
 type provideOption func(c *ProvideConfig)
@@ -69,7 +69,7 @@ func ProvideScope(s Scope) ProvideOption {
 	return provideOption(func(c *ProvideConfig) { c.Scope = s })
 }
 
-// MaxConcurrency limits concurrent executions of the provider across all
+// ProvideMaxConcurrency limits concurrent executions of the provider across all
 // requests and routes (FastAPI: Depends(max_concurrency=n)): at most n run at once and
 // the others wait their turn, in the order they came, until a slot is free or their
 // context is done. A provider that returns a Cleanup holds its slot until the
@@ -77,12 +77,12 @@ func ProvideScope(s Scope) ProvideOption {
 // Override of the provider keeps the limit unless it sets its own. The
 // `max_concurrency=N` tag of a field limits that declaration instead (all routes that use
 // the struct share it); both apply to one use. n must be at least 1.
-func MaxConcurrency(n int) ProvideOption {
+func ProvideMaxConcurrency(n int) ProvideOption {
 	return provideOption(func(c *ProvideConfig) { c.MaxConcurrency, c.MaxConcurrencySet = n, true })
 }
 
 // Concurrent marks the provider as I/O bound so that it may be resolved in
-// parallel with its siblings (FastAPI Go extension, CLAUDE.md §7), without the
+// parallel with its siblings (a FastAPI Go extension), without the
 // route opting in with ParallelDependencies. Only consecutive siblings that are
 // Concurrent run together; a sibling that is not keeps its place in the
 // sequence. An Override keeps the Concurrent of the provider it replaces. The
@@ -142,7 +142,7 @@ func DepScope(s Scope) DepOption {
 // another Dep[T](DepMaxConcurrency(n)) call is another declaration with a limit of its
 // own, as another Depends() is in FastAPI. The struct tag equivalent is
 // `depends:"max_concurrency=N"`. n must be at least 1. A declaration limit cannot be
-// combined with ScopeLifespan: give the provider MaxConcurrency instead.
+// combined with ScopeLifespan: give the provider ProvideMaxConcurrency instead.
 func DepMaxConcurrency(n int) DepOption {
 	return depOption(func(c *depConfig) { c.maxConc, c.maxConcSet = n, true })
 }
@@ -196,6 +196,8 @@ func Security[T any](scopes ...string) Dependency {
 // A route that depends on a scheme without any such dependency is documented as
 // requiring the scopes but accepts every valid credential.
 type SecurityScopes struct {
+	// Scopes are the scopes required by every dependant up the chain,
+	// deduplicated in order (FastAPI: scopes).
 	Scopes []string
 }
 

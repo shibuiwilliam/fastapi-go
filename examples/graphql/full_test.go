@@ -187,7 +187,7 @@ func TestFullLimitsRefuseAnExpensiveQuery(t *testing.T) {
 }
 
 // With telemetry the operation is a span below the HTTP request, named after its type and
-// name, and every resolver call is a span below it (TraceFields). The query text and the
+// name, and every resolver call is a span below it (FieldSpans). The query text and the
 // variables are not exported.
 func TestFullTelemetry(t *testing.T) {
 	exp := tracetest.NewInMemoryExporter()

@@ -159,8 +159,8 @@ func FuzzEncode(f *testing.F) {
 		for _, v := range vals {
 			for _, opts := range [][]DumpOption{
 				nil,
-				{ExcludeNone(), ExcludeUnset()},
-				{ExcludeDefaults(), ByAlias(false)},
+				{ExcludeNone(true), ExcludeUnset(true)},
+				{ExcludeDefaults(true), ByAlias(false)},
 				{PythonFloats(), Exclude("a", "d.0", "i.*.a"), Include("a", "b", "c", "d", "e", "i")},
 			} {
 				for _, jsonable := range []bool{false, true} {

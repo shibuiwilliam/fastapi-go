@@ -1,6 +1,7 @@
 package uvicorn
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"sync"
@@ -46,7 +47,10 @@ type wsRegistry struct {
 	mu      sync.Mutex
 	conns   map[wsconfig.Closer]struct{}
 	closing bool
-	wg      sync.WaitGroup
+	// ctx bounds the wait of every goodbye (the time left of the graceful shutdown); it
+	// is set by shutdown and read under mu.
+	ctx context.Context
+	wg  sync.WaitGroup
 }
 
 func newWSRegistry() *wsRegistry {
@@ -74,17 +78,21 @@ func (r *wsRegistry) track(ws wsconfig.Closer) (untrack func()) {
 // goodbye closes ws with the shutdown code in a goroutine of its own (the call waits for
 // the answer of the peer, and track runs under the lock of ws). The caller holds r.mu.
 func (r *wsRegistry) goodbye(ws wsconfig.Closer) {
-	r.wg.Go(func() { _ = ws.Shutdown(wsShutdownCode, "") })
+	ctx := r.ctx
+	r.wg.Go(func() { _ = ws.Shutdown(ctx, wsShutdownCode, "") })
 }
 
-// shutdown closes every connection with 1012 and makes the later ones do the same.
-func (r *wsRegistry) shutdown() {
+// shutdown closes every connection with 1012 and makes the later ones do the same. ctx
+// bounds how long each goodbye waits for the peer's answer (besides the close timeout of
+// the connection): the graceful shutdown's context.
+func (r *wsRegistry) shutdown(ctx context.Context) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closing {
 		return
 	}
 	r.closing = true
+	r.ctx = ctx
 	for ws := range r.conns {
 		r.goodbye(ws)
 	}
@@ -103,6 +111,26 @@ func (r *wsRegistry) wait(stop <-chan struct{}) {
 	case <-done:
 	case <-stop:
 	}
+}
+
+// wsFlushGrace is how long the shutdown waits, after the graceful timeout has run out, for
+// the goodbyes to write their close frames (the write of a peer that does not read can block).
+const wsFlushGrace = time.Second
+
+// wsFlushWindow returns a channel that is closed after wsFlushGrace or when force is closed
+// (a forced exit does not wait). The goroutine that closes it ends with either.
+func wsFlushWindow(force <-chan struct{}) <-chan struct{} {
+	stop := make(chan struct{})
+	t := time.NewTimer(wsFlushGrace)
+	go func() {
+		defer t.Stop()
+		select {
+		case <-t.C:
+		case <-force:
+		}
+		close(stop)
+	}()
+	return stop
 }
 
 // count is the number of live connections (tests).

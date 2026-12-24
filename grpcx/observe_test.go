@@ -46,7 +46,7 @@ func (o *recObserver) add(format string, args ...any) {
 	o.events = append(o.events, fmt.Sprintf(format, args...))
 }
 
-func (o *recObserver) Operation(ctx context.Context, op fastapi.Operation, function string) (context.Context, func(error)) {
+func (o *recObserver) Operation(ctx context.Context, op fastapi.TelemetryOperation, function string) (context.Context, func(error)) {
 	o.mu.Lock()
 	if o.functions == nil {
 		o.functions = map[string]bool{}

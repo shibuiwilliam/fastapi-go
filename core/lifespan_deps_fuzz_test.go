@@ -107,7 +107,7 @@ func FuzzLifespanDependencies(f *testing.F) {
 				o = append(o, di.ProvideScope(di.ScopeLifespan))
 			}
 			if limit(i) {
-				o = append(o, di.MaxConcurrency(1))
+				o = append(o, di.ProvideMaxConcurrency(1))
 			}
 			return o
 		}

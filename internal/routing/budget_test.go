@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/racecheck"
 )
 
 type slugDashConvertor struct{ slugConvertor }
@@ -12,9 +14,10 @@ func (slugDashConvertor) Regex() string { return "[a-z0-9-]+" }
 
 // attackLimit is the allowed time of one Match on the attacks below. The real
 // cost is 5-15 ms (see BenchmarkMatchAttacks); the generous limit leaves room
-// for -race and a busy CI machine while still failing on quadratic behaviour
-// (seconds to minutes).
-const attackLimit = time.Second
+// for a busy CI machine while still failing on quadratic behaviour (seconds to
+// minutes). The race detector makes the same work 10 to 20 times slower, so the
+// limit is widened there; TestAttackMatchIsLinear is the precise check.
+var attackLimit = racecheck.Scale(time.Second)
 
 func attackRegistry(t testing.TB) *Registry {
 	t.Helper()
@@ -29,16 +32,19 @@ type attack struct {
 	name, pattern, subject string
 }
 
-func attacks() []attack {
+func attacks() []attack { return attacksScaled(1) }
+
+// attacksScaled is attacks with every subject k times as long as the base size.
+func attacksScaled(k int) []attack {
 	return []attack{
-		{"regex-adjacent-literal", "/{a:slug}-{b:slug}", "/" + strings.Repeat("a-", 50000) + "!"},
-		{"adjacent-int", "/{a:int}{b:int}", "/" + strings.Repeat("1", 100000) + "x"},
-		{"three-path", "/{a:path}/x/{b:path}/y/{c:path}/z", "/" + strings.Repeat("/x/", 3000)},
-		{"five-str", "/{a}{b}{c}{d}{e}{f}/end", "/" + strings.Repeat("a", 100000)},
-		{"path-dash", "/{a:path}-{b}-{c}-{d}-{e}", "/" + strings.Repeat("a-", 50000)},
-		{"float-adjacent", "/{a:float}{b:float}{c:float}", "/" + strings.Repeat("1.", 40000) + "x"},
-		{"regex-middle", "/{a:slug}/q/{b:slug}", "/" + strings.Repeat("a", 100000)},
-		{"regex-long-literal", "/{a:slug}--{b:int}", "/" + strings.Repeat("a-", 50000)},
+		{"regex-adjacent-literal", "/{a:slug}-{b:slug}", "/" + strings.Repeat("a-", k*50000) + "!"},
+		{"adjacent-int", "/{a:int}{b:int}", "/" + strings.Repeat("1", k*100000) + "x"},
+		{"three-path", "/{a:path}/x/{b:path}/y/{c:path}/z", "/" + strings.Repeat("/x/", k*3000)},
+		{"five-str", "/{a}{b}{c}{d}{e}{f}/end", "/" + strings.Repeat("a", k*100000)},
+		{"path-dash", "/{a:path}-{b}-{c}-{d}-{e}", "/" + strings.Repeat("a-", k*50000)},
+		{"float-adjacent", "/{a:float}{b:float}{c:float}", "/" + strings.Repeat("1.", k*40000) + "x"},
+		{"regex-middle", "/{a:slug}/q/{b:slug}", "/" + strings.Repeat("a", k*100000)},
+		{"regex-long-literal", "/{a:slug}--{b:int}", "/" + strings.Repeat("a-", k*50000)},
 	}
 }
 
@@ -59,6 +65,39 @@ func TestAttackMatchIsFast(t *testing.T) {
 			}
 			if ps.Len() != 0 && !p.Match(a.subject, new(Params)) {
 				t.Error("failed match left params behind")
+			}
+		})
+	}
+}
+
+// The time of one Match grows linearly with the subject: doubling the subject
+// must not make it four times as long (quadratic) or worse. The ratio does not
+// depend on the speed of the machine or on the race detector, unlike an
+// absolute limit.
+func TestAttackMatchIsLinear(t *testing.T) {
+	t.Parallel()
+	reg := attackRegistry(t)
+	small, large := attacksScaled(1), attacksScaled(2)
+	for i, a := range small {
+		t.Run(a.name, func(t *testing.T) {
+			p, err := reg.Compile(a.pattern)
+			if err != nil {
+				t.Fatal(err)
+			}
+			timeOf := func(subject string) time.Duration {
+				best := time.Hour
+				for range 3 {
+					start := time.Now()
+					p.Match(subject, new(Params))
+					best = min(best, time.Since(start))
+				}
+				return best
+			}
+			ts, tl := timeOf(a.subject), timeOf(large[i].subject)
+			// linear is about 2, quadratic about 4; the constant absorbs timer noise.
+			if limit := ts*3 + 10*time.Millisecond; tl > limit {
+				t.Errorf("subject of %d bytes took %v, of %d bytes took %v (limit %v): more than linear",
+					len(a.subject), ts, len(large[i].subject), tl, limit)
 			}
 		})
 	}

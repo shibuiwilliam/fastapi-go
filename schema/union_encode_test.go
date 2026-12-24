@@ -39,7 +39,7 @@ func TestUnionEncodeOptionsPassThrough(t *testing.T) {
 		want string
 	}{
 		{"plain", one, nil, `{"content":{"name":"a","tag":null,"qty":1},"note":null}`},
-		{"exclude_none", one, []DumpOption{ExcludeNone()}, `{"content":{"name":"a","qty":1}}`},
+		{"exclude_none", one, []DumpOption{ExcludeNone(true)}, `{"content":{"name":"a","qty":1}}`},
 		{"exclude through the union", one, []DumpOption{Exclude("content.qty")}, `{"content":{"name":"a","tag":null},"note":null}`},
 		{"exclude in a list member", many, []DumpOption{Exclude("content.*.tag", "note")}, `{"content":[{"name":"a","qty":1},{"name":"b","qty":2}]}`},
 		{"include through the union", many, []DumpOption{Include("content.0.name")}, `{"content":[{"name":"a"}]}`},
@@ -86,11 +86,11 @@ func TestUnionEncodeExcludeDefaults(t *testing.T) {
 	var def, other pets
 	def.Pet.Set1(ugCat{PetType: "cat", Meows: 1})
 	other.Pet.Set2(ugDog{PetType: "dog", Barks: 2})
-	got, err := AppendJSON(nil, def, ExcludeDefaults())
+	got, err := AppendJSON(nil, def, ExcludeDefaults(true))
 	if err != nil || string(got) != `{"n":0}` {
 		t.Errorf("the default member is %s, %v", got, err)
 	}
-	got, err = AppendJSON(nil, other, ExcludeDefaults())
+	got, err = AppendJSON(nil, other, ExcludeDefaults(true))
 	if err != nil || string(got) != `{"pet":{"pet_type":"dog","barks":2.0},"n":0}` {
 		t.Errorf("another member is %s, %v", got, err)
 	}

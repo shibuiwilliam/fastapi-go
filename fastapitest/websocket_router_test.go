@@ -138,7 +138,7 @@ func TestWSRouterWrongURI(t *testing.T) {
 	t.Parallel()
 	c := fastapitest.New(t, routerApp().app)
 	_, err := c.TryWebSocketConnect("/no-router/")
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) || !d.Closed || d.Code != 1000 {
 		t.Fatalf("err = %v", err)
 	}
@@ -150,7 +150,7 @@ func TestWSRouterDependencyValidation(t *testing.T) {
 	t.Parallel()
 	c := fastapitest.New(t, routerApp().app)
 	_, err := c.TryWebSocketConnect("/depends-validate/")
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) || !d.Closed || d.Code != 1008 {
 		t.Fatalf("err = %v", err)
 	}
@@ -169,7 +169,7 @@ func TestWSRouterCustomClose(t *testing.T) {
 	}, fastapi.Name("router_ws_custom_error"))
 	c := fastapitest.New(t, app)
 	_, err := c.TryWebSocketConnect("/custom_error/")
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) || !d.Closed || d.Code != 1002 || d.Reason != "foo" {
 		t.Fatalf("err = %v", err)
 	}

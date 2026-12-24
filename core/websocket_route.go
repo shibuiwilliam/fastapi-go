@@ -207,7 +207,7 @@ func (p *routePlan) connect(ctx context.Context, ws *WebSocket, iv *injectValues
 			d.WebSocket = ws
 		}
 	}
-	res, err := observeOp(ctx, obs, OperationDependencies, p.opFn, func(c context.Context) (params.BindResult, error) {
+	res, err := observeOp(ctx, obs, TelemetryOperationDependencies, p.opFn, func(c context.Context) (params.BindResult, error) {
 		return p.buildWebSocketInput(c, pg, ws, iv)
 	})
 	if obs != nil {
@@ -223,7 +223,7 @@ func (p *routePlan) connect(ctx context.Context, ws *WebSocket, iv *injectValues
 		}
 		err = e
 	default:
-		_, err = observeOp(ctx, obs, OperationEndpoint, p.opFn, func(c context.Context) (struct{}, error) {
+		_, err = observeOp(ctx, obs, TelemetryOperationEndpoint, p.opFn, func(c context.Context) (struct{}, error) {
 			return struct{}{}, p.entry.wsCall(c, ws, res.In.Addr().Interface())
 		})
 	}

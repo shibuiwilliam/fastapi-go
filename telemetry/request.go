@@ -45,7 +45,7 @@ func noEnd(error) {}
 // validation errors, WebSocketException and the normal closes of a WebSocket are the
 // ways a request is answered, not failures of the operation; a failing background task is
 // always one.
-func (s *reqState) Operation(ctx context.Context, op fastapi.Operation, function string) (context.Context, func(error)) {
+func (s *reqState) Operation(ctx context.Context, op fastapi.TelemetryOperation, function string) (context.Context, func(error)) {
 	if s.opTracer == nil {
 		return ctx, noEnd
 	}
@@ -55,7 +55,7 @@ func (s *reqState) Operation(ctx context.Context, op fastapi.Operation, function
 	}
 	ctx, span := s.opTracer.Start(ctx, "fastapi."+string(op), opts...)
 	return ctx, func(err error) {
-		if err != nil && (op == fastapi.OperationBackgroundTask || !isAnswer(err)) {
+		if err != nil && (op == fastapi.TelemetryOperationBackgroundTask || !isAnswer(err)) {
 			span.SetAttributes(attribute.String("error.type", errorType(err)))
 			span.SetStatus(codes.Error, "")
 		}
@@ -206,7 +206,7 @@ func (s *reqState) Data() *fastapi.TelemetryData { return s.data.Load() }
 // below does not observe the request either.
 type noopObserver struct{}
 
-func (noopObserver) Operation(ctx context.Context, _ fastapi.Operation, _ string) (context.Context, func(error)) {
+func (noopObserver) Operation(ctx context.Context, _ fastapi.TelemetryOperation, _ string) (context.Context, func(error)) {
 	return ctx, noEnd
 }
 func (noopObserver) RouteSelected(string, bool)               {}

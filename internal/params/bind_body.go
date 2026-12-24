@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
@@ -36,10 +37,27 @@ const (
 
 // RequestBody is the body of a request as the route's body parameters see it.
 type RequestBody struct {
-	Kind  BodyKind
-	value any // BodyValue: the parsed JSON (*jsonx.Object, []any, string, int64, ...)
+	Kind BodyKind
+	// value is the parsed JSON of a BodyValue (*jsonx.Object, []any, string, int64, ...),
+	// built by tree when something needs it. raw is the text of a BodyValue, which
+	// is checked to be valid JSON before the body is bound, and the bytes of a BodyRaw.
+	value any
+	// parse guards value: the body is shared by every branch of the dependency
+	// solver, including the ones that run in parallel (ParallelDependencies,
+	// Concurrent providers), and any of them may be the first to need the tree.
+	parse sync.Once
 	raw   []byte
 	Form  *datastructures.FormData
+}
+
+// tree returns the parsed JSON of a BodyValue, parsing it on first use. A body that
+// is decoded straight from its text (schema.Decoder.DecodeJSON) is never parsed
+// unless it has an error to report or a parameter needs the tree.
+func (b *RequestBody) tree() any {
+	b.parse.Do(func() {
+		b.value, _ = jsonx.ParseOrdered(b.raw) // checked by readBody: it cannot fail
+	})
+	return b.value
 }
 
 // Value returns the body for RequestValidationError.Body: the parsed JSON, the
@@ -51,7 +69,7 @@ func (b *RequestBody) Value() any {
 	}
 	switch b.Kind {
 	case BodyValue:
-		return b.value
+		return b.tree()
 	case BodyRaw:
 		return b.raw
 	case BodyFormData:
@@ -142,15 +160,14 @@ func readBody(req Request, media BodyMedia, lenient bool) (*RequestBody, error) 
 	if !asJSON {
 		return &RequestBody{Kind: BodyRaw, raw: raw}, nil
 	}
-	v, err := schema.ParseJSON(raw, "body")
-	if err != nil {
+	if err := schema.CheckJSON(raw, "body"); err != nil {
 		var ve *schema.ValidationError
 		if errors.As(err, &ve) {
 			return nil, &BodyJSONError{detail: ve.Errors()[0], Doc: raw}
 		}
 		return nil, errParsingBody() // *schema.JSONParseError: not UTF-8, too deep, ...
 	}
-	return &RequestBody{Kind: BodyValue, value: v}, nil
+	return &RequestBody{Kind: BodyValue, raw: raw}, nil
 }
 
 // bodyReadError classifies a failure of reading the body. An *HTTPException (a
@@ -214,7 +231,7 @@ func (b *binder) bindJSON(dep *Dependant, body *RequestBody, o BindOptions) {
 		dst := p.of(b.root)
 		switch body.Kind {
 		case BodyValue:
-			obj, ok := body.value.(*jsonx.Object)
+			obj, ok := body.tree().(*jsonx.Object)
 			if !ok {
 				// Embedded fields need an object: a list, a scalar or null has no
 				// .get (FastAPI catches the AttributeError as a missing field).
@@ -238,7 +255,13 @@ func (b *binder) bindJSON(dep *Dependant, body *RequestBody, o BindOptions) {
 func (b *binder) bodyValue(p *Param, body *RequestBody, loc schema.Loc, dst reflect.Value) {
 	switch body.Kind {
 	case BodyValue:
-		b.decode(p, dst, body.value, loc)
+		// The text is valid JSON. Most bodies need no conversion and break no constraint,
+		// and are decoded without a tree; the others are decoded from the tree, which is
+		// where their errors come from.
+		if p.bind.dec.DecodeJSON(dst, body.raw) {
+			return
+		}
+		b.decode(p, dst, body.tree(), loc)
 	case BodyRaw:
 		b.decode(p, dst, body.raw, loc)
 	default:

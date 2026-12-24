@@ -143,7 +143,8 @@ func Delete[In, Out any](r Registrar, path string, h func(ctx context.Context, i
 }
 
 // Head registers a HEAD operation (FastAPI: @app.head). GET operations do not
-// answer HEAD automatically (FastAPI behaviour, decision D-011).
+// answer HEAD automatically (FastAPI behaviour; the route must be registered
+// with Head to get one).
 func Head[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption) {
 	core.Head[In, Out](r, path, h, opts...)
 }
@@ -308,8 +309,8 @@ func OpenAPIExtra(m map[string]any) RouteOption {
 // parameter is found by its location and its external name, the one in the OpenAPI
 // document ("x-token" for a header). The examples appear as the parameter's "examples"
 // in the order of the map. A parameter that comes from a dependency or a param model
-// member is found the same way. FastAPI Go has no struct tag for this (decision pending,
-// api.md section 8.3).
+// member is found the same way. FastAPI Go has no struct tag for this: the examples are
+// given with this option, next to the route.
 func ParameterExamples(in openapi.ParameterIn, name string, examples *openapi.Map[*openapi.Example]) RouteOption {
 	return core.ParameterExamples(in, name, examples)
 }
@@ -689,14 +690,14 @@ func OperationID(id string) RouteOption {
 }
 
 // ParallelDependencies resolves independent sibling dependencies concurrently
-// (FastAPI Go extension, CLAUDE.md §7; FastAPI resolves them one after the other,
-// which stays the default). The response, the 422 details, the error that is
+// (a FastAPI Go extension; FastAPI resolves them one after the other, which stays
+// the default). The response, the 422 details, the error that is
 // reported (the first failure in declaration order) and the order of the cleanups
 // are those of the sequential order; what changes is that the providers of
 // siblings overlap in time, so their side effects have no fixed order, and a
 // sibling after a failed one may already have run (its context is cancelled and it
 // is cleaned up). Dependencies that use the shared *Response or *BackgroundTasks,
-// a nocache use, and limited (MaxConcurrency) dependencies with a Cleanup keep
+// a nocache use, and limited (ProvideMaxConcurrency) dependencies with a Cleanup keep
 // their place in the sequence. Request.State is safe for concurrent use; code that
 // touches other state shared by the request (your own variables) must synchronize
 // it. It pays off when the
@@ -922,7 +923,7 @@ func FieldsSet(v any) []string {
 
 // ApplyPatch copies the set Opt members of src over dst and keeps the rest of dst
 // (pydantic: stored.model_copy(update=item.model_dump(exclude_unset=True)), the
-// PATCH of the FastAPI "Body - Updates" tutorial; see schema.Patch). It is not
+// PATCH of the FastAPI "Body - Updates" tutorial; see schema.ApplyPatch). It is not
 // named Patch, which registers a PATCH route.
 //
 // The copy is shallow: dst shares the slices, maps and pointers of src, so a
@@ -935,7 +936,7 @@ func ApplyPatch[T any](dst *T, src T) {
 }
 
 // ApplyPatchFrom is ApplyPatch for a destination of another type: members are
-// matched by name, null clears a pointer or a value (see schema.PatchFrom). The
+// matched by name, null clears a pointer or a value (see schema.ApplyPatchFrom). The
 // same sharing and locking rules apply.
 func ApplyPatchFrom(dst, src any) error {
 	return core.ApplyPatchFrom(dst, src)
@@ -955,28 +956,29 @@ func Telemetry(inst Instrumentation) AppOption {
 type Instrumentation = core.Instrumentation
 
 // RequestObserver is the per-request side of Instrumentation. Every method is called on
-// the goroutine that handles the request, except Operation with OperationBackgroundTask,
-// which is called on the goroutine of the tasks (after the response).
+// the goroutine that handles the request, except Operation for
+// TelemetryOperationBackgroundTask, which is called on the goroutine of the tasks (after
+// the response).
 //
 // See [core.RequestObserver] for the methods.
 type RequestObserver = core.RequestObserver
 
-// Operation names the part of the work of a request that an operation span covers
+// TelemetryOperation names the part of the work of a request that an operation span covers
 // (FastAPI: the name of _operation, "fastapi.<name>").
-type Operation = core.Operation
+type TelemetryOperation = core.TelemetryOperation
 
 // The operations that the core reports.
 const (
-	// OperationDependencies is binding the parameters and resolving the dependencies
+	// TelemetryOperationDependencies is binding the parameters and resolving the dependencies
 	// (FastAPI: solve_dependencies).
-	OperationDependencies = core.OperationDependencies
-	// OperationEndpoint is the call of the handler (FastAPI: run_endpoint_function).
-	OperationEndpoint = core.OperationEndpoint
-	// OperationSerialization is validating the result against the response model and
+	TelemetryOperationDependencies = core.TelemetryOperationDependencies
+	// TelemetryOperationEndpoint is the call of the handler (FastAPI: run_endpoint_function).
+	TelemetryOperationEndpoint = core.TelemetryOperationEndpoint
+	// TelemetryOperationSerialization is validating the result against the response model and
 	// serializing it (FastAPI: serialize_response). A Responder result has none.
-	OperationSerialization = core.OperationSerialization
-	// OperationBackgroundTask is one background task (FastAPI: BackgroundTasks.__call__).
-	OperationBackgroundTask = core.OperationBackgroundTask
+	TelemetryOperationSerialization = core.TelemetryOperationSerialization
+	// TelemetryOperationBackgroundTask is one background task (FastAPI: BackgroundTasks.__call__).
+	TelemetryOperationBackgroundTask = core.TelemetryOperationBackgroundTask
 )
 
 // TelemetryData is the local data of a request or connection, for synchronous
@@ -984,13 +986,27 @@ const (
 // the fields in as it goes; treat them as read-only and apply your capture and
 // redaction rules before exporting any of them. The telemetry package returns it from
 // GetTelemetryData.
+//
+// Concurrency: the fields are plain fields, written without synchronization by the
+// goroutine that handles the request (Request or WebSocket when the route handler
+// starts; Body, Values and Errors when the input has been read, or when it failed
+// validation). Read the data synchronously, on that goroutine: from a log or span
+// processor that is called while the request is handled (from the handler, a
+// dependency or a middleware, with the context of the request). A goroutine that the
+// handler starts, or an asynchronous processor that reads the data later, must not read
+// the fields unless it is ordered after the writes by other synchronization, for
+// example by being started after the input was read; the type has no lock and no
+// copy-on-read. The values the fields refer to (the body, the input struct, the errors)
+// are not copied either, so a handler that changes them is seen by the reader.
+// FastAPI's get_telemetry_data has the same contract: read the data synchronously while
+// the request is handled.
 type TelemetryData = core.TelemetryData
 
 // ObserveRequest returns r served with obs as its observer: the context carries it
-// (RequestObserverFrom), the request's connection info is marked as observed so that the
+// (RequestObserverFromContext), the request's connection info is marked as observed so that the
 // router and the pipeline report to it (also those of an App mounted in this one, which has
 // no Instrumentation of its own), and background tasks started from the request are
-// reported as OperationBackgroundTask. It is for Instrumentation implementations, called
+// reported as TelemetryOperationBackgroundTask. It is for Instrumentation implementations, called
 // from the layer that Wrap returns.
 func ObserveRequest(r *http.Request, obs RequestObserver) *http.Request {
 	return core.ObserveRequest(r, obs)
@@ -1002,11 +1018,11 @@ func IsObserved(r *http.Request) bool {
 	return core.IsObserved(r)
 }
 
-// RequestObserverFrom returns the observer of the request context, or nil (see
+// RequestObserverFromContext returns the observer of the request context, or nil (see
 // ObserveRequest). Log processors that receive the context of a record use it to reach
 // the data of the request.
-func RequestObserverFrom(ctx context.Context) RequestObserver {
-	return core.RequestObserverFrom(ctx)
+func RequestObserverFromContext(ctx context.Context) RequestObserver {
+	return core.RequestObserverFromContext(ctx)
 }
 
 // Union2 holds exactly one value of A or B (pydantic: Union[A, B]; FastAPI: a parameter,

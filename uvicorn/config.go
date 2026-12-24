@@ -140,7 +140,7 @@ type Config struct {
 	// included). A request that asks for a WebSocket upgrade is counted and
 	// refused like any other; uvicorn lets it through, but two request headers
 	// would then be enough for any client to get round the limit (the WebSocket
-	// implementation, P9-04, may revisit this). uvicorn
+	// implementation may revisit this). uvicorn
 	// counts connections, idle keep-alive ones too, and refuses when the
 	// count reaches the limit including the request itself, so it serves
 	// at most N-1 connections; here N requests are served (docs/compat.md).

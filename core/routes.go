@@ -22,7 +22,8 @@ import (
 //   - any disables the response model (no schema, jsonable encoding);
 //   - a Responder is written as is;
 //   - iter.Seq[T], iter.Seq2[T, error] and <-chan T stream JSON Lines
-//     (application/jsonl), one line and one flush per item: an item is validated
+//     (application/jsonl), one line per item, flushed as soon as the iterator has no
+//     next item ready (and every 16 KiB): an item is validated
 //     against T and written compactly, as pydantic's dump_json does. With T = any
 //     (FastAPI: a generator without a return annotation) the item goes through
 //     jsonable_encoder and is written as Python's json.dumps writes it, with ", "
@@ -71,7 +72,8 @@ func Delete[In, Out any](r Registrar, path string, h func(ctx context.Context, i
 }
 
 // Head registers a HEAD operation (FastAPI: @app.head). GET operations do not
-// answer HEAD automatically (FastAPI behaviour, decision D-011).
+// answer HEAD automatically (FastAPI behaviour; the route must be registered
+// with Head to get one).
 func Head[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption) {
 	APIRoute(r, path, []string{http.MethodHead}, h, opts...)
 }

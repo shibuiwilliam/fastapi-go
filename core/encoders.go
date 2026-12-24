@@ -41,7 +41,7 @@ func FieldsSet(v any) []string { return schema.FieldsSet(v) }
 
 // ApplyPatch copies the set Opt members of src over dst and keeps the rest of dst
 // (pydantic: stored.model_copy(update=item.model_dump(exclude_unset=True)), the
-// PATCH of the FastAPI "Body - Updates" tutorial; see schema.Patch). It is not
+// PATCH of the FastAPI "Body - Updates" tutorial; see schema.ApplyPatch). It is not
 // named Patch, which registers a PATCH route.
 //
 // The copy is shallow: dst shares the slices, maps and pointers of src, so a
@@ -49,9 +49,9 @@ func FieldsSet(v any) []string { return schema.FieldsSet(v) }
 // ApplyPatch writes dst without a lock; when dst is shared between requests (a
 // stored item), the caller holds a lock around the read, the patch and the write
 // back, as examples/body-updates does.
-func ApplyPatch[T any](dst *T, src T) { schema.Patch(dst, src) }
+func ApplyPatch[T any](dst *T, src T) { schema.ApplyPatch(dst, src) }
 
 // ApplyPatchFrom is ApplyPatch for a destination of another type: members are
-// matched by name, null clears a pointer or a value (see schema.PatchFrom). The
+// matched by name, null clears a pointer or a value (see schema.ApplyPatchFrom). The
 // same sharing and locking rules apply.
-func ApplyPatchFrom(dst, src any) error { return schema.PatchFrom(dst, src) }
+func ApplyPatchFrom(dst, src any) error { return schema.ApplyPatchFrom(dst, src) }

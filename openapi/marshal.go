@@ -543,7 +543,7 @@ func (o *OAuth2) appendJSON(dst []byte, depth int) ([]byte, error) {
 	return w.done()
 }
 
-func (o *OpenIdConnect) appendJSON(dst []byte, depth int) ([]byte, error) {
+func (o *OpenIDConnect) appendJSON(dst []byte, depth int) ([]byte, error) {
 	if o == nil {
 		return append(dst, "null"...), nil
 	}
@@ -676,9 +676,9 @@ func (f *OAuthFlows) MarshalJSON() ([]byte, error) { return f.appendJSON(nil, 0)
 // see the package documentation). A nil receiver gives null.
 func (o *OAuth2) MarshalJSON() ([]byte, error) { return o.appendJSON(nil, 0) }
 
-// MarshalJSON implements [encoding/json.Marshaler]: the OpenIdConnect in FastAPI's JSON form (members in model order, extras last, nulls removed;
+// MarshalJSON implements [encoding/json.Marshaler]: the OpenIDConnect in FastAPI's JSON form (members in model order, extras last, nulls removed;
 // see the package documentation). A nil receiver gives null.
-func (o *OpenIdConnect) MarshalJSON() ([]byte, error) { return o.appendJSON(nil, 0) }
+func (o *OpenIDConnect) MarshalJSON() ([]byte, error) { return o.appendJSON(nil, 0) }
 
 // MarshalJSON implements [encoding/json.Marshaler]: the Reference in FastAPI's JSON form (members in model order, extras last, nulls removed;
 // see the package documentation). A nil receiver gives null.

@@ -261,7 +261,7 @@ func Field[Src, In, Out any](s *Schema, name string, fn func(ctx context.Context
 // Method registers the method m of Src, given as a method expression, as the
 // resolver field name (Strawberry: a method of the type with @strawberry.field).
 // Methods are never exposed automatically: a method such as Delete(ctx) (int,
-// error) must not become a query by accident (D-094 G-2). A method with a
+// error) must not become a query by accident. A method with a
 // value receiver is passed as (*Item).Owner too.
 //
 //	graphql.Method(s, "owner", (*Item).Owner) // func (i *Item) Owner(ctx context.Context) (*User, error)

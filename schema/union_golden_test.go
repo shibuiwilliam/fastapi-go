@@ -1486,10 +1486,10 @@ func ugEncodeCases() map[string]ugEncCase {
 func ugDumpOptions(opts map[string]any) []DumpOption {
 	var out []DumpOption
 	if on, _ := opts["exclude_none"].(bool); on {
-		out = append(out, ExcludeNone())
+		out = append(out, ExcludeNone(true))
 	}
 	if on, _ := opts["exclude_defaults"].(bool); on {
-		out = append(out, ExcludeDefaults())
+		out = append(out, ExcludeDefaults(true))
 	}
 	if ex, ok := opts["exclude"].([]any); ok {
 		paths := make([]string, len(ex))

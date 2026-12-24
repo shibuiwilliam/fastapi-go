@@ -77,7 +77,7 @@ func TestBuiltDocumentsMatchGolden(t *testing.T) {
 					Implicit:          &OAuthFlow{AuthorizationURL: "https://a.example.com", TokenURL: "ignored", Scopes: NewMap[string](1).Set("me", "Me")},
 					Password:          &OAuthFlow{TokenURL: "token", AuthorizationURL: "ignored"},
 				}}).
-				Set("Oidc", &OpenIdConnect{OpenIDConnectURL: "https://o.example.com/.well-known/openid-configuration"}).
+				Set("Oidc", &OpenIDConnect{OpenIDConnectURL: "https://o.example.com/.well-known/openid-configuration"}).
 				Set("Ref", &Reference{Ref: "#/components/securitySchemes/ApiKey"})},
 		},
 		"webhooks_callbacks": {

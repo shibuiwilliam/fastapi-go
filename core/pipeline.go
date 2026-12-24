@@ -222,7 +222,7 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			d.Request = req
 		}
 	}
-	res, err := observeOp(ctx, obs, OperationDependencies, p.opFn, func(c context.Context) (params.BindResult, error) {
+	res, err := observeOp(ctx, obs, TelemetryOperationDependencies, p.opFn, func(c context.Context) (params.BindResult, error) {
 		return p.buildInput(c, pg, req, &iv)
 	})
 	if obs != nil {
@@ -239,7 +239,7 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.fail(w, r, ve)
 	default:
-		out, err := observeOp(ctx, obs, OperationEndpoint, p.opFn, func(c context.Context) (any, error) {
+		out, err := observeOp(ctx, obs, TelemetryOperationEndpoint, p.opFn, func(c context.Context) (any, error) {
 			return p.entry.call(c, res.In.Addr().Interface())
 		})
 		if req.ext != nil {

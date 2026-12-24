@@ -77,6 +77,9 @@ type srcKey struct {
 // A *Type is immutable and safe for concurrent use. Compile calls user code
 // (Enum.EnumValues) while holding a package lock, so EnumValues must not call
 // Compile.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func Compile(t reflect.Type) (*Type, error) { return CompileWith(t, SourceBody) }
 
 // CompileWith compiles the struct t as a model of the given source. Member
@@ -87,6 +90,9 @@ func Compile(t reflect.Type) (*Type, error) { return CompileWith(t, SourceBody) 
 // model refers to are the ordinary body nodes. The cache key is (type, source),
 // so the same struct compiled for a body and for a header model gives two
 // nodes.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func CompileWith(t reflect.Type, src Source) (*Type, error) {
 	return compileWith(t, src, true)
 }
@@ -151,6 +157,9 @@ func compileWith(t reflect.Type, src Source, checkRoot bool) (*Type, error) {
 }
 
 // CompileFor is Compile(reflect.TypeFor[T]()).
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func CompileFor[T any]() (*Type, error) { return Compile(reflect.TypeFor[T]()) }
 
 // site is where a type was found, for error messages.

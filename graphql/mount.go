@@ -356,7 +356,7 @@ func WithErrorPresenter(p ErrorPresenter) MountOption {
 	return mountOption(func(c *mountConfig) { c.presenter = p })
 }
 
-// TraceFields makes every resolver call a span of its own, below the span of the operation
+// FieldSpans makes every resolver call a span of its own, below the span of the operation
 // (default off). The operation itself is always traced when the App has telemetry (see the
 // telemetry package: the span is named "{type} {name}" and has the attributes
 // graphql.operation.type and graphql.operation.name); a field that only reads a struct
@@ -366,13 +366,13 @@ func WithErrorPresenter(p ErrorPresenter) MountOption {
 // resolvers costs a span for every call, and a list of 1000 elements whose items have a
 // resolver makes 1000 of them, so turn it on to look into a slow operation, not for good.
 // An observer that does not implement [TraceObserver] gets no field spans.
-func TraceFields(enabled bool) MountOption {
+func FieldSpans(enabled bool) MountOption {
 	return mountOption(func(c *mountConfig) { c.traceFields = enabled })
 }
 
 // Mount serves the schema at path on r, an App or a router: a GET route (queries over
 // GET), a POST route (JSON, application/graphql and multipart uploads) and, with the
-// subscription transport (P10-09), a WebSocket route (Strawberry:
+// subscription transport, a WebSocket route (Strawberry:
 // strawberry.fastapi.GraphQLRouter; Apollo Server: expressMiddleware).
 //
 // Unlike App.Mount, which hands a path to another http.Handler, Mount registers API
@@ -393,6 +393,14 @@ func TraceFields(enabled bool) MountOption {
 // of the handshake ([WebSocketTransport], [WebSocketAllowedOrigins]) and [OnConnect], where
 // a WebSocket client is authenticated. Turn it off with WebSocketTransport(false) if
 // subscriptions are not needed.
+//
+// The names of the WebSocket options follow one rule. [ConnectionInitTimeout],
+// [MaxOperationsPerConnection] and [OnConnect] are named after concepts of the
+// graphql-ws protocol (connection_init, onConnect), which exists only on a
+// WebSocket, so they carry no prefix. [WebSocketMaxMessageSize],
+// [WebSocketWriteTimeout], [WebSocketAllowedOrigins], [WebSocketCheckOrigin] and
+// [WebSocketTransport] are general names (message size, write timeout, Origin), so
+// the prefix tells them from the options of the HTTP routes.
 //
 // For production set [Introspection](false), [SafeLimits] and fastapi.SafeLimits.
 func Mount(r fastapi.Registrar, path string, s *Schema, opts ...MountOption) {

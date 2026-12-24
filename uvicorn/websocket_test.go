@@ -350,7 +350,7 @@ func TestWebSocketShutdownSends1012(t *testing.T) {
 		if n := g.wsReg.count(); n != 1 {
 			t.Fatalf("%d connections registered, want 1", n)
 		}
-		g.wsReg.shutdown()
+		g.wsReg.shutdown(context.Background())
 		f, err := readFrame(br)
 		if err != nil || f.op != opClose || closeCode(f) != 1012 {
 			t.Fatalf("frame %+v err %v, want close 1012", f, err)
@@ -380,7 +380,7 @@ func TestWebSocketAcceptedAfterShutdownIsClosed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		o := newOutcome()
 		g := wsGuard(t, Config{WSPingInterval: -1}, o)
-		g.wsReg.shutdown()
+		g.wsReg.shutdown(context.Background())
 		client, br, _ := serveWS(t, g)
 		f, err := readFrame(br)
 		if err != nil || f.op != opClose || closeCode(f) != 1012 {
@@ -402,7 +402,7 @@ func TestWebSocketShutdownWaitIsBounded(t *testing.T) {
 		client, br, _ := serveWS(t, g)
 		synctest.Wait()
 		start := time.Now()
-		g.wsReg.shutdown()
+		g.wsReg.shutdown(context.Background())
 		if f, err := readFrame(br); err != nil || closeCode(f) != 1012 {
 			t.Fatalf("frame %+v err %v", f, err)
 		}
@@ -418,7 +418,7 @@ func TestWebSocketShutdownWaitIsBounded(t *testing.T) {
 		g := wsGuard(t, Config{WSPingInterval: -1}, o)
 		client, br, _ := serveWS(t, g)
 		synctest.Wait()
-		g.wsReg.shutdown()
+		g.wsReg.shutdown(context.Background())
 		_, _ = readFrame(br)
 		force := make(chan struct{})
 		close(force)
@@ -516,6 +516,31 @@ func TestServerShutdownClosesWebSocketsWith1012(t *testing.T) {
 	}
 }
 
+// --timeout-graceful-shutdown 0 does not wait for the peers, but the goodbye is still sent:
+// the graceful context is done before shutdown begins, and the 1012 close frame goes out
+// all the same (only the wait for the answer is given up).
+func TestServerShutdownWithZeroGracefulTimeoutStillSends1012(t *testing.T) {
+	o := newOutcome()
+	r := startRun(t, o.handler(), Config{WSPingInterval: -1, TimeoutGracefulShutdown: -1})
+	nc, br := dialWS(t, r.addr)
+	if err := writeMasked(nc, 0x1, []byte("hi")); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := readFrame(br); err != nil || f.op != 0x1 || string(f.payload) != "hi" {
+		t.Fatalf("echo %+v err %v", f, err)
+	}
+	r.sigs <- os.Interrupt
+	f, err := readFrame(br)
+	if err != nil || f.op != opClose || closeCode(f) != 1012 {
+		t.Fatalf("frame %+v err %v, want close 1012", f, err)
+	}
+	// The peer never answers; the timeout is zero, so Run does not wait for it (the request
+	// contexts are cancelled, so what the handler sees here is the cancellation).
+	if err := r.wait(10 * time.Second); err != nil {
+		t.Logf("Run: %v", err)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // The configuration that the guard derives from the Config.
 
@@ -542,7 +567,7 @@ func TestWebSocketShutdownWaitEndsWithTheGracefulTimeout(t *testing.T) {
 		g := wsGuard(t, Config{WSPingInterval: -1}, o)
 		client, br, _ := serveWS(t, g)
 		synctest.Wait()
-		g.wsReg.shutdown()
+		g.wsReg.shutdown(context.Background())
 		if f, err := readFrame(br); err != nil || closeCode(f) != 1012 {
 			t.Fatalf("frame %+v err %v", f, err)
 		}
@@ -556,5 +581,30 @@ func TestWebSocketShutdownWaitEndsWithTheGracefulTimeout(t *testing.T) {
 		client.Close() // the goodbye goroutine ends with the connection
 		synctest.Wait()
 		<-o.done
+	})
+}
+
+// The context that shutdown is given bounds the wait of each goodbye: a peer that does not
+// answer the close frame is let go when the graceful shutdown has run out of time, which is
+// before the close timeout of the connection.
+func TestWebSocketShutdownContextBoundsTheGoodbye(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		o := newOutcome()
+		g := wsGuard(t, Config{WSPingInterval: -1}, o)
+		client, br, _ := serveWS(t, g)
+		synctest.Wait()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		start := time.Now()
+		g.wsReg.shutdown(ctx)
+		if f, err := readFrame(br); err != nil || closeCode(f) != 1012 {
+			t.Fatalf("frame %+v err %v", f, err)
+		}
+		g.wsReg.wait(nil) // the peer is silent: ends when ctx does, not at the close timeout
+		if d := time.Since(start); d != time.Second {
+			t.Errorf("waited %v, want 1s (the close timeout is %v)", d, wsproto.DefaultCloseTimeout)
+		}
+		<-o.done
+		client.Close()
 	})
 }

@@ -15,6 +15,9 @@ import (
 // (`_ struct{} `val_json_bytes:"base64" ser_json_bytes:"base64"“, docs/design/api.md
 // 4.3), or on one member with `format:"base64"` or `format:"hex"` (both directions).
 // The default is BytesUTF8: the string's UTF-8 bytes.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type BytesMode = reflectx.BytesMode
 
 // The bytes modes.

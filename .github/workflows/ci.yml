@@ -40,7 +40,7 @@ jobs:
   test:
     name: test (go ${{ matrix.go }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -51,9 +51,10 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache: true
-      - name: Test (race detector)
-        run: make test
-      - name: Coverage
+      # One run only: "make cover" is "go test -race -coverprofile ./...", so it is
+      # the race-detector test run and the coverage report at once. A separate
+      # "make test" before it would run every test twice.
+      - name: Test (race detector) and coverage
         run: make cover
       - name: Upload coverage
         uses: actions/upload-artifact@v7

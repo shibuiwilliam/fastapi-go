@@ -17,7 +17,7 @@ import (
 )
 
 // max_concurrency (P3-08; FastAPI: Depends(max_concurrency=N); tests/test_dependency_concurrency.py):
-// MaxConcurrency(n) limits a provider across all routes, the `max_concurrency=N` tag limits a
+// ProvideMaxConcurrency(n) limits a provider across all routes, the `max_concurrency=N` tag limits a
 // declaration. The tests run in a synctest bubble, so "everyone is waiting" is observable
 // (synctest.Wait) and no test depends on timing.
 
@@ -98,7 +98,7 @@ func TestMaxConcurrencyLimitsTheProvider(t *testing.T) {
 			defer c.leave()
 			<-c.gate
 			return &ccRes{}, nil
-		}, di.MaxConcurrency(2))
+		}, di.ProvideMaxConcurrency(2))
 		h := func(context.Context, struct {
 			R *ccRes `depends:""`
 		}) (string, error) {
@@ -152,7 +152,7 @@ func TestMaxConcurrencyCacheHitIsNotCounted(t *testing.T) {
 		a := New()
 		Provide(a, func(context.Context, ldNoIn) (*ccRes, error) {
 			return &ccRes{id: int(runs.Add(1))}, nil
-		}, di.MaxConcurrency(1))
+		}, di.ProvideMaxConcurrency(1))
 		Get(a, "/cached", func(_ context.Context, in struct {
 			A *ccRes `depends:""`
 			B *ccRes `depends:""`
@@ -191,7 +191,7 @@ func TestMaxConcurrencyYieldDependencyHoldsUntilCleanup(t *testing.T) {
 				<-cleanupGate
 				return nil
 			}, nil
-		}, di.MaxConcurrency(1))
+		}, di.ProvideMaxConcurrency(1))
 		Get(a, "/x", func(_ context.Context, in struct {
 			R *ccRes `depends:""`
 		}) (int, error) {
@@ -239,7 +239,7 @@ func TestMaxConcurrencyCancelledWaiterLeaksNothing(t *testing.T) {
 			defer c.leave()
 			<-c.gate
 			return &ccRes{}, nil
-		}, di.MaxConcurrency(1))
+		}, di.ProvideMaxConcurrency(1))
 		Get(a, "/x", func(context.Context, struct {
 			R *ccRes `depends:""`
 		}) (string, error) {
@@ -285,7 +285,7 @@ func TestMaxConcurrencyDeadlineWhileWaiting(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		gate := make(chan struct{})
 		a := New()
-		Provide(a, func(context.Context, ldNoIn) (*ccRes, error) { <-gate; return &ccRes{}, nil }, di.MaxConcurrency(1))
+		Provide(a, func(context.Context, ldNoIn) (*ccRes, error) { <-gate; return &ccRes{}, nil }, di.ProvideMaxConcurrency(1))
 		Get(a, "/x", func(context.Context, struct {
 			R *ccRes `depends:""`
 		}) (string, error) {
@@ -335,7 +335,7 @@ func TestMaxConcurrencyUnitsComeBack(t *testing.T) {
 						}
 						return nil
 					}, nil
-				}, di.MaxConcurrency(1))
+				}, di.ProvideMaxConcurrency(1))
 				Provide(a, func(_ context.Context, in struct {
 					N int `query:"n"`
 				}) (ccOther, error) {
@@ -387,7 +387,7 @@ func TestMaxConcurrencySelfDeadlockIsAnError(t *testing.T) {
 		a := New()
 		ProvideWithCleanup(a, func(context.Context, ldNoIn) (*ccRes, di.Cleanup, error) {
 			return &ccRes{}, func(context.Context, error) error { return nil }, nil
-		}, di.MaxConcurrency(2))
+		}, di.ProvideMaxConcurrency(2))
 		Get(a, "/two", func(_ context.Context, in struct {
 			A *ccRes `depends:""`
 			B *ccRes `depends:"nocache"`
@@ -447,7 +447,7 @@ func TestMaxConcurrencyIsFair(t *testing.T) {
 			mu.Unlock()
 			<-gate
 			return &ccRes{}, nil
-		}, di.MaxConcurrency(1), di.Concurrent(false))
+		}, di.ProvideMaxConcurrency(1), di.Concurrent(false))
 		Get(a, "/x", func(context.Context, struct {
 			R *ccRes `depends:""`
 		}) (string, error) {
@@ -487,7 +487,7 @@ func TestMaxConcurrencyManyRequests(t *testing.T) {
 			c.enter()
 			time.Sleep(10 * time.Millisecond) // fake time
 			return &ccRes{}, func(context.Context, error) error { c.leave(); return nil }, nil
-		}, di.MaxConcurrency(3))
+		}, di.ProvideMaxConcurrency(3))
 		Get(a, "/x", func(context.Context, struct {
 			R *ccRes `depends:""`
 		}) (string, error) {
@@ -573,7 +573,7 @@ func TestMaxConcurrencyOverrideKeepsTheLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := &ccCounters{gate: make(chan struct{})}
 		a := New()
-		Provide(a, func(context.Context, ldNoIn) (*ccRes, error) { panic("original ran") }, di.MaxConcurrency(1))
+		Provide(a, func(context.Context, ldNoIn) (*ccRes, error) { panic("original ran") }, di.ProvideMaxConcurrency(1))
 		Override[*ccRes](a, func(context.Context, ldNoIn) (*ccRes, error) {
 			c.enter()
 			defer c.leave()
@@ -610,7 +610,7 @@ func TestMaxConcurrencyDeclarationAndProviderLimits(t *testing.T) {
 			defer c.leave()
 			<-c.gate
 			return &ccRes{}, nil
-		}, di.MaxConcurrency(2))
+		}, di.ProvideMaxConcurrency(2))
 		Get(a, "/tagged", func(context.Context, ccIn1) (string, error) { return "ok", nil }, Name("tagged"))
 		Get(a, "/plain", func(context.Context, struct {
 			R *ccRes `depends:""`
@@ -699,7 +699,7 @@ func TestMaxConcurrencyLifespanHoldsUntilShutdown(t *testing.T) {
 	a := New()
 	ProvideWithCleanup(a, func(context.Context, ldNoIn) (*ccRes, di.Cleanup, error) {
 		return &ccRes{}, func(context.Context, error) error { return nil }, nil
-	}, ldLife, di.MaxConcurrency(1))
+	}, ldLife, di.ProvideMaxConcurrency(1))
 	Get(a, "/x", func(context.Context, struct {
 		R *ccRes `depends:""`
 	}) (string, error) {
@@ -813,7 +813,7 @@ func TestMaxConcurrencyOnALifespanDeclarationIsABuildError(t *testing.T) {
 			return "", nil
 		}, Name("x"))
 		err := a.Build()
-		if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "MaxConcurrency") {
+		if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "ProvideMaxConcurrency") {
 			t.Fatalf("Build = %v", err)
 		}
 	})
@@ -843,7 +843,7 @@ func TestMaxConcurrencyOnALifespanDeclarationIsABuildError(t *testing.T) {
 	t.Run("provider limit", func(t *testing.T) {
 		t.Parallel()
 		a := New()
-		Provide(a, func(context.Context, ldNoIn) (ldConf, error) { return "", nil }, ldLife, di.MaxConcurrency(1))
+		Provide(a, func(context.Context, ldNoIn) (ldConf, error) { return "", nil }, ldLife, di.ProvideMaxConcurrency(1))
 		Get(a, "/x", func(context.Context, struct {
 			C ldConf `depends:""`
 		}) (string, error) {
@@ -878,7 +878,7 @@ func TestMaxConcurrencyIsPerApp(t *testing.T) {
 			defer c.leave()
 			<-c.gate
 			return &ccRes{}, nil
-		}, di.MaxConcurrency(1))
+		}, di.ProvideMaxConcurrency(1))
 		Get(router, "/x", func(context.Context, struct {
 			R *ccRes `depends:""`
 		}) (string, error) {

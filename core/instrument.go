@@ -37,22 +37,22 @@ import (
 // observe (excluded, or served by an App mounted in an observed one) finds no
 // RequestObserver in its context and is not observed again.
 
-// Operation names the part of the work of a request that an operation span covers
+// TelemetryOperation names the part of the work of a request that an operation span covers
 // (FastAPI: the name of _operation, "fastapi.<name>").
-type Operation string
+type TelemetryOperation string
 
 // The operations that the core reports.
 const (
-	// OperationDependencies is binding the parameters and resolving the dependencies
+	// TelemetryOperationDependencies is binding the parameters and resolving the dependencies
 	// (FastAPI: solve_dependencies).
-	OperationDependencies Operation = "dependencies"
-	// OperationEndpoint is the call of the handler (FastAPI: run_endpoint_function).
-	OperationEndpoint Operation = "endpoint"
-	// OperationSerialization is validating the result against the response model and
+	TelemetryOperationDependencies TelemetryOperation = "dependencies"
+	// TelemetryOperationEndpoint is the call of the handler (FastAPI: run_endpoint_function).
+	TelemetryOperationEndpoint TelemetryOperation = "endpoint"
+	// TelemetryOperationSerialization is validating the result against the response model and
 	// serializing it (FastAPI: serialize_response). A Responder result has none.
-	OperationSerialization Operation = "serialization"
-	// OperationBackgroundTask is one background task (FastAPI: BackgroundTasks.__call__).
-	OperationBackgroundTask Operation = "background_task"
+	TelemetryOperationSerialization TelemetryOperation = "serialization"
+	// TelemetryOperationBackgroundTask is one background task (FastAPI: BackgroundTasks.__call__).
+	TelemetryOperationBackgroundTask TelemetryOperation = "background_task"
 )
 
 // Instrumentation observes the requests of an App (FastAPI: telemetry=; implemented by
@@ -72,15 +72,16 @@ type Instrumentation interface {
 }
 
 // RequestObserver is the per-request side of Instrumentation. Every method is called on
-// the goroutine that handles the request, except Operation with OperationBackgroundTask,
-// which is called on the goroutine of the tasks (after the response).
+// the goroutine that handles the request, except Operation for
+// TelemetryOperationBackgroundTask, which is called on the goroutine of the tasks (after
+// the response).
 type RequestObserver interface {
 	// Operation starts an operation span. function is the symbol of the function that
 	// the operation runs (FastAPI: code.function.name). It returns the context to run the
 	// operation with, in which the span is current, and the function that ends the span:
 	// err is nil when the operation succeeded, the error it returned, or the error of the
 	// panic when it panicked (the panic goes on).
-	Operation(ctx context.Context, op Operation, function string) (context.Context, func(err error))
+	Operation(ctx context.Context, op TelemetryOperation, function string) (context.Context, func(err error))
 	// RouteSelected is called by the router when it selected a route, including the
 	// partial match that answers 405 and the redirect of redirect_slashes. route is the
 	// path format of the route ("/items/{item_id}"); mount says that it is a mount
@@ -96,7 +97,9 @@ type RequestObserver interface {
 	// answered. stack is the stack of the panic, nil when there is none.
 	Exception(ctx context.Context, err error, stack []byte)
 	// Data returns the data of the request that is being handled (FastAPI:
-	// get_telemetry_data), nil once the request has finished.
+	// get_telemetry_data), nil once the request has finished. The core writes the
+	// fields of the returned value on the goroutine of the request; see
+	// TelemetryData for how it may be read.
 	Data() *TelemetryData
 }
 
@@ -105,6 +108,20 @@ type RequestObserver interface {
 // the fields in as it goes; treat them as read-only and apply your capture and
 // redaction rules before exporting any of them. The telemetry package returns it from
 // GetTelemetryData.
+//
+// Concurrency: the fields are plain fields, written without synchronization by the
+// goroutine that handles the request (Request or WebSocket when the route handler
+// starts; Body, Values and Errors when the input has been read, or when it failed
+// validation). Read the data synchronously, on that goroutine: from a log or span
+// processor that is called while the request is handled (from the handler, a
+// dependency or a middleware, with the context of the request). A goroutine that the
+// handler starts, or an asynchronous processor that reads the data later, must not read
+// the fields unless it is ordered after the writes by other synchronization, for
+// example by being started after the input was read; the type has no lock and no
+// copy-on-read. The values the fields refer to (the body, the input struct, the errors)
+// are not copied either, so a handler that changes them is seen by the reader.
+// FastAPI's get_telemetry_data has the same contract: read the data synchronously while
+// the request is handled.
 type TelemetryData struct {
 	// Request is the request, set when the route handler starts.
 	Request *Request
@@ -125,10 +142,10 @@ type TelemetryData struct {
 type observerKey struct{}
 
 // ObserveRequest returns r served with obs as its observer: the context carries it
-// (RequestObserverFrom), the request's connection info is marked as observed so that the
+// (RequestObserverFromContext), the request's connection info is marked as observed so that the
 // router and the pipeline report to it (also those of an App mounted in this one, which has
 // no Instrumentation of its own), and background tasks started from the request are
-// reported as OperationBackgroundTask. It is for Instrumentation implementations, called
+// reported as TelemetryOperationBackgroundTask. It is for Instrumentation implementations, called
 // from the layer that Wrap returns.
 func ObserveRequest(r *http.Request, obs RequestObserver) *http.Request {
 	ci := conninfo.Of(r)
@@ -157,7 +174,7 @@ func observerIn(ci *conninfo.Info) RequestObserver {
 func withObserver(ctx context.Context, obs RequestObserver) context.Context {
 	ctx = context.WithValue(ctx, observerKey{}, obs)
 	return afterresp.WithTaskHook(ctx, func(ctx context.Context, task func(context.Context) error) (context.Context, func(error)) {
-		ctx, end := obs.Operation(ctx, OperationBackgroundTask, taskSymbol(task))
+		ctx, end := obs.Operation(ctx, TelemetryOperationBackgroundTask, taskSymbol(task))
 		return ctx, func(err error) {
 			// The observer is told what the task did, not the wrapper of the response
 			// classes.
@@ -174,10 +191,10 @@ func withObserver(ctx context.Context, obs RequestObserver) context.Context {
 	})
 }
 
-// RequestObserverFrom returns the observer of the request context, or nil (see
+// RequestObserverFromContext returns the observer of the request context, or nil (see
 // ObserveRequest). Log processors that receive the context of a record use it to reach
 // the data of the request.
-func RequestObserverFrom(ctx context.Context) RequestObserver {
+func RequestObserverFromContext(ctx context.Context) RequestObserver {
 	obs, _ := ctx.Value(observerKey{}).(RequestObserver)
 	return obs
 }
@@ -222,7 +239,7 @@ func (a *App) exceptionTelemetryLayer() Middleware {
 // observeException reports the panic value v to the observer of ctx. http.ErrAbortHandler
 // is net/http's way to abort a response, not an error of the application.
 func observeException(ctx context.Context, v any) {
-	obs := RequestObserverFrom(ctx)
+	obs := RequestObserverFromContext(ctx)
 	if obs == nil {
 		return
 	}
@@ -241,7 +258,7 @@ func observeException(ctx context.Context, v any) {
 
 // observeOp runs f as the operation op of the request that obs observes. With a nil obs
 // it only calls f, without allocating.
-func observeOp[T any](ctx context.Context, obs RequestObserver, op Operation, function string, f func(ctx context.Context) (T, error)) (v T, err error) {
+func observeOp[T any](ctx context.Context, obs RequestObserver, op TelemetryOperation, function string, f func(ctx context.Context) (T, error)) (v T, err error) {
 	if obs == nil {
 		return f(ctx)
 	}

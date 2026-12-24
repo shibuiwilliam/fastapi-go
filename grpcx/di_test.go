@@ -77,7 +77,7 @@ func newLDWorld(t testing.TB, scope fastapi.Scope) *ldWorld {
 			}
 			return nil
 		}, nil
-	}, fastapi.MaxConcurrency(1), fastapi.ProvideScope(scope))
+	}, fastapi.ProvideMaxConcurrency(1), fastapi.ProvideScope(scope))
 	// a dependency that comes after the limited one and may fail (an error of SolveInto)
 	fastapi.Provide(w.app, func(_ context.Context, in struct {
 		C    ldConn  `depends:""`
@@ -457,7 +457,7 @@ func TestManyConcurrentCalls(t *testing.T) {
 		}) (res, fastapi.Cleanup, error) {
 			opened.Add(1)
 			return res{n: in.N}, func(context.Context, error) error { closed.Add(1); return nil }, nil
-		}, fastapi.MaxConcurrency(4))
+		}, fastapi.ProvideMaxConcurrency(4))
 		svc := grpcx.NewService("cc.v1.Many")
 		grpcx.Unary(svc, "Echo", func(_ context.Context, in struct {
 			R res   `depends:""`

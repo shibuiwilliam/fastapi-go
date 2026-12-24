@@ -42,7 +42,7 @@ func (quietInstr) Wrap(next http.Handler) http.Handler {
 
 type quietObs struct{}
 
-func (quietObs) Operation(ctx context.Context, _ Operation, _ string) (context.Context, func(error)) {
+func (quietObs) Operation(ctx context.Context, _ TelemetryOperation, _ string) (context.Context, func(error)) {
 	return ctx, func(error) {}
 }
 func (quietObs) RouteSelected(string, bool)               {}
@@ -54,7 +54,7 @@ func TestObserveOpWithoutObserverAllocatesNothing(t *testing.T) {
 	ctx := context.Background()
 	x := 41
 	n := testing.AllocsPerRun(1000, func() {
-		v, err := observeOp(ctx, nil, OperationEndpoint, "f", func(context.Context) (int, error) { return x + 1, nil })
+		v, err := observeOp(ctx, nil, TelemetryOperationEndpoint, "f", func(context.Context) (int, error) { return x + 1, nil })
 		if v != 42 || err != nil {
 			t.Fatal(v, err)
 		}

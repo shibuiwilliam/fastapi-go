@@ -413,10 +413,14 @@ func TestDeleteCookieOptions(t *testing.T) {
 		want string // everything after the Max-Age attribute, plus the flags before it
 	}{
 		{"defaults", nil, `mycookie=""; expires=@; Max-Age=0; Path=/; SameSite=lax`},
-		{"secure none", []CookieOption{CookieSecure(), CookieSameSite(http.SameSiteNoneMode)}, `mycookie=""; expires=@; Max-Age=0; Path=/; SameSite=none; Secure`},
-		{"partitioned", []CookieOption{CookieSecure(), CookieSameSite(http.SameSiteNoneMode), CookiePartitioned()},
+		{"secure none", []CookieOption{CookieSecure(true), CookieSameSite(http.SameSiteNoneMode)}, `mycookie=""; expires=@; Max-Age=0; Path=/; SameSite=none; Secure`},
+		{"partitioned", []CookieOption{CookieSecure(true), CookieSameSite(http.SameSiteNoneMode), CookiePartitioned(true)},
 			`mycookie=""; expires=@; Max-Age=0; Partitioned; Path=/; SameSite=none; Secure`},
-		{"httponly strict", []CookieOption{CookieHTTPOnly(), CookieSameSite(http.SameSiteStrictMode)}, `mycookie=""; expires=@; HttpOnly; Max-Age=0; Path=/; SameSite=strict`},
+		{"httponly strict", []CookieOption{CookieHTTPOnly(true), CookieSameSite(http.SameSiteStrictMode)}, `mycookie=""; expires=@; HttpOnly; Max-Age=0; Path=/; SameSite=strict`},
+		{"false keeps the defaults", []CookieOption{CookieSecure(false), CookieHTTPOnly(false), CookiePartitioned(false)}, `mycookie=""; expires=@; Max-Age=0; Path=/; SameSite=lax`},
+		{"the later option wins", []CookieOption{CookieSecure(true), CookieHTTPOnly(true), CookiePartitioned(true), CookieSecure(false), CookieHTTPOnly(false), CookiePartitioned(false)},
+			`mycookie=""; expires=@; Max-Age=0; Path=/; SameSite=lax`},
+		{"false then true", []CookieOption{CookieHTTPOnly(false), CookieHTTPOnly(true)}, `mycookie=""; expires=@; HttpOnly; Max-Age=0; Path=/; SameSite=lax`},
 		{"no samesite", []CookieOption{CookieSameSite(http.SameSiteDefaultMode)}, `mycookie=""; expires=@; Max-Age=0; Path=/`},
 	}
 	re := regexp.MustCompile(`expires=[A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d GMT`)
@@ -437,9 +441,9 @@ func TestDeleteCookieOptions(t *testing.T) {
 		r := &Response{}
 		var opts []CookieOption
 		if partitioned {
-			opts = append(opts, CookiePartitioned())
+			opts = append(opts, CookiePartitioned(true))
 		}
-		r.DeleteCookie("mycookie", "", "", append(opts, CookieSecure(), CookieSameSite(http.SameSiteNoneMode))...)
+		r.DeleteCookie("mycookie", "", "", append(opts, CookieSecure(true), CookieSameSite(http.SameSiteNoneMode))...)
 		h := r.Headers.Get("Set-Cookie")
 		if strings.Contains(h, "Partitioned") != partitioned || !strings.Contains(h, "Max-Age=0") || !strings.Contains(h, "; Secure") {
 			t.Errorf("partitioned=%v: %q", partitioned, h)

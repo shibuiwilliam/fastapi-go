@@ -94,7 +94,7 @@ func DepScope(s Scope) DepOption {
 // another Dep[T](DepMaxConcurrency(n)) call is another declaration with a limit of its
 // own, as another Depends() is in FastAPI. The struct tag equivalent is
 // `depends:"max_concurrency=N"`. n must be at least 1. A declaration limit cannot be
-// combined with ScopeLifespan: give the provider MaxConcurrency instead.
+// combined with ScopeLifespan: give the provider ProvideMaxConcurrency instead.
 func DepMaxConcurrency(n int) DepOption {
 	return di.DepMaxConcurrency(n)
 }
@@ -133,7 +133,7 @@ func DepMaxConcurrency(n int) DepOption {
 type SecurityScopes = di.SecurityScopes
 
 // ProvideOption configures a provider registration. It is sealed: use
-// [ProvideScope], [MaxConcurrency] and [Concurrent].
+// [ProvideScope], [ProvideMaxConcurrency] and [Concurrent].
 type ProvideOption = di.ProvideOption
 
 // ProvideScope sets the default scope of the provider. A scope given at the use
@@ -143,7 +143,7 @@ func ProvideScope(s Scope) ProvideOption {
 	return di.ProvideScope(s)
 }
 
-// MaxConcurrency limits concurrent executions of the provider across all
+// ProvideMaxConcurrency limits concurrent executions of the provider across all
 // requests and routes (FastAPI: Depends(max_concurrency=n)): at most n run at once and
 // the others wait their turn, in the order they came, until a slot is free or their
 // context is done. A provider that returns a Cleanup holds its slot until the
@@ -151,12 +151,12 @@ func ProvideScope(s Scope) ProvideOption {
 // Override of the provider keeps the limit unless it sets its own. The
 // `max_concurrency=N` tag of a field limits that declaration instead (all routes that use
 // the struct share it); both apply to one use. n must be at least 1.
-func MaxConcurrency(n int) ProvideOption {
-	return di.MaxConcurrency(n)
+func ProvideMaxConcurrency(n int) ProvideOption {
+	return di.ProvideMaxConcurrency(n)
 }
 
 // Concurrent marks the provider as I/O bound so that it may be resolved in
-// parallel with its siblings (FastAPI Go extension, CLAUDE.md §7), without the
+// parallel with its siblings (a FastAPI Go extension), without the
 // route opting in with ParallelDependencies. Only consecutive siblings that are
 // Concurrent run together; a sibling that is not keeps its place in the
 // sequence. An Override keeps the Concurrent of the provider it replaces. The
@@ -181,15 +181,15 @@ func Concurrent(enabled bool) ProvideOption {
 // router or App is a Build error. A problem with the registration (In is not a
 // struct, T is error or context.Context, ...) is a Build error as well; a nil fn
 // or a nil Registrar panics.
-func Provide[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, error), opts ...ProvideOption) {
-	core.Provide[In, T](r, fn, opts...)
+func Provide[T, In any](r Registrar, fn func(ctx context.Context, in In) (T, error), opts ...ProvideOption) {
+	core.Provide[T, In](r, fn, opts...)
 }
 
 // ProvideWithCleanup registers a provider of T that needs teardown (FastAPI: a
 // dependency with yield). Its default scope is ScopeRequest. See Provide for the
 // registration rules. A nil Cleanup is allowed and means "nothing to clean up".
-func ProvideWithCleanup[In, T any](r Registrar, fn func(ctx context.Context, in In) (T, Cleanup, error), opts ...ProvideOption) {
-	core.ProvideWithCleanup[In, T](r, fn, opts...)
+func ProvideWithCleanup[T, In any](r Registrar, fn func(ctx context.Context, in In) (T, Cleanup, error), opts ...ProvideOption) {
+	core.ProvideWithCleanup[T, In](r, fn, opts...)
 }
 
 // ProvideValue registers a fixed value of T (for singletons built in main, such
@@ -276,6 +276,6 @@ type SecurityScheme[T any] = core.SecurityScheme[T]
 // SecuritySchemeObject is the OpenAPI Security Scheme Object of a scheme
 // (FastAPI: openapi.models.SecurityBase and its subclasses). It is an alias of
 // openapi.SecurityScheme: *openapi.APIKey, *openapi.HTTPBase, *openapi.HTTPBearer,
-// *openapi.OAuth2 and *openapi.OpenIdConnect, which marshal their members in the
+// *openapi.OAuth2 and *openapi.OpenIDConnect, which marshal their members in the
 // order FastAPI writes them.
 type SecuritySchemeObject = core.SecuritySchemeObject

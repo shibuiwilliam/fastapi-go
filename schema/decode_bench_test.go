@@ -13,7 +13,8 @@ import (
 // The encoding/json cases are for orientation only: they decode without
 // validating and without collecting errors, so they are not a like for like
 // comparison. Decoding is two passes (parse to a value tree, then assign); P13-02
-// fuses them.
+// adds DecodeJSON, which fuses them for a document that needs no conversion
+// ("parse+decode" is ValidateJSON, which takes it; "parse+tree+decode" is the two passes).
 
 type benchItem struct {
 	ID    int32    `json:"id"`
@@ -64,6 +65,21 @@ func BenchmarkDecode(b *testing.B) {
 			}
 		})
 		a, _ := NewTypeAdapter[benchBody]()
+		b.Run(fmt.Sprintf("parse+tree+decode/items=%d", n), func(b *testing.B) {
+			// the path of a document that DecodeJSON does not take: the value tree, then the decoder
+			b.SetBytes(int64(len(data)))
+			b.ReportAllocs()
+			for b.Loop() {
+				v, err := ParseJSON(data)
+				if err != nil {
+					b.Fatal(err)
+				}
+				var out benchBody
+				if errs := dec.Decode(reflect.ValueOf(&out).Elem(), v, nil); errs != nil {
+					b.Fatal(errs)
+				}
+			}
+		})
 		b.Run(fmt.Sprintf("parse+decode/items=%d", n), func(b *testing.B) {
 			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()

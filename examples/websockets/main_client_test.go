@@ -80,7 +80,7 @@ func TestClientTutorial002(t *testing.T) {
 			t.Parallel()
 			c := fastapitest.New(t, tutorial002())
 			_, err := c.TryWebSocketConnect(path)
-			var d *fastapitest.WebSocketDenial
+			var d *fastapitest.WebSocketDenialError
 			if !errors.As(err, &d) || !d.Closed || d.Code != 1008 {
 				t.Fatalf("err = %v, want a close with 1008 before the accept", err)
 			}
@@ -128,7 +128,7 @@ func TestClientOriginChecked(t *testing.T) {
 	}
 
 	_, err := c.TryWebSocketConnect("/ws", fastapitest.Header("Origin", "https://evil.example"))
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) || d.Response.StatusCode != 403 {
 		t.Fatalf("err = %v, want a 403 for the other origin", err)
 	}

@@ -48,14 +48,14 @@ func TestProvideSettings(t *testing.T) {
 	if c := ProvideSettings(nil); c != (ProvideConfig{}) {
 		t.Errorf("no options = %+v", c)
 	}
-	got := ProvideSettings([]ProvideOption{ProvideScope(ScopeLifespan), nil, MaxConcurrency(3), Concurrent(true)})
+	got := ProvideSettings([]ProvideOption{ProvideScope(ScopeLifespan), nil, ProvideMaxConcurrency(3), Concurrent(true)})
 	want := ProvideConfig{Scope: ScopeLifespan, MaxConcurrency: 3, MaxConcurrencySet: true, Concurrent: true}
 	if got != want {
 		t.Errorf("options = %+v, want %+v", got, want)
 	}
-	// MaxConcurrency(0) is recorded as set, so that the caller can reject it.
-	if c := ProvideSettings([]ProvideOption{MaxConcurrency(0)}); !c.MaxConcurrencySet || c.MaxConcurrency != 0 {
-		t.Errorf("MaxConcurrency(0) = %+v", c)
+	// ProvideMaxConcurrency(0) is recorded as set, so that the caller can reject it.
+	if c := ProvideSettings([]ProvideOption{ProvideMaxConcurrency(0)}); !c.MaxConcurrencySet || c.MaxConcurrency != 0 {
+		t.Errorf("ProvideMaxConcurrency(0) = %+v", c)
 	}
 	// The last option of a kind wins.
 	if c := ProvideSettings([]ProvideOption{ProvideScope(ScopeRequest), ProvideScope(ScopeFunction)}); c.Scope != ScopeFunction {

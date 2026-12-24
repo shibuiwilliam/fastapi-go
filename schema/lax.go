@@ -36,7 +36,7 @@ import (
 //     them, leading zeros and a zero fraction ("1.0") accepted; "1e3" is not
 //     (int_parsing; more than 4300 digits is int_parsing_size). A value outside
 //     the range of the Go type is less_than_equal / greater_than_equal with the
-//     bound of the type in ctx (decision D-027 D1);
+//     bound of the type in ctx;
 //   - float: Rust's f64 syntax with surrounding space, inf / infinity / nan in any
 //     case, "1e400" is +Inf; underscores like integers (float_parsing). A float32
 //     is range-checked like an integer: a finite value beyond +-MaxFloat32 is
@@ -66,7 +66,7 @@ import (
 //     dict_type, list_type and tuple_type (use SetFromStrings for a slice or array).
 //
 // The constraint tags of the node (gt, ge, lt, le, multiple_of, min_length,
-// max_length, pattern; P1-05) are checked on the converted value, in pydantic's
+// max_length, pattern) are checked on the converted value, in pydantic's
 // order, and a violation is the error pydantic reports with the string as its
 // Input (a Literal has none: see above). The range of a fixed-width integer or
 // float32 is one of the bounds, so an `int8` with `ge:"1"` given "-200" is
@@ -76,6 +76,9 @@ import (
 //
 // It returns nil on success. On failure the error has an empty Loc, the string
 // as Input and pydantic's type, message and ctx. dst is not modified on failure.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) SetFromString(dst reflect.Value, s string) *ErrorDetail {
 	return t.setString(dst, s)
 }
@@ -94,6 +97,9 @@ func (t *Type) SetFromString(dst reflect.Value, s string) *ErrorDetail {
 // caller also decides whether a parameter is absent (and uses its default or
 // reports "missing"); for an empty ss on a scalar type this returns a "missing"
 // error. dst is not modified when there are errors.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) SetFromStrings(dst reflect.Value, ss []string) []ErrorDetail {
 	return t.setStrings(dst, ss)
 }
@@ -103,10 +109,13 @@ func (t *Type) SetFromStrings(dst reflect.Value, ss []string) []ErrorDetail {
 // that comes from a string source (path, query, header, cookie, form) is a str
 // for pydantic, and Literal[1] does not accept "1", so such a field always fails
 // with literal_error when it is filled from a string. The parameter compiler
-// (P2-06) uses it to report the definition at Build time. Pointers and Opt are
+// uses it to report the definition at Build time. Pointers and Opt are
 // looked through, and so are the elements of a slice or array: a repeated query
 // parameter `[]int` with `items_enum:"1,2"` (pydantic: list[Literal[1, 2]]) gets
 // strings as its items and always fails.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) LiteralNeverMatchesString() bool {
 	for {
 		switch t.Kind {
@@ -254,7 +263,10 @@ func (t *Type) setString(dst reflect.Value, s string) *ErrorDetail {
 // and stores it, whatever gt, ge, lt, le, multiple_of, min_length, max_length and
 // pattern say about the value. It is for what pydantic does not validate: a default
 // value is used as it is. The conversion errors (int_parsing and the like) are the
-// same as SetFromString's. This API is unstable.
+// same as SetFromString's.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) SetFromStringUnchecked(dst reflect.Value, s string) *ErrorDetail {
 	return t.convertString(dst, s)
 }

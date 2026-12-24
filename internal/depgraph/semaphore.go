@@ -63,7 +63,7 @@ func (s *Semaphore) Release() {
 
 // LimitStore keeps the semaphores of an App for as long as it lives: one per declaration
 // with a limit (a FieldKey for the `max_concurrency=N` tag, the token of a
-// Dep[T](DepMaxConcurrency(n))) and one per provider with MaxConcurrency (the
+// Dep[T](DepMaxConcurrency(n))) and one per provider with ProvideMaxConcurrency (the
 // *Provider). A graph is compiled again whenever the overrides change; the semaphores
 // must survive that, or a request that holds a unit would not be counted by the next
 // graph. They belong to the App and not to the declaration: a router included in two

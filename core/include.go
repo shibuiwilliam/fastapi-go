@@ -53,7 +53,7 @@ func (c *includeConfig) validate() (errs []error) {
 // routes are included as well. The webhooks of an App are not affected.
 //
 // A route is matched in the order of registration on r, with the included routes
-// at the position of this call (decision D-013).
+// at the position of this call.
 //
 // Definition errors are reported by Build, together with all the others: a prefix
 // that does not start with "/" or ends with "/", a route whose path and the prefix

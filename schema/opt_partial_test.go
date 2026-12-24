@@ -52,7 +52,7 @@ func validatePartial[T any](t *testing.T, doc string) T {
 
 func dumpUnset(t *testing.T, v any, opts ...DumpOption) string {
 	t.Helper()
-	b, err := DumpJSON(v, append([]DumpOption{ExcludeUnset()}, opts...)...)
+	b, err := DumpJSON(v, append([]DumpOption{ExcludeUnset(true)}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,11 +148,11 @@ func TestOptDefaultJSONAndDump(t *testing.T) {
 	if s := dumpUnset(t, got); s != `{"name":"Foo","description":null}` {
 		t.Errorf("exclude_unset keeps a set null: %s", s)
 	}
-	if s := dumpUnset(t, got, ExcludeNone()); s != `{"name":"Foo"}` {
+	if s := dumpUnset(t, got, ExcludeNone(true)); s != `{"name":"Foo"}` {
 		t.Errorf("exclude_unset + exclude_none = %s", s)
 	}
 	// exclude_defaults: tax equals its default, description is the null default
-	if s, _ := DumpJSON(got, ExcludeDefaults()); string(s) != `{"name":"Foo"}` {
+	if s, _ := DumpJSON(got, ExcludeDefaults(true)); string(s) != `{"name":"Foo"}` {
 		t.Errorf("exclude_defaults = %s", s)
 	}
 	// encoding/json sees the value of a defaulted Opt
@@ -244,11 +244,11 @@ func TestFieldsSet(t *testing.T) {
 	}
 }
 
-func TestPatch(t *testing.T) {
+func TestApplyPatch(t *testing.T) {
 	t.Parallel()
 	stored := validatePartial[pItem](t, `{"name":"Bar","description":"The bartenders","price":62,"tax":20.2}`)
 	patch := validatePartial[pItem](t, `{"name":"Barz","description":null}`)
-	Patch(&stored, patch)
+	ApplyPatch(&stored, patch)
 	if s, _ := DumpJSON(stored); string(s) != `{"name":"Barz","description":null,"price":62.0,"tax":20.2,"tags":[]}` {
 		t.Errorf("patched = %s", s)
 	}
@@ -262,7 +262,7 @@ func TestPatch(t *testing.T) {
 	}
 	// an empty patch changes nothing
 	before := stored
-	Patch(&stored, pItem{})
+	ApplyPatch(&stored, pItem{})
 	if !reflect.DeepEqual(before, stored) {
 		t.Errorf("empty patch changed %+v into %+v", before, stored)
 	}
@@ -272,7 +272,7 @@ func TestPatch(t *testing.T) {
 		Name Opt[string] `json:"name"`
 	}
 	d := plain{ID: 1, Name: Some("a")}
-	Patch(&d, plain{ID: 2, Name: Null[string]()})
+	ApplyPatch(&d, plain{ID: 2, Name: Null[string]()})
 	if d.ID != 1 || !d.Name.IsNull() {
 		t.Errorf("plain member changed: %+v", d)
 	}
@@ -297,23 +297,23 @@ func TestPatchConvert(t *testing.T) {
 	}
 	n := "old"
 	d := stored{Name: &n, Tags: []string{"a"}, Tax: 3, Note: "keep"}
-	if err := PatchFrom(&d, patch{Name: Some("new"), Tags: Null[[]string](), Tax: Null[float64](), Skip: Some(1)}); err != nil {
+	if err := ApplyPatchFrom(&d, patch{Name: Some("new"), Tags: Null[[]string](), Tax: Null[float64](), Skip: Some(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if d.Name == nil || *d.Name != "new" || d.Tags != nil || d.Tax != 0 || d.Note != "keep" {
 		t.Errorf("patched = %+v", d)
 	}
-	if err := PatchFrom(&d, patch{Name: Null[string]()}); err != nil || d.Name != nil {
+	if err := ApplyPatchFrom(&d, patch{Name: Null[string]()}); err != nil || d.Name != nil {
 		t.Errorf("null clears a pointer: %+v, %v", d, err)
 	}
 	// a set member whose destination has another type is an error
 	type bad struct{ Name int }
 	var b bad
-	if err := PatchFrom(&b, patch{Name: Some("x")}); err == nil {
-		t.Error("PatchFrom into an int member must fail")
+	if err := ApplyPatchFrom(&b, patch{Name: Some("x")}); err == nil {
+		t.Error("ApplyPatchFrom into an int member must fail")
 	}
-	if err := PatchFrom(d, patch{}); err == nil {
-		t.Error("PatchFrom needs a pointer to a struct")
+	if err := ApplyPatchFrom(d, patch{}); err == nil {
+		t.Error("ApplyPatchFrom needs a pointer to a struct")
 	}
 }
 

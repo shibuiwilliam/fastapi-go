@@ -442,10 +442,6 @@ func (s *Server) serve(ctx context.Context) error {
 		fresh.wait(freshGrace, force)
 	}
 	shutting.begin()
-	guard.wsReg.shutdown() // the WebSocket connections are told 1012 (uvicorn: connection.shutdown())
-	if tracker.n.Load() > 0 {
-		lg.infof("Waiting for connections to close. (CTRL+C to force quit)")
-	}
 	shutBase, stopBase := context.WithCancel(context.Background())
 	defer stopBase()
 	shutCtx, stopShut := context.WithCancel(shutBase)
@@ -454,6 +450,12 @@ func (s *Server) serve(ctx context.Context) error {
 		shutCtx, stopShut = context.WithTimeout(shutBase, t)
 	case t < 0: // uvicorn --timeout-graceful-shutdown 0: do not wait
 		shutCtx, stopShut = context.WithTimeout(shutBase, 0)
+	}
+	// The WebSocket connections are told 1012 (uvicorn: connection.shutdown()); their wait for
+	// the peers' answers ends with the graceful timeout, like the rest of the shutdown.
+	guard.wsReg.shutdown(shutCtx)
+	if tracker.n.Load() > 0 {
+		lg.infof("Waiting for connections to close. (CTRL+C to force quit)")
 	}
 	go func() { // aborts the wait on a forced exit; ends when shutCtx does
 		select {
@@ -482,6 +484,11 @@ func (s *Server) serve(ctx context.Context) error {
 			lg.errorf("Cancel %d running task(s), timeout graceful shutdown exceeded", tracker.n.Load())
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
+			// The goodbyes were given the graceful context, which has run out: each of them
+			// writes its 1012 close frame and gives up the wait for the answer. Let them write
+			// before the handlers are cancelled, which drops the transports (uvicorn sends the
+			// frame before it cancels the tasks), but not for long and not past a forced exit.
+			guard.wsReg.wait(wsFlushWindow(force))
 			cancelBaseCause(ErrGracefulTimeout) // cancels the request contexts (uvicorn: task.cancel)
 		} else {
 			cancelBaseCause(ErrForcedExit)

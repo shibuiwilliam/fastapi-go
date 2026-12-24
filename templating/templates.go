@@ -269,37 +269,37 @@ func (t *Templates) layoutBase() (*template.Template, error) {
 // TemplateResponse renders the template called name and returns an HTML response
 // (Starlette: Jinja2Templates.TemplateResponse).
 //
-// ctx values are escaped for the place they are used in. The exceptions are
+// The values of data are escaped for the place they are used in. The exceptions are
 // values of the types template.HTML, HTMLAttr, JS, CSS, JSStr, Srcset and URL,
 // which html/template treats as already safe: do not put user input in them.
-// The template data is a copy of ctx (which may be nil), so the caller's map is
-// not modified (Starlette mutates it): "request" is set to r unless ctx has one,
+// The template data is a copy of data (which may be nil), so the caller's map is
+// not modified (Starlette mutates it): "request" is set to r unless data has one,
 // then the context processors are applied. The template is rendered now, so a
 // missing template, a template error or a url_for failure is returned here,
 // before any byte is written; return it from the handler and it becomes a 500.
-func (t *Templates) TemplateResponse(r *fastapi.Request, name string, ctx map[string]any, opts ...ResponseOption) (*TemplateResponse, error) {
+func (t *Templates) TemplateResponse(r *fastapi.Request, name string, data map[string]any, opts ...ResponseOption) (*TemplateResponse, error) {
 	if r == nil {
 		return nil, errors.New("templating: TemplateResponse: nil request")
 	}
-	data := make(map[string]any, len(ctx)+1)
-	maps.Copy(data, ctx)
-	if _, ok := data["request"]; !ok {
-		data["request"] = r
+	values := make(map[string]any, len(data)+1)
+	maps.Copy(values, data)
+	if _, ok := values["request"]; !ok {
+		values["request"] = r
 	}
 	for _, p := range t.processors {
-		maps.Copy(data, p(r))
+		maps.Copy(values, p(r))
 	}
 	tm, err := t.Get(name)
 	if err != nil {
 		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := tm.Execute(&buf, data); err != nil {
+	if err := tm.Execute(&buf, values); err != nil {
 		return nil, fmt.Errorf("templating: render template %q: %w", name, err)
 	}
 	resp := &TemplateResponse{
 		HTMLResponse: &fastapi.HTMLResponse{Content: buf.String()},
-		name:         name, tmpl: tm, context: data,
+		name:         name, tmpl: tm, context: values,
 	}
 	for _, o := range opts {
 		o(resp)

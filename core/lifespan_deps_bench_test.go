@@ -32,7 +32,7 @@ func BenchmarkLifespanDependency(b *testing.B) {
 // semaphore costs a channel send and receive.
 func BenchmarkMaxConcurrency(b *testing.B) {
 	a := New()
-	Provide(a, func(context.Context, struct{}) (*bdDB, error) { return &bdDB{n: 1}, nil }, di.MaxConcurrency(8))
+	Provide(a, func(context.Context, struct{}) (*bdDB, error) { return &bdDB{n: 1}, nil }, di.ProvideMaxConcurrency(8))
 	Get(a, "/", func(_ context.Context, in struct {
 		DB *bdDB `depends:""`
 	}) (benchHello, error) {
@@ -46,7 +46,7 @@ func BenchmarkMaxConcurrency(b *testing.B) {
 // CPU wait for 4 units.
 func BenchmarkMaxConcurrencyParallel(b *testing.B) {
 	a := New()
-	Provide(a, func(context.Context, struct{}) (*bdDB, error) { return &bdDB{n: 1}, nil }, di.MaxConcurrency(4))
+	Provide(a, func(context.Context, struct{}) (*bdDB, error) { return &bdDB{n: 1}, nil }, di.ProvideMaxConcurrency(4))
 	Get(a, "/", func(_ context.Context, in struct {
 		DB *bdDB `depends:""`
 	}) (benchHello, error) {

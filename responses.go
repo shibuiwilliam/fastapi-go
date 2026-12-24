@@ -161,7 +161,8 @@ func NewNotModifiedResponse(respHeader http.Header) *Response {
 }
 
 // StreamingResponse streams chunks (Starlette: StreamingResponse). Each chunk
-// is written and flushed as soon as Content yields it. The stream stops, and
+// is written as soon as Content yields it, and flushed when enough has piled up
+// or Content has nothing ready (see WriteResponse). The stream stops, and
 // Content's iteration is ended (its yield returns false), when the client
 // disconnects. See WriteResponse for the full contract and StreamChunks,
 // StreamChunksErr and StreamReader for adapters from iter.Seq and io.Reader.
@@ -299,14 +300,18 @@ type StreamReaderOption = responses.StreamReaderOption
 // delete_cookie). SetCookie takes the same attributes from *http.Cookie.
 type CookieOption = responses.CookieOption
 
-// CookieHTTPOnly adds the HttpOnly attribute.
-func CookieHTTPOnly() CookieOption {
-	return responses.CookieHTTPOnly()
+// CookieHTTPOnly sets whether the cookie carries the HttpOnly attribute (Starlette:
+// delete_cookie(httponly=)). false is the default (no HttpOnly); when an option is given
+// more than once, the last one wins.
+func CookieHTTPOnly(on bool) CookieOption {
+	return responses.CookieHTTPOnly(on)
 }
 
-// CookiePartitioned adds the Partitioned attribute (CHIPS).
-func CookiePartitioned() CookieOption {
-	return responses.CookiePartitioned()
+// CookiePartitioned sets whether the cookie carries the Partitioned attribute (CHIPS;
+// Starlette: delete_cookie(partitioned=)). false is the default (no Partitioned); when an
+// option is given more than once, the last one wins.
+func CookiePartitioned(on bool) CookieOption {
+	return responses.CookiePartitioned(on)
 }
 
 // CookieSameSite sets the SameSite attribute. http.SameSiteDefaultMode omits it
@@ -315,9 +320,11 @@ func CookieSameSite(s http.SameSite) CookieOption {
 	return responses.CookieSameSite(s)
 }
 
-// CookieSecure adds the Secure attribute.
-func CookieSecure() CookieOption {
-	return responses.CookieSecure()
+// CookieSecure sets whether the cookie carries the Secure attribute (Starlette:
+// delete_cookie(secure=)). false is the default (no Secure); when an option is given more
+// than once, the last one wins.
+func CookieSecure(on bool) CookieOption {
+	return responses.CookieSecure(on)
 }
 
 // ValidCookieName reports whether SetCookie and DeleteCookie accept name: a

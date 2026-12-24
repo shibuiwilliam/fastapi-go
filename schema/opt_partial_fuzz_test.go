@@ -56,7 +56,7 @@ func FuzzOptUnsetNull(f *testing.F) {
 		if !slices.Equal(set, want) {
 			t.Fatalf("FieldsSet = %v, want %v (input %s)", set, want, data)
 		}
-		first, err := DumpJSON(v, ExcludeUnset())
+		first, err := DumpJSON(v, ExcludeUnset(true))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +75,7 @@ func FuzzOptUnsetNull(f *testing.F) {
 			}
 			again = it
 		}
-		second, err = DumpJSON(again, ExcludeUnset())
+		second, err = DumpJSON(again, ExcludeUnset(true))
 		if err != nil {
 			t.Fatal(err)
 		}

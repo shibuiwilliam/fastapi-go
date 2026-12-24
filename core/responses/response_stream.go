@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime"
 	"strconv"
+	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 	"github.com/shibuiwilliam/fastapi-go/internal/streamstop"
@@ -37,8 +39,15 @@ type streamItem struct {
 // Content is iterated in a producer goroutine that hands each chunk over a
 // channel of capacity one, so a client that reads slowly makes the producer
 // wait (backpressure) instead of buffering without bound. Every non-empty chunk
-// is written and flushed immediately (a ResponseWriter that cannot flush
-// buffers instead, and the stream is then only delivered as it fills or ends).
+// is written as it arrives, and the response is flushed when 16 KiB are waiting,
+// when the producer has nothing ready (it is waiting for I/O, a timer or another
+// goroutine, after a short grace of a few microseconds for a producer that is only
+// computing its next chunk), and before the stream ends or fails: a producer that
+// waits between chunks is delivered chunk by chunk, and one that does not is
+// delivered in a few large writes, in which neighbouring chunks share a flush
+// (so the HTTP chunk boundaries are not those of Content; the bytes are). A
+// ResponseWriter that cannot flush buffers instead, and the stream is then only
+// delivered as it fills or ends.
 // Ownership of a chunk passes to the response when Content yields it: Content
 // must not modify or reuse the slice afterwards. A (chunk, err) pair with a
 // non-nil err ends the stream and the error is returned, wrapped. A panic in
@@ -181,50 +190,148 @@ func (r *StreamingResponse) stream(ctx context.Context, w http.ResponseWriter, r
 	}
 
 	var written int64
+	// pending is the number of bytes written to w since its last Flush. They are
+	// flushed when they reach streamFlushBytes, when the producer has nothing
+	// ready (it is waiting, so the client must see what exists), and before the
+	// stream ends or fails, so a fast producer costs a few writes and not one
+	// write per chunk and a slow one is delivered chunk by chunk as before.
+	pending := 0
+	flushPending := func() error {
+		if pending == 0 {
+			return nil
+		}
+		pending = 0
+		return flushStream(rc)
+	}
+	// stopped is the end of the request context. The client is gone when it was
+	// cancelled; any other end (an expired deadline) is an ordinary failure, and
+	// what was written goes out first, as for the other failures below.
+	stopped := func(err error) error {
+		err = contextStopped(err)
+		if !errors.Is(err, ErrClientDisconnect) {
+			_ = flushPending()
+		}
+		return err
+	}
 	for {
 		// Decide deterministically when the client is already gone.
 		if err := ctx.Err(); err != nil {
-			return contextStopped(err)
+			return stopped(err)
 		}
-		select {
-		case it, ok := <-items:
-			if !ok {
-				if declared >= 0 && written != declared {
-					return fmt.Errorf("fastapi: StreamingResponse ended after %d bytes but Content-Length is %d", written, declared)
-				}
-				return nil
+		it, ok, err := nextItem(ctx, items, flushPending, pending > 0)
+		if err != nil {
+			if cerr := ctx.Err(); cerr != nil && errors.Is(err, cerr) {
+				return stopped(cerr)
 			}
-			if it.err != nil {
-				var pe *srverr.PanicError
-				if errors.As(it.err, &pe) {
-					return it.err
-				}
-				// A context error that the producer itself returned (for
-				// example StreamReader after a cancellation) is the
-				// disconnect, whichever select case happened to win.
-				if cerr := ctx.Err(); cerr != nil {
-					return contextStopped(cerr)
-				}
-				return fmt.Errorf("fastapi: streaming response: %w", it.err)
-			}
-			if len(it.chunk) == 0 {
-				continue
-			}
-			n, err := w.Write(it.chunk)
-			written += int64(n)
-			if err != nil {
-				if errors.Is(err, http.ErrContentLength) {
-					return fmt.Errorf("fastapi: streaming response: %w", err)
-				}
-				return disconnected(err)
-			}
-			if err := flushStream(rc); err != nil {
+			return err
+		}
+		if !ok {
+			if err := flushPending(); err != nil {
 				return err
 			}
-		case <-ctx.Done():
-			return contextStopped(ctx.Err())
+			if declared >= 0 && written != declared {
+				return fmt.Errorf("fastapi: StreamingResponse ended after %d bytes but Content-Length is %d", written, declared)
+			}
+			return nil
+		}
+		if it.err != nil {
+			var pe *srverr.PanicError
+			if errors.As(it.err, &pe) {
+				_ = flushPending()
+				return it.err
+			}
+			// A context error that the producer itself returned (for
+			// example StreamReader after a cancellation) is the
+			// disconnect, whichever select case happened to win.
+			if cerr := ctx.Err(); cerr != nil {
+				return stopped(cerr)
+			}
+			_ = flushPending()
+			return fmt.Errorf("fastapi: streaming response: %w", it.err)
+		}
+		if len(it.chunk) == 0 {
+			continue
+		}
+		n, err := w.Write(it.chunk)
+		written += int64(n)
+		pending += n
+		if err != nil {
+			if errors.Is(err, http.ErrContentLength) {
+				_ = flushPending() // what was within the declared length goes out
+				return fmt.Errorf("fastapi: streaming response: %w", err)
+			}
+			return disconnected(err)
+		}
+		if pending >= streamFlushBytes {
+			if err := flushPending(); err != nil {
+				return err
+			}
 		}
 	}
+}
+
+// streamFlushBytes is the number of unflushed bytes at which the response is
+// flushed even though the producer keeps delivering.
+const streamFlushBytes = 16 << 10
+
+// streamGrace is how long the writer waits for a producer that has nothing ready
+// before it calls the producer "waiting" and flushes: it yields the processor to it
+// up to streamGraceYields times, but for no longer than streamGraceTime. A producer
+// that computes its next chunk in microseconds (the lines of a JSON Lines stream) is
+// given the time; one that waits for I/O, a timer or another goroutine is not (the
+// cost of the loop is a few microseconds, a flush is a system call). The time limit
+// keeps the delay of a live stream bounded when the machine is saturated and every
+// Gosched takes a whole scheduler round: the last chunk before a pause waits at most
+// about streamGraceTime for its flush.
+const (
+	streamGraceYields = 32
+	streamGraceTime   = 250 * time.Microsecond
+)
+
+// nextItem receives the next item of the producer. When it has nothing ready
+// and bytes are pending, it gives the producer the grace described at
+// streamGrace and then calls flush before it blocks. The error is the end of
+// ctx (see contextStopped) or the one of flush.
+func nextItem(ctx context.Context, items <-chan streamItem, flush func() error, pending bool) (it streamItem, ok bool, err error) {
+	select {
+	case it, ok = <-items:
+		return it, ok, nil
+	default:
+	}
+	if pending {
+		var ready bool
+		if it, ok, ready = awaitProducer(items, streamGraceYields, streamGraceTime); ready {
+			return it, ok, nil
+		}
+		if ferr := flush(); ferr != nil {
+			return it, false, ferr
+		}
+	}
+	select {
+	case it, ok = <-items:
+		return it, ok, nil
+	case <-ctx.Done():
+		return it, false, contextStopped(ctx.Err())
+	}
+}
+
+// awaitProducer polls items for the next chunk of a producer that is not ready
+// yet, for at most maxYields yields of the processor and maxWait of time, whichever
+// ends first. ready reports whether it delivered one (or closed the channel) in time.
+func awaitProducer(items <-chan streamItem, maxYields int, maxWait time.Duration) (it streamItem, ok, ready bool) {
+	start := time.Now()
+	for range maxYields {
+		runtime.Gosched()
+		select {
+		case it, ok = <-items:
+			return it, ok, true
+		default:
+		}
+		if time.Since(start) >= maxWait {
+			break
+		}
+	}
+	return it, false, false
 }
 
 // contextStopped maps the end of the request context: cancellation is a client

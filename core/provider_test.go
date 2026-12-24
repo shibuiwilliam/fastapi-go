@@ -392,7 +392,7 @@ func TestProviderCallAndCleanup(t *testing.T) {
 func TestProvideOptionsAreKept(t *testing.T) {
 	t.Parallel()
 	a := New()
-	Provide(a, pvMakeDB, di.ProvideScope(di.ScopeLifespan), di.Concurrent(true), di.MaxConcurrency(3))
+	Provide(a, pvMakeDB, di.ProvideScope(di.ScopeLifespan), di.Concurrent(true), di.ProvideMaxConcurrency(3))
 	Provide(a, pvMakeConf)
 	ProvideWithCleanup(a, pvMakeTxCleanup)
 	ProvideWithCleanup(a, func(context.Context, struct{}) (PvUser, di.Cleanup, error) { return PvUser{}, nil, nil }, di.ProvideScope(di.ScopeFunction))
@@ -534,8 +534,8 @@ func TestInvalidProviderDefinitions(t *testing.T) {
 			Provide(a, func(context.Context, pvBadTag) (pvConf, error) { return pvConf{}, nil })
 		}, "pvBadTag"},
 		{"scope", func(a *App) { Provide(a, pvMakeConf, di.ProvideScope("forever")) }, `invalid scope "forever"`},
-		{"max concurrency zero", func(a *App) { Provide(a, pvMakeConf, di.MaxConcurrency(0)) }, "MaxConcurrency must be at least 1"},
-		{"max concurrency negative", func(a *App) { Provide(a, pvMakeConf, di.MaxConcurrency(-2)) }, "MaxConcurrency must be at least 1"},
+		{"max concurrency zero", func(a *App) { Provide(a, pvMakeConf, di.ProvideMaxConcurrency(0)) }, "ProvideMaxConcurrency must be at least 1"},
+		{"max concurrency negative", func(a *App) { Provide(a, pvMakeConf, di.ProvideMaxConcurrency(-2)) }, "ProvideMaxConcurrency must be at least 1"},
 		{"value of a forbidden type", func(a *App) { ProvideValue[error](a, errors.New("x")) }, "cannot provide"},
 	}
 	for _, tc := range tests {
@@ -563,8 +563,8 @@ func TestProvideMisuse(t *testing.T) {
 		fn()
 	}
 	mustPanic("nil Registrar", func() { Provide(nil, pvMakeDB) })
-	mustPanic("nil function", func() { Provide[struct{}, *pvDB](New(), nil) })
-	mustPanic("nil cleanup function", func() { ProvideWithCleanup[struct{}, *pvDB](New(), nil) })
+	mustPanic("nil function", func() { Provide[*pvDB, struct{}](New(), nil) })
+	mustPanic("nil cleanup function", func() { ProvideWithCleanup[*pvDB, struct{}](New(), nil) })
 	mustPanic("nil scheme", func() { ProvideSecurity[pvToken](New(), nil) })
 	mustPanic("nil app override", func() { OverrideValue[*pvDB](nil, nil) })
 	mustPanic("nil override function", func() { Override[*pvDB, struct{}](New(), nil) })

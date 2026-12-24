@@ -2,6 +2,7 @@ package core
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -552,13 +553,13 @@ func TestStreamRawChunkBufferReuse(t *testing.T) {
 	if rec.serve(a, "/r", &collector{}) {
 		t.Fatal("aborted")
 	}
-	if len(rec.chunks) != n {
-		t.Fatalf("%d chunks, want %d", len(rec.chunks), n)
+	// The flushes may merge neighbouring chunks (see coalescedEqual), so compare the bytes.
+	var want strings.Builder
+	for i := range n {
+		fmt.Fprintf(&want, "%04d;", i)
 	}
-	for i, c := range rec.chunks {
-		if want := fmt.Sprintf("%04d;", i); string(c) != want {
-			t.Fatalf("chunk %d = %q, want %q", i, c, want)
-		}
+	if got := string(bytes.Join(rec.chunks, nil)); got != want.String() {
+		t.Fatalf("body = %q, want %q", got, want.String())
 	}
 }
 

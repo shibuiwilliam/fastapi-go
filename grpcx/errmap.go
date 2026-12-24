@@ -113,7 +113,6 @@ type errorHandler struct {
 //		return status.Error(codes.Internal, "internal error") // err was reported already
 //	})
 //
-
 // Handlers are registered before the App is built; ErrorHandler panics for a nil server or
 // handler and once the App has been built.
 func ErrorHandler[E error](s *Server, h func(ctx context.Context, err E) error) {

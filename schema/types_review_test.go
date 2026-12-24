@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/racecheck"
 )
 
 func TestSetElementKinds(t *testing.T) {
@@ -196,6 +198,22 @@ func TestPunycodeIsNotQuadratic(t *testing.T) {
 	if large > small*5/2+5*time.Millisecond {
 		t.Errorf("100000 characters took %v, 50000 took %v: more than 2.5 times", large, small)
 	}
+	// the same through AnyURL parsing: twice the host, at most about twice the time
+	urlTime := func(n int) time.Duration {
+		host := distinctLabel(n)
+		best := time.Hour
+		for range 3 {
+			start := time.Now()
+			if _, err := ParseAnyURL("http://" + host + "/"); err != nil {
+				t.Fatalf("ParseAnyURL = %v", err)
+			}
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	if us, ul := urlTime(50000), urlTime(100000); ul > us*5/2+5*time.Millisecond {
+		t.Errorf("AnyURL host of 100000 characters took %v, of 50000 took %v: more than 2.5 times", ul, us)
+	}
 	// a request with 300,000 distinct characters in an AnyURL host
 	host := distinctLabel(300000)
 	done := make(chan error, 1)
@@ -209,12 +227,14 @@ func TestPunycodeIsNotQuadratic(t *testing.T) {
 		if err != nil {
 			t.Errorf("ParseAnyURL = %v", err)
 		}
-		// A quadratic algorithm needs minutes here; 5 s leaves room for a loaded CI runner.
-		if d := time.Since(start); d > 5*time.Second {
+		// A quadratic algorithm needs minutes here. The two-size comparison above is
+		// the precise check; this limit is a backstop that leaves room for a loaded
+		// CI runner and the race detector.
+		if d := time.Since(start); d > racecheck.Scale(5*time.Second) {
 			t.Errorf("300000 distinct characters took %v", d)
 		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("ParseAnyURL did not finish in 30 s")
+	case <-time.After(racecheck.Scale(30 * time.Second)):
+		t.Fatal("ParseAnyURL did not finish in time")
 	}
 }
 

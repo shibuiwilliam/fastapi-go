@@ -110,17 +110,17 @@ func TestCaseSensitiveNestedMembers(t *testing.T) {
 		t.Fatalf("insensitive: %+v, %v", s, err)
 	}
 	// sensitive: members are the snake_case field names, exactly
-	s, err = Load[S](CaseSensitive(), NestedDelimiter("__"), Environ(map[string]string{"DB__host": "h", "DB__password": "p"}))
+	s, err = Load[S](CaseSensitive(true), NestedDelimiter("__"), Environ(map[string]string{"DB__host": "h", "DB__password": "p"}))
 	if err != nil || s.DB.Host != "h" || s.DB.Password.Reveal() != "p" {
 		t.Fatalf("sensitive exact: %+v, %v", s, err)
 	}
-	_, err = Load[S](CaseSensitive(), NestedDelimiter("__"), Environ(map[string]string{"DB__HOST": "h", "DB__PASSWORD": "p"}))
+	_, err = Load[S](CaseSensitive(true), NestedDelimiter("__"), Environ(map[string]string{"DB__HOST": "h", "DB__PASSWORD": "p"}))
 	errs := validation(t, err)
 	if len(errs) != 1 || errs[0].Type != "missing" || locString(errs[0].Loc) != "DB.password" {
 		t.Fatalf("sensitive upper-case members: %+v", errs)
 	}
 	// the same for the members of a JSON value
-	_, err = Load[S](CaseSensitive(), Environ(map[string]string{"DB": `{"HOST":"h","Password":"p"}`}))
+	_, err = Load[S](CaseSensitive(true), Environ(map[string]string{"DB": `{"HOST":"h","Password":"p"}`}))
 	if errs := validation(t, err); len(errs) != 1 || locString(errs[0].Loc) != "DB.password" {
 		t.Fatalf("sensitive JSON: %+v", errs)
 	}
@@ -129,7 +129,7 @@ func TestCaseSensitiveNestedMembers(t *testing.T) {
 		t.Fatalf("insensitive JSON: %+v, %v", s, err)
 	}
 	// a case-sensitive prefix does not match another spelling either
-	_, err = Load[S](CaseSensitive(), NestedDelimiter("__"), Environ(map[string]string{"db__host": "h", "DB__password": "p"}))
+	_, err = Load[S](CaseSensitive(true), NestedDelimiter("__"), Environ(map[string]string{"db__host": "h", "DB__password": "p"}))
 	if err != nil {
 		t.Fatalf("db__host is not DB__host, but host has a default: %v", err)
 	}

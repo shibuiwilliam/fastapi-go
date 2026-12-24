@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 )
@@ -42,7 +43,9 @@ func TestExtSessionOnAWebSocketRoute(t *testing.T) {
 		return []ExtEntry{{Label: "ws entry", In: reflect.TypeFor[wxIn]()}}, nil
 	}})
 	var notOwnedErr error
+	handlerDone := make(chan struct{})
 	WebSocketRoute(a, "/ws", func(ctx context.Context, ws *WebSocket, _ struct{}) error {
+		defer close(handlerDone)
 		if _, notOwnedErr = NewExtSession(ctx, ws, x, false); notOwnedErr == nil {
 			t.Error("a WebSocket session without own must be refused")
 		}
@@ -74,6 +77,13 @@ func TestExtSessionOnAWebSocketRoute(t *testing.T) {
 	c.CloseNow()
 	srv.Close()
 	srv.wg.Wait()
+	// The client has the message before the handler has logged "sent" and ended its
+	// session: a hijacked connection is not tracked by the test server, so wait for it.
+	select {
+	case <-handlerDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the handler did not return")
+	}
 	if err := a.WaitBackground(context.Background()); err != nil {
 		t.Fatal(err)
 	}

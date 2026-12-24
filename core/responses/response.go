@@ -121,12 +121,16 @@ func (Response) ResponseClass() ResponseClassInfo { return ResponseClassInfo{} }
 // JSONResponse renders Content as compact JSON (Starlette: JSONResponse). NaN and
 // infinities are an error, as with Starlette's allow_nan=False.
 type JSONResponse struct {
+	// StatusCode is the status of the response; 0 means 200 (Starlette: status_code).
 	StatusCode int
-	Content    any
+	// Content is the value rendered as JSON (Starlette: content).
+	Content any
 	// MediaType overrides the default application/json (Starlette: media_type=). A
 	// "text/*" type without a charset gets "; charset=utf-8".
-	MediaType  string
-	Headers    http.Header
+	MediaType string
+	// Headers are added to the response (Starlette: headers).
+	Headers http.Header
+	// Background are the tasks run after the response was sent (Starlette: background).
 	Background *BackgroundTasks
 }
 
@@ -157,12 +161,16 @@ func (JSONResponse) ResponseClass() ResponseClassInfo {
 
 // HTMLResponse renders an HTML string (Starlette: HTMLResponse).
 type HTMLResponse struct {
+	// StatusCode is the status of the response; 0 means 200 (Starlette: status_code).
 	StatusCode int
-	Content    string
+	// Content is the body (Starlette: content).
+	Content string
 	// MediaType overrides the default text/html (Starlette: media_type=). A
 	// "text/*" type without a charset gets "; charset=utf-8".
-	MediaType  string
-	Headers    http.Header
+	MediaType string
+	// Headers are added to the response (Starlette: headers).
+	Headers http.Header
+	// Background are the tasks run after the response was sent (Starlette: background).
 	Background *BackgroundTasks
 }
 
@@ -187,12 +195,16 @@ func (HTMLResponse) ResponseClass() ResponseClassInfo {
 
 // PlainTextResponse renders a text string (Starlette: PlainTextResponse).
 type PlainTextResponse struct {
+	// StatusCode is the status of the response; 0 means 200 (Starlette: status_code).
 	StatusCode int
-	Content    string
+	// Content is the body (Starlette: content).
+	Content string
 	// MediaType overrides the default text/plain (Starlette: media_type=). A
 	// "text/*" type without a charset gets "; charset=utf-8".
-	MediaType  string
-	Headers    http.Header
+	MediaType string
+	// Headers are added to the response (Starlette: headers).
+	Headers http.Header
+	// Background are the tasks run after the response was sent (Starlette: background).
 	Background *BackgroundTasks
 }
 
@@ -218,9 +230,13 @@ func (PlainTextResponse) ResponseClass() ResponseClassInfo {
 // RedirectResponse redirects to URL (Starlette: RedirectResponse). A zero
 // StatusCode means 307.
 type RedirectResponse struct {
-	URL        string
+	// URL is the target, sent as the Location header (Starlette: url).
+	URL string
+	// StatusCode is the status of the response; 0 means 307 (Starlette: status_code).
 	StatusCode int
-	Headers    http.Header
+	// Headers are added to the response (Starlette: headers).
+	Headers http.Header
+	// Background are the tasks run after the response was sent (Starlette: background).
 	Background *BackgroundTasks
 }
 
@@ -262,7 +278,8 @@ func (RedirectResponse) ResponseClass() ResponseClassInfo {
 }
 
 // StreamingResponse streams chunks (Starlette: StreamingResponse). Each chunk
-// is written and flushed as soon as Content yields it. The stream stops, and
+// is written as soon as Content yields it, and flushed when enough has piled up
+// or Content has nothing ready (see WriteResponse). The stream stops, and
 // Content's iteration is ended (its yield returns false), when the client
 // disconnects. See WriteResponse for the full contract and StreamChunks,
 // StreamChunksErr and StreamReader for adapters from iter.Seq and io.Reader.
@@ -389,12 +406,17 @@ func (EventSourceResponse) ResponseClass() ResponseClassInfo {
 // Validate reports a violation; the framework calls it before it writes the event, and a
 // violation ends the stream like any error of the iterator.
 type ServerSentEvent struct {
-	Data    any
+	// Data is the data field, JSON-encoded (FastAPI: data).
+	Data any
+	// RawData is the data field as it is, without encoding (FastAPI: raw_data).
 	RawData string
-	Event   string
-	ID      string
+	// Event is the event name, the "event" field (FastAPI: event).
+	Event string
+	// ID is the event ID, the "id" field (FastAPI: id).
+	ID string
 	// Retry is the reconnection time in milliseconds; nil omits the field.
-	Retry   *int
+	Retry *int
+	// Comment is sent as comment lines (FastAPI: comment).
 	Comment string
 	// ResetID sends "id: " with an empty ID, which resets the last event ID of the client
 	// (FastAPI: id="").

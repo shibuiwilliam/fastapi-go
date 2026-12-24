@@ -42,7 +42,7 @@ func (e *JSONParseError) Unwrap() error { return e.Err }
 // ParseJSON parses a JSON document the way FastAPI parses a request body
 // (json.loads). Objects become *jsonx.Object (input order kept) and integers
 // int64 or *big.Int, so the result is what Decoder.Decode and TypeAdapter.Validate
-// validate. Differences from Python are those of the parser (decision D-027 D3):
+// validate. Differences from Python are those of the parser:
 // NaN, Infinity and -Infinity are rejected.
 //
 // Malformed JSON is a *ValidationError with the one error FastAPI builds from a
@@ -58,17 +58,33 @@ func ParseJSON(data []byte, loc ...any) (any, error) {
 	if err == nil {
 		return v, nil
 	}
+	return nil, jsonError(err, loc)
+}
+
+// CheckJSON checks that data is a JSON document that ParseJSON accepts, without
+// building the value, and returns the error that ParseJSON would return (it is
+// ParseJSON for a caller that decodes the document some other way, see
+// Decoder.DecodeJSON).
+func CheckJSON(data []byte, loc ...any) error {
+	if err := jsonx.Valid(data); err != nil {
+		return jsonError(err, loc)
+	}
+	return nil
+}
+
+// jsonError turns the error of the parser into the error of ParseJSON.
+func jsonError(err error, loc []any) error {
 	var se *jsonx.SyntaxError
 	if errors.As(err, &se) {
 		l := make(Loc, 0, len(loc)+1)
 		l = append(l, loc...)
 		l = append(l, se.Pos)
-		return nil, NewValidationError(ErrorDetail{
+		return NewValidationError(ErrorDetail{
 			Type: "json_invalid", Loc: l, Msg: "JSON decode error",
 			Input: map[string]any{}, Ctx: map[string]any{"error": se.Msg},
 		})
 	}
-	return nil, &JSONParseError{Err: err}
+	return &JSONParseError{Err: err}
 }
 
 // canon returns the canonical form of an input value: one of the types listed at

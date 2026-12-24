@@ -408,13 +408,13 @@ func TestEncodeOptStates(t *testing.T) {
 	if got := mustDump(t, m); got != `{"a":1,"b":null,"c":{"name":"n","price":1.0,"tags":[]},"d":null,"e":null,"f":null}` {
 		t.Errorf("states: %s", got)
 	}
-	if got := mustDump(t, m, ExcludeUnset()); got != `{"a":1,"b":null,"c":{"name":"n","price":1.0,"tags":[]}}` {
+	if got := mustDump(t, m, ExcludeUnset(true)); got != `{"a":1,"b":null,"c":{"name":"n","price":1.0,"tags":[]}}` {
 		t.Errorf("exclude_unset: %s", got)
 	}
-	if got := mustDump(t, m, ExcludeNone()); got != `{"a":1,"c":{"name":"n","price":1.0,"tags":[]}}` {
+	if got := mustDump(t, m, ExcludeNone(true)); got != `{"a":1,"c":{"name":"n","price":1.0,"tags":[]}}` {
 		t.Errorf("exclude_none: %s", got)
 	}
-	if got := mustDump(t, m, ExcludeDefaults()); got != `{"a":1,"c":{"name":"n","price":1.0}}` {
+	if got := mustDump(t, m, ExcludeDefaults(true)); got != `{"a":1,"c":{"name":"n","price":1.0}}` {
 		t.Errorf("exclude_defaults: %s", got)
 	}
 	// An Opt at the top level or in a list is null when unset.
@@ -422,7 +422,7 @@ func TestEncodeOptStates(t *testing.T) {
 		t.Errorf("list: %s", got)
 	}
 	d := 4
-	if got := mustDump(t, optModel{D: Some(&d), E: Some([]int(nil))}, ExcludeUnset()); got != `{"d":4,"e":[]}` {
+	if got := mustDump(t, optModel{D: Some(&d), E: Some([]int(nil))}, ExcludeUnset(true)); got != `{"d":4,"e":[]}` {
 		t.Errorf("nested: %s", got)
 	}
 }
@@ -747,7 +747,7 @@ func TestEncoderGeneric(t *testing.T) {
 	if err != nil || string(got) != mustDump(t, it) {
 		t.Errorf("Dump = %s, %v", got, err)
 	}
-	got, err = enc.Append([]byte("["), it, ExcludeDefaults(), Exclude("price"))
+	got, err = enc.Append([]byte("["), it, ExcludeDefaults(true), Exclude("price"))
 	if err != nil || string(got) != `[{"name":"a","tags":["x"]}` {
 		t.Errorf("Append = %s, %v", got, err)
 	}
@@ -794,9 +794,9 @@ func TestEncoderAllocations(t *testing.T) {
 
 func TestDumpSettings(t *testing.T) {
 	t.Parallel()
-	s := NewDumpSettings(Exclude("price"), ExcludeDefaults(), ByAlias(false))
+	s := NewDumpSettings(Exclude("price"), ExcludeDefaults(true), ByAlias(false))
 	it := gItem{"a", 1.5, []string{}}
-	want := mustDump(t, it, Exclude("price"), ExcludeDefaults(), ByAlias(false))
+	want := mustDump(t, it, Exclude("price"), ExcludeDefaults(true), ByAlias(false))
 	if want != `{"name":"a"}` {
 		t.Fatalf("reference output: %s", want)
 	}
@@ -821,7 +821,7 @@ func TestDumpSettings(t *testing.T) {
 
 func TestDumpSettingsAllocations(t *testing.T) {
 	// Not parallel: AllocsPerRun is perturbed by concurrent tests.
-	s := NewDumpSettings(Exclude("price"), ExcludeDefaults())
+	s := NewDumpSettings(Exclude("price"), ExcludeDefaults(true))
 	if allocs := testing.AllocsPerRun(50, func() { _, _ = DumpJSON(7, s) }); allocs > 3 {
 		t.Errorf("a precompiled DumpSettings allocates %v times per call", allocs)
 	}
@@ -837,7 +837,7 @@ func TestEncodeConcurrent(t *testing.T) {
 		Note:  Some("n"),
 	}
 	want := mustDump(t, o)
-	wantJ := mustDumpJSONable(t, o, ExcludeNone(), Exclude("items"))
+	wantJ := mustDumpJSONable(t, o, ExcludeNone(true), Exclude("items"))
 	var wg sync.WaitGroup
 	for g := range 16 {
 		wg.Go(func() {
@@ -846,7 +846,7 @@ func TestEncodeConcurrent(t *testing.T) {
 					t.Errorf("goroutine %d: %s %v", g, got, err)
 					return
 				}
-				if got, err := DumpJSONable(o, ExcludeNone(), Exclude("items")); err != nil || string(got) != wantJ {
+				if got, err := DumpJSONable(o, ExcludeNone(true), Exclude("items")); err != nil || string(got) != wantJ {
 					t.Errorf("goroutine %d jsonable: %s %v", g, got, err)
 					return
 				}
@@ -883,12 +883,12 @@ func TestEncodeExcludeDefaultsValues(t *testing.T) {
 		M: map[string]int{"a": 1}, Ptr: &three, Bad: 0, Slc: []int{1, 2}}
 	// Every field equals its default except Bad, whose default cannot be read: it
 	// is never omitted.
-	if got := mustDump(t, atDefault, ExcludeDefaults()); got != `{"bad":0}` {
+	if got := mustDump(t, atDefault, ExcludeDefaults(true)); got != `{"bad":0}` {
 		t.Errorf("all defaults: %s", got)
 	}
 	changed := defaultTypes{I: 8, U: 1, F: 0.5, B: false, S: "s", C: "red", P: 1, T: at.Add(time.Second),
 		M: map[string]int{"a": 2}, Slc: []int{1}}
-	got := mustDump(t, changed, ExcludeDefaults())
+	got := mustDump(t, changed, ExcludeDefaults(true))
 	for _, key := range []string{`"i":8`, `"u":1`, `"f":0.5`, `"b":false`, `"s":"s"`, `"c":"red"`, `"p":1`,
 		`"t":"2020-01-02T03:04:06Z"`, `"m":{"a":2}`, `"ptr":null`, `"bad":0`, `"slc":[1]`} {
 		if !strings.Contains(got, key) {
@@ -968,11 +968,11 @@ func TestEncodeExcludeDefaultsWithFilters(t *testing.T) {
 	// The default is dumped with the same include / exclude as the value, so a
 	// member that equals its default is still omitted.
 	d := gDefaults{N: 5, S: "x", F: 1.5, Tags: []string{"a"}, Req: 1}
-	if got := mustDump(t, d, ExcludeDefaults(), Exclude("req")); got != `{}` {
+	if got := mustDump(t, d, ExcludeDefaults(true), Exclude("req")); got != `{}` {
 		t.Errorf("got %s", got)
 	}
 	o := gOrder{ID: 1, Main: gItem{"m", 1, []string{}}, Meta: map[string]gItem{}}
-	if got := mustDump(t, o, ExcludeDefaults(), Exclude("main.name")); got != `{"id":1,"items":[],"main":{"price":1.0}}` {
+	if got := mustDump(t, o, ExcludeDefaults(true), Exclude("main.name")); got != `{"id":1,"items":[],"main":{"price":1.0}}` {
 		t.Errorf("got %s", got)
 	}
 }
@@ -992,7 +992,7 @@ func TestEncodeFailedDefaultRestoresState(t *testing.T) {
 	// error of the dump (the field is just not omitted) and must not leave the
 	// nesting counters raised: the duration after the struct is outside every model.
 	v := []any{holderBadDefault{D: badTime{gT1}}, time.Second, holderBadDefault{D: badTime{gT1}, N: 1}, 2 * time.Second}
-	got := mustDumpJSONable(t, v, ExcludeDefaults())
+	got := mustDumpJSONable(t, v, ExcludeDefaults(true))
 	want := `[{"d":{"t":"2020-01-02T03:04:05Z"},"n":0},1.0,{"d":{"t":"2020-01-02T03:04:05Z"},"n":1},2.0]`
 	if got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
@@ -1001,7 +1001,7 @@ func TestEncodeFailedDefaultRestoresState(t *testing.T) {
 	type deep struct {
 		M map[string][]badTime `json:"m" default:"{\"k\":[{\"t\":\"0000-01-01T00:00:00Z\"}]}"`
 	}
-	got = mustDumpJSONable(t, []any{deep{M: map[string][]badTime{"k": {{gT1}}}}, time.Second}, ExcludeDefaults())
+	got = mustDumpJSONable(t, []any{deep{M: map[string][]badTime{"k": {{gT1}}}}, time.Second}, ExcludeDefaults(true))
 	if got != `[{"m":{"k":[{"t":"2020-01-02T03:04:05Z"}]}},1.0]` {
 		t.Errorf("list/map: %s", got)
 	}

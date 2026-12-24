@@ -58,7 +58,7 @@ func rpcServe(h *harness, handler http.HandlerFunc, req *http.Request, extra ...
 }
 
 func selectMethod(r *http.Request, full string) fastapi.RequestObserver {
-	obs := fastapi.RequestObserverFrom(r.Context())
+	obs := fastapi.RequestObserverFromContext(r.Context())
 	obs.RouteSelected(full, false)
 	return obs
 }
@@ -304,9 +304,9 @@ func TestRPCOperationSpansAndLogs(t *testing.T) {
 	h := newHarness(t)
 	rpcServe(h, func(w http.ResponseWriter, r *http.Request) {
 		obs := selectMethod(r, method)
-		_, end := obs.Operation(r.Context(), fastapi.OperationDependencies, "pkg.handler")
+		_, end := obs.Operation(r.Context(), fastapi.TelemetryOperationDependencies, "pkg.handler")
 		end(nil)
-		_, end = obs.Operation(r.Context(), fastapi.OperationEndpoint, "pkg.handler")
+		_, end = obs.Operation(r.Context(), fastapi.TelemetryOperationEndpoint, "pkg.handler")
 		end(errors.New("db is down"))
 		obs.Exception(r.Context(), errors.New("db is down"), []byte("stack"))
 		grpcReply(w, "2", false)
@@ -412,7 +412,7 @@ func TestRPCExcludeAndOff(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	rpcServe(h, func(w http.ResponseWriter, r *http.Request) {
-		if fastapi.RequestObserverFrom(r.Context()) == nil {
+		if fastapi.RequestObserverFromContext(r.Context()) == nil {
 			t.Error("an excluded request has no observer, so that a mounted App does not observe it")
 		}
 		grpcReply(w, "0", true)

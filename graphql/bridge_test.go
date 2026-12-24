@@ -500,7 +500,7 @@ func TestBridgeMaxConcurrency(t *testing.T) {
 		time.Sleep(15 * time.Millisecond)
 		cur.Add(-1)
 		return &slot{}, nil
-	}, fastapi.MaxConcurrency(1))
+	}, fastapi.ProvideMaxConcurrency(1))
 	Query(e.s, "slot", func(_ context.Context, in struct {
 		S *slot `depends:""`
 	}) (bool, error) {

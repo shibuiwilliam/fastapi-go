@@ -32,7 +32,7 @@ func TestEncodeOrderedObjectJSONable(t *testing.T) {
 		t.Errorf("object in a map: %s", got)
 	}
 	// ExcludeNone drops the null members of every dict jsonable_encoder reaches.
-	if got := mustDumpJSONable(t, NewObject(Member{Key: "a", Value: nil}, Member{Key: "b", Value: int64(1)}), ExcludeNone()); got != `{"b":1}` {
+	if got := mustDumpJSONable(t, NewObject(Member{Key: "a", Value: nil}, Member{Key: "b", Value: int64(1)}), ExcludeNone(true)); got != `{"b":1}` {
 		t.Errorf("exclude_none: %s", got)
 	}
 	// A nil *Object is null.

@@ -93,8 +93,7 @@ func WithFastAPIBytes() SchemaOption {
 // integer: "minimum" and "maximum" for int8 ... int64, and "minimum": 0 and
 // "maximum" for uint8 ... uint64 (tags that are tighter win). pydantic's int has
 // no range, so the schema of a Python int field has none either, and that is the
-// default; the decoder rejects an out-of-range value either way (decision D-027
-// D1).
+// default; the decoder rejects an out-of-range value either way.
 func WithIntegerRanges() SchemaOption {
 	return schemaOption(func(c *schemaConfig) { c.intRanges = true })
 }
@@ -132,7 +131,7 @@ func JSONSchema(t *Type, mode Mode, opts ...SchemaOption) (*Object, error) {
 // The names of the definitions are decided for the whole set: a model used in one
 // mode only is "Item", one whose validation and serialization schemas are equal is
 // "Item", one whose schemas differ is "Item-Input" and "Item-Output", and models that
-// share a name are told apart by their package (decision P1-14, DefaultNamer).
+// share a name are told apart by their package (see DefaultNamer).
 //
 // Usage:
 //

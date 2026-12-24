@@ -235,7 +235,7 @@ func (p *parser) object(depth int) (any, error) {
 			if p.pos >= len(data) || data[p.pos] != '"' {
 				return nil, p.fail(msgKey, p.pos)
 			}
-			k, err := p.str()
+			k, err := p.strString()
 			if err != nil {
 				return nil, err
 			}
@@ -251,9 +251,9 @@ func (p *parser) object(depth int) (any, error) {
 			}
 			if !p.skip {
 				if p.ordered {
-					obj.Set(k.(string), val)
+					obj.Set(k, val)
 				} else {
-					m[k.(string)] = val
+					m[k] = val
 				}
 			}
 			p.skipWS()
@@ -329,8 +329,27 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 // number scans the JSON number grammar the way CPython's scanner does: a
 // trailing "." or exponent without digits is not part of the number.
 func (p *parser) number() (any, error) {
+	start, intEnd, end, isFloat, err := p.scanNumber()
+	if err != nil {
+		return nil, err
+	}
+	if p.skip {
+		return nil, nil
+	}
 	data := p.data
-	start := p.pos
+	if isFloat {
+		f, _ := strconv.ParseFloat(string(data[start:end]), 64) // range errors yield +/-Inf like CPython
+		return f, nil
+	}
+	return parseInt(data[start:intEnd]), nil
+}
+
+// scanNumber scans the number at p.pos and moves p.pos behind it. The literal is
+// data[start:end]; an integer's digits end at intEnd (the same as end for an
+// integer); isFloat says that it has a fraction or an exponent.
+func (p *parser) scanNumber() (start, intEnd, end int, isFloat bool, err error) {
+	data := p.data
+	start = p.pos
 	i := start
 	if data[i] == '-' {
 		i++
@@ -343,10 +362,9 @@ func (p *parser) number() (any, error) {
 	case i < len(data) && data[i] == '0':
 		i++
 	default:
-		return nil, p.fail(msgValue, start)
+		return 0, 0, 0, false, p.fail(msgValue, start)
 	}
-	intEnd := i
-	isFloat := false
+	intEnd = i
 	if i+1 < len(data) && data[i] == '.' && isDigit(data[i+1]) {
 		i += 2
 		for i < len(data) && isDigit(data[i]) {
@@ -374,17 +392,10 @@ func (p *parser) number() (any, error) {
 			digits--
 		}
 		if digits > MaxIntDigits {
-			return nil, ErrIntTooLarge
+			return 0, 0, 0, false, ErrIntTooLarge
 		}
 	}
-	if p.skip {
-		return nil, nil
-	}
-	if isFloat {
-		f, _ := strconv.ParseFloat(string(data[start:i]), 64) // range errors yield +/-Inf like CPython
-		return f, nil
-	}
-	return parseInt(data[start:intEnd]), nil
+	return start, intEnd, i, isFloat, nil
 }
 
 // parseInt converts a validated integer literal. Python ints are unbounded, so
@@ -451,22 +462,31 @@ func hasRunes(b []byte, n int) bool {
 	return true
 }
 
-// str scans a string literal at p.pos (which must be the opening quote) and
-// returns it as a string (nil in skip mode). Error rules follow CPython's
-// scanstring_unicode.
+// str is strString for a value: the string boxed, or nil in skip mode.
 func (p *parser) str() (any, error) {
+	s, err := p.strString()
+	if err != nil || p.skip {
+		return nil, err
+	}
+	return s, nil
+}
+
+// strString scans a string literal at p.pos (which must be the opening quote) and
+// returns it (empty in skip mode). Error rules follow CPython's
+// scanstring_unicode.
+func (p *parser) strString() (string, error) {
 	data := p.data
 	begin := p.pos
 	p.pos++
 	start := p.pos
 	i, err := p.scanPlain(start, begin)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if data[i] == '"' {
 		p.pos = i + 1
 		if p.skip {
-			return nil, nil
+			return "", nil
 		}
 		return string(data[start:i]), nil
 	}
@@ -477,7 +497,7 @@ func (p *parser) str() (any, error) {
 	for data[i] != '"' { // data[i] == '\\' here
 		i++
 		if i >= len(data) {
-			return nil, p.fail(msgUnterm, begin)
+			return "", p.fail(msgUnterm, begin)
 		}
 		switch e := data[i]; e {
 		case '"', '\\', '/':
@@ -501,17 +521,17 @@ func (p *parser) str() (any, error) {
 		case 'u':
 			u := i // offset of the 'u'
 			if !hasRunes(data[u+1:], 5) {
-				return nil, p.fail(msgUnicodeEs, u) // CPython: end >= len
+				return "", p.fail(msgUnicodeEs, u) // CPython: end >= len
 			}
 			r, ok := hex4(data, u+1)
 			if !ok {
-				return nil, p.fail(msgUnicodeEs, u)
+				return "", p.fail(msgUnicodeEs, u)
 			}
 			i = u + 5
 			if r >= 0xD800 && r <= 0xDBFF && i+6 < len(data) && data[i] == '\\' && data[i+1] == 'u' {
 				r2, ok := hex4(data, i+2)
 				if !ok {
-					return nil, p.fail(msgUnicodeEs, i+1)
+					return "", p.fail(msgUnicodeEs, i+1)
 				}
 				if r2 >= 0xDC00 && r2 <= 0xDFFF {
 					r = 0x10000 + (r-0xD800)<<10 + (r2 - 0xDC00)
@@ -523,11 +543,11 @@ func (p *parser) str() (any, error) {
 			}
 			buf = utf8.AppendRune(buf, r)
 		default:
-			return nil, p.fail(msgEscape, i-1)
+			return "", p.fail(msgEscape, i-1)
 		}
 		s := i
 		if i, err = p.scanPlain(s, begin); err != nil {
-			return nil, err
+			return "", err
 		}
 		if !p.skip {
 			buf = append(buf, data[s:i]...)
@@ -535,7 +555,7 @@ func (p *parser) str() (any, error) {
 	}
 	p.pos = i + 1
 	if p.skip {
-		return nil, nil
+		return "", nil
 	}
 	return string(buf), nil
 }

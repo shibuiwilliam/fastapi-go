@@ -27,14 +27,6 @@ import (
 // consumed")).
 var ErrStreamConsumed = errors.New("fastapi: request stream consumed")
 
-// ErrMultipartNotImplemented was returned by [Request.FormData] for
-// multipart/form-data bodies before the multipart parser was connected. It is
-// never returned any more.
-//
-// Deprecated: multipart/form-data is parsed; the value is kept so that existing
-// references compile.
-var ErrMultipartNotImplemented = errors.New("fastapi: multipart/form-data parsing is not implemented yet")
-
 // HTTPConnection is the part shared by *Request and *WebSocket (Starlette:
 // HTTPConnection). A field of this type in an input struct receives the current
 // request or WebSocket. Security schemes take it so that they work for both.
@@ -364,7 +356,7 @@ func (r *Request) BodyBytes() ([]byte, error) {
 // is no Content-Type check. If v is a *any the body is parsed with Python's
 // json.loads semantics through jsonx.Parse (objects become map[string]any,
 // integers int64, errors carry CPython's message and position; NaN is
-// rejected, see decision D-027); otherwise it is decoded into v as typed JSON.
+// rejected, as in Python); otherwise it is decoded into v as typed JSON.
 func (r *Request) JSON(v any) error {
 	body, err := r.BodyBytes()
 	if err != nil {

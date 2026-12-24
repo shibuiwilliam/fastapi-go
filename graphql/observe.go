@@ -21,7 +21,7 @@ import (
 //
 //   - Operation: one span for each operation, named after its type and name. An observer
 //     that implements [TraceObserver] (telemetry's does) is asked for it, and for the
-//     resolvers when [TraceFields] is on; any other observer is told about a generic
+//     resolvers when [FieldSpans] is on; any other observer is told about a generic
 //     operation. A subscription is one operation for its whole life, not one for each event.
 //   - Operation "graphql.parse" and "graphql.validate": the compilation of a document, which
 //     a request does only when the document was not in the cache.
@@ -45,7 +45,7 @@ type TraceObserver interface {
 	// *fastapi.HTTPException below 500, not a validation error), nil otherwise. A request
 	// that is not valid is not a failure of the operation.
 	GraphQLOperation(ctx context.Context, document string) (context.Context, func(opType, opName string, failure error))
-	// GraphQLField starts the span of one resolver call (only with [TraceFields], and only
+	// GraphQLField starts the span of one resolver call (only with [FieldSpans], and only
 	// for a field that has a resolver). coordinate is the schema coordinate ("Query.item"),
 	// parentType and field its parts, returnType the type of the field ("Item!") and path
 	// the response path ("items.0.name"). The returned function ends the span with the
@@ -55,7 +55,7 @@ type TraceObserver interface {
 }
 
 // opGraphQL is the operation that an observer without [TraceObserver] is told about.
-const opGraphQL fastapi.Operation = "graphql"
+const opGraphQL fastapi.TelemetryOperation = "graphql"
 
 // opTracer is the exec.Tracer of one operation, made from the observer of the request.
 type opTracer struct {
@@ -76,7 +76,7 @@ var _ exec.Tracer = (*opTracer)(nil)
 // newOpTracer returns the tracer of an operation of the request ctx belongs to, or nil when
 // the request is not observed.
 func newOpTracer(ctx context.Context, traceFields bool) *opTracer {
-	obs := fastapi.RequestObserverFrom(ctx)
+	obs := fastapi.RequestObserverFromContext(ctx)
 	if obs == nil {
 		return nil
 	}
@@ -96,7 +96,7 @@ func (t *opTracer) Start(ctx context.Context, document string) context.Context {
 }
 
 func (t *opTracer) Phase(ctx context.Context, name string) func() {
-	_, end := t.obs.Operation(ctx, fastapi.Operation("graphql."+name), "")
+	_, end := t.obs.Operation(ctx, fastapi.TelemetryOperation("graphql."+name), "")
 	return func() { end(nil) }
 }
 

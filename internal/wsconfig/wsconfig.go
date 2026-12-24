@@ -14,8 +14,9 @@ import (
 
 // Closer is the part of a WebSocket that a server's registry uses (core.WebSocket).
 type Closer interface {
-	// Shutdown closes the connection with the code on behalf of the server.
-	Shutdown(code int, reason string) error
+	// Shutdown closes the connection with the code on behalf of the server. It stops
+	// waiting for the peer's answer when ctx ends.
+	Shutdown(ctx context.Context, code int, reason string) error
 }
 
 // Config is the server's configuration of the WebSocket connections of one request.

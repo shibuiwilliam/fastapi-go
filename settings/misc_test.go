@@ -272,7 +272,7 @@ func FuzzLoadValues(f *testing.F) {
 			"I": v, "B": v, "F": v, "SS": v, "IS": v, "M": v, "IN": v, "P": v, "D": v, "SEC": v, "LIM": v, "NAME": v,
 			"IN__X": v, "P__X": v,
 		}
-		for _, opts := range [][]Option{{Environ(env)}, {Environ(env), NestedDelimiter("__"), RedactInputs()}} {
+		for _, opts := range [][]Option{{Environ(env)}, {Environ(env), NestedDelimiter("__"), RedactInputs(true)}} {
 			s, err := Load[S](opts...)
 			if err != nil {
 				if v != "" && strings.Contains(err.Error(), "settings:") {

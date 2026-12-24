@@ -811,7 +811,7 @@ func (c *graphCompiler) edge(parent *Node, s edgeSpec, via string) *Edge {
 	if scope == di.ScopeLifespan && s.maxConcurrency > 0 {
 		c.problem(Problem{Kind: ProbScope, Req: req, Msg: fmt.Sprintf(
 			"%s has scope \"lifespan\" and a max_concurrency on its declaration (%s): a declaration limit of a lifespan dependency is not supported, "+
-				"because it is resolved once at Startup. Give the provider MaxConcurrency (ProvideOption) instead", desc, s.desc)})
+				"because it is resolved once at Startup. Give the provider ProvideMaxConcurrency (ProvideOption) instead", desc, s.desc)})
 	}
 	if scope == di.ScopeLifespan && kind == NodeSecurity {
 		c.problem(Problem{Kind: ProbScope, Req: req, Msg: fmt.Sprintf(

@@ -71,9 +71,9 @@ func TestWebSocketRefused(t *testing.T) {
 	t.Parallel()
 	client := fastapitest.New(t, newApp())
 	_, err := client.TryWebSocketConnect("/nowhere")
-	var denial *fastapitest.WebSocketDenial
+	var denial *fastapitest.WebSocketDenialError
 	if !errors.As(err, &denial) {
-		t.Fatalf("err = %v, want a *fastapitest.WebSocketDenial", err)
+		t.Fatalf("err = %v, want a *fastapitest.WebSocketDenialError", err)
 	}
 	if !denial.Closed || denial.Code != 1000 {
 		t.Fatalf("denial = %+v", denial)

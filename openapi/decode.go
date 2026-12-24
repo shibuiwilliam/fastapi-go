@@ -1477,7 +1477,7 @@ func (d *decoder) securityScheme(v any) SecurityScheme {
 		d.required(o, "flows")
 		return x
 	case "openIdConnect":
-		x := &OpenIdConnect{}
+		x := &OpenIDConnect{}
 		for k, e := range o.All() {
 			d.push(k)
 			switch k {

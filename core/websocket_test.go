@@ -1058,7 +1058,7 @@ func TestWebSocketShutdown(t *testing.T) {
 	defer srv.Close()
 	c, _ := wsConnect(t, &wsTestServer{Server: srv}, wsDialOpts{})
 	ws := <-reg
-	if err := ws.Shutdown(1012, "Service Restart"); err != nil {
+	if err := ws.Shutdown(wsCtx, 1012, "Service Restart"); err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
 	if code, reason := wsClientCloseCode(t, c); code != 1012 || reason != "Service Restart" {
@@ -1086,7 +1086,7 @@ func TestWebSocketShutdownBeforeAccept(t *testing.T) {
 	wsLeakCheck(t)
 	res := newWSResult[error]()
 	srv := newWSServer(t, func(ws *WebSocket) {
-		res.put(ws.Shutdown(1012, ""))
+		res.put(ws.Shutdown(wsCtx, 1012, ""))
 	})
 	_, _, _, nc := wsDial(t, srv, wsDialOpts{})
 	defer nc.Close()

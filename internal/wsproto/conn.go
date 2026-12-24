@@ -355,6 +355,14 @@ func (c *Conn) handlePong(payload []byte) {
 // more than once and concurrently; messages that arrive while waiting are
 // discarded.
 func (c *Conn) Close(code int, reason string) error {
+	return c.CloseContext(context.Background(), code, reason)
+}
+
+// CloseContext is Close with a bound on the wait: the close frame is always sent (its
+// write is bounded by Options.CloseTimeout only, also when ctx is done already), and when
+// ctx ends while the peer's answer is awaited, the transport is closed and ctx's error is
+// returned. The connection ends the same way it does when the wait times out.
+func (c *Conn) CloseContext(ctx context.Context, code int, reason string) error {
 	if !validCloseCode(code) {
 		return ErrInvalidCloseCode
 	}
@@ -386,6 +394,10 @@ func (c *Conn) Close(code int, reason string) error {
 		c.setReadErr(&CloseError{Code: CloseAbnormal, Err: ErrCloseTimeout})
 		c.closeNet()
 		return ErrCloseTimeout
+	case <-ctx.Done():
+		c.setReadErr(&CloseError{Code: CloseAbnormal, Err: ctx.Err(), Local: true})
+		c.closeNet()
+		return ctx.Err()
 	}
 	c.closeNet()
 	return nil

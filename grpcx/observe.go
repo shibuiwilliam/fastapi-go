@@ -40,7 +40,7 @@ func symbolOf(h any) string {
 
 // selectRoute tells the observer of ctx (if any) which method the call is for.
 func selectRoute(ctx context.Context, full string) {
-	if obs := fastapi.RequestObserverFrom(ctx); obs != nil {
+	if obs := fastapi.RequestObserverFromContext(ctx); obs != nil {
 		obs.RouteSelected(full, false)
 	}
 }
@@ -48,7 +48,7 @@ func selectRoute(ctx context.Context, full string) {
 // observeException tells the observer of ctx (if any) about an error that nobody answered, with
 // the stack when the error is a panic.
 func observeException(ctx context.Context, err error) {
-	obs := fastapi.RequestObserverFrom(ctx)
+	obs := fastapi.RequestObserverFromContext(ctx)
 	if obs == nil {
 		return
 	}
@@ -63,7 +63,7 @@ func observeException(ctx context.Context, err error) {
 // observeValidation tells the observer of ctx (if any) that the request was not valid, when err
 // is a request validation error. (A response that is not valid is not: it is an exception.)
 func observeValidation(ctx context.Context, err error) {
-	obs := fastapi.RequestObserverFrom(ctx)
+	obs := fastapi.RequestObserverFromContext(ctx)
 	if obs == nil {
 		return
 	}
@@ -77,7 +77,7 @@ func observeValidation(ctx context.Context, err error) {
 // pipeline of a REST route), with the context in which the operation's span is current. Without
 // an observer it only calls fn, without allocating. A panic or runtime.Goexit of fn ends the
 // operation with it as the failure and goes on.
-func observe[T any](f *frame, op fastapi.Operation, fn func(ctx context.Context) (T, error)) (v T, err error) {
+func observe[T any](f *frame, op fastapi.TelemetryOperation, fn func(ctx context.Context) (T, error)) (v T, err error) {
 	if f.obs == nil {
 		return fn(f.ctx)
 	}
@@ -100,7 +100,7 @@ func observe[T any](f *frame, op fastapi.Operation, fn func(ctx context.Context)
 }
 
 // operation is observe for a function that has no result.
-func (f *frame) operation(op fastapi.Operation, fn func(ctx context.Context) error) error {
+func (f *frame) operation(op fastapi.TelemetryOperation, fn func(ctx context.Context) error) error {
 	_, err := observe(f, op, func(ctx context.Context) (struct{}, error) { return struct{}{}, fn(ctx) })
 	return err
 }

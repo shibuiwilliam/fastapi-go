@@ -18,6 +18,9 @@ import (
 // with them.
 
 // OptState is the state of an Opt[T] (see Opt for the meaning of each).
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type OptState uint8
 
 // The states of an Opt.
@@ -69,8 +72,11 @@ func optOfAddr(v reflect.Value) (optAccessor, bool) {
 // OptStateOf returns the state of v, a value of type Opt[T]. ok is false when v is
 // not an Opt. v need not be addressable.
 //
-// This API is unstable. It has no FastAPI counterpart: it exists for codecs that
-// must read an Opt through reflection.
+// It has no FastAPI counterpart: it exists for codecs that must read an Opt
+// through reflection.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func OptStateOf(v reflect.Value) (state OptState, ok bool) {
 	a, ok := optOf(v)
 	if !ok {
@@ -84,7 +90,8 @@ func OptStateOf(v reflect.Value) (state OptState, ok bool) {
 // The value can be addressed (and so changed in place) only when v is
 // addressable.
 //
-// This API is unstable.
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func OptInner(v reflect.Value) (inner reflect.Value, ok bool) {
 	a, ok := optOf(v)
 	if !ok || !a.optHasValue() {
@@ -97,7 +104,8 @@ func OptInner(v reflect.Value) (inner reflect.Value, ok bool) {
 // IsSet is true) and returns that value, zeroed, as a settable reflect.Value of type
 // T for the caller to fill. ok is false when v is not an addressable Opt.
 //
-// This API is unstable.
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func OptSetValue(v reflect.Value) (inner reflect.Value, ok bool) {
 	a, ok := optOfAddr(v)
 	if !ok {
@@ -111,7 +119,8 @@ func OptSetValue(v reflect.Value) (inner reflect.Value, ok bool) {
 // OptSetNull makes v, an addressable Opt[T], null (set, holding no value). It
 // reports false when v is not an addressable Opt.
 //
-// This API is unstable.
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func OptSetNull(v reflect.Value) bool {
 	a, ok := optOfAddr(v)
 	if ok {
@@ -123,7 +132,8 @@ func OptSetNull(v reflect.Value) bool {
 // OptClear makes v, an addressable Opt[T], unset (the zero value). It reports
 // false when v is not an addressable Opt.
 //
-// This API is unstable.
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func OptClear(v reflect.Value) bool {
 	a, ok := optOfAddr(v)
 	if ok {
@@ -137,7 +147,8 @@ func OptClear(v reflect.Value) bool {
 // omitted; a null Opt becomes unset. It reports false when v is not an addressable
 // Opt.
 //
-// This API is unstable.
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func OptMarkDefault(v reflect.Value) bool {
 	a, ok := optOfAddr(v)
 	if ok {
@@ -151,7 +162,8 @@ func OptMarkDefault(v reflect.Value) bool {
 // member's type that is not addressable. member is -1 for an empty union. ok is
 // false when v is not a union. v need not be addressable.
 //
-// This API is unstable.
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func UnionHeld(v reflect.Value) (member int, val reflect.Value, ok bool) {
 	if !v.IsValid() || !v.CanInterface() || !isUnionType(v.Type()) {
 		return 0, reflect.Value{}, false
@@ -173,7 +185,8 @@ func UnionHeld(v reflect.Value) (member int, val reflect.Value, ok bool) {
 // the position in the type arguments). val must have exactly the member's type (a
 // member is never a pointer, an Opt, any or a union). On an error v is unchanged.
 //
-// This API is unstable.
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func UnionSet(v reflect.Value, member int, val reflect.Value) (err error) {
 	switch {
 	case !v.IsValid() || !v.CanInterface() || !isUnionType(v.Type()):
@@ -216,7 +229,8 @@ func typeOfValue(v reflect.Value) any {
 // The lookup is by the pointer of f, which is one of Type().Fields. Do it once, when
 // the codec is built; the returned function is the per-message part.
 //
-// This API is unstable.
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (d *Decoder) FieldDefault(f *Field) (apply func(dst reflect.Value), ok bool) {
 	for i := range d.d.fields {
 		df := &d.d.fields[i]

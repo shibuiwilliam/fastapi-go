@@ -91,7 +91,7 @@ func newLimits(c Config, rt limitRuntime) *limits {
 // lets an upgrade through, but here the decision would rest on two request
 // headers ("Connection: upgrade", "Upgrade: websocket") that any client can add
 // to an ordinary route to get round the limit; the question is open for the
-// WebSocket implementation (P9-04), which knows whether the upgrade happened.
+// WebSocket implementation, which knows whether the upgrade happened.
 func (l *limits) admit() (ok bool) {
 	if l == nil || l.concurrency == 0 {
 		return true

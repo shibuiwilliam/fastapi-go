@@ -73,7 +73,9 @@ func Init(values map[string]string) Option {
 // case_sensitive=True). The default matches names without regard to case, so
 // that app_name, APP_NAME and App_Name are the same variable; when several
 // spellings are present the exact name wins, then the smallest one in byte order.
-func CaseSensitive() Option { return optionFunc(func(c *config) { c.caseSensitive = true }) }
+// CaseSensitive(false) is the default; when the option is given twice the last
+// one wins.
+func CaseSensitive(on bool) Option { return optionFunc(func(c *config) { c.caseSensitive = on }) }
 
 // NestedDelimiter enables the variables of the members of a struct or map field
 // (pydantic-settings: env_nested_delimiter). With NestedDelimiter("__") the field
@@ -83,15 +85,17 @@ func CaseSensitive() Option { return optionFunc(func(c *config) { c.caseSensitiv
 func NestedDelimiter(d string) Option { return optionFunc(func(c *config) { c.nested = d }) }
 
 // IgnoreEmpty treats a variable with an empty value as not set, so that the
-// default applies (pydantic-settings: env_ignore_empty=True).
-func IgnoreEmpty() Option { return optionFunc(func(c *config) { c.ignoreEmpty = true }) }
+// default applies (pydantic-settings: env_ignore_empty=True). IgnoreEmpty(false)
+// is the default; when the option is given twice the last one wins.
+func IgnoreEmpty(on bool) Option { return optionFunc(func(c *config) { c.ignoreEmpty = on }) }
 
 // RedactInputs replaces the input shown in every validation error with
 // "**********". The default already hides the input of the fields of type
 // Secret; use this when other fields carry sensitive text too, because a
 // validation error is shown by pydantic with the offending input
-// (input_value) and is typically logged at start-up.
-func RedactInputs() Option { return optionFunc(func(c *config) { c.redactAll = true }) }
+// (input_value) and is typically logged at start-up. RedactInputs(false) is the
+// default; when the option is given twice the last one wins.
+func RedactInputs(on bool) Option { return optionFunc(func(c *config) { c.redactAll = on }) }
 
 func newConfig(opts []Option) *config {
 	c := &config{}

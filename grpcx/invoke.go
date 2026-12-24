@@ -79,7 +79,7 @@ type frame struct {
 
 func (rt *methodRT) newFrame(ctx context.Context) *frame {
 	env, _ := ctx.Value(envKey{}).(*callEnv)
-	return &frame{rt: rt, ctx: ctx, env: env, obs: fastapi.RequestObserverFrom(ctx)}
+	return &frame{rt: rt, ctx: ctx, env: env, obs: fastapi.RequestObserverFromContext(ctx)}
 }
 
 // open starts the dependency session when the method has one.
@@ -123,9 +123,9 @@ func (f *frame) solve(ctx context.Context, in reflect.Value, inputErrs []schema.
 }
 
 // dependencies is the operation of the dependencies of the call: the session is opened and the
-// input is bound, validated and solved (OperationDependencies).
+// input is bound, validated and solved (TelemetryOperationDependencies).
 func (f *frame) dependencies(in reflect.Value, inputErrs []schema.ErrorDetail) error {
-	return f.operation(fastapi.OperationDependencies, func(ctx context.Context) error {
+	return f.operation(fastapi.TelemetryOperationDependencies, func(ctx context.Context) error {
 		if err := f.open(); err != nil {
 			return err
 		}

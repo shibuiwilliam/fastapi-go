@@ -270,10 +270,10 @@ func TestLoadCaseSensitivity(t *testing.T) {
 			t.Errorf("%s: got %+v, %v", key, s, err)
 		}
 	}
-	if _, err := Load[S](CaseSensitive(), Environ(map[string]string{"app_name": "v"})); err == nil {
+	if _, err := Load[S](CaseSensitive(true), Environ(map[string]string{"app_name": "v"})); err == nil {
 		t.Error("CaseSensitive: lower-case name must not match")
 	}
-	if s, err := Load[S](CaseSensitive(), Environ(map[string]string{"APP_NAME": "v"})); err != nil || s.AppName != "v" {
+	if s, err := Load[S](CaseSensitive(true), Environ(map[string]string{"APP_NAME": "v"})); err != nil || s.AppName != "v" {
 		t.Errorf("CaseSensitive: got %+v, %v", s, err)
 	}
 	// the exact name wins over a differently cased one
@@ -292,7 +292,7 @@ func TestLoadIgnoreEmpty(t *testing.T) {
 	if s.A != "" {
 		t.Errorf("empty value is a value: %+v", s)
 	}
-	s, _ = Load[S](IgnoreEmpty(), Environ(map[string]string{"A": ""}))
+	s, _ = Load[S](IgnoreEmpty(true), Environ(map[string]string{"A": ""}))
 	if s.A != "dflt" {
 		t.Errorf("IgnoreEmpty: %+v", s)
 	}
@@ -618,7 +618,7 @@ func TestSecretsAreRedactedInErrors(t *testing.T) {
 		t.Errorf("plain input should be shown: %v", err)
 	}
 	// RedactInputs hides every input
-	_, err = Load[S](Environ(env), RedactInputs())
+	_, err = Load[S](Environ(env), RedactInputs(true))
 	if err == nil || strings.Contains(err.Error(), "hunter") {
 		t.Errorf("RedactInputs: %v", err)
 	}

@@ -451,3 +451,29 @@ func TestCloseReportsAWriteTimeout(t *testing.T) {
 		t.Fatal("Close = nil on a transport that cannot be written")
 	}
 }
+
+// CloseContext sends the close frame even when ctx is already done; only the wait for the
+// peer's answer is bounded by ctx.
+func TestCloseContextSendsTheFrameWithADoneContext(t *testing.T) {
+	defer leakCheck(t)()
+	srv, cli := pipePair(t, Options{}, Options{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	got := make(chan error, 1)
+	go func() {
+		_, _, err := cli.ReadMessage(context.Background())
+		got <- err
+	}()
+	if err := srv.CloseContext(ctx, 1012, "restart"); err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatalf("CloseContext: %v, want nil or context.Canceled", err)
+	}
+	select {
+	case err := <-got:
+		var ce *CloseError
+		if !errors.As(err, &ce) || ce.Code != 1012 || ce.Reason != "restart" {
+			t.Fatalf("the peer saw %v, want a close frame 1012 \"restart\"", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the peer did not receive the close frame")
+	}
+}

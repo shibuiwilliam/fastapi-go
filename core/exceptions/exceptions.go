@@ -13,9 +13,13 @@ import (
 // {"detail": Detail}, the status code and the headers; a nil Detail becomes the
 // status phrase ("Not Found"). Return it from handlers, providers and cleanups.
 type HTTPException struct {
+	// StatusCode is the HTTP status code of the response (FastAPI: status_code).
 	StatusCode int
-	Detail     any
-	Headers    map[string]string
+	// Detail is the value of the "detail" key of the JSON body; nil means the
+	// phrase of the status (FastAPI: detail).
+	Detail any
+	// Headers are added to the response (FastAPI: headers).
+	Headers map[string]string
 }
 
 // NewHTTPException returns an *HTTPException. Like Starlette's constructor, it
@@ -64,7 +68,9 @@ func StatusPhrase(code int) string {
 // WebSocketException closes a WebSocket with Code and Reason (FastAPI:
 // fastapi.WebSocketException).
 type WebSocketException struct {
-	Code   int
+	// Code is the WebSocket close code (RFC 6455, section 7.4).
+	Code int
+	// Reason is the close reason sent to the peer.
 	Reason string
 }
 
@@ -80,10 +86,14 @@ func (e *WebSocketException) Error() string { return fmt.Sprintf("%d: %s", e.Cod
 // EndpointContext identifies the endpoint in validation errors (FastAPI:
 // fastapi.exceptions.EndpointContext).
 type EndpointContext struct {
+	// Function is the name of the handler function (FastAPI: function).
 	Function string
-	Path     string // "GET /items/{item_id}"
-	File     string
-	Line     int
+	// Path is the method and path of the route, "GET /items/{item_id}" (FastAPI: path).
+	Path string
+	// File is the source file the handler is defined in (FastAPI: file).
+	File string
+	// Line is the line of the handler's definition in File (FastAPI: line).
+	Line int
 }
 
 // ValidationException is what the validation errors have in common (FastAPI:
@@ -173,6 +183,7 @@ func (e *ResponseValidationError) Error() string { return validationText(e.error
 // RuntimeError). DependencyScopeError is one: errors.As finds it through that
 // error's Unwrap.
 type FastAPIError struct {
+	// Message is the text returned by Error.
 	Message string
 }
 
@@ -183,6 +194,7 @@ func (e *FastAPIError) Error() string { return e.Message }
 // DependencyScopeError). Static violations are reported by Build; a missing
 // lifespan dependency at request time is reported as this error (500).
 type DependencyScopeError struct {
+	// Message is the text returned by Error.
 	Message string
 }
 
@@ -205,6 +217,7 @@ func (e *DependencyScopeError) Is(target error) bool {
 // raises the first one). Retrieve it with errors.As; errors.Is and errors.As
 // also look into the collected errors.
 type BuildError struct {
+	// Errs are the definition errors, in the order Build found them.
 	Errs []error
 }
 

@@ -122,24 +122,24 @@ func TestOptNullDefaultSchemaAndDump(t *testing.T) {
 		}
 	}
 	// exclude_defaults drops a member that is null, unset or null by default
-	got, _ := DumpJSON(nInt{}, ExcludeDefaults())
+	got, _ := DumpJSON(nInt{}, ExcludeDefaults(true))
 	want := `{}`
 	if string(got) != want {
 		t.Errorf("unset: %s", got)
 	}
-	if got, _ = DumpJSON(nInt{V: Null[int]()}, ExcludeDefaults()); string(got) != `{}` {
+	if got, _ = DumpJSON(nInt{V: Null[int]()}, ExcludeDefaults(true)); string(got) != `{}` {
 		t.Errorf("null: %s", got)
 	}
-	if got, _ = DumpJSON(nInt{V: Some(0)}, ExcludeDefaults()); string(got) != `{"v":0}` {
+	if got, _ = DumpJSON(nInt{V: Some(0)}, ExcludeDefaults(true)); string(got) != `{"v":0}` {
 		t.Errorf("value: %s", got)
 	}
 	if got, _ = DumpJSON(nInt{}); string(got) != `{"v":null}` {
 		t.Errorf("a plain dump: %s", got)
 	}
-	if got, _ = DumpJSON(nInt{}, ExcludeUnset()); string(got) != `{}` {
+	if got, _ = DumpJSON(nInt{}, ExcludeUnset(true)); string(got) != `{}` {
 		t.Errorf("exclude_unset: %s", got)
 	}
-	if got, _ = DumpJSON(nInt{V: Null[int]()}, ExcludeUnset()); string(got) != `{"v":null}` {
+	if got, _ = DumpJSON(nInt{V: Null[int]()}, ExcludeUnset(true)); string(got) != `{"v":null}` {
 		t.Errorf("exclude_unset keeps a set null: %s", got)
 	}
 	// the default must not break the decoder of a member of another type
@@ -151,15 +151,15 @@ func TestOptNullDefaultSchemaAndDump(t *testing.T) {
 func TestOptNullDefaultApplyPatch(t *testing.T) {
 	t.Parallel()
 	stored := nInt{V: Some(5)}
-	Patch(&stored, mustAdapterValue[nInt](t, `{}`))
+	ApplyPatch(&stored, mustAdapterValue[nInt](t, `{}`))
 	if v, _ := stored.V.Get(); v != 5 {
 		t.Errorf("an empty patch changed the value: %+v", stored)
 	}
-	Patch(&stored, mustAdapterValue[nInt](t, `{"v":null}`))
+	ApplyPatch(&stored, mustAdapterValue[nInt](t, `{"v":null}`))
 	if !stored.V.IsNull() {
 		t.Errorf("null patch: %+v", stored)
 	}
-	Patch(&stored, mustAdapterValue[nInt](t, `{"v":7}`))
+	ApplyPatch(&stored, mustAdapterValue[nInt](t, `{"v":7}`))
 	if v, ok := stored.V.Get(); !ok || v != 7 {
 		t.Errorf("value patch: %+v", stored)
 	}
@@ -185,11 +185,11 @@ func TestOptBuiltValueHasDefaults(t *testing.T) {
 		want string
 	}{
 		{"plain", nil, `{"name":"x","description":null,"price":null,"tax":10.5,"tags":[]}`},
-		{"exclude_unset", []DumpOption{ExcludeUnset()}, `{"name":"x"}`},
-		{"exclude_defaults", []DumpOption{ExcludeDefaults()}, `{"name":"x"}`},
-		{"exclude_none", []DumpOption{ExcludeNone()}, `{"name":"x","tax":10.5,"tags":[]}`},
-		{"unset+none", []DumpOption{ExcludeUnset(), ExcludeNone()}, `{"name":"x"}`},
-		{"defaults+none", []DumpOption{ExcludeDefaults(), ExcludeNone()}, `{"name":"x"}`},
+		{"exclude_unset", []DumpOption{ExcludeUnset(true)}, `{"name":"x"}`},
+		{"exclude_defaults", []DumpOption{ExcludeDefaults(true)}, `{"name":"x"}`},
+		{"exclude_none", []DumpOption{ExcludeNone(true)}, `{"name":"x","tax":10.5,"tags":[]}`},
+		{"unset+none", []DumpOption{ExcludeUnset(true), ExcludeNone(true)}, `{"name":"x"}`},
+		{"defaults+none", []DumpOption{ExcludeDefaults(true), ExcludeNone(true)}, `{"name":"x"}`},
 	}
 	for _, tt := range tests {
 		got, err := DumpJSON(built, tt.opts...)
@@ -205,10 +205,10 @@ func TestOptBuiltValueHasDefaults(t *testing.T) {
 	}
 	// set to the default value: exclude_unset keeps it, exclude_defaults drops it
 	set := pItem{Name: Some("x"), Tax: Some(10.5)}
-	if got, _ := DumpJSON(set, ExcludeUnset()); string(got) != `{"name":"x","tax":10.5}` {
+	if got, _ := DumpJSON(set, ExcludeUnset(true)); string(got) != `{"name":"x","tax":10.5}` {
 		t.Errorf("exclude_unset: %s", got)
 	}
-	if got, _ := DumpJSON(set, ExcludeDefaults()); string(got) != `{"name":"x"}` {
+	if got, _ := DumpJSON(set, ExcludeDefaults(true)); string(got) != `{"name":"x"}` {
 		t.Errorf("exclude_defaults: %s", got)
 	}
 	// an explicit null stays null
@@ -228,7 +228,7 @@ func TestOptBuiltValueHasDefaults(t *testing.T) {
 	}
 	// nested: Opt[Model] and a list of models built by hand
 	o := pBuilt{Item: Some(pItem{Name: Some("n")}), List: Some([]pItem{{}, {Price: Some(1.0)}})}
-	got, _ := DumpJSON(o, ExcludeUnset())
+	got, _ := DumpJSON(o, ExcludeUnset(true))
 	if string(got) != `{"item":{"name":"n"},"list":[{},{"price":1.0}]}` {
 		t.Errorf("nested exclude_unset: %s", got)
 	}
@@ -264,7 +264,7 @@ func TestOptNotNullDefaultAcceptsNullOfNullableElement(t *testing.T) {
 		t.Errorf("FieldsSet = %v", FieldsSet(got))
 	}
 	var dst nAny
-	Patch(&dst, got)
+	ApplyPatch(&dst, got)
 	if !dst.A.IsNull() || !dst.P.IsNull() {
 		t.Errorf("ApplyPatch copies the nulls: %+v", dst)
 	}
@@ -313,7 +313,7 @@ type embPtrOuter struct {
 	Own Opt[int] `json:"own"`
 }
 
-func TestPatchFromTypeThatCannotBeCompiled(t *testing.T) {
+func TestApplyPatchFromTypeThatCannotBeCompiled(t *testing.T) {
 	t.Parallel()
 	var dst lockedModel
 	if _, err := Compile(reflect.TypeFor[lockedModel]()); err == nil {
@@ -322,14 +322,14 @@ func TestPatchFromTypeThatCannotBeCompiled(t *testing.T) {
 	type patch struct {
 		Name Opt[string] `json:"name"`
 	}
-	if err := PatchFrom(&dst, patch{Name: Some("x")}); err != nil {
+	if err := ApplyPatchFrom(&dst, patch{Name: Some("x")}); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := dst.Name.Get(); v != "x" {
 		t.Errorf("dst = %+v", dst.Name)
 	}
 	// the source need not be compilable either
-	if err := PatchFrom(&patch{}, lockedModel{Name: Null[string]()}); err != nil {
+	if err := ApplyPatchFrom(&patch{}, lockedModel{Name: Null[string]()}); err != nil {
 		t.Fatal(err)
 	}
 	if got := FieldsSet(&lockedModel{Name: Some("n")}); !slices.Equal(got, []string{"name"}) {
@@ -340,7 +340,7 @@ func TestPatchFromTypeThatCannotBeCompiled(t *testing.T) {
 func TestPatchEmbedded(t *testing.T) {
 	t.Parallel()
 	var dst embOuter
-	Patch(&dst, embOuter{embBase: embBase{Base: Some("b")}, Own: Some(1)})
+	ApplyPatch(&dst, embOuter{embBase: embBase{Base: Some("b")}, Own: Some(1)})
 	if v, _ := dst.Base.Get(); v != "b" {
 		t.Errorf("promoted member: %+v", dst)
 	}
@@ -349,7 +349,7 @@ func TestPatchEmbedded(t *testing.T) {
 	}
 	// a nil embedded pointer in the source has nothing to copy; in the destination it is allocated
 	var pd embPtrOuter
-	if err := PatchFrom(&pd, embPtrOuter{Own: Some(2)}); err != nil {
+	if err := ApplyPatchFrom(&pd, embPtrOuter{Own: Some(2)}); err != nil {
 		t.Fatal(err)
 	}
 	if pd.EmbBase != nil {
@@ -358,7 +358,7 @@ func TestPatchEmbedded(t *testing.T) {
 	if got := FieldsSet(embPtrOuter{}); !slices.Equal(got, nil) {
 		t.Errorf("FieldsSet of a nil embedded pointer = %v", got)
 	}
-	if err := PatchFrom(&pd, embPtrOuter{EmbBase: &EmbBase{Base: Some("x")}}); err != nil {
+	if err := ApplyPatchFrom(&pd, embPtrOuter{EmbBase: &EmbBase{Base: Some("x")}}); err != nil {
 		t.Fatal(err)
 	}
 	if pd.EmbBase == nil || !pd.Base.IsSet() {
@@ -374,14 +374,14 @@ func TestPatchProperties(t *testing.T) {
 			stored := validatePartial[pItem](t, d1)
 			patch := validatePartial[pItem](t, d2)
 			once := stored
-			Patch(&once, patch)
+			ApplyPatch(&once, patch)
 			twice := once
-			Patch(&twice, patch)
+			ApplyPatch(&twice, patch)
 			if !reflect.DeepEqual(once, twice) {
 				t.Errorf("%s + %s: not idempotent: %+v vs %+v", d1, d2, once, twice)
 			}
 			same := stored
-			Patch(&same, pItem{})
+			ApplyPatch(&same, pItem{})
 			if !reflect.DeepEqual(same, stored) {
 				t.Errorf("an empty patch changed %s", d1)
 			}
@@ -397,14 +397,14 @@ func TestPatchProperties(t *testing.T) {
 	type bad struct {
 		Name int `json:"name"`
 	}
-	err := PatchFrom(&bad{}, pItem{Name: Some("x")})
+	err := ApplyPatchFrom(&bad{}, pItem{Name: Some("x")})
 	if err == nil || !strings.Contains(err.Error(), `"name"`) {
 		t.Errorf("err = %v", err)
 	}
-	if err := PatchFrom(nil, pItem{}); err == nil {
+	if err := ApplyPatchFrom(nil, pItem{}); err == nil {
 		t.Error("nil destination")
 	}
-	if err := PatchFrom(&pItem{}, 5); err == nil {
+	if err := ApplyPatchFrom(&pItem{}, 5); err == nil {
 		t.Error("source is not a struct")
 	}
 }
@@ -419,7 +419,7 @@ func TestPatchConcurrent(t *testing.T) {
 		wg.Go(func() {
 			for range 50 {
 				var dst pItem
-				Patch(&dst, patch)
+				ApplyPatch(&dst, patch)
 				if v, _ := dst.Name.Get(); v != "n" {
 					t.Error("lost")
 				}
@@ -430,7 +430,7 @@ func TestPatchConcurrent(t *testing.T) {
 	wg.Wait()
 }
 
-func FuzzPatch(f *testing.F) {
+func FuzzApplyPatch(f *testing.F) {
 	for _, s := range []string{`{}`, `{"name":null}`, `{"name":"a","tax":1,"tags":["x"]}`, `{"price":2}`} {
 		f.Add([]byte(`{"name":"s","tax":2.5}`), []byte(s))
 	}
@@ -445,14 +445,14 @@ func FuzzPatch(f *testing.F) {
 			return
 		}
 		once := stored
-		Patch(&once, patch)
+		ApplyPatch(&once, patch)
 		twice := once
-		Patch(&twice, patch)
+		ApplyPatch(&twice, patch)
 		if !reflect.DeepEqual(once, twice) {
 			t.Fatalf("not idempotent")
 		}
 		same := stored
-		Patch(&same, pItem{})
+		ApplyPatch(&same, pItem{})
 		if !reflect.DeepEqual(same, stored) {
 			t.Fatalf("an empty patch changed the value")
 		}

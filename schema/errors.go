@@ -16,11 +16,20 @@ type Loc []any
 // ErrorDetail is one validation error in pydantic's format (pydantic_core:
 // ErrorDetails). FastAPI serializes it without the url key.
 type ErrorDetail struct {
-	Type  string         `json:"type"`
-	Loc   Loc            `json:"loc"`
-	Msg   string         `json:"msg"`
-	Input any            `json:"input"`
-	Ctx   map[string]any `json:"ctx,omitempty"`
+	// Type is the error type, a stable identifier such as "missing",
+	// "int_parsing" or "string_too_short" (pydantic: type).
+	Type string `json:"type"`
+	// Loc is the location of the error: the source ("body", "query", ...), then
+	// the field names and the list indexes down to the failing value (pydantic:
+	// loc).
+	Loc Loc `json:"loc"`
+	// Msg is the human-readable message (pydantic: msg).
+	Msg string `json:"msg"`
+	// Input is the value that failed validation (pydantic: input).
+	Input any `json:"input"`
+	// Ctx holds the values the message was rendered from, such as the bound of
+	// a constraint; nil when the error type has none (pydantic: ctx).
+	Ctx map[string]any `json:"ctx,omitempty"`
 }
 
 // ValidationError is a list of validation errors (pydantic: ValidationError).

@@ -28,15 +28,15 @@ import (
 // (encoding.TextUnmarshaler) the constraints apply to the text, which is input when
 // it is a string, else the value's MarshalText, else the string itself.
 //
-// The constraint tags of the elements (items_gt and the like, P1-15) are those of
+// The constraint tags of the elements (items_gt and the like) are those of
 // the element nodes, which Decoder and SetFromStrings check; ValidateValue does not
 // look into a slice or a map for them.
 //
 // Constraint tags that do not suit the type are rejected when the type is
 // compiled (Compile, CompileField), so a node that has constraints has valid ones.
 //
-// This API is unstable: it is shaped by what the settings package and the
-// parameter extraction (P2-06) need.
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) ValidateValue(v reflect.Value, input any, loc Loc) []ErrorDetail {
 	node, nv, ok := unwrapValue(t, v)
 	if !ok {
@@ -59,7 +59,9 @@ func (t *Type) ValidateValue(v reflect.Value, input any, loc Loc) []ErrorDetail 
 // length), and the Validate method of the slice type itself runs only if none of
 // them failed. This is what a repeated query parameter needs after SetFromStrings,
 // which checks the constraints of the elements but does not call Validate.
-// This API is unstable.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) ValidateHook(v reflect.Value, input any, loc Loc) []ErrorDetail {
 	st := decState{prefix: loc}
 	t.walkHooks(&st, v, orValueInput(input))

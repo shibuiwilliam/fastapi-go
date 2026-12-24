@@ -26,7 +26,7 @@
 //   - a request returns only after the response's background tasks have run;
 //   - WebSocketConnect opens a WebSocket session (websocket_connect), in memory:
 //     the handler upgrades a hijackable writer over a pipe and the session speaks
-//     the client side of the protocol. A refused handshake is a *WebSocketDenial
+//     the client side of the protocol. A refused handshake is a *WebSocketDenialError
 //     (TryWebSocketConnect returns it), and the session is closed, and the handler
 //     waited for, by Close or t.Cleanup.
 //

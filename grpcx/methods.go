@@ -212,10 +212,10 @@ func invokeUnary[In, Out any](ctx context.Context, rt *methodRT, in *In, inputEr
 	if err = f.dependencies(reflect.ValueOf(in), inputErrs); err != nil {
 		return nil, f.complete(err)
 	}
-	out, err := observe(f, fastapi.OperationEndpoint, func(ctx context.Context) (Out, error) { return h(ctx, *in) })
+	out, err := observe(f, fastapi.TelemetryOperationEndpoint, func(ctx context.Context) (Out, error) { return h(ctx, *in) })
 	var enc *encoded
 	if err == nil {
-		enc, err = observe(f, fastapi.OperationSerialization, func(context.Context) (*encoded, error) {
+		enc, err = observe(f, fastapi.TelemetryOperationSerialization, func(context.Context) (*encoded, error) {
 			return encodeMessage(rt.out, reflect.ValueOf(&out).Elem())
 		})
 	}
@@ -241,7 +241,7 @@ func handleServerStream[In, Out any](rt *methodRT, ss grpc.ServerStream, h func(
 	if err = f.dependencies(reflect.ValueOf(in), rx.errs); err != nil {
 		return f.complete(err)
 	}
-	seq, err := observe(f, fastapi.OperationEndpoint, func(ctx context.Context) (iter.Seq2[Out, error], error) { return h(ctx, *in) })
+	seq, err := observe(f, fastapi.TelemetryOperationEndpoint, func(ctx context.Context) (iter.Seq2[Out, error], error) { return h(ctx, *in) })
 	// The function scoped cleanups run once the handler has returned its sequence, before the
 	// first element is sent (as for the streaming responses of REST routes).
 	if err = f.endFunction(err); err != nil {
@@ -250,7 +250,7 @@ func handleServerStream[In, Out any](rt *methodRT, ss grpc.ServerStream, h func(
 	}
 	if seq != nil {
 		// one serialization operation for the whole sequence, not one per element
-		err = f.operation(fastapi.OperationSerialization, func(context.Context) error {
+		err = f.operation(fastapi.TelemetryOperationSerialization, func(context.Context) error {
 			for out, e := range seq {
 				if e != nil {
 					return e
@@ -274,12 +274,12 @@ func handleClientStream[In, Req, Out any](rt *methodRT, ss grpc.ServerStream, h 
 	if err = f.dependencies(reflect.ValueOf(in), nil); err != nil {
 		return f.complete(err)
 	}
-	out, err := observe(f, fastapi.OperationEndpoint, func(ctx context.Context) (Out, error) {
+	out, err := observe(f, fastapi.TelemetryOperationEndpoint, func(ctx context.Context) (Out, error) {
 		return h(ctx, *in, recvSeq[Req](ss, rt.req))
 	})
 	var enc *encoded
 	if err == nil {
-		enc, err = observe(f, fastapi.OperationSerialization, func(context.Context) (*encoded, error) {
+		enc, err = observe(f, fastapi.TelemetryOperationSerialization, func(context.Context) (*encoded, error) {
 			return encodeMessage(rt.out, reflect.ValueOf(&out).Elem())
 		})
 	}
@@ -298,7 +298,7 @@ func handleBidi[In, Req, Res any](rt *methodRT, ss grpc.ServerStream, h func(con
 	if err = f.dependencies(reflect.ValueOf(in), nil); err != nil {
 		return f.complete(err)
 	}
-	err = f.operation(fastapi.OperationEndpoint, func(ctx context.Context) error {
+	err = f.operation(fastapi.TelemetryOperationEndpoint, func(ctx context.Context) error {
 		return h(ctx, *in, &Stream[Req, Res]{ss: ss, req: rt.req, out: rt.out})
 	})
 	err = f.endFunction(err)

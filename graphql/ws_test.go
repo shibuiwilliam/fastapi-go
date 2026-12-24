@@ -927,7 +927,7 @@ func TestWSServerShutdownEndsTheOperations(t *testing.T) {
 	c.send(subscribe("a", `subscription { controlled(name: "a") }`))
 	waitFor(t, "the subscriptions", func() bool { return e.ctl.started.Load() == 2 })
 	waitFor(t, "the connection", func() bool { return e.ev.all() == "open1" })
-	go func() { _ = conn.Load().Shutdown(1012, "Service Restart") }()
+	go func() { _ = conn.Load().Shutdown(context.Background(), 1012, "Service Restart") }()
 	c.wantClose(1012, "Service Restart")
 	waitFor(t, "the sources to stop", func() bool { return e.ctl.stopped.Load() == 2 })
 	waitFor(t, "the cleanup", func() bool { return e.ev.all() == "open1,close1" })

@@ -110,7 +110,7 @@ var (
 // Enum is implemented by named types that behave like a Python Enum: invalid
 // input is reported as an "enum" error and the type is placed in $defs. The
 // values must have the type's underlying kind (string, integer or float). Use
-// the enum tag instead for Literal-like inline choices (decision D-027 D2).
+// the enum tag instead for Literal-like inline choices.
 type Enum interface {
 	EnumValues() []any
 }
@@ -146,17 +146,24 @@ type dumpOption func(c *dumpConfig)
 
 func (o dumpOption) applyDump(c *dumpConfig) { o(c) }
 
-// ExcludeUnset omits Opt fields that are unset (pydantic: exclude_unset=True).
-func ExcludeUnset() DumpOption { return dumpOption(func(c *dumpConfig) { c.excludeUnset = true }) }
-
-// ExcludeDefaults omits fields equal to their default (pydantic:
-// exclude_defaults=True).
-func ExcludeDefaults() DumpOption {
-	return dumpOption(func(c *dumpConfig) { c.excludeDefaults = true })
+// ExcludeUnset omits Opt fields that are unset when on is true (pydantic:
+// exclude_unset=True). With false, the default, they are written; when the option
+// is given twice the last one wins.
+func ExcludeUnset(on bool) DumpOption {
+	return dumpOption(func(c *dumpConfig) { c.excludeUnset = on })
 }
 
-// ExcludeNone omits null fields (pydantic: exclude_none=True).
-func ExcludeNone() DumpOption { return dumpOption(func(c *dumpConfig) { c.excludeNone = true }) }
+// ExcludeDefaults omits fields equal to their default when on is true (pydantic:
+// exclude_defaults=True). With false, the default, they are written.
+func ExcludeDefaults(on bool) DumpOption {
+	return dumpOption(func(c *dumpConfig) { c.excludeDefaults = on })
+}
+
+// ExcludeNone omits null fields when on is true (pydantic: exclude_none=True).
+// With false, the default, they are written.
+func ExcludeNone(on bool) DumpOption {
+	return dumpOption(func(c *dumpConfig) { c.excludeNone = on })
+}
 
 // Include keeps only the given dotted JSON field paths (pydantic: include=).
 func Include(fields ...string) DumpOption {
@@ -214,6 +221,12 @@ func (a *TypeAdapter[T]) Validate(input any) (T, error) {
 // json.loads rejects in another way is a *JSONParseError. (pydantic's own
 // validate_json reports parse errors differently; FastAPI does not use it.)
 func (a *TypeAdapter[T]) ValidateJSON(data []byte) (T, error) {
+	var out T
+	// A document that needs no conversion is read straight into the value; any other
+	// goes through the tree below, which is where its errors come from.
+	if CheckJSON(data) == nil && a.dec.DecodeJSON(reflect.ValueOf(&out).Elem(), data) {
+		return out, nil
+	}
 	v, err := ParseJSON(data)
 	if err != nil {
 		var zero T

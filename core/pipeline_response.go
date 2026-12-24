@@ -229,13 +229,13 @@ func (p *routePlan) buildModel(t, out reflect.Type, same bool) (*respModel, erro
 	cfg := p.entry.cfg
 	var dopts []schema.DumpOption
 	if cfg.excludeUnset {
-		dopts = append(dopts, schema.ExcludeUnset())
+		dopts = append(dopts, schema.ExcludeUnset(true))
 	}
 	if cfg.excludeDefaults {
-		dopts = append(dopts, schema.ExcludeDefaults())
+		dopts = append(dopts, schema.ExcludeDefaults(true))
 	}
 	if cfg.excludeNone {
-		dopts = append(dopts, schema.ExcludeNone())
+		dopts = append(dopts, schema.ExcludeNone(true))
 	}
 	if len(cfg.include) > 0 {
 		dopts = append(dopts, schema.Include(cfg.include...))
@@ -333,7 +333,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 	case classJSON:
 		bp := getBodyBuf()
 		defer putBodyBuf(bp)
-		b, err := observeOp(r.Context(), obs, OperationSerialization, p.opFn, func(context.Context) ([]byte, error) {
+		b, err := observeOp(r.Context(), obs, TelemetryOperationSerialization, p.opFn, func(context.Context) ([]byte, error) {
 			return p.encodeJSON(*bp, out)
 		})
 		if err != nil {
@@ -343,7 +343,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 		o.Body = b
 		p.writeOutgoing(w, r, &o, iv)
 	case classText, classRaw:
-		v, err := observeOp(r.Context(), obs, OperationSerialization, p.opFn, func(context.Context) (any, error) {
+		v, err := observeOp(r.Context(), obs, TelemetryOperationSerialization, p.opFn, func(context.Context) (any, error) {
 			return p.value(out)
 		})
 		if err != nil {
@@ -360,7 +360,7 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 		}
 		p.writeOutgoing(w, r, &o, iv)
 	case classCustom:
-		content, err := observeOp(r.Context(), obs, OperationSerialization, p.opFn, func(context.Context) (any, error) {
+		content, err := observeOp(r.Context(), obs, TelemetryOperationSerialization, p.opFn, func(context.Context) (any, error) {
 			return p.jsonValue(out)
 		})
 		if err != nil {
@@ -637,16 +637,22 @@ func (p *routePlan) valueWith(m *respModel, out any) (any, error) {
 // The error is a *exceptions.ResponseValidationError, a server error.
 func (p *routePlan) validate(m *respModel, out any) (reflect.Value, error) {
 	var tree any
+	dst := reflect.New(m.typ).Elem()
 	if out != nil && (!m.ptrOut || !isNilPointer(out)) {
 		b, err := schema.DumpJSON(out, schema.ForValidation())
 		if err != nil {
 			return reflect.Value{}, err
 		}
+		// What the encoder wrote needs no conversion in almost every case: it is read into
+		// the value without the tree (Decoder.DecodeJSON); when that does not apply, the tree
+		// path below decodes it and reports whatever is wrong.
+		if m.dec.DecodeJSON(dst, b) {
+			return dst, nil
+		}
 		if tree, err = schema.ParseJSON(b); err != nil {
 			return reflect.Value{}, err
 		}
 	}
-	dst := reflect.New(m.typ).Elem()
 	if errs := m.dec.Decode(dst, tree, schema.Loc{"response"}); len(errs) > 0 {
 		return reflect.Value{}, p.newResponseValidationError(errs, out)
 	}

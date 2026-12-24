@@ -643,7 +643,7 @@ func TestWebSocketRouteMaxConcurrencyHeldUntilTheEnd(t *testing.T) {
 	a := New()
 	ProvideWithCleanup(a, func(context.Context, struct{}) (slot, di.Cleanup, error) {
 		return slot{}, func(context.Context, error) error { return nil }, nil
-	}, di.MaxConcurrency(1))
+	}, di.ProvideMaxConcurrency(1))
 	WebSocketRoute(a, "/ws", func(ctx context.Context, ws *WebSocket, _ struct {
 		S slot `depends:""`
 	}) error {

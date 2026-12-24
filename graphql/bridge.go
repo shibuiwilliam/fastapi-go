@@ -40,7 +40,7 @@ type bridgeConfig struct {
 	maskErrors *bool
 	// presenter is the WithErrorPresenter option.
 	presenter ErrorPresenter
-	// traceFields is the TraceFields option.
+	// traceFields is the FieldSpans option.
 	traceFields bool
 }
 

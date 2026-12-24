@@ -404,14 +404,14 @@ func GenerateUniqueID(fn func(rc RouteContext) string) Option {
 }
 
 // ParallelDependencies resolves independent sibling dependencies concurrently
-// (FastAPI Go extension, CLAUDE.md §7; FastAPI resolves them one after the other,
-// which stays the default). The response, the 422 details, the error that is
+// (a FastAPI Go extension; FastAPI resolves them one after the other, which stays
+// the default). The response, the 422 details, the error that is
 // reported (the first failure in declaration order) and the order of the cleanups
 // are those of the sequential order; what changes is that the providers of
 // siblings overlap in time, so their side effects have no fixed order, and a
 // sibling after a failed one may already have run (its context is cancelled and it
 // is cleaned up). Dependencies that use the shared *Response or *BackgroundTasks,
-// a nocache use, and limited (MaxConcurrency) dependencies with a Cleanup keep
+// a nocache use, and limited (ProvideMaxConcurrency) dependencies with a Cleanup keep
 // their place in the sequence. Request.State is safe for concurrent use; code that
 // touches other state shared by the request (your own variables) must synchronize
 // it. It pays off when the
@@ -638,8 +638,8 @@ type paramExamples struct {
 // parameter is found by its location and its external name, the one in the OpenAPI
 // document ("x-token" for a header). The examples appear as the parameter's "examples"
 // in the order of the map. A parameter that comes from a dependency or a param model
-// member is found the same way. FastAPI Go has no struct tag for this (decision pending,
-// api.md section 8.3).
+// member is found the same way. FastAPI Go has no struct tag for this: the examples are
+// given with this option, next to the route.
 func ParameterExamples(in openapi.ParameterIn, name string, examples *openapi.Map[*openapi.Example]) RouteOption {
 	return routeOption(func(c *routeConfig) {
 		c.paramExamples = append(c.paramExamples, paramExamples{in: in, name: name, examples: examples})

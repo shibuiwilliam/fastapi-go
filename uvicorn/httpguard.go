@@ -462,9 +462,27 @@ func (g *guardRW) readFrom(r io.Reader) (int64, error) {
 		g.begin(http.StatusOK)
 	}
 	src, limit := r, int64(-1)
+	// inner is the reader the caller gave when it is an io.LimitedReader whose limit
+	// is replaced by ours (see below), repl the one that stands in for it, and
+	// replN the limit repl started with: what repl consumed is taken off inner.N
+	// afterwards, from repl.N and not from the count that ReadFrom reports.
+	var (
+		inner, repl *io.LimitedReader
+		replN       int64
+	)
 	if g.declared >= 0 && !g.noBody {
 		limit = max(g.declared-g.written, 0)
-		src = io.LimitReader(r, limit)
+		if lr, ok := r.(*io.LimitedReader); ok {
+			// net's sendfile looks through one io.LimitedReader to the file, not two:
+			// a file response that is already limited (FileResponse) must stay one
+			// layer, or it is copied through user space. The limit is the smaller one.
+			inner = lr
+			replN = min(lr.N, limit)
+			repl = &io.LimitedReader{R: lr.R, N: replN}
+			src = repl
+		} else {
+			src = io.LimitReader(r, limit)
+		}
 	}
 	var (
 		n   int64
@@ -474,6 +492,9 @@ func (g *guardRW) readFrom(r io.Reader) (int64, error) {
 		n, err = rf.ReadFrom(src)
 	} else {
 		n, err = io.Copy(struct{ io.Writer }{g.w}, src)
+	}
+	if inner != nil {
+		inner.N -= replN - repl.N
 	}
 	g.written += n
 	if n > 0 {

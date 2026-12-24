@@ -39,7 +39,7 @@ func TestForValidationWritesOmittedMembers(t *testing.T) {
 		t.Fatalf("for validation = %s\nwant           %s", got, want)
 	}
 	// Independent of the filters: they still apply.
-	got, err = DumpJSON(v, ForValidation(), Exclude("when", "inner"), ExcludeNone())
+	got, err = DumpJSON(v, ForValidation(), Exclude("when", "inner"), ExcludeNone(true))
 	if err != nil {
 		t.Fatal(err)
 	}

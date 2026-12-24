@@ -11,6 +11,9 @@ import (
 
 // Kind classifies a compiled type. It is the discriminator that the decoder,
 // the validator, the serializer and the JSON Schema generator switch on.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type Kind uint8
 
 // The kinds of compiled types.
@@ -63,9 +66,9 @@ func (k Kind) String() string {
 
 // TypeName is the declared name of a defined Go type, or a type expression
 // inside the type arguments of one. It is metadata only: the naming rules for
-// JSON Schema components (docs/reference/pydantic.md §4.7, decision P1-14) are
-// applied by later stages. The zero value means the type is unnamed (a
-// predeclared type, a literal slice, an anonymous struct ...).
+// JSON Schema components are applied by the JSON Schema generator (see Namer). The zero value
+// means the type is unnamed (a predeclared type, a literal slice, an anonymous
+// struct ...).
 //
 // Type arguments are parsed from the string reflect prints, because reflect
 // cannot return them as types. An argument is itself a TypeName:
@@ -77,6 +80,9 @@ func (k Kind) String() string {
 //     (one Arg) or "map" (two Args: key, value);
 //   - func, struct, interface and chan types: Name is the literal text, with no
 //     Args.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type TypeName struct {
 	// PkgPath is the import path of the declaring package.
 	PkgPath string
@@ -117,6 +123,9 @@ func (n TypeName) String() string {
 // Hooks records which customisation interfaces a type implements. The method
 // set of the pointer type is consulted, so a pointer-receiver method counts:
 // decoding always has an addressable destination.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type Hooks struct {
 	// Validate: the type implements Validator.
 	Validate bool
@@ -127,6 +136,9 @@ type Hooks struct {
 }
 
 // EnumValue is one member of an Enum type.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type EnumValue struct {
 	// Value is the canonical value: string, int64, uint64 or float64 according
 	// to the enum's base kind.
@@ -136,6 +148,9 @@ type EnumValue struct {
 }
 
 // EnumInfo describes a type that implements Enum.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type EnumInfo struct {
 	// Base is KindString, KindInt, KindUint or KindFloat.
 	Base Kind
@@ -144,6 +159,9 @@ type EnumInfo struct {
 }
 
 // Field is one member of a struct type (pydantic: a model field).
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type Field struct {
 	// Name is the external name: the json tag name, else snake_case of GoName
 	// (docs/design/api.md §4.1).
@@ -178,6 +196,9 @@ type Field struct {
 // Value returns the field's value inside root (a struct value), following Index
 // through embedded structs. A nil embedded pointer on the way is allocated when
 // alloc is true (root must then be addressable); otherwise ok is false.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (f *Field) Value(root reflect.Value, alloc bool) (v reflect.Value, ok bool) {
 	rf := reflectx.Field{Index: f.Index}
 	return rf.Value(root, alloc)
@@ -188,6 +209,9 @@ func (f *Field) Value(root reflect.Value, alloc bool) (v reflect.Value, ok bool)
 // immutable after Compile returns, shared between all types that mention them
 // and compared by pointer identity: Compile returns the same node for the same
 // reflect.Type, and a recursive type's node refers back to itself.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type Type struct {
 	// Kind is the kind of the type.
 	Kind Kind
@@ -250,11 +274,17 @@ type Type struct {
 }
 
 // Nullable reports whether the type accepts null: a pointer, an Opt or any.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) Nullable() bool {
 	return t.Kind == KindPtr || t.Kind == KindOpt || t.Kind == KindAny
 }
 
 // FieldByName returns the struct member with the external name, or nil.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) FieldByName(name string) *Field {
 	if i, ok := t.byName[name]; ok {
 		return t.Fields[i]
@@ -280,6 +310,9 @@ func (t *Type) derive() *Type {
 // Source identifies where a value comes from (path, query, header, cookie,
 // body, form, file). It is the tag-key enumeration of the analysis layer,
 // re-exported so that callers of CompileWith and CompileField can name it.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type Source = reflectx.Source
 
 // The sources. SourceNone and SourceBody both mean a body (JSON) model.
@@ -296,6 +329,9 @@ const (
 
 // UnionMode is how a KindUnion without a discriminator matches an input to its
 // members (pydantic: union_mode).
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type UnionMode uint8
 
 // The union modes.
@@ -321,6 +357,9 @@ func (m UnionMode) String() string {
 // Discriminator describes a tagged union (pydantic: tagged_union_schema): the
 // members are structs that each have a field, named Name in the input, whose
 // Literal value (an `enum` tag) says which member the input is.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type Discriminator struct {
 	// Name is the external (json) name of the members' tag field.
 	Name string
@@ -330,6 +369,9 @@ type Discriminator struct {
 }
 
 // DiscriminatorChoice is one tag value of a Discriminator.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type DiscriminatorChoice struct {
 	// Value is the Literal value: a string or an int64.
 	Value any

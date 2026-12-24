@@ -409,8 +409,8 @@ func TestParallelPlanRuns(t *testing.T) {
 	t.Run("a limited dependency with a teardown is serial", func(t *testing.T) {
 		t.Parallel()
 		a := New(ParallelDependencies(true))
-		pzProvC[pzA](a, "a", lg, pzSleeper[pzNo](0), di.MaxConcurrency(1))
-		pzProv[pzB](a, "b", lg, pzSleeper[pzNo](0), di.MaxConcurrency(1))
+		pzProvC[pzA](a, "a", lg, pzSleeper[pzNo](0), di.ProvideMaxConcurrency(1))
+		pzProv[pzB](a, "b", lg, pzSleeper[pzNo](0), di.ProvideMaxConcurrency(1))
 		pzProv[pzC](a, "c", lg, pzSleeper[pzNo](0))
 		Get(a, "/x", pzHandler3, Name("x"))
 		if r := pzRuns(t, a); len(r) != 1 || r[0] != (depgraph.Run{Lo: 1, Hi: 3}) {
@@ -1049,7 +1049,7 @@ func TestParallelWithMaxConcurrency(t *testing.T) {
 			}
 			defer running.Add(-1)
 			return pzSleep(ctx, 10*time.Millisecond)
-		}, di.MaxConcurrency(2))
+		}, di.ProvideMaxConcurrency(2))
 		pzProv[pzB](a, "b", lg, pzSleeper[pzNo](10*time.Millisecond))
 		pzProv[pzC](a, "c", lg, pzSleeper[pzNo](10*time.Millisecond))
 		Get(a, "/x", pzHandler3, Name("x"))
@@ -1084,7 +1084,7 @@ func TestParallelWithMaxConcurrencyAndCleanup(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		lg := &pzLog{}
 		a := New(ParallelDependencies(true))
-		pzProvC[pzA](a, "a", lg, pzSleeper[pzNo](10*time.Millisecond), di.MaxConcurrency(1))
+		pzProvC[pzA](a, "a", lg, pzSleeper[pzNo](10*time.Millisecond), di.ProvideMaxConcurrency(1))
 		pzProv[pzB](a, "b", lg, pzSleeper[pzNo](10*time.Millisecond))
 		pzProv[pzC](a, "c", lg, pzSleeper[pzNo](10*time.Millisecond))
 		Get(a, "/x", pzHandler3, Name("x"))

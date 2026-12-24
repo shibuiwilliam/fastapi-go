@@ -2,8 +2,8 @@ package openapi
 
 // SecurityScheme is a security scheme of components.securitySchemes
 // (FastAPI: openapi.models.SecurityScheme, the union of APIKey, HTTPBase,
-// HTTPBearer, OAuth2 and OpenIdConnect, plus Reference). The implementations
-// are *[APIKey], *[HTTPBase], *[HTTPBearer], *[OAuth2], *[OpenIdConnect] and
+// HTTPBearer, OAuth2 and OpenIDConnect, plus Reference). The implementations
+// are *[APIKey], *[HTTPBase], *[HTTPBearer], *[OAuth2], *[OpenIDConnect] and
 // *[Reference]; the interface cannot be implemented elsewhere.
 type SecurityScheme interface {
 	appender
@@ -83,9 +83,9 @@ type OAuth2 struct {
 	Extra       *Map[any]
 }
 
-// OpenIdConnect is an openIdConnect scheme (FastAPI: openapi.models.OpenIdConnect).
+// OpenIDConnect is an openIdConnect scheme (FastAPI: openapi.models.OpenIdConnect).
 // The output members are type, description, openIdConnectUrl.
-type OpenIdConnect struct {
+type OpenIDConnect struct {
 	Description      string
 	OpenIDConnectURL string
 	Extra            *Map[any]
@@ -101,5 +101,5 @@ func (*APIKey) securityScheme()        {}
 func (*HTTPBase) securityScheme()      {}
 func (*HTTPBearer) securityScheme()    {}
 func (*OAuth2) securityScheme()        {}
-func (*OpenIdConnect) securityScheme() {}
+func (*OpenIDConnect) securityScheme() {}
 func (*Reference) securityScheme()     {}

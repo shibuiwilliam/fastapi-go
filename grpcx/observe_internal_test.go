@@ -29,12 +29,12 @@ func TestObservabilityCostsNothingWhenOff(t *testing.T) {
 			cl.finish(ctx, &err)
 		},
 		"observe": func() {
-			v, err := observe(f, fastapi.OperationEndpoint, func(context.Context) (int, error) { return 7, boom })
+			v, err := observe(f, fastapi.TelemetryOperationEndpoint, func(context.Context) (int, error) { return 7, boom })
 			sink += v
 			_ = err
 		},
 		"operation": func() {
-			_ = f.operation(fastapi.OperationDependencies, func(context.Context) error { sink++; return nil })
+			_ = f.operation(fastapi.TelemetryOperationDependencies, func(context.Context) error { sink++; return nil })
 		},
 		"observeException":  func() { observeException(ctx, boom) },
 		"observeValidation": func() { observeValidation(ctx, boom) },

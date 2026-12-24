@@ -2,7 +2,7 @@ package graphql
 
 // Tests of what a mounted schema tells the RequestObserver of the request
 // (P10-10, docs/design/graphql.md 8.6.10): an operation span, the steps of a compilation,
-// the resolvers when TraceFields is on, the validation errors and the exceptions.
+// the resolvers when FieldSpans is on, the validation errors and the exceptions.
 
 import (
 	"context"
@@ -32,7 +32,7 @@ func (o *obsRecorder) add(l *[]string, s string) {
 	o.mu.Unlock()
 }
 
-func (o *obsRecorder) Operation(ctx context.Context, op fastapi.Operation, function string) (context.Context, func(error)) {
+func (o *obsRecorder) Operation(ctx context.Context, op fastapi.TelemetryOperation, function string) (context.Context, func(error)) {
 	o.add(&o.ops, "op "+string(op)+" "+function)
 	return ctx, func(err error) { o.add(&o.ends, "end "+string(op)+" err="+errText(err)) }
 }
@@ -215,7 +215,7 @@ func TestObserverFieldSpansAreOptIn(t *testing.T) {
 	}
 
 	o = &obsExt{}
-	c = obsMount(t, o, TraceFields(true))
+	c = obsMount(t, o, FieldSpans(true))
 	gqlPost(c, `{"query":"{ hello plain { id upper } boom known }"}`)
 	got := strings.Join(o.fields, "\n")
 	for _, want := range []string{
@@ -244,7 +244,7 @@ func TestObserverFieldPathHasListIndexes(t *testing.T) {
 		return []traceRow{{Name: "a"}, {Name: "b"}}, nil
 	})
 	Field[traceRow](s, "upper", func(_ context.Context, r *traceRow, _ struct{}) (string, error) { return strings.ToUpper(r.Name), nil })
-	Mount(app, "/graphql", s, TraceFields(true))
+	Mount(app, "/graphql", s, FieldSpans(true))
 	c := fastapitest.New(t, observedApp{app, o})
 	gqlPost(c, `{"query":"{ rows { upper } }"}`)
 	got := strings.Join(o.fields, "\n")

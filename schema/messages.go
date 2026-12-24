@@ -72,9 +72,6 @@ func errorTemplate(typ string) (string, bool) {
 	return s.Template, true
 }
 
-// The error-catalog functions (ErrorCtxKeys, ErrorMessage, NewErrorDetail) are
-// unstable until the constraint messages of P1-05 are in.
-
 // ErrorMessage renders the message of a catalog error type from its ctx the way
 // pydantic-core does (ErrorType::render_message): every {key} of the template is
 // replaced by the ctx value, {expected_plural} is "" for a length of 1 and "s"

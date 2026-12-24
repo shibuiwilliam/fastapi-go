@@ -44,7 +44,7 @@ const (
 //   - for a schema mounted with graphql.Mount, an internal span for each GraphQL operation
 //     ("{graphql.operation.type} {graphql.operation.name}") below the endpoint span, with
 //     the steps of the compilation of a document that was not cached and, with
-//     graphql.TraceFields, a span for each resolver (see [GraphQLDocument]);
+//     graphql.FieldSpans, a span for each resolver (see [GraphQLDocument]);
 //   - the metrics http.server.request.duration and http.server.active_requests (HTTP only);
 //   - logs for validation failures (a warning with the error count) and for unhandled
 //     errors (an error with the exception).
@@ -184,8 +184,13 @@ func knownMethods(env string) map[string]struct{} {
 // not added to the exported spans or logs; apply your own capture and redaction rules
 // before exporting any of it. It returns nil outside an observed request and once the
 // request has finished, also for a context that was kept.
+//
+// Read the data synchronously, on the goroutine that handles the request (see
+// fastapi.TelemetryData): the fields are written by that goroutine without a lock, so a
+// processor that is called from another goroutine, after the handler moved on, races with
+// the writes.
 func GetTelemetryData(ctx context.Context) *fastapi.TelemetryData {
-	obs := fastapi.RequestObserverFrom(ctx)
+	obs := fastapi.RequestObserverFromContext(ctx)
 	if obs == nil {
 		return nil
 	}

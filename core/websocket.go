@@ -218,8 +218,8 @@ func WithWebSocketConfig(r *http.Request, cfg WebSocketConfig) *http.Request {
 // The state accessors are safe for concurrent use.
 //
 // The handler that owns a WebSocket must release it with [WebSocket.Abort]
-// when it is done. The WebSocket route of [App] will do this itself (P9-05);
-// until then a handler that creates a WebSocket with NewWebSocket calls it.
+// when it is done. The WebSocket route of [App] does this itself; a handler
+// that creates a WebSocket with NewWebSocket calls it.
 type WebSocket struct {
 	w   http.ResponseWriter
 	req *http.Request
@@ -324,7 +324,9 @@ func (s WebSocketState) String() string {
 // code the server sent for a protocol failure such as 1009 (message too big) or
 // 1011 (keepalive timeout); 1012 after [WebSocket.Shutdown].
 type WebSocketDisconnect struct {
-	Code   int
+	// Code is the close code (Starlette: code).
+	Code int
+	// Reason is the close reason (Starlette: reason).
 	Reason string
 }
 
@@ -730,11 +732,10 @@ func (ws *WebSocket) ReceiveBytes(ctx context.Context) ([]byte, error) {
 // receive_json). A message that is not valid JSON is an error and leaves the
 // connection usable.
 //
-// For a *any the document is parsed like Python's json.loads (D-027: see
-// jsonx.Parse): integers are int64 or *big.Int, other numbers float64 (1e400 is
-// +Inf), objects map[string]any; NaN and Infinity are rejected. Any other v is
-// decoded with encoding/json; connecting it to the schema decoder (P1-04) is a
-// later task.
+// For a *any the document is parsed like Python's json.loads: integers are int64
+// or *big.Int, other numbers float64 (1e400 is +Inf), objects map[string]any; NaN
+// and Infinity are rejected. Any other v is decoded with encoding/json (it is not
+// validated by the schema decoder).
 func (ws *WebSocket) ReceiveJSON(ctx context.Context, v any) error {
 	return ws.ReceiveJSONMode(ctx, v, WebSocketModeText)
 }
@@ -958,20 +959,10 @@ func (ws *WebSocket) Close(ctx context.Context, code int, reason string) error {
 	return err
 }
 
-// closeConn runs the closing handshake in the background so that it can be
-// abandoned when ctx ends. The goroutine ends when Conn.Close returns, which
-// CloseNow forces.
+// closeConn runs the closing handshake: the close frame is always sent, and the wait for
+// the peer's answer ends with ctx (the transport is then dropped).
 func closeConn(ctx context.Context, conn *wsproto.Conn, code int, reason string) error {
-	done := make(chan error, 1)
-	go func() { done <- conn.Close(code, reason) }()
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		conn.CloseNow()
-		<-done
-		return ctx.Err()
-	}
+	return conn.CloseContext(ctx, code, reason)
 }
 
 // Shutdown closes the connection on behalf of the server (uvicorn sends 1012 on
@@ -979,10 +970,14 @@ func closeConn(ctx context.Context, conn *wsproto.Conn, code int, reason string)
 // frame with code and reason, and the application sees a *WebSocketDisconnect
 // with the same code from its receive methods; sends fail with a disconnect of
 // code 1006 once the close frame is out. Shutdown waits for the peer's answer
-// like Close and returns an error when none arrives in time. Before
-// Accept it returns ErrWebSocketUsage (the server answers those handshakes
-// with an HTTP error itself).
-func (ws *WebSocket) Shutdown(code int, reason string) error {
+// like Close, at most the configured close timeout, and returns an error when
+// none arrives in time. The close frame is always sent, also when ctx is done
+// already; ctx only bounds the wait for the answer: Shutdown returns ctx's error
+// when ctx ends first (the transport is then dropped), so that a server can bound
+// the wait by the time left of its graceful shutdown. Before Accept it returns
+// ErrWebSocketUsage (the server answers those handshakes with an HTTP error
+// itself).
+func (ws *WebSocket) Shutdown(ctx context.Context, code int, reason string) error {
 	if err := validCloseArgs(code, reason); err != nil {
 		return err
 	}
@@ -996,7 +991,7 @@ func (ws *WebSocket) Shutdown(code int, reason string) error {
 		ws.forced = &WebSocketDisconnect{Code: code, Reason: reason}
 	}
 	ws.mu.Unlock()
-	return conn.Close(code, reason)
+	return closeConn(ctx, conn, code, reason)
 }
 
 // Abort releases the WebSocket: it drops the transport without a closing

@@ -167,7 +167,7 @@ func BenchmarkEncodeFloats(b *testing.B) {
 
 func BenchmarkEncodeExclude(b *testing.B) {
 	u := newBenchUser()
-	s := NewDumpSettings(Exclude("orders", "labels"), ExcludeNone())
+	s := NewDumpSettings(Exclude("orders", "labels"), ExcludeNone(true))
 	enc, _ := NewEncoder[benchUser]()
 	buf := make([]byte, 0, 4096)
 	b.ReportAllocs()

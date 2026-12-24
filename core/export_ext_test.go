@@ -609,7 +609,7 @@ func TestExtSessionMaxConcurrencyHeldUntilCleanup(t *testing.T) {
 	a := core.New()
 	core.ProvideWithCleanup(a, func(context.Context, struct{}) (*exDB, di.Cleanup, error) {
 		return &exDB{}, func(context.Context, error) error { return nil }, nil
-	}, di.MaxConcurrency(1), di.ProvideScope(di.ScopeFunction))
+	}, di.ProvideMaxConcurrency(1), di.ProvideScope(di.ScopeFunction))
 	type one struct {
 		DB *exDB `depends:""`
 	}
@@ -878,7 +878,7 @@ func exDBApp(log *exLog, scope di.Scope, limit int, cleanup bool, before func(co
 	var opts []di.ProvideOption
 	opts = append(opts, di.ProvideScope(scope))
 	if limit > 0 {
-		opts = append(opts, di.MaxConcurrency(limit))
+		opts = append(opts, di.ProvideMaxConcurrency(limit))
 	}
 	core.ProvideWithCleanup(a, func(ctx context.Context, _ struct{}) (*exDB, di.Cleanup, error) {
 		if before != nil {

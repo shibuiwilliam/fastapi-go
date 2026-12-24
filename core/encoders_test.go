@@ -37,7 +37,7 @@ func TestJSONableEncoder(t *testing.T) {
 	}
 
 	// The options of the schema package apply.
-	got, err = JSONableEncoder(item, schema.ExcludeNone(), schema.ExcludeUnset(), schema.Exclude("at", "wait"))
+	got, err = JSONableEncoder(item, schema.ExcludeNone(true), schema.ExcludeUnset(true), schema.Exclude("at", "wait"))
 	if err != nil {
 		t.Fatal(err)
 	}

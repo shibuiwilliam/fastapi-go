@@ -17,7 +17,7 @@ import (
 // A member with a `default` tag that the input omits is "defaulted": it holds the
 // default (Get returns it) but is not set (IsSet is false), as in pydantic where
 // a default is not part of model_fields_set. schema.ExcludeUnset leaves it out,
-// schema.FieldsSet does not list it and schema.Patch does not copy it.
+// schema.FieldsSet does not list it and schema.ApplyPatch does not copy it.
 //
 // A member with a non-null `default` tag is T, not T | None (pydantic: `tax: float
 // = 10.5`): the input cannot give it null (unless T itself takes null, as any and

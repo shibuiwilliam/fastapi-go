@@ -1119,3 +1119,76 @@ func TestGuardWriteHeaderAfterStartIsIgnored(t *testing.T) {
 		})
 	}
 }
+
+// srcRecorder is the net/http-like ResponseWriter whose ReadFrom records what it was given.
+type srcRecorder struct {
+	discardRW
+	src io.Reader
+}
+
+func (s *srcRecorder) ReadFrom(r io.Reader) (int64, error) {
+	s.src = r
+	return io.Copy(io.Discard, r)
+}
+
+// net/http hands a file to sendfile only when the reader it is given is the file (an
+// *os.File, or the os.fileWithoutWriteTo that io.Copy makes of it: a syscall.Conn) or a
+// single io.LimitedReader around it (net.sendFile looks one level deep). The guard
+// limits what a handler writes to its declared Content-Length; it must do that
+// without hiding the file under a second io.LimitedReader, or the response is copied
+// through user space (P13-02, the static scenario of docs/benchmarks.md).
+func TestGuardKeepsSendfilePossible(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "blob")
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), 4096), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		header string // Content-Length declared; "" for none
+		wrap   bool   // the handler gives io.Copy a LimitedReader (as FileResponse does)
+		limit  int64
+	}{
+		{"file, declared", "4096", false, 0},
+		{"limited file, declared", "4096", true, 4096},
+		{"limited file, shorter than declared", "4096", true, 1000},
+		{"limited file, longer than declared", "1000", true, 4096},
+		{"limited file, not declared", "", true, 1000},
+		{"file, not declared", "", false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c, _, _, _ := Config{}.prepare(noEnv())
+			var sent int64
+			h := newHTTPGuard(c, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				f, err := os.Open(path)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer f.Close()
+				if tc.header != "" {
+					w.Header().Set("Content-Length", tc.header)
+				}
+				var src io.Reader = f
+				if tc.wrap {
+					src = &io.LimitedReader{R: f, N: tc.limit}
+				}
+				sent, _ = io.Copy(w, src)
+			}))
+			req, _ := http.NewRequest("GET", "http://x/", nil)
+			w := &srcRecorder{discardRW: discardRW{h: http.Header{}}}
+			h.ServeHTTP(w, req)
+			inner := w.src
+			if lr, ok := inner.(*io.LimitedReader); ok {
+				inner = lr.R
+			}
+			if _, ok := inner.(syscall.Conn); !ok {
+				t.Errorf("the ReadFrom of the wrapped writer got %T (inside at most one io.LimitedReader: %T); sendfile cannot be used", w.src, inner)
+			}
+			if want := min(4096, tc.limit); tc.wrap && tc.header == "" && sent != want {
+				t.Errorf("sent %d bytes, want %d", sent, want)
+			}
+		})
+	}
+}

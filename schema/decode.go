@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"reflect"
+	"sync"
 	"sync/atomic"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/jsonx"
@@ -21,11 +22,16 @@ import (
 //
 // It is a two-pass design: the parser builds the value tree, then the decoders
 // (one per Type node, built once by decoders) walk it and assign to the Go value.
-// A fused single pass is a later optimisation (P13-02).
+// A fused single pass that skips the tree for the documents that need no conversion
+// is DecodeJSON (decode_json.go); everything else, errors included, goes through the
+// tree.
 
 // Decoder validates input values and stores them in Go values of one Type
 // (pydantic: the validator of a TypeAdapter). Build it once with (*Type).Decoder;
 // it is immutable and safe for concurrent use.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 type Decoder struct {
 	t *Type
 	d *decoder
@@ -35,6 +41,9 @@ type Decoder struct {
 // and of every type reachable from it, converts the default tags of the models and
 // checks them, and reports definition mistakes (a default that does not validate)
 // as an error. A Type from Compile or CompileField can be used.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) Decoder() (*Decoder, error) {
 	d, err := decoders.Build(t)
 	if err != nil {
@@ -50,6 +59,9 @@ func (t *Type) Decoder() (*Decoder, error) {
 }
 
 // Type returns the type the decoder validates.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (d *Decoder) Type() *Type { return d.t }
 
 // Decode validates input and stores it in dst, which must be settable and of type
@@ -61,9 +73,12 @@ func (d *Decoder) Type() *Type { return d.t }
 //
 // The rules are pydantic's lax Python-mode rules (docs/reference/pydantic.md 3):
 // an int field takes 1, 1.0, "1" and true; a str field takes only strings; a model
-// takes only an object (model_attributes_type otherwise, decision D-025); a
+// takes only an object (model_attributes_type otherwise); a
 // missing field is "missing" with the whole object as input; unknown fields are
 // ignored, or extra_forbidden with `extra:"forbid"`.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (d *Decoder) Decode(dst reflect.Value, input any, loc Loc) []ErrorDetail {
 	st := decState{prefix: loc}
 	d.d.decode(&st, dst, input)
@@ -81,6 +96,9 @@ func (d *Decoder) Decode(dst reflect.Value, input any, loc Loc) []ErrorDetail {
 // BeforeValidator on each member): every member reads the form fields that are its own
 // from the same form. Only the union at the top is affected, not the unions inside the
 // members.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (d *Decoder) DecodeUnionMembers(dst reflect.Value, input any, loc Loc, memberInput func(member int, in any) any) []ErrorDetail {
 	st := decState{prefix: loc, memberInput: memberInput}
 	d.d.decode(&st, dst, input)
@@ -224,6 +242,9 @@ type decoder struct {
 
 	checked   atomic.Bool // defaults verified
 	recursive atomic.Bool // the node is where a recursive type refers back to itself (see markRecursive)
+
+	fastOnce sync.Once // fastRoot is built by the first DecodeJSON (decode_json.go)
+	fastRoot *fastNode
 }
 
 // decField is a struct member of a decoder.

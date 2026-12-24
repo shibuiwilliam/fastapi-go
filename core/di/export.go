@@ -56,8 +56,8 @@ func SpecOf(d Dependency) DependencySpec {
 type ProvideConfig struct {
 	// Scope is the default scope of the provider; "" when not set.
 	Scope Scope
-	// MaxConcurrency is the limit given to [MaxConcurrency]; MaxConcurrencySet
-	// tells MaxConcurrency(0) (an error) from no option.
+	// MaxConcurrency is the limit given to [ProvideMaxConcurrency]; MaxConcurrencySet
+	// tells ProvideMaxConcurrency(0) (an error) from no option.
 	MaxConcurrency    int
 	MaxConcurrencySet bool
 	Concurrent        bool

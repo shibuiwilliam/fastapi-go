@@ -24,9 +24,12 @@ import (
 // decoder would have seen in JSON (a string, an int64, a uint64, a float64 or a bool)
 // and not the named Go type.
 //
-// This API is unstable. Its counterpart in FastAPI is the validation that pydantic does
-// on the constrained and Literal / Enum schemas of one field; ValidateValue is CheckValue
+// Its counterpart in FastAPI is the validation that pydantic does on the
+// constrained and Literal / Enum schemas of one field; ValidateValue is CheckValue
 // followed by the Validate hooks for a whole value.
+//
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) CheckValue(v reflect.Value, input any, loc Loc) []ErrorDetail {
 	node, nv, ok := unwrapValue(t, v)
 	if !ok {
@@ -61,7 +64,8 @@ func (t *Type) CheckValue(v reflect.Value, input any, loc Loc) []ErrorDetail {
 // input is what the errors report as their input; the Go value when it is nil. A
 // panic in Validate is not recovered, as in the decoder.
 //
-// This API is unstable.
+// Unstable: engine API of package schema. It may change in any release; see
+// the package documentation.
 func (t *Type) CallHook(v reflect.Value, input any, loc Loc) []ErrorDetail {
 	node, nv, ok := unwrapValue(t, v)
 	if !ok || !node.Hooks.Validate {

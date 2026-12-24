@@ -328,7 +328,7 @@ func TestWebSocketDenialResponse(t *testing.T) {
 	if ws != nil || err == nil {
 		t.Fatalf("session = %v, err = %v", ws, err)
 	}
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) {
 		t.Fatalf("err = %T %v", err, err)
 	}
@@ -355,7 +355,7 @@ func TestWebSocketClosedBeforeAccept(t *testing.T) {
 	c := fastapitest.New(t, wsApp(nil))
 	// Starlette: WebSocketDisconnect(code, reason) from __enter__; a server answers 403.
 	_, err := c.TryWebSocketConnect("/refuse")
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) {
 		t.Fatalf("err = %v", err)
 	}
@@ -372,7 +372,7 @@ func TestWebSocketUnknownPathClosesWith1000(t *testing.T) {
 	t.Parallel()
 	c := fastapitest.New(t, wsApp(nil))
 	_, err := c.TryWebSocketConnect("/no-router/")
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) {
 		t.Fatalf("err = %v", err)
 	}
@@ -622,7 +622,7 @@ func TestWebSocketHandshakeRequestFailures(t *testing.T) {
 	})
 	c := fastapitest.New(t, h)
 	_, err := c.TryWebSocketConnect("/")
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) || d.Response.StatusCode != http.StatusTeapot || d.Closed {
 		t.Fatalf("err = %v", err)
 	}
@@ -698,7 +698,7 @@ func TestWebSocketPanicBeforeAccept(t *testing.T) {
 	// RaiseServerExceptions(false): the 500 is the denial.
 	c := fastapitest.New(t, app, fastapitest.RaiseServerExceptions(false))
 	_, err := c.TryWebSocketConnect("/early")
-	var d *fastapitest.WebSocketDenial
+	var d *fastapitest.WebSocketDenialError
 	if !errors.As(err, &d) || d.Response.StatusCode != 500 || len(d.Response.ServerErrors) != 1 {
 		t.Fatalf("err = %v", err)
 	}

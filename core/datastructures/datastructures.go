@@ -16,7 +16,9 @@ import (
 // KeyValue is one name/value pair of a multi-valued collection such as
 // [Headers], [QueryParams] and [FormData]. Pairs keep their order.
 type KeyValue struct {
-	Key   string
+	// Key is the name. In [Headers] it is lower-case.
+	Key string
+	// Value is the value.
 	Value string
 }
 
@@ -37,7 +39,9 @@ func (s State) Clone() State {
 // Address is a network address (Starlette: Address, a (host, port) NamedTuple).
 // The zero Address means "unknown" (Starlette: request.client is None).
 type Address struct {
+	// Host is the host name or IP address.
 	Host string
+	// Port is the port number; 0 means unknown.
 	Port int
 }
 
@@ -384,9 +388,12 @@ func encodeQuery(pairs []KeyValue) string {
 // FormItem is one entry of a [FormData]: a text value, or an uploaded file when
 // File is not nil.
 type FormItem struct {
-	Key   string
+	// Key is the name of the form field.
+	Key string
+	// Value is the text value; empty for an uploaded file.
 	Value string
-	File  *UploadFile
+	// File is the uploaded file, nil for a text value.
+	File *UploadFile
 }
 
 // FormData is a parsed form (Starlette: FormData), an immutable multidict of text
