@@ -84,3 +84,17 @@
 - [ ] P13-11 review followups（nit）: schema/opt_patch.go の godoc の折り返し（39-42、107-108 行）。`DumpSettings.applyDump` が除外フラグを OR で合わせるので、`ExcludeNone(false)` を後から渡しても `NewDumpSettings(ExcludeNone(true))` の true を戻せない（godoc に書くか、後勝ちにする）
 - [ ] P13-10 followups: wsFlushGrace（1 秒）は定数。必要が出たら設定にする（D-111）
 - [ ] P14-17 followups: struct-tags.md に取り込める examples が無いタグ（`items_*`・`multiple_of`・`format`・`union_mode`・`max_concurrency=N`・`security` のオプション・`graphql` タグ・`pb` のオプション）に、examples への region 追加か小さな例を足す。P14-18 で `compatibility/differences.md` に節の id が付いたら、struct-tags.md・errors.md の「Differences from FastAPI」の節末のリンクを節ごとに直す。`reference/index.md` に安定トラック・実験トラックの注記を、Q-17 の確定後に足す。修正後の再レビューはしていない（P14-26 の横断レビューで見る）
+
+## P13-04・P14-09・P11-10 のフォローアップ（2026-12-25）
+
+- `advanced/dataclasses`（compat No.8）と `how-to/migrate…`（No.10。非対応）に担当タスクが無い。P14-32 の範囲で扱うか決める。
+- compat §4 に、YAML の body（compat No.17 の 007）の非対応を理由付きの項目として足すか決める。
+- `examples/testing-events/main_test.go:11` のコメントが `advanced/testing-events.md` を指すが、ページ名は `testing-lifespan.md`（コメントだけの修正）。
+- compat §4.46 の「`compat/python/uv.lock` は starlette 1.10.0」の記述が今も正しいかを確認する。
+- `how-to/graphql`（compat No.8 の graphql 行）は、`compat/cases/graphql/001` が Strawberry の応答と一致しているので、「互換」にできる余地がある。
+- P11-10 の nit: `earlier(dl, now+ReadTimeout)` の `now` が net/http の `t0` より遅い（ヘッダ解析の分だけ延びる）。`ReadTimeout` で切れたときの状態を `Canceled` ではなく `DeadlineExceeded`/`Unavailable` にするか（`net.Error` の `Timeout()`）。`WebMiddleware` が `r.WithContext` で `ServerContextKey` を失うと `ReadTimeout` の上限が効かない点を `Accept` のコメントに書く。
+- テキスト版 gRPC-Web の応答はパディング付き base64 の断片の連結。grpc-web の JS クライアント（`@improbable-eng/grpc-web`、`grpc-web`）が断片ごとのパディングを受け付けることを、実クライアントで確認していない（in-test のクライアントのみ）。
+- `site/docs/en/features.md`・`install.md` が graphql・grpcx・telemetry を「まだ使えない」と書いている。README・CHANGELOG（実験トラックと表記）と食い違う（P14-26 で直す）。
+- `NOTICE` の「Planned: pydantic / pydantic-core」に版・commit・ライセンスが無い。`.ref/pydantic` で確認して埋める（P14-28 の前）。
+- `core/` の公開識別子の doc コメントに内部の ID（例: `core/app_router.go` の "decision D-013"）が残っていないかを調べる（pkg.go.dev に出る）。
+- `.github/` のラベル `bug`・`compatibility`・`enhancement`・`documentation`・`needs-triage`、private vulnerability reporting、Discussions の有効化（P14-28 でユーザーに依頼）。

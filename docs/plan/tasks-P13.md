@@ -12,7 +12,7 @@
 - [x] **P13-03** fuzz テストの拡充 — deps: P9-01, P5-04 — agent: `test`（2026-12-24 完了。新規 fuzz 42 件（13 パッケージ）、make fuzz-short、週次の CI fuzz ジョブ。本体バグ 2 件（schema の classEscape、ParseEmail の Punycode 大文字）を修正）
   - 内容: ルーティング、multipart、JSON、WebSocket フレーム、Range、Cookie、GraphQL、protobuf。
   - DoD: CI で短時間の fuzz を回している。
-- [ ] **P13-04** 互換マトリクスの完成 — deps: P12-* — agent: `docs`
+- [x] **P13-04** 互換マトリクスの完成 — deps: P12-* — agent: `docs`（2026-12-25 完了。§3 の 99 行を確定: 互換 88、代替 10、非対応（理由付き） 1。§1・§4 の古い記述を直した。「互換」は example のテストが FastAPI と同じ結果を確かめている状態（golden 必須ではない））（2026-12-25 完了）
   - 内容: `docs/compat.md` で全ページの状態を確定させる。
   - DoD: 全ページが「互換」「代替」「非対応（理由付き）」のいずれかになっている。
 - [-] **P13-05** ユーザードキュメント — deps: P13-04 — agent: `docs`（取りやめ: P14（公開ドキュメント）に統合）
