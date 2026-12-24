@@ -13,10 +13,14 @@ import (
 
 // fakeItemsDB is a dict, so its order is the order of insertion (plumbus, gun):
 // an ordered object keeps it in the JSON of the "read_items" response.
+//
+//docs:start ordered-dict
 var fakeItemsDB = schema.NewObject(
 	schema.Member{Key: "plumbus", Value: map[string]string{"name": "Plumbus"}},
 	schema.Member{Key: "gun", Value: map[string]string{"name": "Portal Gun"}},
 )
+
+//docs:end ordered-dict
 
 var itemNames = map[string]string{"plumbus": "Plumbus", "gun": "Portal Gun"}
 
@@ -60,6 +64,7 @@ func readItems(ctx context.Context, _ struct{}) (any, error) {
 	return fakeItemsDB, nil
 }
 
+//docs:start read-item
 func readItem(ctx context.Context, in ItemIDIn) (any, error) {
 	name, ok := itemNames[in.ItemID]
 	if !ok {
@@ -71,6 +76,8 @@ func readItem(ctx context.Context, in ItemIDIn) (any, error) {
 		ItemID string `json:"item_id"`
 	}{name, in.ItemID}, nil
 }
+
+//docs:end read-item
 
 func updateItem(ctx context.Context, in ItemIDIn) (any, error) {
 	if in.ItemID != "plumbus" {

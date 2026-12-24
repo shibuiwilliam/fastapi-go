@@ -91,6 +91,30 @@ func TestBiggerApplications(t *testing.T) {
 	}
 }
 
+// TestPortedRoutes is the check that the porting guide runs after the last
+// step: the requests that a Python test client sends to the Python app, now
+// sent to the Go app in the test process.
+//
+//docs:start test-ported
+func TestPortedRoutes(t *testing.T) {
+	t.Parallel()
+	c := fastapitest.New(t, newApp())
+	token := fastapitest.Header("X-Token", goodXToken)
+
+	c.Get("/items/plumbus?token=jessica", token).
+		AssertStatus(200).
+		AssertJSON(`{"name":"Plumbus","item_id":"plumbus"}`)
+	c.Get("/items/bar?token=jessica", token).
+		AssertStatus(404).
+		AssertJSON(`{"detail":"Item not found"}`)
+	c.Get("/items/plumbus?token=jessica").AssertStatus(422)
+	c.Get("/items/plumbus?token=jessica", fastapitest.Header("X-Token", "invalid")).
+		AssertStatus(400).
+		AssertJSON(`{"detail":"X-Token header invalid"}`)
+}
+
+//docs:end test-ported
+
 func sameJSON(got []byte, want string) bool {
 	var g, w any
 	if json.Unmarshal(got, &g) != nil || json.Unmarshal([]byte(want), &w) != nil {

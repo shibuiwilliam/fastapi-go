@@ -118,7 +118,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [x] **P14-17** リファレンス — deps: P14-03, P13-07 — agent: `docs`（2026-12-25 完了）
   - 内容: `reference/`（FastAPI の `reference/` に当たる）。pkg.go.dev と godoc の Example への導線、パッケージ別の概要（`fastapi`・`schema`・`openapi`・`security`・`middleware`・`staticfiles`・`templating`・`fastapitest`・`settings`・`uvicorn`・`graphql`・`grpcx`・`telemetry`）、**struct タグの一覧表**（`query`・`path`・`header`・`cookie`・`form`・`body` ほか、制約タグ、`depends`、`default`、`alias`、`example` など）、オプション一覧、FastAPI の名前 → FastAPI Go の名前の対応表、エラー型・エラー JSON の一覧。
   - DoD: 公開 API のすべての名前が対応表と godoc に載る（`tools/facadegen/api.txt` と公開サブパッケージの公開識別子から機械検査する。docscheck C14）。レビュー済み。
-- [ ] **P14-18** 互換性・移行・About — deps: P14-03, P13-04, P13-01 — agent: `docs`
+- [x] **P14-18** 互換性・移行・About — deps: P14-03, P13-04, P13-01 — agent: `docs`（2026-12-25 完了）（2026-12-25 完了。compatibility 4・migration 4・about 7・release-notes。事実確認は P14-26）
   - 内容: `compatibility/`（公開版の互換マトリクス（`{* @matrix *}` で `docs/compat.md` §3 から生成）と意図的な非互換。`docs/compat.md` を元に、利用者向けに再編。**正は `docs/compat.md`**）、`migration/`（FastAPI から FastAPI Go への移行ガイド: コードの対応、型・タグ・DI・エラー・非同期の考え方の違い、落とし穴）、`about/`（alternatives、history-design-future、benchmarks（`docs/benchmarks.md` の公開版）、FAQ、help、release-notes の書式）。
   - DoD: 互換マトリクスの全 99 行に対応ページ（または「対応しない」と理由）がある（docscheck）。ベンチマークの数値は `docs/benchmarks.md` と一致する。レビュー済み。
 
@@ -130,7 +130,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
     - 内部文書との関係: `docs/design/*` は設計の正で、公開ページは要約とリンクにする。公開してよい範囲（`docs/harness/*`・`docs/plan/*` は公開する・しない・要約のみ）を決める。
     - ルート直下の公開ファイル（README、CONTRIBUTING、CODE_OF_CONDUCT、SECURITY、CHANGELOG、`.github/` のテンプレート）の内容、脆弱性の報告窓口、Issue/PR の規約、行動規範の選定。
   - DoD: 設計書がある。決定ログに記録している。
-- [ ] **P14-20** 開発環境・ワークフロー・PR — deps: P14-19, P0-04, P14-25 — agent: `docs`
+- [x] **P14-20** 開発環境・ワークフロー・PR — deps: P14-19, P0-04, P14-25 — agent: `docs`（2026-12-25 完了。P0-04 は CI の緑を確認できていない（push が要る）ため、依存を強制して着手。CI のジョブの記述は `ci.yml` に従い、緑の確認は push 後）（2026-12-25 完了。contributing の 6 ページ。事実確認は P14-26）
   - 内容: `contributing/index`、`setup`（Go のバージョン、`make` のターゲット一覧、`golangci-lint`、`uv`、`make ref`）、`repository-layout`（root ファサード・`core/`・`internal/`・公開サブパッケージ。`layout.md` の要約）、`workflow`（ブランチ、Conventional Commits、PR、レビュー基準、CI）、`dependency-policy`、`coding-style`（CLAUDE.md §12 の公開版）。
   - DoD: 手順が新しい環境で動く（P14-27）。レビュー済み。
 - [x] **P14-21** アーキテクチャ解説 — deps: P14-19, P4-07 — agent: `docs`（2026-12-25 完了。7 ページ・mermaid F3〜F10。cleanup と BackgroundTasks の順序の設計書の誤りを実装に合わせて直した。事実確認は P14-26）（2026-12-25 完了）
