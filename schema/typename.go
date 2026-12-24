@@ -118,13 +118,26 @@ func isArrayName(s string) bool {
 }
 
 // splitTypeArgs splits "a,[]b,map[c]d" at the commas that are not nested in
-// brackets, parentheses or braces. It returns nil when the brackets do not
-// balance or an argument is empty.
+// brackets, parentheses or braces. The text of a quoted string (the tag of a field
+// in a struct literal) is skipped: its brackets and commas do not count. It returns
+// nil when the brackets do not balance, a quote is not closed or an argument is
+// empty.
 func splitTypeArgs(s string) []string {
 	var args []string
 	depth, start := 0, 0
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
+		case '"':
+			i++
+			for i < len(s) && s[i] != '"' {
+				if s[i] == '\\' {
+					i++
+				}
+				i++
+			}
+			if i >= len(s) {
+				return nil
+			}
 		case '[', '(', '{':
 			depth++
 		case ']', ')', '}':

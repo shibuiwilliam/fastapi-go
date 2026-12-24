@@ -5,12 +5,25 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The fuzz job below runs only for this schedule and for a manual dispatch with
+  # run_fuzz=true (never on push or pull_request). The other jobs also run on the
+  # schedule, which makes it a weekly full CI run as well.
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
     inputs:
       run_compat:
         description: "Run the Python FastAPI differential tests (compat job; needs uv and network access)"
         type: boolean
         default: false
+      run_fuzz:
+        description: "Run the short fuzz job (every Fuzz* target for fuzz_time each)"
+        type: boolean
+        default: false
+      fuzz_time:
+        description: "Time per fuzz target for the fuzz job (go test -fuzztime)"
+        type: string
+        default: "10s"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -76,6 +89,9 @@ jobs:
           install-only: true
       - name: Lint
         run: make lint
+      # cmd/fastapi-go-vet is a separate module (D-093): vet, test and lint it too.
+      - name: Vet module (cmd/fastapi-go-vet)
+        run: make vet-module
 
   harness:
     name: harness (tests, plan lint)
@@ -107,6 +123,39 @@ jobs:
           cache: true
       - name: docscheck
         run: make docs-check
+
+  # Short fuzzing of every Fuzz* target (scripts/fuzz-short, P13-03). Optional:
+  # scheduled weekly and by manual dispatch with run_fuzz=true, never on push or
+  # pull_request. A failing target leaves a minimized input under testdata/fuzz;
+  # the job uploads those files so that they can be committed as regression seeds.
+  fuzz:
+    name: fuzz (short)
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_fuzz) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.25"
+          cache: true
+      - name: Fuzz every target briefly
+        run: make fuzz-short FUZZTIME=${{ inputs.fuzz_time || '10s' }}
+      - name: Collect new fuzz corpus entries
+        if: ${{ failure() }}
+        run: |
+          mkdir -p fuzz-failures
+          git ls-files --others --exclude-standard -- '*/testdata/fuzz/*' | while read -r f; do
+            mkdir -p "fuzz-failures/$(dirname "$f")" && cp "$f" "fuzz-failures/$f"
+          done
+      - name: Upload new fuzz corpus entries
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failures
+          path: fuzz-failures
+          if-no-files-found: ignore
+          retention-days: 30
 
   # Differential tests against Python FastAPI (compat/, P0-06). Manual dispatch
   # with run_compat=true only: `make compat` regenerates the golden files with

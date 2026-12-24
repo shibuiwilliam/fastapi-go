@@ -22,12 +22,20 @@ import (
 
 // FixedContentIncluded is what the checker returns (the bool of
 // Annotated[bool, Depends(checker)]): a named type identifies the dependency.
+//
+//docs:start included
 type FixedContentIncluded bool
 
+//docs:end included
+
 // checkerIn is the parameters of FixedContentQueryChecker.__call__.
+//
+//docs:start checker
 type checkerIn struct {
 	Q string `query:"q" default:""`
 }
+
+//docs:end checker
 
 // newChecker is
 //
@@ -39,6 +47,8 @@ type checkerIn struct {
 //	        if q:
 //	            return self.fixed_content in q
 //	        return False
+//
+//docs:start new-checker
 func newChecker(fixedContent string) func(context.Context, checkerIn) (FixedContentIncluded, error) {
 	return func(ctx context.Context, in checkerIn) (FixedContentIncluded, error) {
 		if in.Q != "" {
@@ -48,7 +58,11 @@ func newChecker(fixedContent string) func(context.Context, checkerIn) (FixedCont
 	}
 }
 
+//docs:end new-checker
+
 // newApp is tutorial011 (and tutorial011_non_an): checker = FixedContentQueryChecker("bar").
+//
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Provide(app, newChecker("bar"))
@@ -61,6 +75,8 @@ func newApp() *fastapi.App {
 	}, fastapi.Name("read_query_check"))
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/dependencies-advanced to its app.
 var tutorials = withNonAnnotated(map[string]func() *fastapi.App{"011": newApp})

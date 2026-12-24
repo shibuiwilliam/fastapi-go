@@ -106,6 +106,8 @@ type appConfig struct {
 	swaggerUIParameters        map[string]any
 	debug                      bool
 	backgroundWorkers          int
+	// instr observes the requests (the Telemetry option); nil when there is none.
+	instr                      Instrumentation
 	redirectSlashes            bool
 	rootPathInServers          bool
 	separateInputOutputSchemas bool
@@ -151,6 +153,8 @@ type routeConfig struct {
 	excludeNone     bool
 	include         []string
 	exclude         []string
+	// ext is the extension input set of the route (WithExtInputs, export_ext.go).
+	ext *ExtInputs
 }
 
 // ---------------------------------------------------------------------------
@@ -333,11 +337,12 @@ const (
 //     An over-limit Content-Length is answered with 413 "Content Too Large" and a body that
 //     grows over it while it is read with 413 {"detail":"Content Too Large"}. A route or a
 //     router that expects larger bodies sets its own MaxBodySize.
-//   - MaxFormFiles 100 (Starlette: 1000): every uploaded file is spooled to a temporary file
-//     and an open file descriptor until the request ends, and the form is parsed before the
-//     dependencies run, so even an unauthenticated client makes the server hold up to this
-//     many descriptors per request; 1000 is the whole default descriptor limit of a typical
-//     Linux process. More files is 400 "Too many files. Maximum number of files is 100.".
+//   - MaxFormFiles 100 (Starlette: 1000): an uploaded file is spooled, in memory up to 1 MiB
+//     and then in a temporary file that holds an open file descriptor until the request
+//     ends, and the form is parsed before the dependencies run, so even an unauthenticated
+//     client makes the server hold up to this many descriptors per request (with files
+//     larger than 1 MiB); 1000 is the whole default descriptor limit of a typical Linux
+//     process. More files is 400 "Too many files. Maximum number of files is 100.".
 //   - MaxFormFields 1000 (the same as Starlette, made explicit): the number of non-file
 //     fields of a form, which bounds the CPU and memory of parsing a form of tiny fields.
 //     More is 400 "Too many fields. Maximum number of fields is 1000.".
@@ -513,7 +518,10 @@ func SwaggerUIParameters(m map[string]any) AppOption {
 }
 
 // Debug enables debug mode (FastAPI: debug=): unhandled errors render a
-// traceback page instead of a plain 500.
+// traceback page instead of a plain 500, a failed Build is shown to the client,
+// and Startup logs the route table. It is for development only: the pages expose
+// the panic value, file paths and source code, so never enable it in production.
+// See App.Debug for the details.
 func Debug(debug bool) AppOption {
 	return appOption(func(c *appConfig) { c.debug = debug })
 }

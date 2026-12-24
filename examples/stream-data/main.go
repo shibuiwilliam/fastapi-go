@@ -48,6 +48,7 @@ func lines() []string {
 // or as bytes, with response_class=StreamingResponse.
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
+	//docs:start text-stream
 	text := func(ctx context.Context, _ struct{}) (iter.Seq[string], error) {
 		return func(yield func(string) bool) {
 			for _, line := range lines() {
@@ -57,6 +58,8 @@ func tutorial001() *fastapi.App {
 			}
 		}, nil
 	}
+	//docs:end text-stream
+	//docs:start bytes-stream
 	data := func(ctx context.Context, _ struct{}) (iter.Seq[[]byte], error) {
 		return func(yield func([]byte) bool) {
 			for _, line := range lines() {
@@ -66,10 +69,14 @@ func tutorial001() *fastapi.App {
 			}
 		}, nil
 	}
+	//docs:end bytes-stream
+
+	//docs:start stream-class
 	class := fastapi.ResponseClass[fastapi.StreamingResponse]()
 	for _, name := range []string{"stream", "stream-no-async", "stream-no-annotation", "stream-no-async-no-annotation"} {
 		fastapi.Get(app, "/story/"+name, text, fastapi.Name("stream_story"+strings.ReplaceAll(strings.TrimPrefix(name, "stream"), "-", "_")), class)
 	}
+	//docs:end stream-class
 	for _, name := range []string{"stream-bytes", "stream-no-async-bytes", "stream-no-annotation-bytes", "stream-no-async-no-annotation-bytes"} {
 		fastapi.Get(app, "/story/"+name, data, fastapi.Name("stream_story"+strings.ReplaceAll(strings.TrimPrefix(name, "stream"), "-", "_")), class)
 	}
@@ -80,6 +87,8 @@ func tutorial001() *fastapi.App {
 //
 //	class PNGStreamingResponse(StreamingResponse):
 //	    media_type = "image/png"
+//
+//docs:start png-class
 type PNGStreamingResponse struct{ fastapi.StreamingResponse }
 
 // ResponseClass implements fastapi.ResponseClassType: the streaming rendering of
@@ -90,10 +99,13 @@ func (PNGStreamingResponse) ResponseClass() fastapi.ResponseClassInfo {
 	return info
 }
 
+//docs:end png-class
+
 // newImageApp is tutorial002 for the image: the handlers yield its chunks (a
 // BytesIO iterates by lines in Python; the chunk boundaries do not show in the body).
 func newImageApp(data []byte) *fastapi.App {
 	app := fastapi.New()
+	//docs:start image-stream
 	stream := func(ctx context.Context, _ struct{}) (iter.Seq[[]byte], error) {
 		return func(yield func([]byte) bool) {
 			for rest := data; len(rest) > 0; {
@@ -107,6 +119,7 @@ func newImageApp(data []byte) *fastapi.App {
 	}
 	class := fastapi.ResponseClass[PNGStreamingResponse]()
 	fastapi.Get(app, "/image/stream", stream, fastapi.Name("stream_image"), class)
+	//docs:end image-stream
 	fastapi.Get(app, "/image/stream-no-async", stream, fastapi.Name("stream_image_no_async"), class)
 	fastapi.Get(app, "/image/stream-no-async-yield-from", stream, fastapi.Name("stream_image_no_async_yield_from"), class)
 	fastapi.Get(app, "/image/stream-no-annotation", stream, fastapi.Name("stream_image_no_annotation"), class)

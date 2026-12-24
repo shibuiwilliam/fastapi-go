@@ -700,7 +700,7 @@ func TestUnsupportedWebSocketOptionsListsEveryField(t *testing.T) {
 		_, vals := leafFields(reflect.ValueOf(&c).Elem())
 		setNonZero(t, vals[i])
 		got := unsupportedWebSocketOptions(c)
-		if name == "name" || name == "dependencies" {
+		if name == "name" || name == "dependencies" || name == "ext" {
 			if len(got) != 0 {
 				t.Errorf("field %s is accepted for WebSockets but reported: %v", name, got)
 			}

@@ -1,0 +1,10 @@
+{
+  "source": "openapi_webhooks/tutorial001",
+  "description": "app.webhooks.post: documented in openapi.json, not served",
+  "requests": [
+    {"name": "read-users", "method": "GET", "path": "/users/"},
+    {"name": "users-post-not-allowed", "method": "POST", "path": "/users/"},
+    {"name": "webhook-not-served", "method": "POST", "path": "/new-subscription", "json": {"username":"rick","monthly_fee":10,"start_date":"2026-01-01T00:00:00Z"}},
+    {"name": "webhook-slash-not-served", "method": "POST", "path": "/new-subscription/", "json": {"username":"rick"}}
+  ]
+}

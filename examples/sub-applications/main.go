@@ -28,6 +28,7 @@ func readSub(ctx context.Context, _ struct{}) (any, error) {
 	return map[string]string{"message": "Hello World from sub API"}, nil
 }
 
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/app", readMain, fastapi.Name("read_main"))
@@ -38,6 +39,8 @@ func newApp() *fastapi.App {
 	app.Mount("/subapi", subapi)
 	return app
 }
+
+//docs:end app
 
 func main() {
 	uvicorn.Main(newApp())

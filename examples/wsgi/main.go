@@ -36,6 +36,8 @@ const (
 //	def flask_main():
 //	    name = request.args.get("name", "World")
 //	    return f"Hello, {escape(name)} from Flask!"
+//
+//docs:start handler
 func flaskApp() http.Handler {
 	page := func(w http.ResponseWriter, status int, body string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -60,6 +62,9 @@ func flaskApp() http.Handler {
 	})
 }
 
+//docs:end handler
+
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/v2", func(ctx context.Context, _ struct{}) (any, error) {
@@ -70,6 +75,8 @@ func newApp() *fastapi.App {
 	app.Mount("/v1", flaskApp())
 	return app
 }
+
+//docs:end app
 
 var tutorials = map[string]func() *fastapi.App{"001": newApp}
 

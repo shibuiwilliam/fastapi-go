@@ -3,6 +3,7 @@ package uvicorn
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"os"
 	"reflect"
 	"strings"
@@ -468,43 +469,16 @@ func TestConfigWarnings(t *testing.T) {
 	}
 }
 
-func TestConfigNotImplemented(t *testing.T) {
+// Reload makes the process a reloader (Run, Main, Reload); a Server serves in the calling
+// process and refuses it instead of silently serving without reloading.
+func TestServerRefusesReloadInProcess(t *testing.T) {
 	t.Parallel()
-	// Options whose behaviour arrives with P8-02 and later make Run fail
-	// instead of being silently ignored.
-	tests := []struct {
-		name string
-		cfg  Config
-		want string
-	}{
-		{"zero", Config{}, ""},
-		{"workers is the supervisor", Config{Workers: 2}, ""},
-		{"http2 is implemented", Config{HTTP2: true}, ""},
-		{"ssl options are implemented", Config{SSLCertfile: "c.pem", SSLKeyfile: "k.pem", SSLCertReqs: 2, SSLCACerts: "ca.pem",
-			SSLCiphers: "ECDHE", SSLKeyfilePassword: "pw", SSLVersion: 5}, ""},
-		{"tls factory is implemented", Config{TLSConfigFactory: func(*Config, func() (*tls.Config, error)) (*tls.Config, error) { return nil, nil }}, ""},
-		{"limit concurrency is implemented", Config{LimitConcurrency: 10}, ""},
-		{"limit max requests is implemented", Config{LimitMaxRequests: 10}, ""},
-		{"reload", Config{Reload: true}, "reload"},
-		{"lame duck is implemented", Config{TimeoutLameDuck: time.Second}, ""},
-		{"max age is implemented", Config{LimitConnectionMaxAge: time.Second}, ""},
-		{"uds and fd are implemented", Config{UDS: "/tmp/x.sock", FD: intp(0), Backlog: 5, EphemeralPort: true}, ""},
-		{"systemd is implemented", Config{SystemdActivation: true}, ""},
-		{"implemented ones pass", Config{Host: "0.0.0.0", Port: 9, LogLevel: "debug", Lifespan: "on", TimeoutKeepAlive: time.Second,
-			TimeoutGracefulShutdown: time.Second, NoAccessLog: true, Headers: [][2]string{{"a", "b"}}, WS: "none"}, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			err := tt.cfg.notImplemented()
-			switch {
-			case tt.want == "" && err != nil:
-				t.Errorf("unexpected error: %v", err)
-			case tt.want != "" && (err == nil || !strings.Contains(strings.ToLower(err.Error()), tt.want) ||
-				!strings.Contains(err.Error(), "not implemented")):
-				t.Errorf("err = %v, want %q", err, tt.want)
-			}
-		})
+	ln := mustListen(t)
+	s := NewServer(plainHandler(), Config{Listener: ln, Reload: true, LogWriter: &syncBuf{}})
+	err := s.Serve(context.Background())
+	var ce *ConfigError
+	if !errors.As(err, &ce) || ce.Option != "--reload" {
+		t.Errorf("err = %v, want a ConfigError for --reload", err)
 	}
 }
 

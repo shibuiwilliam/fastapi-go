@@ -1,0 +1,8 @@
+*errors.errorString: assignment to <entry> in nil map
+
+example.com/app.readItem
+	testdata/debug/handler.go.txt:9
+example.com/app.wrap.func1
+	/src/app/wrap.go:20
+net/http.HandlerFunc.ServeHTTP
+	/nonexistent/go/src/net/http/server.go:2220

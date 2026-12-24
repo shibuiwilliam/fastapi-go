@@ -375,7 +375,13 @@ func compilePattern(pattern string) (*regexp.Regexp, error) {
 		pe := e.(*patternEntry)
 		return pe.re, pe.err
 	}
-	re, err := regexp.Compile(unicodeClasses(pattern))
+	var (
+		re  *regexp.Regexp
+		err = rejectQuoting(pattern)
+	)
+	if err == nil {
+		re, err = regexp.Compile(unicodeClasses(pattern))
+	}
 	if err != nil {
 		err = fmt.Errorf("pattern %q does not compile: %v", pattern, err)
 		re = nil

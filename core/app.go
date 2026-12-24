@@ -125,7 +125,7 @@ type App struct {
 //	webhooks                          Webhooks (or App.Webhooks)
 //	middleware                        App.AddMiddleware
 //	exception_handlers                ExceptionHandler, StatusExceptionHandler
-//	telemetry                         the telemetry package (P12), not an App option
+//	telemetry                         Telemetry (the telemetry package provides the Instrumentation)
 //	(none)                            Tags (extension: FastAPI() has no tags=),
 //	                                  ParallelDependencies (extension)
 //	routes, on_startup, on_shutdown,  not provided (deprecated in FastAPI; use the
@@ -170,14 +170,23 @@ func New(opts ...AppOption) *App {
 func (a *App) apiRouter() *APIRouter { return a.router }
 
 // Debug reports whether debug mode is on (FastAPI: app.debug, option Debug).
-// In debug mode unhandled errors render a traceback page instead of the plain
-// "Internal Server Error" 500. The page is HTML when the client accepts
-// text/html and plain text otherwise, as in Starlette, but it shows the Go stack
-// of the panic in a <pre> block: there are no per-frame source lines, local
-// variables or collapsible frames, and the title is "FastAPI Go Debugger". It
-// exposes the panic value and the code paths, so never enable it in production.
-// Unhandled errors are also logged with log/slog (with the panic value, which
-// can contain sensitive data) unless an srverr.Reporter handles them.
+//
+// In debug mode:
+//   - an unhandled error or panic is answered with a traceback page instead of the
+//     plain "Internal Server Error" 500. As in Starlette the page is HTML (collapsible
+//     frames, 7 source lines around each frame with the line highlighted) when the
+//     client accepts text/html, and plain text otherwise; the frames are those of the
+//     Go stack of the panic, innermost first, and the title is "FastAPI Go Debugger".
+//     The page shows the panic value, file paths and source code, but no request
+//     data: header values (Authorization, Cookie) and the query string are not shown;
+//   - a request to an app that failed to build is answered with the definition errors
+//     (see Build) instead of the plain 500;
+//   - Startup logs a reminder and the route table with log/slog.
+//
+// It is for development. The pages expose the panic value, which can contain
+// sensitive data, the source code and the layout of the server, so never enable it in
+// production. Unhandled errors are also logged with log/slog (with the panic value)
+// unless an srverr.Reporter handles them.
 func (a *App) Debug() bool { return a.cfg.debug }
 
 // ServeHTTP implements http.Handler. The first call builds the app (see Build);
@@ -220,6 +229,12 @@ func (a *App) Startup(ctx context.Context) error {
 	if err := a.Build(); err != nil {
 		return err
 	}
+	a.logDebugStartup(ctx)
+	if a.cfg.instr != nil {
+		// FastAPI: the telemetry wrapper of the lifespan sets up the exporters at
+		// lifespan.startup, before the application's own lifespan runs.
+		a.cfg.instr.Startup(ctx)
+	}
 	return a.lifespan.start(ctx, a, a.lifespanChain())
 }
 
@@ -251,7 +266,12 @@ func (a *App) Shutdown(ctx context.Context) error {
 		sctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), shutdownGrace)
 		defer cancel()
 	}
-	return errors.Join(werr, a.lifespan.stop(sctx))
+	lerr := a.lifespan.stop(sctx)
+	if a.cfg.instr != nil {
+		// FastAPI flushes the exporters it added once the lifespan has completed shutdown.
+		a.cfg.instr.Shutdown(sctx)
+	}
+	return errors.Join(werr, lerr)
 }
 
 // IncludeRouter includes r (FastAPI: app.include_router). Inclusion is live:

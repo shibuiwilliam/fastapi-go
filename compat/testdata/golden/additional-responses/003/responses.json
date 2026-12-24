@@ -1,0 +1,78 @@
+[
+  {
+    "name": "foo",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "41"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "id": "foo",
+        "value": "there goes my hero"
+      }
+    }
+  },
+  {
+    "name": "not-found",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "28"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Item not found"
+      }
+    }
+  },
+  {
+    "name": "post-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "no-item-id",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  }
+]

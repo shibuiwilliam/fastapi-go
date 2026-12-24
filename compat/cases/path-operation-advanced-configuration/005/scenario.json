@@ -1,0 +1,9 @@
+{
+  "source": "path_operation_advanced_configuration/tutorial005",
+  "description": "openapi_extra={\"x-aperture-labs-portal\": \"blue\"}",
+  "requests": [
+    {"name": "read-items", "method": "GET", "path": "/items/"},
+    {"name": "post-not-allowed", "method": "POST", "path": "/items/"},
+    {"name": "other", "method": "GET", "path": "/other/"}
+  ]
+}

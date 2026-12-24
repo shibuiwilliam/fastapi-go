@@ -31,6 +31,19 @@ type Config struct {
 	// Track is called once a connection is accepted and returns what is called when it
 	// is released. It must not block.
 	Track func(c Closer) (untrack func())
+	// Refused, when set, is told the close code and reason of a WebSocket that the
+	// application closed before accepting it. A server answers such a handshake with
+	// 403 and drops both (uvicorn does), so only a client that is part of the server,
+	// the in-memory test client, uses it: Starlette's TestClient reports them in the
+	// WebSocketDisconnect of websocket_connect. It must not block.
+	Refused func(code int, reason string)
+}
+
+// Refuse calls the Refused function of the configuration of ctx, if there is one.
+func Refuse(ctx context.Context, code int, reason string) {
+	if c := From(ctx); c != nil && c.Refused != nil {
+		c.Refused(code, reason)
+	}
 }
 
 type key struct{}

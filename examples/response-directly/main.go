@@ -24,14 +24,20 @@ import (
 //	    title: str
 //	    timestamp: datetime
 //	    description: str | None = None
+//
+//docs:start item
 type Item struct {
 	Title       string    `json:"title"`
 	Timestamp   time.Time `json:"timestamp"`
 	Description *string   `json:"description"`
 }
 
+//docs:end item
+
 // tutorial001: jsonable_encoder turns the model into JSON-compatible data (a datetime
 // becomes a string), which a JSONResponse renders.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Put(app, "/items/{id}", func(ctx context.Context, in struct {
@@ -49,7 +55,11 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002: a Response with a media type of its own.
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/legacy/", func(ctx context.Context, in struct{}) (*fastapi.Response, error) {
@@ -67,6 +77,8 @@ func tutorial002() *fastapi.App {
 	}, fastapi.Name("get_legacy_data"))
 	return app
 }
+
+//docs:end tutorial002
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002}
 

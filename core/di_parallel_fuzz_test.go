@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -41,6 +42,9 @@ type pzgNode struct {
 	conc    bool
 	kind    int // pzOK, pzFail, pzHTTP, pzPanic
 	delay   int // in units
+	// gate, when not 0, makes the provider wait (in the parallel apps only) until the
+	// provider gate-1 has started: a way to fix who reaches a shared dependency first.
+	gate int
 }
 
 type pzgRoot struct {
@@ -99,6 +103,11 @@ func pzgDep(k int, nocache bool) di.Dependency {
 
 // mode: 0 sequential, 1 the route option, 2 Concurrent providers (the ones whose conc is set).
 func (m *pzgModel) build(mode int, unit time.Duration, lg *pzLog) *App {
+	var started [len(m.nodes)]chan struct{}
+	var once [len(m.nodes)]sync.Once
+	for i := range started {
+		started[i] = make(chan struct{})
+	}
 	var a *App
 	if mode == 1 {
 		a = New(ParallelDependencies(true))
@@ -133,6 +142,14 @@ func (m *pzgModel) build(mode int, unit time.Duration, lg *pzLog) *App {
 			NewIn: func() any { return reflect.New(in).Interface() },
 			Call: func(ctx context.Context, _ any) (any, di.Cleanup, error) {
 				lg.add("start " + name)
+				once[i].Do(func() { close(started[i]) })
+				if nd.gate > 0 && mode != 0 {
+					select {
+					case <-started[nd.gate-1]:
+					case <-ctx.Done():
+						return nil, nil, ctx.Err()
+					}
+				}
 				if err := pzSleep(ctx, time.Duration(nd.delay)*unit); err != nil {
 					return nil, nil, err
 				}
@@ -189,13 +206,18 @@ func (m *pzgModel) target(qmask uint16) string {
 // compares them.
 func pzgCheck(t *testing.T, seed uint64, qmask uint16, unit time.Duration) {
 	t.Helper()
-	m := pzgGenerate(seed)
+	pzgCheckModel(t, pzgGenerate(seed), seed, qmask, unit, 1, 2)
+}
+
+// pzgCheckModel is pzgCheck for the model m, for the given modes of the parallel app.
+func pzgCheckModel(t *testing.T, m *pzgModel, seed uint64, qmask uint16, unit time.Duration, modes ...int) {
+	t.Helper()
 	target := m.target(qmask)
 	lgS := &pzLog{}
 	seq := m.build(0, unit, lgS)
 	recS, cS := plDo(seq, "GET", target, "")
 	cuWait(seq)
-	for _, mode := range []int{1, 2} {
+	for _, mode := range modes {
 		lgP := &pzLog{}
 		par := m.build(mode, unit, lgP)
 		recP, cP := plDo(par, "GET", target, "")
@@ -246,4 +268,37 @@ func FuzzParallelDifferential(f *testing.F) {
 	f.Fuzz(func(t *testing.T, seed uint64, qmask uint16) {
 		pzgCheck(t, seed, qmask, 20*time.Microsecond)
 	})
+}
+
+// A dependency that fails, shared by two branches, is claimed by the branch that gets
+// there first, which need not be the first one in edge order. The cleanups of what it
+// held before it failed must still go where its first use in edge order is, so the
+// request ends with the cleanups in the order of the sequential run (P13-09: the
+// failure of FuzzParallelDifferential at seed 253).
+//
+// The handler uses X and Y, which run side by side. X waits (W) until Q has started,
+// which only happens inside S, so Y claims S first: S needs P then F, and F needs Q and
+// fails. Y also needs Q on its own before S. The sequential order is X: W, S: P, Q, F
+// (fails): the cleanups P, Q.
+func TestParallelFailedSharedDependencyKeepsItsCleanupsInEdgeOrder(t *testing.T) {
+	t.Parallel()
+	const (
+		kX, kY, kW, kS, kQu, kP, kF, kQ = 0, 1, 2, 3, 4, 5, 6, 7
+	)
+	m := &pzgModel{}
+	set := func(i int, n pzgNode) { m.nodes[i] = n }
+	set(kX, pzgNode{deps: []int{kW, kS}, nocache: []bool{false, false}, conc: true})
+	set(kY, pzgNode{deps: []int{kQu, kS}, nocache: []bool{false, false}, conc: true})
+	set(kW, pzgNode{gate: kQ + 1})
+	set(kS, pzgNode{deps: []int{kP, kF}, nocache: []bool{false, false}, conc: true})
+	set(kQu, pzgNode{deps: []int{kQ}, nocache: []bool{false}, conc: true})
+	set(kP, pzgNode{cleanup: true, conc: true, delay: 1})
+	set(kF, pzgNode{deps: []int{kQ}, nocache: []bool{false}, conc: true, kind: pzFail, delay: 1})
+	set(kQ, pzgNode{cleanup: true, conc: true, delay: 1})
+	m.roots = []pzgRoot{{key: kX}, {key: kY}}
+	for i := range 20 {
+		synctest.Test(t, func(t *testing.T) {
+			pzgCheckModel(t, m, uint64(i), 0, 10*time.Millisecond, 2)
+		})
+	}
 }

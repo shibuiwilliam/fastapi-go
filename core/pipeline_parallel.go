@@ -56,7 +56,10 @@ import (
 //   - The cleanups of a shared dependency go where its first use in edge order is, not
 //     where it happened to run: a branch keeps, in place of the cleanups of a
 //     dependency it ran, a reference to the cell, and the references are resolved in
-//     edge order when the run is merged into the request's own solver.
+//     edge order when the run is merged into the request's own solver. This holds
+//     for a dependency that failed or panicked as well (the cleanups of what it had
+//     held go to the cell, and the users that get its failure leave a reference):
+//     otherwise they would stay where the branch that happened to claim it is.
 //   - A request whose lazily computed parts are not ready would be raced on by the
 //     branches that read them (Headers, QueryParams, ...): they are computed before
 //     the first branch starts.
@@ -191,6 +194,9 @@ func (s *solver) usePar(e *depgraph.Edge, n *depgraph.Node) (reflect.Value, erro
 		case cellFailed:
 			f := cell.fail
 			pc.mu.Unlock()
+			// What the failed dependency held before it failed goes where its first use in
+			// edge order is, which may be this one.
+			s.ref(cell)
 			return reflect.Value{}, f.raise()
 		case cellRunning:
 			if cell.wait == nil {
@@ -233,7 +239,7 @@ func (s *solver) claimed(e *depgraph.Edge, n *depgraph.Node, cell *parCell) (v r
 		// A panic or runtime.Goexit leaves the claim: the waiters must not wait for ever.
 		if r := recover(); r != nil {
 			cp := capturePanic(r)
-			pc.settle(cell, cellFailed, reflect.Value{}, nil, outcome{panicked: true, pan: cp})
+			pc.settle(cell, cellFailed, reflect.Value{}, s.detach(cell, mark), outcome{panicked: true, pan: cp})
 			panic(cp)
 		}
 		pc.settle(cell, cellEmpty, reflect.Value{}, nil, outcome{})
@@ -250,7 +256,11 @@ func (s *solver) claimed(e *depgraph.Edge, n *depgraph.Node, cell *parCell) (v r
 			// a verdict on the dependency, the next user runs it.
 			pc.settle(cell, cellEmpty, reflect.Value{}, nil, outcome{})
 		} else {
-			pc.settle(cell, cellFailed, reflect.Value{}, nil, outcome{err: err})
+			// The cleanups of what it held before it failed (the dependencies that had run) go
+			// where its first use in edge order is, like those of a dependency that succeeded:
+			// another branch may have got there first, and the order of the cleanups must not
+			// depend on who did.
+			pc.settle(cell, cellFailed, reflect.Value{}, s.detach(cell, mark), outcome{err: err})
 		}
 		return reflect.Value{}, err
 	case !ok:
@@ -259,15 +269,21 @@ func (s *solver) claimed(e *depgraph.Edge, n *depgraph.Node, cell *parCell) (v r
 		pc.settle(cell, cellEmpty, reflect.Value{}, nil, outcome{})
 		return reflect.Value{}, nil
 	}
-	var seg []pendingCleanup
-	if s.branch && len(s.cleanups) > mark {
-		// Within a run the cleanups of this dependency go where its first use is: keep
-		// them in the cell and leave a reference to them.
-		seg = slices.Clone(s.cleanups[mark:])
-		s.cleanups = append(s.cleanups[:mark], pendingCleanup{ref: cell})
-	}
-	pc.settle(cell, cellFilled, v, seg, outcome{})
+	pc.settle(cell, cellFilled, v, s.detach(cell, mark), outcome{})
 	return v, nil
+}
+
+// detach takes the cleanups held since mark, those of the dependency of the cell and of
+// what it needed first, and leaves a reference to them in their place. Within a run they
+// go where the first use of the cell is: the cell keeps them (seg) and every use leaves
+// a reference. Outside a run (s is the solver of the request) they stay where they are.
+func (s *solver) detach(cell *parCell, mark int) []pendingCleanup {
+	if !s.branch || len(s.cleanups) <= mark {
+		return nil
+	}
+	seg := slices.Clone(s.cleanups[mark:])
+	s.cleanups = append(s.cleanups[:mark], pendingCleanup{ref: cell})
+	return seg
 }
 
 // ref notes, in a branch, a use of a dependency whose cleanups are kept in the cell.

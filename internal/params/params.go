@@ -229,6 +229,12 @@ type Dependant struct {
 	// HasResolve and HasCleanup: the struct (as a pointer) implements ResolveHook
 	// and CleanupHook.
 	HasResolve, HasCleanup bool
+	// ArgFields are the fields with an arg tag and no source tag: the arguments of a
+	// GraphQL resolver or a gRPC method, which the extension binds itself (docs/design/
+	// graphql.md §8.2.6). They are not parameters: the binder never touches them, and
+	// they are not in the OpenAPI input. Where an argument has no meaning (a REST route,
+	// a provider, a struct dependency) the caller rejects them with ArgFieldsError.
+	ArgFields []reflectx.ArgField
 
 	// The request binder's compiled form (bind.go), built once by prepare.
 	prep    sync.Once
@@ -380,12 +386,33 @@ func analyzeInput(t reflect.Type) (*Dependant, error) {
 			a.param(f)
 		}
 	}
+	a.d.ArgFields = plan.ArgFields
 	a.checkNames()
 	a.checkBodyKinds()
 	if len(a.errs) > 0 {
 		return nil, errors.Join(a.errs...)
 	}
 	return a.d, nil
+}
+
+// ArgFieldsError reports the argument fields (ArgFields) as definition errors, one per
+// field, or returns nil if there are none. A REST route, a provider's input and a struct
+// dependency call it: the arg tag is read by the GraphQL and gRPC extensions only, so a
+// field that has it and no source tag would stay at its zero value. An extension's own
+// input struct does not call it.
+func (d *Dependant) ArgFieldsError() error {
+	if len(d.ArgFields) == 0 {
+		return nil
+	}
+	label := TypeLabel(d.Typ)
+	errs := make([]error, 0, len(d.ArgFields))
+	for _, f := range d.ArgFields {
+		errs = append(errs, fmt.Errorf(
+			"%s.%s (arg:%q): the arg tag is only valid in GraphQL and gRPC inputs, a REST handler, provider or dependency never sets it; "+
+				"add a source tag (path, query, header, cookie, body, form or file) next to it to share the field with REST, or remove the field from this input",
+			label, f.GoName, f.Name))
+	}
+	return errors.Join(errs...)
 }
 
 // fromReflectx rewrites the field errors of the tag analysis in the form of this

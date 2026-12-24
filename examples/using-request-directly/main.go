@@ -16,11 +16,15 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start result
 type result struct {
 	ClientHost string `json:"client_host"`
 	ItemID     string `json:"item_id"`
 }
 
+//docs:end result
+
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/{item_id}", func(ctx context.Context, in struct {
@@ -31,6 +35,8 @@ func newApp() *fastapi.App {
 	}, fastapi.Name("read_root"))
 	return app
 }
+
+//docs:end app
 
 var tutorials = map[string]func() *fastapi.App{"001": newApp}
 

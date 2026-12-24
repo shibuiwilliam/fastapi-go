@@ -61,6 +61,9 @@ type routePlan struct {
 	dep   *params.Dependant
 	// label is "GET /items/{item_id}", for messages.
 	label string
+	// opFn is the function name that the operation spans of the route report (the
+	// symbol of the handler).
+	opFn string
 	// bind are the route-level options of the binder (the injected values are the
 	// request's).
 	bind params.BindOptions
@@ -85,6 +88,9 @@ type routePlan struct {
 	// graph caches the compiled dependency graph of the route for one generation of
 	// the App's overrides (see graphFor).
 	graph atomic.Pointer[planGraph]
+	// ext: the route has ExtInputs (WithExtInputs), so the request carries a handoff for
+	// the cleanups of an ExtSession (export_ext.go).
+	ext bool
 }
 
 // planGraph is the dependency graph of a route compiled for one generation of the
@@ -108,9 +114,10 @@ type planGraph struct {
 func (a *App) newRoutePlan(rr *resolvedRoute) (*routePlan, error) {
 	e := rr.entry
 	p := &routePlan{
-		app: a, rr: rr, entry: e, dep: rr.dep, label: e.label(), status: rr.status,
+		app: a, rr: rr, entry: e, dep: rr.dep, label: e.label(), opFn: opFunction(e), status: rr.status,
 		formLimits: commonFormLimits(&rr.common),
 		endpoint:   exceptions.EndpointContext{Function: e.funcName(), Path: e.label()},
+		ext:        e.cfg.ext != nil,
 	}
 	if p.dep == nil {
 		dep, err := params.DependantOf(e.inType)
@@ -173,6 +180,9 @@ type injectValues struct {
 func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	req := NewRequest(r)
 	req.routeLimits = p.formLimits
+	if p.ext {
+		req.ext = &extHandoff{}
+	}
 	pg := p.graphFor()
 	var iv injectValues
 	iv.request = req
@@ -186,6 +196,9 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// and the uploaded files of the form, on every way out. A request that has neither
 	// pays nothing: the panic that goes through is not even recovered.
 	defer func() {
+		if req.ext != nil {
+			req.ext.moveTo(&iv) // the handler panicked before the move below
+		}
 		if iv.handed || (len(iv.cleanups) == 0 && req.form == nil) {
 			return
 		}
@@ -202,15 +215,38 @@ func (p *routePlan) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// The body is read before any dependency runs (FastAPI order), so a body that
 	// cannot be read or parsed answers before anything else is looked at.
-	res, err := p.buildInput(r.Context(), pg, req, &iv)
+	ctx := r.Context()
+	obs := observerIn(req.info())
+	if obs != nil {
+		if d := obs.Data(); d != nil {
+			d.Request = req
+		}
+	}
+	res, err := observeOp(ctx, obs, OperationDependencies, p.opFn, func(c context.Context) (params.BindResult, error) {
+		return p.buildInput(c, pg, req, &iv)
+	})
+	if obs != nil {
+		p.recordInput(obs, &res, err)
+	}
 	switch {
 	case err != nil:
 		endErr = err
 		p.fail(w, r, err)
 	case len(res.Errs) > 0:
-		p.fail(w, r, p.newRequestValidationError(res.Errs, res.Body.Value()))
+		ve := p.newRequestValidationError(res.Errs, res.Body.Value())
+		if obs != nil {
+			obs.ValidationFailed(ctx, ve)
+		}
+		p.fail(w, r, ve)
 	default:
-		out, err := p.entry.call(r.Context(), res.In.Addr().Interface())
+		out, err := observeOp(ctx, obs, OperationEndpoint, p.opFn, func(c context.Context) (any, error) {
+			return p.entry.call(c, res.In.Addr().Interface())
+		})
+		if req.ext != nil {
+			// The cleanups of an ExtSession belong to the request from here on, so the
+			// function scoped ones run before the response is written.
+			req.ext.moveTo(&iv)
+		}
 		if err != nil {
 			endErr = err
 			p.fail(w, r, err)

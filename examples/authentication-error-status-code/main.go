@@ -21,13 +21,19 @@ import (
 
 // BearerCredentials are the credentials of the HTTPBearer403 scheme. A struct type of its own
 // (it embeds security.HTTPCredentials) because dependencies are keyed by type.
+//
+//docs:start credentials
 type BearerCredentials struct{ security.HTTPCredentials }
+
+//docs:end credentials
 
 // readMe is
 //
 //	@app.get("/me")
 //	def read_me(credentials: CredentialsDep):
 //	    return {"message": "You are authenticated", "token": credentials.credentials}
+//
+//docs:start handler
 func readMe(ctx context.Context, in struct {
 	Credentials *BearerCredentials `security:""`
 }) (any, error) {
@@ -37,6 +43,8 @@ func readMe(ctx context.Context, in struct {
 	}{"You are authenticated", in.Credentials.Credentials}, nil
 }
 
+//docs:end handler
+
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	// class HTTPBearer403(HTTPBearer):
@@ -44,12 +52,14 @@ func newApp() *fastapi.App {
 	//         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
 	//
 	// The scheme is documented under the name of its class, HTTPBearer403.
+	//docs:start scheme
 	fastapi.ProvideSecurity(app, security.HTTPBearer[BearerCredentials]{
 		SchemeName: "HTTPBearer403",
 		NotAuthenticatedError: func() *fastapi.HTTPException {
 			return fastapi.NewHTTPException(http.StatusForbidden, "Not authenticated")
 		},
 	})
+	//docs:end scheme
 	fastapi.Get(app, "/me", readMe, fastapi.Name("read_me"))
 	return app
 }

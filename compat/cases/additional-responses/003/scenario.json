@@ -1,0 +1,10 @@
+{
+  "source": "additional_responses/tutorial003",
+  "description": "404 with a description, 200 with an example",
+  "requests": [
+    {"name": "foo", "method": "GET", "path": "/items/foo"},
+    {"name": "not-found", "method": "GET", "path": "/items/bar"},
+    {"name": "post-not-allowed", "method": "POST", "path": "/items/foo"},
+    {"name": "no-item-id", "method": "GET", "path": "/items/"}
+  ]
+}

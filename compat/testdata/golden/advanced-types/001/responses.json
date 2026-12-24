@@ -1,0 +1,828 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "78"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Rick",
+        "nickname": null,
+        "age": 70,
+        "color": "green",
+        "slug": "rick-sanchez"
+      }
+    }
+  },
+  {
+    "name": "all",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "81"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Rick",
+        "nickname": "Ricky",
+        "age": 70,
+        "color": "green",
+        "slug": "rick-sanchez"
+      }
+    }
+  },
+  {
+    "name": "default-color",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "75"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Rick",
+        "nickname": null,
+        "age": "seventy",
+        "color": "red",
+        "slug": "rick"
+      }
+    }
+  },
+  {
+    "name": "name-null",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "76"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": null,
+        "nickname": null,
+        "age": 70,
+        "color": "green",
+        "slug": "rick-sanchez"
+      }
+    }
+  },
+  {
+    "name": "name-missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "105"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "age": 1,
+              "slug": "a"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "nickname-null",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "78"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Rick",
+        "nickname": null,
+        "age": 70,
+        "color": "green",
+        "slug": "rick-sanchez"
+      }
+    }
+  },
+  {
+    "name": "age-numeric-string",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "80"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Rick",
+        "nickname": null,
+        "age": "70",
+        "color": "green",
+        "slug": "rick-sanchez"
+      }
+    }
+  },
+  {
+    "name": "age-float",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "255"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_from_float",
+            "loc": [
+              "body",
+              "age",
+              "int"
+            ],
+            "msg": "Input should be a valid integer, got a number with a fractional part",
+            "input": 1.5
+          },
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "age",
+              "str"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 1.5
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "age-whole-float",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "77"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Rick",
+        "nickname": null,
+        "age": 2,
+        "color": "green",
+        "slug": "rick-sanchez"
+      }
+    }
+  },
+  {
+    "name": "age-bool",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "77"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Rick",
+        "nickname": null,
+        "age": 1,
+        "color": "green",
+        "slug": "rick-sanchez"
+      }
+    }
+  },
+  {
+    "name": "age-null",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "214"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_type",
+            "loc": [
+              "body",
+              "age",
+              "int"
+            ],
+            "msg": "Input should be a valid integer",
+            "input": null
+          },
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "age",
+              "str"
+            ],
+            "msg": "Input should be a valid string",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "age-list",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "212"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_type",
+            "loc": [
+              "body",
+              "age",
+              "int"
+            ],
+            "msg": "Input should be a valid integer",
+            "input": [
+              1
+            ]
+          },
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "age",
+              "str"
+            ],
+            "msg": "Input should be a valid string",
+            "input": [
+              1
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "color-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "145"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "enum",
+            "loc": [
+              "body",
+              "color"
+            ],
+            "msg": "Input should be 'red' or 'green'",
+            "input": "blue",
+            "ctx": {
+              "expected": "'red' or 'green'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "color-null",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "143"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "enum",
+            "loc": [
+              "body",
+              "color"
+            ],
+            "msg": "Input should be 'red' or 'green'",
+            "input": null,
+            "ctx": {
+              "expected": "'red' or 'green'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "slug-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "131"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "slug"
+            ],
+            "msg": "Value error, invalid slug",
+            "input": "Not A Slug",
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "slug-empty",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "121"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "slug"
+            ],
+            "msg": "Value error, invalid slug",
+            "input": "",
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "slug-int",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "120"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "slug"
+            ],
+            "msg": "Value error, invalid slug",
+            "input": 5,
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "slug-missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "108"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "slug"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": "Rick",
+              "age": 1
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "extra-field-ignored",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "78"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Rick",
+        "nickname": null,
+        "age": 70,
+        "color": "green",
+        "slug": "rick-sanchez"
+      }
+    }
+  },
+  {
+    "name": "all-wrong",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "548"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 5
+          },
+          {
+            "type": "int_type",
+            "loc": [
+              "body",
+              "age",
+              "int"
+            ],
+            "msg": "Input should be a valid integer",
+            "input": null
+          },
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "age",
+              "str"
+            ],
+            "msg": "Input should be a valid string",
+            "input": null
+          },
+          {
+            "type": "enum",
+            "loc": [
+              "body",
+              "color"
+            ],
+            "msg": "Input should be 'red' or 'green'",
+            "input": "x",
+            "ctx": {
+              "expected": "'red' or 'green'"
+            }
+          },
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "slug"
+            ],
+            "msg": "Value error, invalid slug",
+            "input": "A",
+            "ctx": {
+              "error": {}
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "patch-empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "59"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile_id": 5,
+        "fields_set": [],
+        "nickname": null,
+        "age": null
+      }
+    }
+  },
+  {
+    "name": "patch-nickname",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "72"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile_id": 5,
+        "fields_set": [
+          "nickname"
+        ],
+        "nickname": "Morty",
+        "age": null
+      }
+    }
+  },
+  {
+    "name": "patch-nickname-null",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "69"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile_id": 5,
+        "fields_set": [
+          "nickname"
+        ],
+        "nickname": null,
+        "age": null
+      }
+    }
+  },
+  {
+    "name": "patch-both",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "72"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile_id": 5,
+        "fields_set": [
+          "nickname",
+          "age"
+        ],
+        "nickname": null,
+        "age": 3
+      }
+    }
+  },
+  {
+    "name": "patch-age-null",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "64"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile_id": 5,
+        "fields_set": [
+          "age"
+        ],
+        "nickname": null,
+        "age": null
+      }
+    }
+  },
+  {
+    "name": "patch-age-str",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "146"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "body",
+              "age"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "patch-unknown-field",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "59"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "profile_id": 5,
+        "fields_set": [],
+        "nickname": null,
+        "age": null
+      }
+    }
+  },
+  {
+    "name": "patch-bad-id",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "153"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "path",
+              "profile_id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  }
+]

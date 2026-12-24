@@ -1,0 +1,80 @@
+"""Everything"""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  node(id: ID!): Node
+  search(text: String!): [SearchResult]!
+  users: UserPage!
+  userEdges: [UserOptionalEdge!]!
+  counts: IntEdge!
+  mixed: Mixed!
+}
+
+"""An object with an ID"""
+interface Node {
+  id: ID!
+}
+
+union SearchResult = User | Post | Ad
+
+type User implements Node {
+  id: ID!
+  name: String!
+}
+
+type Post implements Node {
+  id: ID!
+  title: String!
+}
+
+type Ad {
+  text: String!
+}
+
+type UserPage {
+  items: [User!]!
+  total: Int!
+}
+
+type UserOptionalEdge {
+  node: User
+  cursor: String!
+}
+
+type IntEdge {
+  node: Int!
+  cursor: String!
+}
+
+type Mixed {
+  pet: CatDog!
+  petAgain: CatDog!
+  alt: Animal!
+  raw: JSON
+  void: Void
+}
+
+union CatDog = Cat | Dog
+
+type Cat {
+  lives: Int!
+}
+
+type Dog {
+  good: Boolean!
+}
+
+union Animal = Cat | Dog
+
+scalar JSON @specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")
+
+scalar Void
+
+type Mutation {
+  uploadAvatar(file: Upload, more: [Upload!]!, extra: JSON, meta: JSON!): Boolean!
+}
+
+scalar Upload

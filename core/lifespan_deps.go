@@ -111,6 +111,30 @@ func (a *App) lifespanNodes() (nodes []*depgraph.Node, gen uint64, err error) {
 				nodes = append(nodes, n)
 			}
 		}
+		// The input structs of an extension (WithExtInputs) may need lifespan
+		// dependencies that no route of the App does.
+		if x := extOf(rr); x != nil {
+			x.prepare()
+			for i := range x.entries {
+				if x.deps[i] == nil {
+					continue // a definition error that Build reports
+				}
+				g, probs := depgraph.CompileGraph(a.extDepRoute(rr, x, i, nil))
+				if len(probs) > 0 {
+					pg := &planGraph{probs: probs}
+					return nil, gen, pg.problemsError(x.entries[i].Label + " (" + rr.entry.label() + ")")
+				}
+				if g == nil {
+					continue
+				}
+				for _, n := range g.Nodes {
+					if n.Scope == di.ScopeLifespan && !seen[n.Key] {
+						seen[n.Key] = true
+						nodes = append(nodes, n)
+					}
+				}
+			}
+		}
 	}
 	return nodes, gen, nil
 }

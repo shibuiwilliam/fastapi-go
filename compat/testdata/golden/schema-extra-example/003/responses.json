@@ -1,0 +1,184 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "91"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Foo",
+          "description": "A very nice Item",
+          "price": 35.4,
+          "tax": 3.2
+        }
+      }
+    }
+  },
+  {
+    "name": "price-converted",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "78"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "item_id": 5,
+        "item": {
+          "name": "Bar",
+          "description": null,
+          "price": 35.4,
+          "tax": null
+        }
+      }
+    }
+  },
+  {
+    "name": "price-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "168"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "float_parsing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Input should be a valid number, unable to parse string as a number",
+            "input": "thirty five point four"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing-name",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "96"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "price": 1
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bad-item-id",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "150"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "path",
+              "item_id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "method-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "PUT"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

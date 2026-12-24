@@ -1,0 +1,11 @@
+{
+  "source": "path_operation_advanced_configuration/tutorial006",
+  "description": "openapi_extra requestBody for a handler that reads the raw body",
+  "requests": [
+    {"name": "json", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":1}},
+    {"name": "text", "method": "POST", "path": "/items/", "text": "hello"},
+    {"name": "empty", "method": "POST", "path": "/items/"},
+    {"name": "unicode", "method": "POST", "path": "/items/", "text": "✨✨"},
+    {"name": "get-not-allowed", "method": "GET", "path": "/items/"}
+  ]
+}

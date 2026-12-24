@@ -1,0 +1,61 @@
+[
+  {
+    "name": "read-items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "item_id": "portal-gun"
+        }
+      ]
+    }
+  },
+  {
+    "name": "post-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "other",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  }
+]

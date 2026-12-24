@@ -361,6 +361,11 @@ func oaFileType(k params.FileKind, optional bool) *schema.Type {
 
 var oaBodyPlaceholder = reflect.TypeFor[struct{}]()
 
+// oaBodyModelPkg is the module of the Body_ models FastAPI creates (create_model takes
+// __module__ from its caller, fastapi/_compat/v2.py). Two such models whose schemas
+// differ are told apart by it: fastapi___compat__v2__Body_x__1 (docs/design/schema-naming.md F4).
+const oaBodyModelPkg = "fastapi._compat.v2"
+
 // oaBodyName is the name of a body parameter in the Body_ model: its alias, or for a
 // param model (which has none) its snake_case field name.
 func oaBodyName(p *params.Param) string {
@@ -451,7 +456,7 @@ func (g *oaGen) planBody(rr *resolvedRoute, p *oaPlan, gr *depgraph.Graph) error
 	}
 	st := &schema.Type{
 		Kind: schema.KindStruct, GoType: oaBodyPlaceholder,
-		Name: schema.TypeName{Name: "Body_" + rr.uniqueID}, Fields: fields,
+		Name: schema.TypeName{PkgPath: oaBodyModelPkg, Name: "Body_" + rr.uniqueID}, Fields: fields,
 	}
 	root, err := g.sg.Add(st, g.modeI)
 	if err != nil {

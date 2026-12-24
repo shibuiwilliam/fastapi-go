@@ -162,6 +162,13 @@ func runTasks(ctx context.Context, tasks []func(context.Context) error) error {
 
 // runTask runs one task, converting a panic into a *BackgroundError.
 func runTask(ctx context.Context, task func(context.Context) error) (err error) {
+	if hook := afterresp.TaskHookFrom(ctx); hook != nil {
+		// The request is observed (telemetry): the task is an operation of it. The outcome
+		// is what the deferred function below makes of the task, so the hook is told last.
+		var end func(error)
+		ctx, end = hook(ctx, task)
+		defer func() { end(err) }()
+	}
 	defer func() {
 		if v := recover(); v != nil {
 			perr, ok := v.(error)

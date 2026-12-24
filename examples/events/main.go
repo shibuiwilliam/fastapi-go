@@ -25,10 +25,14 @@ func fakeAnswerToEverythingMLModel(x float64) float64 { return x * 42 }
 
 // Models is the registry of loaded models (the module-level ml_models dict of the
 // tutorial, here owned by the app so that tests do not share it).
+//
+//docs:start models-type
 type Models struct {
 	mu sync.RWMutex
 	m  map[string]func(float64) float64
 }
+
+//docs:end models-type
 
 // NewModels returns an empty registry.
 func NewModels() *Models { return &Models{m: map[string]func(float64) float64{}} }
@@ -69,6 +73,8 @@ func (r *Models) clear() {
 //	    yield
 //	    # Clean up the ML models and release the resources
 //	    ml_models.clear()
+//
+//docs:start lifespan
 func lifespan(models *Models) fastapi.LifespanFunc {
 	return func(ctx context.Context, app *fastapi.App) (fastapi.State, fastapi.ShutdownFunc, error) {
 		models.set("answer_to_everything", fakeAnswerToEverythingMLModel)
@@ -79,16 +85,22 @@ func lifespan(models *Models) fastapi.LifespanFunc {
 	}
 }
 
+//docs:end lifespan
+
 // Prediction is the response of predict.
 type Prediction struct {
 	Result float64 `json:"result"`
 }
 
+//docs:start predict-in
 type predictIn struct {
 	X      float64 `query:"x"`
 	Models *Models `depends:""`
 }
 
+//docs:end predict-in
+
+//docs:start predict
 func predict(ctx context.Context, in predictIn) (any, error) {
 	model, ok := in.Models.Get("answer_to_everything")
 	if !ok {
@@ -98,6 +110,9 @@ func predict(ctx context.Context, in predictIn) (any, error) {
 	return Prediction{Result: model(in.X)}, nil
 }
 
+//docs:end predict
+
+//docs:start app
 func newApp(models *Models) *fastapi.App {
 	app := fastapi.New(fastapi.Lifespan(lifespan(models)))
 	fastapi.ProvideValue(app, models)
@@ -105,10 +120,14 @@ func newApp(models *Models) *fastapi.App {
 	return app
 }
 
+//docs:end app
+
 // newStateApp shows the State that a lifespan returns (Starlette: lifespan state,
 // read with request.state). The lifespan of a router is merged with the app's: it
 // starts after it, stops before it, and when both return the same key the app's
 // value wins.
+//
+//docs:start state-app
 func newStateApp() *fastapi.App {
 	app := fastapi.New(fastapi.Lifespan(func(ctx context.Context, app *fastapi.App) (fastapi.State, fastapi.ShutdownFunc, error) {
 		return fastapi.State{"app": "app", "who": "app"}, nil, nil
@@ -121,9 +140,14 @@ func newStateApp() *fastapi.App {
 	return app
 }
 
+//docs:end state-app
+
+//docs:start read-state
 func readState(ctx context.Context, in struct{ R *fastapi.Request }) (any, error) {
 	return in.R.State(), nil
 }
+
+//docs:end read-state
 
 func main() {
 	uvicorn.Main(newApp(NewModels()))

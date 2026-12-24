@@ -40,6 +40,15 @@ func (e *routeEntry) checkParams(mode resolveMode, fullPath string, pattern *rou
 		}
 		return nil, errs
 	}
+	if err := d.ArgFieldsError(); err != nil {
+		// The arg tag is for GraphQL and gRPC inputs (the extension bridge); a route
+		// never sets such a field. The same for every route using the type.
+		var errs []error
+		for _, sub := range params.FlattenErrors(nil, err) {
+			errs = append(errs, &inputTypeError{typ: e.inType, msg: sub, route: e.label()})
+		}
+		return nil, errs
+	}
 	if err := d.Prepare(); err != nil {
 		// Mistakes the binder finds in the types (a pattern that does not compile,
 		// a default that does not validate): the same for every route using the type.

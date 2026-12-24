@@ -1,0 +1,9 @@
+{
+  "source": "path_operation_advanced_configuration/tutorial003",
+  "description": "include_in_schema=False: served but not documented",
+  "requests": [
+    {"name": "read-items", "method": "GET", "path": "/items/"},
+    {"name": "post-not-allowed", "method": "POST", "path": "/items/"},
+    {"name": "other", "method": "GET", "path": "/other/"}
+  ]
+}

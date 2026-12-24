@@ -474,30 +474,31 @@ func TestCLIEnvFile(t *testing.T) {
 // TestCLIMainFlow drives runMain end to end for the outcomes that depend on the
 // parsed and resolved Config.
 func TestCLIMainFlow(t *testing.T) {
-	// Workers above 1 start a supervisor that runs the program again (supervisor_unix_test.go
-	// covers it with real processes): not from here. With --reload the workers are ignored, as
-	// in uvicorn, so the option that is reported is the reload.
-	t.Run("--env-file with WEB_CONCURRENCY above 1 and --reload reports the unimplemented option", func(t *testing.T) {
+	// Workers above 1 start a supervisor that runs the program again, and --reload a reloader
+	// (supervisor_unix_test.go and reload_unix_test.go cover them with real processes): not
+	// from here, where they would run for ever. With --reload the workers are ignored, as in
+	// uvicorn, and said so.
+	t.Run("--reload with workers is the reloader, and the workers are ignored", func(t *testing.T) {
 		file := filepath.Join(t.TempDir(), ".env")
 		writeFile(t, file, "WEB_CONCURRENCY=2\n")
-		// python-dotenv keeps a variable that is already set, even an empty one.
-		t.Setenv("WEB_CONCURRENCY", "") // registers the restore
-		os.Unsetenv("WEB_CONCURRENCY")
-		var out, errOut bytes.Buffer
-		code := runMain(plainHandler(), []string{"--env-file", file, "--port", "0", "--reload"}, &out, &errOut)
-		if code == 0 || !strings.Contains(errOut.String(), "reload") {
-			t.Errorf("code = %d, stderr = %q", code, errOut.String())
+		cfg, err := parseFlags([]string{"--env-file", file, "--port", "0", "--reload"}, func(string) string { return "" })
+		if err != nil {
+			t.Fatal(err)
 		}
-	})
-	t.Run("an unimplemented option is an error, not a no-op", func(t *testing.T) {
-		for _, args := range [][]string{
-			{"--reload"}, {"--reload", "--workers", "2"},
-		} {
-			var out, errOut bytes.Buffer
-			code := runMain(plainHandler(), append([]string{"--port", "0"}, args...), &out, &errOut)
-			if code == 0 || errOut.Len() == 0 {
-				t.Errorf("%v: code = %d, stderr = %q", args, code, errOut.String())
-			}
+		env := map[string]string{}
+		pc, _, plogs, err := cfg.prepare(mapEnv(env))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !pc.Reload || pc.Workers != 2 {
+			t.Errorf("Reload = %v, Workers = %d", pc.Reload, pc.Workers)
+		}
+		found := false
+		for _, l := range plogs {
+			found = found || strings.Contains(l.msg, `"workers" flag is ignored when reloading is enabled.`)
+		}
+		if !found {
+			t.Errorf("no warning about the workers: %v", plogs)
 		}
 	})
 	t.Run("the limits and the logging options reach the Config", func(t *testing.T) {

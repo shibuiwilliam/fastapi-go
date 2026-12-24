@@ -23,7 +23,12 @@
 //     returned and the error is in Response.ServerErrors;
 //   - the app's lifespan runs for the life of the test (`with TestClient(app)`),
 //     unless NoLifespan;
-//   - a request returns only after the response's background tasks have run.
+//   - a request returns only after the response's background tasks have run;
+//   - WebSocketConnect opens a WebSocket session (websocket_connect), in memory:
+//     the handler upgrades a hijackable writer over a pipe and the session speaks
+//     the client side of the protocol. A refused handshake is a *WebSocketDenial
+//     (TryWebSocketConnect returns it), and the session is closed, and the handler
+//     waited for, by Close or t.Cleanup.
 //
 // Failures (a transport error, an invalid request, a failed assertion, a server
 // exception) are reported with t.Fatalf, so the methods do not return errors.

@@ -28,6 +28,7 @@ import (
 // temporary file.
 var someFilePath = "large-video-file.mp4"
 
+//docs:start html-content
 const htmlContent = `
     <html>
         <head>
@@ -39,7 +40,11 @@ const htmlContent = `
     </html>
     `
 
+//docs:end html-content
+
 // tutorial002: response_class=HTMLResponse; the str that the handler returns is the body.
+//
+//docs:start html-response
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct{}) (string, error) {
@@ -48,8 +53,12 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end html-response
+
 // tutorial003: the handler returns an HTMLResponse, which is written as it is (and
 // OpenAPI says application/json, as FastAPI does when there is no response_class).
+//
+//docs:start return-html
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct{}) (*fastapi.HTMLResponse, error) {
@@ -58,12 +67,19 @@ func tutorial003() *fastapi.App {
 	return app
 }
 
+//docs:end return-html
+
+//docs:start generate-html
 func generateHTMLResponse() *fastapi.HTMLResponse {
 	return fastapi.NewHTMLResponse(http.StatusOK, htmlContent)
 }
 
+//docs:end generate-html
+
 // tutorial004: both: response_class=HTMLResponse documents text/html and the handler
 // returns an HTMLResponse.
+//
+//docs:start both
 func tutorial004() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct{}) (*fastapi.HTMLResponse, error) {
@@ -72,7 +88,11 @@ func tutorial004() *fastapi.App {
 	return app
 }
 
+//docs:end both
+
 // tutorial005: response_class=PlainTextResponse.
+//
+//docs:start plain-text
 func tutorial005() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/", func(ctx context.Context, in struct{}) (string, error) {
@@ -81,7 +101,11 @@ func tutorial005() *fastapi.App {
 	return app
 }
 
+//docs:end plain-text
+
 // tutorial006: a RedirectResponse (307).
+//
+//docs:start redirect
 func tutorial006() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/typer", func(ctx context.Context, in struct{}) (*fastapi.RedirectResponse, error) {
@@ -90,7 +114,11 @@ func tutorial006() *fastapi.App {
 	return app
 }
 
+//docs:end redirect
+
 // tutorial006b: response_class=RedirectResponse; the str is the URL.
+//
+//docs:start redirect-class
 func tutorial006b() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/fastapi", func(ctx context.Context, in struct{}) (string, error) {
@@ -99,7 +127,11 @@ func tutorial006b() *fastapi.App {
 	return app
 }
 
+//docs:end redirect-class
+
 // tutorial006c: the same with status_code=302.
+//
+//docs:start redirect-status
 func tutorial006c() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/pydantic", func(ctx context.Context, in struct{}) (string, error) {
@@ -108,7 +140,11 @@ func tutorial006c() *fastapi.App {
 	return app
 }
 
+//docs:end redirect-status
+
 // tutorial007: a StreamingResponse of a generator (an iter.Seq2 of chunks).
+//
+//docs:start stream-generator
 func tutorial007() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/", func(ctx context.Context, in struct{}) (*fastapi.StreamingResponse, error) {
@@ -124,8 +160,12 @@ func tutorial007() *fastapi.App {
 	return app
 }
 
+//docs:end stream-generator
+
 // tutorial008: a StreamingResponse of a file-like object (an io.Reader), with a media
 // type. StreamReader closes the file when the stream ends, whatever the reason.
+//
+//docs:start stream-file
 func tutorial008() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/", func(ctx context.Context, in struct{}) (*fastapi.StreamingResponse, error) {
@@ -138,7 +178,11 @@ func tutorial008() *fastapi.App {
 	return app
 }
 
+//docs:end stream-file
+
 // tutorial009: a FileResponse.
+//
+//docs:start file-response
 func tutorial009() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/", func(ctx context.Context, in struct{}) (*fastapi.FileResponse, error) {
@@ -147,7 +191,11 @@ func tutorial009() *fastapi.App {
 	return app
 }
 
+//docs:end file-response
+
 // tutorial009b: response_class=FileResponse; the str is the path.
+//
+//docs:start file-class
 func tutorial009b() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/", func(ctx context.Context, in struct{}) (string, error) {
@@ -156,7 +204,11 @@ func tutorial009b() *fastapi.App {
 	return app
 }
 
+//docs:end file-class
+
 // tutorial010: default_response_class=HTMLResponse on the App.
+//
+//docs:start default-class
 func tutorial010() *fastapi.App {
 	app := fastapi.New(fastapi.ResponseClass[fastapi.HTMLResponse]())
 	fastapi.Get(app, "/items/", func(ctx context.Context, in struct{}) (string, error) {
@@ -164,6 +216,8 @@ func tutorial010() *fastapi.App {
 	}, fastapi.Name("read_items"))
 	return app
 }
+
+//docs:end default-class
 
 var tutorials = map[string]func() *fastapi.App{
 	"002": tutorial002, "003": tutorial003, "004": tutorial004, "005": tutorial005,

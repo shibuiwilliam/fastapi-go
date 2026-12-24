@@ -1,0 +1,111 @@
+[
+  {
+    "name": "json",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "41"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "id": "foo",
+        "value": "there goes my hero"
+      }
+    }
+  },
+  {
+    "name": "json-img-false",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "41"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "id": "foo",
+        "value": "there goes my hero"
+      }
+    }
+  },
+  {
+    "name": "image",
+    "status": 200,
+    "headers": {
+      "accept-ranges": [
+        "bytes"
+      ],
+      "content-length": [
+        "68"
+      ],
+      "content-type": [
+        "image/png"
+      ],
+      "etag": [
+        "<volatile>"
+      ],
+      "last-modified": [
+        "<volatile>"
+      ]
+    },
+    "body": {
+      "type": "base64",
+      "value": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII="
+    }
+  },
+  {
+    "name": "img-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "141"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "bool_parsing",
+            "loc": [
+              "query",
+              "img"
+            ],
+            "msg": "Input should be a valid boolean, unable to interpret input",
+            "input": "maybe"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "head-image",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "GET"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "empty"
+    }
+  }
+]

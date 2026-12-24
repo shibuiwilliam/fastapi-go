@@ -822,7 +822,8 @@ func TestWebSocketRoutePanicBeforeAcceptIs500(t *testing.T) {
 
 // A large input of a failed validation is not serialised to build the reason.
 func TestValidationReasonSkipsLargeInputs(t *testing.T) {
-	t.Parallel()
+	// Not parallel: the allocation measured below is process-wide, so other tests
+	// running at the same time would be counted.
 	big := make([]int, 2_000_000)
 	for name, in := range map[string]any{
 		"slice":   big,

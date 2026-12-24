@@ -22,9 +22,13 @@ import (
 //	@app.get("/items/")
 //	async def read_items():
 //	    return [{"name": "Foo"}]
+//
+//docs:start read-items
 func readItems(ctx context.Context, _ struct{}) (any, error) {
 	return []map[string]string{{"name": "Foo"}}, nil
 }
+
+//docs:end read-items
 
 // customOpenAPI is
 //
@@ -41,6 +45,8 @@ func readItems(ctx context.Context, _ struct{}) (any, error) {
 //
 // GenerateOpenAPI is get_openapi(routes=app.routes); the document is the app's own, so
 // the title, the version and the rest of the info are set on it afterwards.
+//
+//docs:start custom-openapi
 func customOpenAPI(app *fastapi.App) (*openapi.Document, error) {
 	doc, err := app.GenerateOpenAPI()
 	if err != nil {
@@ -57,11 +63,17 @@ func customOpenAPI(app *fastapi.App) (*openapi.Document, error) {
 	return doc, nil
 }
 
+//docs:end custom-openapi
+
 func newApp() *fastapi.App {
+	//docs:start app
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", readItems) // name "read_items"
+	//docs:end app
 	// FastAPI assigns app.openapi = custom_openapi; here the generator is replaced.
+	//docs:start set
 	app.SetOpenAPIFunc(customOpenAPI)
+	//docs:end set
 	return app
 }
 

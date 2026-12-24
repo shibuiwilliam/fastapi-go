@@ -58,6 +58,9 @@ func Upgrade(w http.ResponseWriter, r *http.Request, opts Options) (*Conn, error
 	if err := checkRequest(r, opts); err != nil {
 		return nil, reject(w, err)
 	}
+	if err := checkResponseText(opts); err != nil {
+		return nil, reject(w, err)
+	}
 	var ext Extension
 	var extHeader string
 	if opts.Negotiate != nil {
@@ -68,6 +71,10 @@ func Upgrade(w http.ResponseWriter, r *http.Request, opts Options) (*Conn, error
 		}
 		if ext == nil {
 			extHeader = ""
+		}
+		if hasControl(extHeader) {
+			return nil, reject(w, &HandshakeError{Status: http.StatusInternalServerError,
+				Message: "the extension header has a control character"})
 		}
 	}
 	var resp bytes.Buffer
@@ -116,6 +123,42 @@ func writeTimeoutOf(opts Options) time.Duration {
 		return opts.CloseTimeout
 	}
 	return DefaultCloseTimeout
+}
+
+// hasControl reports whether s has a control character other than CR, LF and tab: the
+// bytes below 0x20 and 0x7f. (CR and LF are turned into spaces where the response is
+// written, and tab is legal in a header value.)
+func hasControl(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; (c < 0x20 && c != '\t' && c != '\r' && c != '\n') || c == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+// checkResponseText refuses the values of the 101 response that the caller chose
+// (Options.Subprotocol and Options.Header) when they have a control character: such a
+// value would be sent to the client as it is, and a client or proxy may read it as
+// something else. The handshake fails with 500, the status for a bad choice of the
+// application, as for a subprotocol that the client did not offer.
+func checkResponseText(opts Options) *HandshakeError {
+	bad := hasControl(opts.Subprotocol)
+	for k, vs := range opts.Header {
+		if hasControl(k) {
+			bad = true
+		}
+		for _, v := range vs {
+			if hasControl(v) {
+				bad = true
+			}
+		}
+	}
+	if bad {
+		return &HandshakeError{Status: http.StatusInternalServerError,
+			Message: "a handshake response header has a control character"}
+	}
+	return nil
 }
 
 func sanitize(s string) string {

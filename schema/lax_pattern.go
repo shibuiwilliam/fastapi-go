@@ -1,6 +1,9 @@
 package schema
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
 
 // Rust's regex crate, which pydantic-core uses for `pattern`, reads \d, \w and \s
 // as Unicode classes; Go's regexp (RE2) reads them as ASCII classes, so
@@ -93,5 +96,24 @@ func classEscape(x byte, inClass bool) string {
 			return "[^" + uniSpace + "]"
 		}
 	}
-	return `\` + string(x)
+	// Copy the byte as it is: string(x) would turn a byte >= 0x80 (the first byte of
+	// an escaped multi-byte character, possible inside \Q...\E) into a different rune.
+	return `\` + string([]byte{x})
+}
+
+// rejectQuoting reports the \Q...\E quoting that RE2 has and Rust's regex does not:
+// pydantic-core fails the schema build with "unrecognized escape sequence". Rejecting it
+// at Build keeps the two the same, and keeps unicodeClasses, which reads the escapes of
+// a pattern, away from text that RE2 would read as literal.
+func rejectQuoting(pattern string) error {
+	for i := 0; i+1 < len(pattern); i++ {
+		if pattern[i] != '\\' {
+			continue
+		}
+		i++ // the escaped character: "\\Q" is a backslash followed by Q
+		if pattern[i] == 'Q' {
+			return errors.New(`error parsing regexp: invalid escape sequence: \Q (unrecognized escape sequence)`)
+		}
+	}
+	return nil
 }

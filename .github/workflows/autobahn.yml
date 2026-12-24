@@ -1,0 +1,40 @@
+# Autobahn TestSuite (fuzzingclient) against the WebSocket echo server of
+# compat/autobahn (PLAN.md P9-07, docs/conformance-websocket.md). It needs docker
+# and takes a while, so it runs on demand and once a week, not on every push.
+name: Autobahn
+
+on:
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: "full (cases 1-10, 12, 13) or quick (without case 9 and the long 12/13 series)"
+        required: false
+        default: full
+        type: choice
+        options: [full, quick]
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  autobahn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Run the fuzzingclient
+        env:
+          AUTOBAHN_SPEC: ${{ inputs.spec || 'full' }}
+        run: ./scripts/autobahn.sh
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: autobahn-reports
+          path: compat/autobahn/reports/clients
+          if-no-files-found: ignore

@@ -1,0 +1,174 @@
+[
+  {
+    "name": "create-item",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "Item received"
+      }
+    }
+  },
+  {
+    "name": "create-item-missing-price",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": "Plumbus"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get-items",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "69"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "name": "Plumbus",
+          "price": 3.0
+        },
+        {
+          "name": "Portal Gun",
+          "price": 9001.0
+        }
+      ]
+    }
+  },
+  {
+    "name": "create-user",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "message": "User received"
+      }
+    }
+  },
+  {
+    "name": "create-user-missing-email",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "105"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "email"
+            ],
+            "msg": "Field required",
+            "input": {
+              "username": "rick"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "create-user-bad-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "150"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "model_attributes_type",
+            "loc": [
+              "body"
+            ],
+            "msg": "Input should be a valid dictionary or object to extract fields from",
+            "input": [
+              1,
+              2
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get-users-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

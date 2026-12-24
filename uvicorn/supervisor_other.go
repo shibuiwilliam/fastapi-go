@@ -15,6 +15,7 @@ const workersSupported = false
 // workerLink is never made here.
 type workerLink struct{}
 
+func inWorker() bool                                      { return false }
 func takeWorker() (*workerLink, error)                    { return nil, nil }
 func (w *workerLink) listener() net.Listener              { return nil }
 func (w *workerLink) close()                              {}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1071,5 +1072,50 @@ func TestDefaultHeaderValuesAreNotSharedBetweenResponses(t *testing.T) {
 	p.apply(h2)
 	if h2.Get("Server") != "fastapi-go" || strings.Join(h2["X-A"], ",") != "1,2" {
 		t.Errorf("another response saw the edit: %v", h2)
+	}
+}
+
+// A response that the guard counts as started but to which nothing reached net/http (a
+// Write refused for exceeding the declared Content-Length, a zero-byte ReadFrom) keeps
+// the status it started with: a later WriteHeader is superfluous, as in net/http, so the
+// status that went out is the one the log line and the default headers were made for
+// (P13-09).
+func TestGuardWriteHeaderAfterStartIsIgnored(t *testing.T) {
+	t.Parallel()
+	c, _, _, _ := Config{}.prepare(noEnv())
+	tests := []struct {
+		name string
+		do   func(w http.ResponseWriter)
+		code int
+	}{
+		{"refused write", func(w http.ResponseWriter) {
+			w.Header().Set("Content-Length", "1")
+			_, _ = w.Write([]byte("too long")) // refused: nothing reaches net/http
+			w.WriteHeader(http.StatusTeapot)
+		}, http.StatusOK},
+		{"zero-byte ReadFrom", func(w http.ResponseWriter) {
+			_, _ = io.Copy(w, io.LimitReader(strings.NewReader("x"), 0)) // io.ReaderFrom, no WriterTo
+			w.WriteHeader(http.StatusTeapot)
+			w.Header().Set("X-Late", "1")
+		}, http.StatusOK},
+		{"final status then another", func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusAccepted)
+			w.WriteHeader(http.StatusTeapot)
+		}, http.StatusAccepted},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { tc.do(w) })
+			rec := httptest.NewRecorder()
+			// httptest.ResponseRecorder implements ReadFrom only through the wrapper below.
+			newHTTPGuard(c, nil, h).ServeHTTP(rfRecorder{rec}, httptest.NewRequest(http.MethodGet, "/", nil))
+			if rec.Code != tc.code {
+				t.Fatalf("status %d, want %d", rec.Code, tc.code)
+			}
+			if rec.Result().Header.Get("X-Late") != "" {
+				t.Fatalf("a header set after the start went out: %v", rec.Result().Header)
+			}
+		})
 	}
 }

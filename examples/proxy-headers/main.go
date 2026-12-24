@@ -29,6 +29,8 @@ type none struct{}
 
 // App is docs_src/behind_a_proxy/tutorial001_01.py plus a route that shows what the
 // request reports: the scheme, the client and the URL.
+//
+//docs:start app
 func App(opts ...middleware.ProxyHeadersOption) *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/items/", func(context.Context, none) ([]string, error) {
@@ -51,6 +53,9 @@ func App(opts ...middleware.ProxyHeadersOption) *fastapi.App {
 	return app
 }
 
+//docs:end app
+
+//docs:start main
 func main() {
 	var opts []middleware.ProxyHeadersOption
 	if v, ok := os.LookupEnv("FORWARDED_ALLOW_IPS"); ok {
@@ -58,3 +63,5 @@ func main() {
 	}
 	uvicorn.Main(App(opts...))
 }
+
+//docs:end main

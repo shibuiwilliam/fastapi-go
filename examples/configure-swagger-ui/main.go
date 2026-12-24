@@ -22,38 +22,57 @@ import (
 //	@app.get("/users/{username}")
 //	async def read_user(username: str):
 //	    return {"message": f"Hello {username}"}
+//
+//docs:start user
 func readUser(ctx context.Context, in struct {
 	Username string `path:"username"`
 }) (any, error) {
 	return map[string]string{"message": "Hello " + in.Username}, nil
 }
 
+//docs:end user
+
+//docs:start app
 func newApp(params map[string]any) *fastapi.App {
 	app := fastapi.New(fastapi.SwaggerUIParameters(params))
 	fastapi.Get(app, "/users/{username}", readUser) // name "read_user"
 	return app
 }
 
+//docs:end app
+
 // tutorial001 turns the syntax highlighting off:
 //
 //	app = FastAPI(swagger_ui_parameters={"syntaxHighlight": False})
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	return newApp(map[string]any{"syntaxHighlight": false})
 }
 
+//docs:end tutorial001
+
 // tutorial002 changes the theme of the syntax highlighting:
 //
 //	app = FastAPI(swagger_ui_parameters={"syntaxHighlight": {"theme": "obsidian"}})
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	return newApp(map[string]any{"syntaxHighlight": map[string]any{"theme": "obsidian"}})
 }
 
+//docs:end tutorial002
+
 // tutorial003 overrides one of the defaults (which are in fastapi.SwaggerUIDefaultParameters):
 //
 //	app = FastAPI(swagger_ui_parameters={"deepLinking": False})
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	return newApp(map[string]any{"deepLinking": false})
 }
+
+//docs:end tutorial003
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002, "003": tutorial003}
 

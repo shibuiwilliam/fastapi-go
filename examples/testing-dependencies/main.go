@@ -19,24 +19,35 @@ import (
 
 // CommonParameters is the dict that common_parameters returns: its own named type, so
 // that the dependency is identified by it (the Python function identifies it).
+//
+//docs:start commons-type
 type CommonParameters struct {
 	Q     *string `json:"q"`
 	Skip  int     `json:"skip"`
 	Limit int     `json:"limit"`
 }
 
+//docs:end commons-type
+
 // commonParametersIn is the parameters of common_parameters:
 //
 //	async def common_parameters(q: str | None = None, skip: int = 0, limit: int = 100)
+//
+//docs:start commons-in
 type commonParametersIn struct {
 	Q     *string `query:"q"`
 	Skip  int     `query:"skip" default:"0"`
 	Limit int     `query:"limit" default:"100"`
 }
 
+//docs:end commons-in
+
+//docs:start commons
 func commonParameters(ctx context.Context, in commonParametersIn) (CommonParameters, error) {
 	return CommonParameters(in), nil
 }
+
+//docs:end commons
 
 // Page is the answer of both endpoints. The handlers return it as any, because the
 // Python functions have no return annotation: the response schema in OpenAPI is empty,
@@ -46,9 +57,12 @@ type Page struct {
 	Params  CommonParameters `json:"params"`
 }
 
+//docs:start routes-in
 type commonIn struct {
 	Commons CommonParameters `depends:""`
 }
+
+//docs:end routes-in
 
 func readItems(ctx context.Context, in commonIn) (any, error) {
 	return Page{Message: "Hello Items!", Params: in.Commons}, nil
@@ -58,6 +72,7 @@ func readUsers(ctx context.Context, in commonIn) (any, error) {
 	return Page{Message: "Hello Users!", Params: in.Commons}, nil
 }
 
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Provide(app, commonParameters)
@@ -65,6 +80,8 @@ func newApp() *fastapi.App {
 	fastapi.Get(app, "/users/", readUsers, fastapi.Name("read_users"))
 	return app
 }
+
+//docs:end app
 
 func main() {
 	uvicorn.Main(newApp())

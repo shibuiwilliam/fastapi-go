@@ -35,6 +35,8 @@ core ResponseClass ResponseDescription ResponseModel ResponseModelInclude Respon
 core ResponseModelExcludeUnset ResponseModelExcludeDefaults ResponseModelExcludeNone
 # Lifespan, middleware and encoding.
 core LifespanFunc ShutdownFunc LifespanOption Middleware HTTPMiddleware CallNext JSONableEncoder Opt Some Null FieldsSet ApplyPatch ApplyPatchFrom
+# Telemetry hooks (the telemetry package implements them with OpenTelemetry; docs/design/telemetry.md).
+core Telemetry Instrumentation RequestObserver Operation TelemetryData ObserveRequest IsObserved RequestObserverFrom
 # Union types (pydantic: Union[A, B], docs/design/union.md).
 schema Union2 Union3 Union4 Union5 Union6 Union7 Union8
 # Value types of pydantic: set, date and time (P1-22).

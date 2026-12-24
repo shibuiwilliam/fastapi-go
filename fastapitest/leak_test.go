@@ -63,3 +63,31 @@ func TestNoGoroutineLeak(t *testing.T) {
 		t.Fatalf("goroutines: %d before, %d after\n%s", before, after, buf[:runtime.Stack(buf, true)])
 	}
 }
+
+// WebSocket sessions, however they end, leave no goroutine behind: closed by the test,
+// closed by the server, dropped by the handler, refused, or left to the cleanup.
+func TestNoGoroutineLeakWebSockets(t *testing.T) {
+	before := runtime.NumGoroutine()
+	func() {
+		c := fastapitest.New(t, wsApp(nil), fastapitest.RaiseServerExceptions(false))
+		for range 10 {
+			ws := c.WebSocketConnect("/echo")
+			ws.SendText("x")
+			ws.ReceiveText()
+			ws.Close()
+			c.WebSocketConnect("/closes").ReceiveText() // closed by the server
+			c.WebSocketConnect("/returns").ReceiveText()
+			_, _ = c.TryWebSocketConnect("/refuse")
+			_, _ = c.TryWebSocketConnect("/deny")
+			_, _ = c.TryWebSocketConnect("/nothing")
+			p := c.WebSocketConnect("/panic")
+			p.SendText("go")
+		}
+		_ = c.WebSocketConnect("/hang") // never closed: Client.Close ends it
+		c.Close()
+	}()
+	if after := settle(before); after > before {
+		buf := make([]byte, 1<<16)
+		t.Fatalf("goroutines: %d before, %d after\n%s", before, after, buf[:runtime.Stack(buf, true)])
+	}
+}

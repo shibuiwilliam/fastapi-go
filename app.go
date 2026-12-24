@@ -5,6 +5,7 @@ package fastapi
 import (
 	"context"
 	"io/fs"
+	"net/http"
 	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/core"
@@ -71,7 +72,7 @@ type App = core.App
 //	webhooks                          Webhooks (or App.Webhooks)
 //	middleware                        App.AddMiddleware
 //	exception_handlers                ExceptionHandler, StatusExceptionHandler
-//	telemetry                         the telemetry package (P12), not an App option
+//	telemetry                         Telemetry (the telemetry package provides the Instrumentation)
 //	(none)                            Tags (extension: FastAPI() has no tags=),
 //	                                  ParallelDependencies (extension)
 //	routes, on_startup, on_shutdown,  not provided (deprecated in FastAPI; use the
@@ -255,7 +256,10 @@ func RootPathInServers(enabled bool) AppOption {
 }
 
 // Debug enables debug mode (FastAPI: debug=): unhandled errors render a
-// traceback page instead of a plain 500.
+// traceback page instead of a plain 500, a failed Build is shown to the client,
+// and Startup logs the route table. It is for development only: the pages expose
+// the panic value, file paths and source code, so never enable it in production.
+// See App.Debug for the details.
 func Debug(debug bool) AppOption {
 	return core.Debug(debug)
 }
@@ -502,11 +506,12 @@ func MaxFormPartSize(n int64) Option {
 //     An over-limit Content-Length is answered with 413 "Content Too Large" and a body that
 //     grows over it while it is read with 413 {"detail":"Content Too Large"}. A route or a
 //     router that expects larger bodies sets its own MaxBodySize.
-//   - MaxFormFiles 100 (Starlette: 1000): every uploaded file is spooled to a temporary file
-//     and an open file descriptor until the request ends, and the form is parsed before the
-//     dependencies run, so even an unauthenticated client makes the server hold up to this
-//     many descriptors per request; 1000 is the whole default descriptor limit of a typical
-//     Linux process. More files is 400 "Too many files. Maximum number of files is 100.".
+//   - MaxFormFiles 100 (Starlette: 1000): an uploaded file is spooled, in memory up to 1 MiB
+//     and then in a temporary file that holds an open file descriptor until the request
+//     ends, and the form is parsed before the dependencies run, so even an unauthenticated
+//     client makes the server hold up to this many descriptors per request (with files
+//     larger than 1 MiB); 1000 is the whole default descriptor limit of a typical Linux
+//     process. More files is 400 "Too many files. Maximum number of files is 100.".
 //   - MaxFormFields 1000 (the same as Starlette, made explicit): the number of non-file
 //     fields of a form, which bounds the CPU and memory of parsing a form of tiny fields.
 //     More is 400 "Too many fields. Maximum number of fields is 1000.".
@@ -934,6 +939,74 @@ func ApplyPatch[T any](dst *T, src T) {
 // same sharing and locking rules apply.
 func ApplyPatchFrom(dst, src any) error {
 	return core.ApplyPatchFrom(dst, src)
+}
+
+// Telemetry installs an Instrumentation, which observes the requests of the App with
+// traces, metrics and logs (FastAPI: FastAPI(telemetry={...}); the telemetry package
+// provides the OpenTelemetry implementation). A nil Instrumentation is ignored.
+func Telemetry(inst Instrumentation) AppOption {
+	return core.Telemetry(inst)
+}
+
+// Instrumentation observes the requests of an App (FastAPI: telemetry=; implemented by
+// the telemetry package). The contract is in docs/design/telemetry.md; the telemetry package is the implementation.
+//
+// See [core.Instrumentation] for the methods.
+type Instrumentation = core.Instrumentation
+
+// RequestObserver is the per-request side of Instrumentation. Every method is called on
+// the goroutine that handles the request, except Operation with OperationBackgroundTask,
+// which is called on the goroutine of the tasks (after the response).
+//
+// See [core.RequestObserver] for the methods.
+type RequestObserver = core.RequestObserver
+
+// Operation names the part of the work of a request that an operation span covers
+// (FastAPI: the name of _operation, "fastapi.<name>").
+type Operation = core.Operation
+
+// The operations that the core reports.
+const (
+	// OperationDependencies is binding the parameters and resolving the dependencies
+	// (FastAPI: solve_dependencies).
+	OperationDependencies = core.OperationDependencies
+	// OperationEndpoint is the call of the handler (FastAPI: run_endpoint_function).
+	OperationEndpoint = core.OperationEndpoint
+	// OperationSerialization is validating the result against the response model and
+	// serializing it (FastAPI: serialize_response). A Responder result has none.
+	OperationSerialization = core.OperationSerialization
+	// OperationBackgroundTask is one background task (FastAPI: BackgroundTasks.__call__).
+	OperationBackgroundTask = core.OperationBackgroundTask
+)
+
+// TelemetryData is the local data of a request or connection, for synchronous
+// OpenTelemetry processors (FastAPI: fastapi.telemetry.TelemetryData). The core fills
+// the fields in as it goes; treat them as read-only and apply your capture and
+// redaction rules before exporting any of them. The telemetry package returns it from
+// GetTelemetryData.
+type TelemetryData = core.TelemetryData
+
+// ObserveRequest returns r served with obs as its observer: the context carries it
+// (RequestObserverFrom), the request's connection info is marked as observed so that the
+// router and the pipeline report to it (also those of an App mounted in this one, which has
+// no Instrumentation of its own), and background tasks started from the request are
+// reported as OperationBackgroundTask. It is for Instrumentation implementations, called
+// from the layer that Wrap returns.
+func ObserveRequest(r *http.Request, obs RequestObserver) *http.Request {
+	return core.ObserveRequest(r, obs)
+}
+
+// IsObserved reports whether an Instrumentation already observes r, which a Wrap layer
+// asks to leave an App mounted in an observed one alone.
+func IsObserved(r *http.Request) bool {
+	return core.IsObserved(r)
+}
+
+// RequestObserverFrom returns the observer of the request context, or nil (see
+// ObserveRequest). Log processors that receive the context of a record use it to reach
+// the data of the request.
+func RequestObserverFrom(ctx context.Context) RequestObserver {
+	return core.RequestObserverFrom(ctx)
 }
 
 // Union2 holds exactly one value of A or B (pydantic: Union[A, B]; FastAPI: a parameter,

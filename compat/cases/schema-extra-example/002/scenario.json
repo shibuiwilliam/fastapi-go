@@ -1,0 +1,13 @@
+{
+  "source": "schema_extra_example/tutorial002",
+  "description": "Field(examples=[...]) on each member",
+  "requests": [
+    {"name": "ok", "method": "PUT", "path": "/items/5", "json": {"name":"Foo","description":"A very nice Item","price":35.4,"tax":3.2}},
+    {"name": "price-converted", "method": "PUT", "path": "/items/5", "json": {"name":"Bar","price":"35.4"}},
+    {"name": "price-invalid", "method": "PUT", "path": "/items/5", "json": {"name":"Baz","price":"thirty five point four"}},
+    {"name": "missing-name", "method": "PUT", "path": "/items/5", "json": {"price":1}},
+    {"name": "bad-item-id", "method": "PUT", "path": "/items/x", "json": {"name":"Foo","price":1}},
+    {"name": "no-body", "method": "PUT", "path": "/items/5"},
+    {"name": "method-not-allowed", "method": "GET", "path": "/items/5"}
+  ]
+}

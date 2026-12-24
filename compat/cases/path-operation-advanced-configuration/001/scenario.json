@@ -1,0 +1,9 @@
+{
+  "source": "path_operation_advanced_configuration/tutorial001",
+  "description": "operation_id=\"some_specific_id_you_define\"",
+  "requests": [
+    {"name": "read-items", "method": "GET", "path": "/items/"},
+    {"name": "post-not-allowed", "method": "POST", "path": "/items/"},
+    {"name": "other", "method": "GET", "path": "/other/"}
+  ]
+}

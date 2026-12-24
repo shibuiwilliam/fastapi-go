@@ -12,6 +12,8 @@ import (
 // Starlette needs "with TestClient(app) as client" to run the lifespan; fastapitest.New
 // always runs it (use fastapitest.NoLifespan() to opt out) and Close, which t.Cleanup
 // calls too, ends it.
+//
+//docs:start test-read-items
 func TestReadItems(t *testing.T) {
 	t.Parallel()
 	items := NewItems()
@@ -37,16 +39,24 @@ func TestReadItems(t *testing.T) {
 	}
 }
 
+//docs:end test-read-items
+
 // Without the lifespan the app has no items: asking for one is a 404 here (the
 // Python tutorial would raise a KeyError).
+//
+//docs:start test-without
 func TestWithoutLifespan(t *testing.T) {
 	t.Parallel()
 	c := fastapitest.New(t, newApp(NewItems()), fastapitest.NoLifespan())
 	c.Get("/items/foo").AssertStatus(http.StatusNotFound)
 }
 
+//docs:end test-without
+
 // Two clients of one app share its lifespan: the first starts it, the last
 // Close ends it.
+//
+//docs:start test-shared
 func TestClientsShareTheLifespan(t *testing.T) {
 	t.Parallel()
 	items := NewItems()
@@ -62,3 +72,5 @@ func TestClientsShareTheLifespan(t *testing.T) {
 		t.Fatalf("items = %d, the lifespan did not end", items.Len())
 	}
 }
+
+//docs:end test-shared

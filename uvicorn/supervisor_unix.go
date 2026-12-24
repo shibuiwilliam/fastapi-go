@@ -108,6 +108,13 @@ type workerLink struct {
 	done      chan struct{}
 }
 
+// inWorker reports whether this process was started as a worker and has not taken the role
+// yet (Run does that: takeWorker removes the variable).
+func inWorker() bool {
+	_, ok := os.LookupEnv(workerEnvVar)
+	return ok
+}
+
 // takeWorker reports whether this process was started by a supervisor, and takes
 // what it passed (see the comment at the top). The environment variable is removed
 // whatever the outcome. A process that has the variable but is not the child of the
@@ -247,6 +254,93 @@ var supervisorSignals = []os.Signal{
 	syscall.SIGTTIN, syscall.SIGTTOU, syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGWINCH,
 }
 
+// boundSockets is what a process that runs children (the supervisor, the reloader) has
+// before it starts any: the logger, the listeners that it bound and their descriptors.
+type boundSockets struct {
+	lg    *logger
+	exe   string
+	files []*os.File // what the children inherit
+	what  string     // where the server listens, for the log
+	lns   []net.Listener
+	tls   bool
+}
+
+// bindForChildren is the start of superviseRun and Reload (uvicorn: config.bind_socket()):
+// it opens the logger, logs what prepare collected, and binds once, in the parent. option
+// and what name the feature for the message about Config.Listener. On error everything is
+// closed and the error was logged.
+func bindForChildren(cfg, prepared Config, plogs []logLine, option, feature string) (*boundSockets, error) {
+	if cfg.Listener != nil {
+		return nil, &ConfigError{Option: option, Msg: feature + " cannot use Config.Listener: the children run the program again and cannot get a listener that the program made; use Host and Port, UDS, FD or SystemdActivation."}
+	}
+	closeOnExecAll()
+	lg, err := newRunLogger(prepared, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range plogs {
+		lg.logf(l.level, "%s", l.msg)
+	}
+	fail := func(err error) (*boundSockets, error) {
+		lg.errorf("%v", err)
+		lg.Close()
+		return nil, &ExitError{Code: exitStartupFailure, Err: err}
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return fail(err)
+	}
+	b := &boundSockets{lg: lg, exe: exe}
+	lns, what, err := prepared.openListeners(osListenEnv(), lg)
+	if err != nil {
+		return fail(err)
+	}
+	b.lns, b.what, b.tls = lns, what, tlsOn(prepared)
+	for _, l := range lns {
+		fl, ok := l.(interface{ File() (*os.File, error) })
+		if !ok {
+			b.closeSockets()
+			return fail(errors.New("uvicorn: the listener has no file descriptor that workers could inherit"))
+		}
+		f, err := fl.File()
+		if err != nil {
+			b.closeSockets()
+			return fail(err)
+		}
+		b.files = append(b.files, f)
+	}
+	return b, nil
+}
+
+func (b *boundSockets) closeSockets() {
+	for _, f := range b.files {
+		f.Close()
+	}
+	for _, l := range b.lns {
+		l.Close()
+	}
+}
+
+// close closes the sockets and the logger.
+func (b *boundSockets) close() {
+	b.closeSockets()
+	b.lg.Close()
+}
+
+// announce logs where the server listens (uvicorn: "Uvicorn running on ...").
+func (b *boundSockets) announce() {
+	what := b.what
+	if b.tls && strings.HasPrefix(what, "http://") {
+		what = "https://" + strings.TrimPrefix(what, "http://") // uvicorn: protocol_name
+	}
+	if strings.HasPrefix(what, "http") {
+		b.lg.infoc(fmt.Sprintf("Uvicorn running on %s (Press CTRL+C to quit)", what),
+			fmt.Sprintf("Uvicorn running on %s (Press CTRL+C to quit)", ansiStyle(what, 0, true)))
+	} else {
+		b.lg.infof("Uvicorn running on %s (Press CTRL+C to quit)", what)
+	}
+}
+
 // superviseRun is what Run does for Workers > 1 (uvicorn: Multiprocess(config, sockets).run()
 // after config.bind_socket()). cfg is the Config as given and prepared the resolved
 // one, with the lines to log. It returns an *ExitError with Code 3 when a worker
@@ -254,65 +348,13 @@ var supervisorSignals = []os.Signal{
 // code is the Go addition, so that the failure is visible to whatever runs the
 // program), and nil after a signal.
 func superviseRun(cfg, prepared Config, plogs []logLine) (os.Signal, error) {
-	if cfg.Listener != nil {
-		return nil, &ConfigError{Option: "--workers", Msg: "Workers > 1 cannot use Config.Listener: the workers run the program again and cannot get a listener that the program made; use Host and Port, UDS, FD or SystemdActivation."}
-	}
-	closeOnExecAll()
-	lg, err := newRunLogger(prepared, nil)
+	b, err := bindForChildren(cfg, prepared, plogs, "--workers", "Workers > 1")
 	if err != nil {
 		return nil, err
 	}
-	defer lg.Close()
-	for _, l := range plogs {
-		lg.logf(l.level, "%s", l.msg)
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		lg.errorf("%v", err)
-		return nil, &ExitError{Code: exitStartupFailure, Err: err}
-	}
-
-	// config.bind_socket(): bind once, in the parent, and say where.
-	lns, what, err := prepared.openListeners(osListenEnv(), lg)
-	if err != nil {
-		lg.errorf("%v", err)
-		return nil, &ExitError{Code: exitStartupFailure, Err: err}
-	}
-	var files []*os.File
-	closeAll := func() {
-		for _, f := range files {
-			f.Close()
-		}
-		for _, l := range lns {
-			l.Close()
-		}
-	}
-	for _, l := range lns {
-		fl, ok := l.(interface{ File() (*os.File, error) })
-		if !ok {
-			closeAll()
-			err := errors.New("uvicorn: the listener has no file descriptor that workers could inherit")
-			lg.errorf("%v", err)
-			return nil, &ExitError{Code: exitStartupFailure, Err: err}
-		}
-		f, err := fl.File()
-		if err != nil {
-			closeAll()
-			lg.errorf("%v", err)
-			return nil, &ExitError{Code: exitStartupFailure, Err: err}
-		}
-		files = append(files, f)
-	}
-	defer closeAll()
-	if tlsOn(prepared) && strings.HasPrefix(what, "http://") {
-		what = "https://" + strings.TrimPrefix(what, "http://") // uvicorn: protocol_name
-	}
-	if strings.HasPrefix(what, "http") {
-		lg.infoc(fmt.Sprintf("Uvicorn running on %s (Press CTRL+C to quit)", what),
-			fmt.Sprintf("Uvicorn running on %s (Press CTRL+C to quit)", ansiStyle(what, 0, true)))
-	} else {
-		lg.infof("Uvicorn running on %s (Press CTRL+C to quit)", what)
-	}
+	defer b.close()
+	lg, exe, files := b.lg, b.exe, b.files
+	b.announce()
 
 	sv := &supervisor{
 		lg:        lg,
@@ -542,14 +584,17 @@ func (s *supervisor) joinAll() {
 
 // terminate is Process.terminate: SIGTERM, and the pipes are closed (the worker
 // is on its way out). SIGCONT goes with it: a stopped worker only acts on the SIGTERM
-// once it is continued.
+// once it is continued. A worker that has exited on its own (a crash) is not signalled, but
+// its pipes are closed all the same: they are descriptors of this process.
 func (s *supervisor) terminate(p *workerProc) {
-	if !p.exited() {
+	if p.exited() {
+		p.goneAlready.Store(true)
+	} else {
 		p.signal(syscall.SIGTERM)
 		p.signal(syscall.SIGCONT)
 		s.lg.infof("Terminated child process [%d]", p.pid)
-		p.closePipes()
 	}
+	p.closePipes()
 }
 
 // kill is Process.kill: SIGKILL.
@@ -563,6 +608,9 @@ func (s *supervisor) kill(p *workerProc) {
 // join is Process.join: wait until the worker has exited (and been reaped). A worker
 // that has not exited killAfter after the wait began is killed (uvicorn waits for ever).
 func (s *supervisor) join(p *workerProc) {
+	if p.goneAlready.Load() {
+		return
+	}
 	s.lg.infof("Waiting for child process [%d]", p.pid)
 	t := time.NewTimer(s.killAfter)
 	defer t.Stop()
@@ -807,6 +855,7 @@ type workerProc struct {
 
 	outstanding int // pings sent that have not been answered (the supervisor goroutine only)
 	closeOnce   sync.Once
+	goneAlready atomic.Bool // terminate found the process exited: there is nothing to wait for
 }
 
 // abortHealth makes a health check that is waiting return at once (it fails).
@@ -826,8 +875,23 @@ func (p *workerProc) signal(sig syscall.Signal) {
 	}
 }
 
-// spawn starts a worker (uvicorn: get_subprocess and Process.start).
+// spawn starts a worker (uvicorn: get_subprocess and Process.start): the supervisor's own
+// image, with its arguments.
 func (s *supervisor) spawn() (*workerProc, error) {
+	args := os.Args
+	if len(args) == 0 {
+		args = []string{s.exe}
+	}
+	path, own := ownImage(s.exe)
+	if !own {
+		s.checkExe()
+	}
+	return s.spawnProgram(path, args)
+}
+
+// spawnProgram starts the program at path with args (argv, including argv[0]) as a worker:
+// it gets the supervisor's listeners and the health pipes (see the top of this file).
+func (s *supervisor) spawnProgram(path string, args []string) (*workerProc, error) {
 	pingR, pingW, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -852,14 +916,6 @@ func (s *supervisor) spawn() (*workerProc, error) {
 		return nil, err
 	}
 
-	args := os.Args
-	if len(args) == 0 {
-		args = []string{s.exe}
-	}
-	path, own := ownImage(s.exe)
-	if !own {
-		s.checkExe()
-	}
 	cmd := &exec.Cmd{
 		Path:       path,
 		Args:       args,

@@ -13,6 +13,8 @@ import (
 
 // The limits of tutorial001: 1 MiB for POST /items, 100 MiB for POST /uploads/ and
 // 10 MiB for POST /uploads/small.
+//
+//docs:start test-limits
 func TestLimits(t *testing.T) {
 	const mib = 1 << 20
 	c := fastapitest.New(t, tutorial001())
@@ -35,7 +37,11 @@ func TestLimits(t *testing.T) {
 		AssertText("Content Too Large")
 }
 
+//docs:end test-limits
+
 // SafeLimits: 100 files are accepted and the 101st is a 400 with Starlette's message.
+//
+//docs:start test-safe-limits
 func TestSafeLimits(t *testing.T) {
 	c := fastapitest.New(t, safeLimits())
 	files := func(n int) []fastapitest.RequestOption {
@@ -52,6 +58,8 @@ func TestSafeLimits(t *testing.T) {
 	// The route that sets its own MaxBodySize still has the form limits of the app.
 	c.Post("/archive", files(101)...).AssertStatus(http.StatusBadRequest)
 }
+
+//docs:end test-safe-limits
 
 // TestGolden replays compat/cases/request-body-limits/* against the real FastAPI's answers
 // (status, headers, body and /openapi.json).

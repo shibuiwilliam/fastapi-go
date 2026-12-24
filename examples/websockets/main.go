@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"sync"
@@ -62,6 +63,8 @@ const html001 = `
 `
 
 // tutorial001: @app.websocket("/ws") that echoes "Message text was: ...".
+//
+//docs:start echo
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/", func(ctx context.Context, in struct{}) (fastapi.Responder, error) {
@@ -83,6 +86,8 @@ func tutorial001() *fastapi.App {
 	}, fastapi.Name("websocket_endpoint"))
 	return app
 }
+
+//docs:end echo
 
 // html002 is the page of tutorial002.
 const html002 = `
@@ -131,10 +136,16 @@ const html002 = `
 
 // cookieOrToken is the value of the dependency get_cookie_or_token:
 // session: Annotated[str | None, Cookie()] = None, token: Annotated[str | None, Query()] = None.
+//
+//docs:start cookie-or-token-type
 type cookieOrToken string
+
+//docs:end cookie-or-token-type
 
 // tutorial002: path, query and cookie parameters and a dependency that raises a
 // WebSocketException (policy violation) when there are no credentials.
+//
+//docs:start params
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/", func(ctx context.Context, in struct{}) (fastapi.Responder, error) {
@@ -182,6 +193,8 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end params
+
 // html003 is the page of tutorial003.
 const html003 = `
 <!DOCTYPE html>
@@ -221,6 +234,8 @@ const html003 = `
 `
 
 // connectionManager is the ConnectionManager of tutorial003.
+//
+//docs:start manager
 type connectionManager struct {
 	mu          sync.Mutex
 	connections []*fastapi.WebSocket
@@ -258,8 +273,12 @@ func (m *connectionManager) broadcast(ctx context.Context, message string) {
 	}
 }
 
+//docs:end manager
+
 // tutorial003: several clients and a broadcast, with the handling of the disconnect. The
 // manager belongs to the app (the Python module keeps it as a global).
+//
+//docs:start chat
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	manager := &connectionManager{}
@@ -291,6 +310,40 @@ func tutorial003() *fastapi.App {
 	}, fastapi.Name("websocket_endpoint"))
 	return app
 }
+
+//docs:end chat
+
+// originChecked is tutorial001 with an allowed Origin. It is not in the tutorial of FastAPI:
+// a browser sends the cookies of the user with the handshake from any site, so a route that
+// a cookie authenticates must say which origins may open it. A handshake from another origin
+// is answered with 403 and the handler gets the error from Accept.
+//
+//docs:start origin
+func originChecked() *fastapi.App {
+	app := fastapi.New()
+	allowed := fastapi.WebSocketConfig{CheckOrigin: func(r *http.Request) bool {
+		return r.Header.Get("Origin") == "https://app.example.com"
+	}}
+	fastapi.WebSocketRoute(app, "/ws", func(ctx context.Context, ws *fastapi.WebSocket, in struct{}) error {
+		if err := ws.Accept(ctx, fastapi.AcceptConfig(allowed)); err != nil {
+			// The Origin was refused and the 403 has been sent: there is nothing to
+			// report, and returning the error would make it a server error.
+			return nil
+		}
+		for {
+			data, err := ws.ReceiveText(ctx)
+			if err != nil {
+				return err
+			}
+			if err := ws.SendText(ctx, "Message text was: "+data); err != nil {
+				return err
+			}
+		}
+	}, fastapi.Name("websocket_endpoint"))
+	return app
+}
+
+//docs:end origin
 
 // tutorials maps the tutorial number to its app.
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002, "003": tutorial003}

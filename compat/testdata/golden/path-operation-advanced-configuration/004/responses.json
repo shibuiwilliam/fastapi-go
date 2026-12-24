@@ -1,0 +1,178 @@
+[
+  {
+    "name": "create",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "67"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 42.0,
+        "tax": null,
+        "tags": []
+      }
+    }
+  },
+  {
+    "name": "create-full",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "68"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": "d",
+        "price": 42.5,
+        "tax": 1.5,
+        "tags": [
+          "a"
+        ]
+      }
+    }
+  },
+  {
+    "name": "tags-duplicates",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "69"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "name": "Foo",
+        "description": null,
+        "price": 1.0,
+        "tax": null,
+        "tags": [
+          "a"
+        ]
+      }
+    }
+  },
+  {
+    "name": "tags-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "set_type",
+            "loc": [
+              "body",
+              "tags"
+            ],
+            "msg": "Input should be a valid set",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "100"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "price"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": "Foo"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

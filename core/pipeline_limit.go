@@ -104,17 +104,32 @@ func (s *solver) acquireOne(sem *depgraph.Semaphore, n *depgraph.Node) error {
 	if sem.TryAcquire() {
 		return nil
 	}
-	if held := heldBy(s.holds, sem); held >= sem.Cap() {
-		return fmt.Errorf("fastapi: %s has max_concurrency %d and this request already holds all of it until its cleanup, "+
-			"so it would wait for itself: raise the limit, or do not use the dependency twice in one request with nocache", n.Desc, sem.Cap())
+	if s.sess != nil {
+		return s.sess.waitUnit(s, sem, n) // the units of the whole operation, not of one Solve
 	}
-	if err := sem.Acquire(s.ctx); err != nil {
-		if s.req != nil && errors.Is(err, context.Canceled) {
-			return fmt.Errorf("%w: waiting for max_concurrency of %s: %w", responses.ErrClientDisconnect, n.Desc, err)
-		}
-		return fmt.Errorf("fastapi: waiting for max_concurrency of %s: %w", n.Desc, err)
+	if heldBy(s.holds, sem) >= sem.Cap() {
+		return selfWaitError(sem, n)
 	}
-	return nil
+	return s.acquireError(sem.Acquire(s.ctx), n)
+}
+
+// selfWaitError is the error of a request that holds all the units of sem until its
+// cleanups and asks for one more.
+func selfWaitError(sem *depgraph.Semaphore, n *depgraph.Node) error {
+	return fmt.Errorf("fastapi: %s has max_concurrency %d and this request already holds all of it until its cleanup, "+
+		"so it would wait for itself: raise the limit, or do not use the dependency twice in one request with nocache", n.Desc, sem.Cap())
+}
+
+// acquireError is the error of a wait for a unit of the node n that ended with err (nil: the
+// unit was taken).
+func (s *solver) acquireError(err error, n *depgraph.Node) error {
+	if err == nil {
+		return nil
+	}
+	if s.req != nil && errors.Is(err, context.Canceled) {
+		return fmt.Errorf("%w: waiting for max_concurrency of %s: %w", responses.ErrClientDisconnect, n.Desc, err)
+	}
+	return fmt.Errorf("fastapi: waiting for max_concurrency of %s: %w", n.Desc, err)
 }
 
 // heldBy counts the units of sem that holds has.

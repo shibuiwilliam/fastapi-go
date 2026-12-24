@@ -36,3 +36,22 @@ func FromContext(ctx context.Context) (Sink, bool) {
 	s, ok := ctx.Value(sinkKey{}).(Sink)
 	return s, ok && s != nil
 }
+
+// TaskHook observes one background task: it is called before the task runs and returns
+// the context to run it with and the function that is called with the task's outcome
+// (nil for success). The telemetry hooks of the core use it to put a span around each
+// task (FastAPI: BackgroundTasks.__call__).
+type TaskHook func(ctx context.Context, task func(context.Context) error) (context.Context, func(err error))
+
+type taskHookKey struct{}
+
+// WithTaskHook returns a context whose background tasks are observed by h.
+func WithTaskHook(ctx context.Context, h TaskHook) context.Context {
+	return context.WithValue(ctx, taskHookKey{}, h)
+}
+
+// TaskHookFrom returns the TaskHook installed by WithTaskHook, or nil.
+func TaskHookFrom(ctx context.Context) TaskHook {
+	h, _ := ctx.Value(taskHookKey{}).(TaskHook)
+	return h
+}

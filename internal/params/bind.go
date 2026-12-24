@@ -42,6 +42,11 @@ type BindOptions struct {
 	EmbedBody bool
 	// Inject supplies the values of injected fields; nil leaves them zero.
 	Inject *InjectValues
+	// SkipArgs leaves the path, query, body, form and file parameters of the input
+	// struct unbound and unreported: the caller binds them itself (a GraphQL
+	// resolver's arguments, docs/design/graphql.md §8.5.2). Header and cookie
+	// parameters and the injected values are bound as usual.
+	SkipArgs bool
 }
 
 // BindResult is what the binder produced.
@@ -104,11 +109,15 @@ func BindInput(req Request, dep *Dependant, o BindOptions) (BindResult, error) {
 func BindInputWith(req Request, dep *Dependant, body *RequestBody, o BindOptions) BindResult {
 	in := reflect.New(dep.Typ).Elem()
 	b := binder{req: req, root: in}
-	b.bindText(dep.Path, mdPath)
-	b.bindText(dep.Query, mdQuery)
+	if !o.SkipArgs {
+		b.bindText(dep.Path, mdPath)
+		b.bindText(dep.Query, mdQuery)
+	}
 	b.bindText(dep.Header, mdHeader)
 	b.bindText(dep.Cookie, mdCookie)
-	b.bindBody(dep, body, o)
+	if !o.SkipArgs {
+		b.bindBody(dep, body, o)
+	}
 	if o.Inject != nil {
 		dep.inject(in, o.Inject)
 	}

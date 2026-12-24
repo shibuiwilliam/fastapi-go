@@ -118,5 +118,8 @@ func (a *App) itemOf(rr *resolvedRoute) (dispatchItem, error) {
 		}
 		it.handler = h
 	}
+	if x := e.cfg.ext; x != nil && (e.kind == routeAPI || e.kind == routeWebSocket) {
+		it.ext = &extPlan{app: a, rr: rr, x: x}
+	}
 	return it, nil
 }

@@ -31,7 +31,9 @@ type CheckResult struct {
 //     (no _test.go either);
 //  3. every exported top-level identifier of the implementation packages (the
 //     Impl directory and below) is either listed in the API list or marked
-//     //fastapi:internal, and not both; the Impl package itself has no markers;
+//     //fastapi:internal, and not both; the Impl package itself carries markers
+//     only in export.go and export_*.go (the bridge for extension packages such
+//     as graphql/ and grpcx/);
 //  4. the surface snapshot matches the implementation packages.
 //
 // A list without entries, or a missing implementation tree, skips the checks.
@@ -101,8 +103,8 @@ func Check(cfg Config) (CheckResult, error) {
 			switch {
 			case listed && internal:
 				add(3, "%s is both listed in %s and marked %s; it must be exactly one", at, cfg.API, internalMarker)
-			case internal && dir == cfg.Impl:
-				add(3, "%s: package %s must not use %s (it is not imported by other packages); list it in %s or unexport it",
+			case internal && dir == cfg.Impl && !isBridgeFile(d.file):
+				add(3, "%s: package %s may use %s only in export.go and export_*.go (the bridge of extension packages, layout.md §2.4); list it in %s or unexport it",
 					at, cfg.Impl, internalMarker, cfg.API)
 			case !listed && !internal:
 				add(3, "%s is neither listed in %s nor marked %s", at, cfg.API, internalMarker)
@@ -140,4 +142,10 @@ func firstDiff(have, want []byte) string {
 		}
 	}
 	return "contents differ"
+}
+
+// isBridgeFile reports whether a file of the Impl package may carry
+// //fastapi:internal markers: export.go and export_*.go (graphql.md G-4).
+func isBridgeFile(name string) bool {
+	return name == "export.go" || (strings.HasPrefix(name, "export_") && strings.HasSuffix(name, ".go"))
 }

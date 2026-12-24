@@ -109,6 +109,9 @@ type Request struct {
 	// override the ones of the App in the request's context (see FormData).
 	routeLimits conninfo.FormLimits
 	formBody    bodyReader
+	// ext receives the cleanups that an ExtSession of this request hands over; only
+	// the pipeline of a route with WithExtInputs sets it (export_ext.go).
+	ext *extHandoff
 }
 
 var _ HTTPConnection = (*Request)(nil)

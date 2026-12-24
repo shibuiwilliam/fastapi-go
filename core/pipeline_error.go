@@ -9,6 +9,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -50,13 +51,17 @@ func (p *routePlan) newResponseValidationError(errs []schema.ErrorDetail, body a
 
 // fail raises the failure err of the pipeline (see above). It does not return
 // unless the client is gone.
-func (p *routePlan) fail(_ http.ResponseWriter, _ *http.Request, err error) {
+func (p *routePlan) fail(_ http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, responses.ErrClientDisconnect) {
 		return
 	}
 	var jerr *params.BodyJSONError
 	if errors.As(err, &jerr) {
-		panic(p.newRequestValidationError(jerr.Errors(), string(jerr.Doc)))
+		ve := p.newRequestValidationError(jerr.Errors(), string(jerr.Doc))
+		if obs := observerIn(conninfo.Of(r)); obs != nil {
+			obs.ValidationFailed(r.Context(), ve)
+		}
+		panic(ve)
 	}
 	var mbe *http.MaxBytesError
 	if errors.As(err, &mbe) {

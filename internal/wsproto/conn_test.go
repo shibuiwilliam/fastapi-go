@@ -1,6 +1,7 @@
 package wsproto
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -419,4 +420,34 @@ func TestClientRoleMasksFrames(t *testing.T) {
 		t.Fatalf("got %q", p)
 	}
 	b.Close()
+}
+
+// Both sides closing at the same time over a synchronous pipe: the side whose
+// transport is closed under its write (the reader of the peer's close frame ended the
+// connection) is a connection that is already gone, so Close returns nil on both.
+func TestCloseBothSidesAtOnce(t *testing.T) {
+	defer leakCheck(t)()
+	for range 200 {
+		srv, cli := pipePair(t, Options{CloseTimeout: 5 * time.Second}, Options{CloseTimeout: 5 * time.Second})
+		errs := make(chan error, 2)
+		go func() { errs <- srv.Close(CloseNormal, "") }()
+		go func() { errs <- cli.Close(CloseNormal, "") }()
+		for range 2 {
+			if err := <-errs; err != nil {
+				t.Fatalf("Close = %v", err)
+			}
+		}
+	}
+}
+
+// A write that times out is still reported by Close.
+func TestCloseReportsAWriteTimeout(t *testing.T) {
+	defer leakCheck(t)()
+	a, b := net.Pipe()
+	defer b.Close()
+	srv := NewConn(a, bufio.NewReader(a), RoleServer, Options{CloseTimeout: 50 * time.Millisecond})
+	// Nobody reads b, so the close frame cannot be written.
+	if err := srv.Close(CloseNormal, ""); err == nil {
+		t.Fatal("Close = nil on a transport that cannot be written")
+	}
 }

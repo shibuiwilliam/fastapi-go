@@ -34,3 +34,24 @@ func TestNilSinkIsNone(t *testing.T) {
 		t.Fatal("a nil Sink must count as none")
 	}
 }
+
+func TestTaskHook(t *testing.T) {
+	t.Parallel()
+	if TaskHookFrom(context.Background()) != nil {
+		t.Fatal("a hook without WithTaskHook")
+	}
+	var started, ended int
+	ctx := WithTaskHook(context.Background(), func(ctx context.Context, task func(context.Context) error) (context.Context, func(error)) {
+		started++
+		return ctx, func(error) { ended++ }
+	})
+	h := TaskHookFrom(ctx)
+	if h == nil {
+		t.Fatal("no hook")
+	}
+	_, end := h(ctx, func(context.Context) error { return nil })
+	end(nil)
+	if started != 1 || ended != 1 {
+		t.Fatalf("started=%d ended=%d", started, ended)
+	}
+}

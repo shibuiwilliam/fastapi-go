@@ -1,0 +1,107 @@
+type Query {
+  """Get an item"""
+  item(
+    """The item to get"""
+    itemId: Int!
+  ): Item
+  items(
+    """Page size"""
+    first: Int! = 10
+    after: String
+    order: String! = "price"
+    filter: ItemFilterInput
+
+    """Do not use"""
+    old: String @deprecated
+    q: String!
+    patch: String
+    tags: [String!]!
+    need: Int
+  ): [Item!]!
+  ping: String!
+  withEmbedded(limit: Int! = 5, offsetBy: Int! = 0): Int!
+  book: Book!
+}
+
+"""An item in the catalog"""
+type Item {
+  id: ID!
+
+  """The display name"""
+  name: String!
+  price: Float!
+  tax: Float
+  tags: [String!]!
+  category: Category!
+  rating: Rating
+  slug: Slug!
+  createdAt: DateTime!
+  seller: Seller
+  legacyCode: String! @deprecated
+  old: String! @deprecated(reason: "Use name")
+  meta: JSON
+
+  """Reviews of the item"""
+  reviews(first: Int! = 10): [Review]!
+}
+
+enum Category {
+  BOOKS
+  TOYS
+  GARDEN
+}
+
+enum Rating {
+  BAD
+  OK
+  GOOD
+}
+
+scalar Slug
+
+scalar DateTime @specifiedBy(url: "https://scalars.graphql.org/andimarek/date-time")
+
+"""Someone who sells"""
+type Seller {
+  id: ID!
+  name: String!
+}
+
+scalar JSON @specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")
+
+type Review {
+  stars: Int!
+  text: String!
+}
+
+input ItemFilterInput {
+  category: Category
+  maxPrice: Float! = 100.5
+  tags: [String!]! = ["a", "b"]
+  rating: Rating! = OK
+}
+
+type Book {
+  id: ID!
+  title: String!
+  author: Seller
+  pages(from: Int! = 1): [String!]! @deprecated
+}
+
+type Mutation {
+  createItem(item: NewItemInput!): Item @deprecated(reason: "Use something else")
+  upload(doc: Upload, more: [Upload!]!): Boolean!
+}
+
+input NewItemInput {
+  """The display name"""
+  name: String!
+  price: Float!
+  note: String = null
+}
+
+scalar Upload
+
+type Subscription {
+  itemAdded(category: Category! = TOYS): Item
+}

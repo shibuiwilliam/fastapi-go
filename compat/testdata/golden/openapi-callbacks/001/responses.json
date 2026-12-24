@@ -1,0 +1,253 @@
+[
+  {
+    "name": "ok",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "msg": "Invoice received"
+      }
+    }
+  },
+  {
+    "name": "title",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "msg": "Invoice received"
+      }
+    }
+  },
+  {
+    "name": "callback-url",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "26"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "msg": "Invoice received"
+      }
+    }
+  },
+  {
+    "name": "callback-url-invalid",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "197"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "url_parsing",
+            "loc": [
+              "query",
+              "callback_url"
+            ],
+            "msg": "Input should be a valid URL, relative URL without a base",
+            "input": "not-a-url",
+            "ctx": {
+              "error": "relative URL without a base"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "callback-url-ftp",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "188"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "url_scheme",
+            "loc": [
+              "query",
+              "callback_url"
+            ],
+            "msg": "URL scheme should be 'http' or 'https'",
+            "input": "ftp://example.com/",
+            "ctx": {
+              "expected_schemes": "'http' or 'https'"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "missing-fields",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "201"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "customer"
+            ],
+            "msg": "Field required",
+            "input": {
+              "id": "fooinvoice"
+            }
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "total"
+            ],
+            "msg": "Field required",
+            "input": {
+              "id": "fooinvoice"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "total-str",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "150"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "float_parsing",
+            "loc": [
+              "body",
+              "total"
+            ],
+            "msg": "Input should be a valid number, unable to parse string as a number",
+            "input": "five"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-body",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "82"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  },
+  {
+    "name": "callback-route-not-served",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "22"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Not Found"
+      }
+    }
+  }
+]

@@ -23,10 +23,14 @@ type Item struct {
 }
 
 // Items is the "items" dict of the tutorial, owned by the app.
+//
+//docs:start items
 type Items struct {
 	mu sync.RWMutex
 	m  map[string]Item
 }
+
+//docs:end items
 
 // NewItems returns an empty store.
 func NewItems() *Items { return &Items{m: map[string]Item{}} }
@@ -63,6 +67,7 @@ type readItemsIn struct {
 	Items  *Items `depends:""`
 }
 
+//docs:start read-items
 func readItems(ctx context.Context, in readItemsIn) (Item, error) {
 	it, ok := in.Items.get(in.ItemID)
 	if !ok {
@@ -71,6 +76,9 @@ func readItems(ctx context.Context, in readItemsIn) (Item, error) {
 	return it, nil
 }
 
+//docs:end read-items
+
+//docs:start app
 func newApp(items *Items) *fastapi.App {
 	app := fastapi.New(fastapi.Lifespan(func(ctx context.Context, app *fastapi.App) (fastapi.State, fastapi.ShutdownFunc, error) {
 		items.fill()
@@ -83,6 +91,8 @@ func newApp(items *Items) *fastapi.App {
 	fastapi.Get(app, "/items/{item_id}", readItems)
 	return app
 }
+
+//docs:end app
 
 func main() {
 	uvicorn.Main(newApp(NewItems()))

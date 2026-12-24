@@ -29,11 +29,15 @@ import (
 //	    app_name: str = "Awesome API"
 //	    admin_email: str
 //	    items_per_user: int = 50
+//
+//docs:start settings-type
 type Settings struct {
 	AppName      string `default:"Awesome API"`
 	AdminEmail   string
 	ItemsPerUser int `default:"50"`
 }
+
+//docs:end settings-type
 
 type info struct {
 	AppName      string `json:"app_name"`
@@ -59,6 +63,8 @@ func environ() map[string]string {
 
 // tutorial001 and app01: the settings object is created when the app is built (at import in Python)
 // and the endpoint reads it.
+//
+//docs:start tutorial001
 func tutorial001(opts ...settings.Option) *fastapi.App {
 	s := settings.Must[Settings](opts...)
 	app := fastapi.New()
@@ -68,8 +74,12 @@ func tutorial001(opts ...settings.Option) *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // app02 and app03: get_settings is cached (lru_cache) and used as a dependency. The
 // provider loads the settings the first time a request needs them. app03 reads a .env file.
+//
+//docs:start app02
 func app02(opts ...settings.Option) *fastapi.App {
 	getSettings := sync.OnceValues(func() (Settings, error) { return settings.Load[Settings](opts...) })
 	app := fastapi.New()
@@ -82,7 +92,11 @@ func app02(opts ...settings.Option) *fastapi.App {
 	return app
 }
 
+//docs:end app02
+
 // main reads the real environment; ADMIN_EMAIL is required.
+//
+//docs:start main
 func main() {
 	if _, ok := environ()["ADMIN_EMAIL"]; !ok {
 		fmt.Fprintln(os.Stderr, "ADMIN_EMAIL is required")
@@ -90,3 +104,5 @@ func main() {
 	}
 	uvicorn.Main(app02(settings.Environ(environ()), settings.EnvFile(".env")))
 }
+
+//docs:end main

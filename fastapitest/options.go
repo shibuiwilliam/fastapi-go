@@ -3,6 +3,7 @@ package fastapitest
 import (
 	"context"
 	"encoding/base64"
+	"time"
 )
 
 // Option configures a Client.
@@ -28,6 +29,7 @@ type config struct {
 	clientHost      string
 	clientPort      int
 	followRedirects bool
+	wsTimeout       time.Duration
 	req             requestConfig // defaults of the shared options
 }
 
@@ -39,6 +41,7 @@ func defaultConfig() config {
 		clientHost:      "testclient",
 		clientPort:      50000,
 		followRedirects: true,
+		wsTimeout:       defaultWebSocketTimeout,
 	}
 }
 
@@ -87,6 +90,13 @@ func RootPath(p string) Option { return option(func(c *config) { c.rootPath = p 
 // ("testclient", 50000)).
 func ClientAddr(host string, port int) Option {
 	return option(func(c *config) { c.clientHost, c.clientPort = host, port })
+}
+
+// WebSocketTimeout sets how long a WebSocketSession waits for one operation (a
+// receive, a send, the close handshake and the return of the handler) before it fails
+// the test; the default is 30 seconds. Starlette's session waits for ever.
+func WebSocketTimeout(d time.Duration) Option {
+	return option(func(c *config) { c.wsTimeout = d })
 }
 
 // FollowRedirects sets whether redirects are followed (httpx: follow_redirects;

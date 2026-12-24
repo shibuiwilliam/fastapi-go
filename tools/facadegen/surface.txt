@@ -61,6 +61,20 @@ var ErrWebSocketDisconnected
 var ErrWebSocketMessageType
 var ErrWebSocketUsage
 func ExceptionHandler[E error](app *App, h func(ctx context.Context, r *Request, err E) (responses.Responder, error))
+type ExtEntry struct [internal]
+field ExtEntry.Label string
+field ExtEntry.In reflect.Type
+field ExtEntry.Dependencies []di.Dependency
+type ExtInputs struct [internal]
+type ExtSession struct [internal]
+method (*ExtSession) End(err error)
+method (*ExtSession) EndFunction(err error) error
+method (*ExtSession) Finish(err error) error
+method (*ExtSession) Solve(ctx context.Context, i int, bindArgs func(in reflect.Value) []schema.ErrorDetail) (in reflect.Value, errs []schema.ErrorDetail, err error)
+type ExtSpec struct [internal]
+field ExtSpec.Prepare func() ([]ExtEntry, error)
+field ExtSpec.RootArgs bool
+field ExtSpec.Check func(e ExtEntry, g *depgraph.Graph) []error
 const Fallback404HTML FrontendFallback
 const FallbackAuto FrontendFallback = iota
 const FallbackIndexHTML FrontendFallback
@@ -94,6 +108,11 @@ func HTTPMiddleware(fn func(ctx context.Context, r *Request, next CallNext) (res
 func Head[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
 func IncludeInSchema(include bool) Option
 type IncludeOption interface sealed
+type Instrumentation interface
+imethod Instrumentation.Wrap(next http.Handler) http.Handler
+imethod Instrumentation.Startup(ctx context.Context)
+imethod Instrumentation.Shutdown(ctx context.Context)
+func IsObserved(r *http.Request) bool
 func IterJSON[T any](ctx context.Context, ws *WebSocket) iter.Seq2[T, error]
 func JSONableEncoder(v any, opts ...schema.DumpOption) (any, error)
 func License(l openapi.License) AppOption
@@ -109,15 +128,23 @@ func MaxFormPartSize(n int64) Option
 type Middleware = func(http.Handler) http.Handler
 func Name(name string) RouteOption
 func New(opts ...AppOption) *App
+func NewExtInputs(spec ExtSpec) *ExtInputs [internal]
+func NewExtSession(ctx context.Context, conn HTTPConnection, x *ExtInputs, own bool) (*ExtSession, error) [internal]
 func NewRequest(r *http.Request) *Request
 func NewRouter(opts ...RouterOption) *APIRouter
 func NewWebSocket(w http.ResponseWriter, r *http.Request) *WebSocket
 func Null[T any]() Opt[T]
+func ObserveRequest(r *http.Request, obs RequestObserver) *http.Request
 func OpenAPIExternalDocs(d openapi.ExternalDocumentation) AppOption
 func OpenAPIExtra(m map[string]any) RouteOption
 func OpenAPITags(tags ...openapi.Tag) AppOption
 func OpenAPIURL(path string) AppOption
+type Operation string
+const OperationBackgroundTask Operation = "background_task"
+const OperationDependencies Operation = "dependencies"
+const OperationEndpoint Operation = "endpoint"
 func OperationID(id string) RouteOption
+const OperationSerialization Operation = "serialization"
 type Opt[T any] = schema.Opt[T]
 type Option interface
 iembed Option AppOption
@@ -169,6 +196,13 @@ method (*Request) RootPath() string
 method (*Request) State() *datastructures.RequestState
 method (*Request) Stream() iter.Seq2[[]byte, error]
 method (*Request) URLFor(name string, params map[string]string) (datastructures.URL, error)
+type RequestObserver interface
+imethod RequestObserver.Operation(ctx context.Context, op Operation, function string) (context.Context, func(err error))
+imethod RequestObserver.RouteSelected(route string, mount bool)
+imethod RequestObserver.ValidationFailed(ctx context.Context, err error)
+imethod RequestObserver.Exception(ctx context.Context, err error, stack []byte)
+imethod RequestObserver.Data() *TelemetryData
+func RequestObserverFrom(ctx context.Context) RequestObserver
 func RequestValidationExceptionHandler(ctx context.Context, r *Request, err *exceptions.RequestValidationError) (responses.Responder, error)
 func ResponseClass[R responses.ResponseClassType]() Option
 func ResponseDescription(s string) RouteOption
@@ -227,6 +261,13 @@ func SwaggerUIOAuth2RedirectHTML() *responses.HTMLResponse
 func SwaggerUIOAuth2RedirectURL(path string) AppOption
 func SwaggerUIParameters(m map[string]any) AppOption
 func Tags(tags ...string) Option
+func Telemetry(inst Instrumentation) AppOption
+type TelemetryData struct
+field TelemetryData.Request *Request
+field TelemetryData.WebSocket *WebSocket
+field TelemetryData.Body any
+field TelemetryData.Values any
+field TelemetryData.Errors []schema.ErrorDetail
 func TermsOfService(url string) AppOption
 func Title(title string) AppOption
 func Trace[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
@@ -252,6 +293,7 @@ method (*WebSocket) QueryParams() datastructures.QueryParams
 method (*WebSocket) ReceiveBytes(ctx context.Context) ([]byte, error)
 method (*WebSocket) ReceiveJSON(ctx context.Context, v any) error
 method (*WebSocket) ReceiveJSONMode(ctx context.Context, v any, mode WebSocketMode) error
+method (*WebSocket) ReceiveMessage(ctx context.Context) (data []byte, binary bool, err error)
 method (*WebSocket) ReceiveText(ctx context.Context) (string, error)
 method (*WebSocket) RootPath() string
 method (*WebSocket) SendBytes(ctx context.Context, b []byte) error
@@ -294,6 +336,7 @@ func WebSocketRoute[In any](r Registrar, path string, h func(ctx context.Context
 type WebSocketState int
 method (WebSocketState) String() string
 func Webhooks(r *APIRouter) AppOption
+func WithExtInputs(x *ExtInputs) RouteOption [internal]
 func WithFrontendCheckDir(on bool) FrontendOption
 func WithFrontendFallback(f FrontendFallback) FrontendOption
 func WithWebSocketConfig(r *http.Request, cfg WebSocketConfig) *http.Request

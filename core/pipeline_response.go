@@ -328,11 +328,14 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 		return
 	}
 
+	obs := observerIn(iv.request.info())
 	switch p.class.kind {
 	case classJSON:
 		bp := getBodyBuf()
 		defer putBodyBuf(bp)
-		b, err := p.encodeJSON(*bp, out)
+		b, err := observeOp(r.Context(), obs, OperationSerialization, p.opFn, func(context.Context) ([]byte, error) {
+			return p.encodeJSON(*bp, out)
+		})
 		if err != nil {
 			panic(err)
 		}
@@ -340,7 +343,9 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 		o.Body = b
 		p.writeOutgoing(w, r, &o, iv)
 	case classText, classRaw:
-		v, err := p.value(out)
+		v, err := observeOp(r.Context(), obs, OperationSerialization, p.opFn, func(context.Context) (any, error) {
+			return p.value(out)
+		})
 		if err != nil {
 			panic(err)
 		}
@@ -355,7 +360,9 @@ func (p *routePlan) respond(w http.ResponseWriter, r *http.Request, out any, iv 
 		}
 		p.writeOutgoing(w, r, &o, iv)
 	case classCustom:
-		content, err := p.jsonValue(out)
+		content, err := observeOp(r.Context(), obs, OperationSerialization, p.opFn, func(context.Context) (any, error) {
+			return p.jsonValue(out)
+		})
 		if err != nil {
 			panic(err)
 		}

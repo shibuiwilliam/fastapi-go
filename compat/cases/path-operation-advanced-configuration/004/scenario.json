@@ -1,0 +1,13 @@
+{
+  "source": "path_operation_advanced_configuration/tutorial004",
+  "description": "summary, and a docstring cut at \\f",
+  "requests": [
+    {"name": "create", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":42}},
+    {"name": "create-full", "method": "POST", "path": "/items/", "json": {"name":"Foo","description":"d","price":42.5,"tax":1.5,"tags":["a"]}},
+    {"name": "tags-duplicates", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":1,"tags":["a"]}},
+    {"name": "tags-text", "method": "POST", "path": "/items/", "json": {"name":"Foo","price":1,"tags":"abc"}},
+    {"name": "missing", "method": "POST", "path": "/items/", "json": {"name":"Foo"}},
+    {"name": "no-body", "method": "POST", "path": "/items/"},
+    {"name": "get-not-allowed", "method": "GET", "path": "/items/"}
+  ]
+}

@@ -274,10 +274,15 @@ func (c *appConfig) formLimits() (l conninfo.FormLimits) {
 // goes to the srverr.Reporter of the request if there is one (otherwise it is
 // logged, once per build) and the client gets a plain 500. A server that wants
 // to refuse to start (uvicorn.Run, fastapitest.New) calls Build first and never
-// gets here.
+// gets here. In debug mode the client gets the definition errors instead (see
+// debugBuildFailure).
 func (a *App) serveBuildFailure(w http.ResponseWriter, r *http.Request, b *builtApp) {
 	if !srverr.Report(r.Context(), b.err) && b.logged.CompareAndSwap(false, true) {
 		slog.ErrorContext(r.Context(), "fastapi: the app failed to build and cannot serve requests", "error", b.err)
 	}
-	_ = responses.NewPlainTextResponse(http.StatusInternalServerError, "Internal Server Error").WriteResponse(w, r)
+	var resp responses.Responder = responses.NewPlainTextResponse(http.StatusInternalServerError, "Internal Server Error")
+	if a.cfg.debug {
+		resp = debugBuildFailure(r, b.err)
+	}
+	_ = resp.WriteResponse(w, r)
 }

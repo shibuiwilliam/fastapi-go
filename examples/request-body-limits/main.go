@@ -31,6 +31,8 @@ import (
 //	@app.post("/items")                      # the 1 MiB of the app
 //	@uploads.post("/")                       # the 100 MiB of the router
 //	@uploads.post("/small", max_body_size=10 * 1024 * 1024)
+//
+//docs:start app-limit
 func tutorial001() *fastapi.App {
 	app := fastapi.New(fastapi.MaxBodySize(1 * 1024 * 1024))
 	uploads := fastapi.NewRouter(fastapi.Prefix("/uploads"), fastapi.MaxBodySize(100*1024*1024))
@@ -54,12 +56,16 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end app-limit
+
 // tutorial002 is
 //
 //	app = FastAPI(form_limits={"max_fields": 5})
 //
 //	@app.post("/notes")
 //	@app.post("/documents", form_limits={"max_part_size": 2 * 1024 * 1024})
+//
+//docs:start form-limits
 func tutorial002() *fastapi.App {
 	app := fastapi.New(fastapi.MaxFormFields(5))
 	type size struct {
@@ -75,6 +81,8 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end form-limits
+
 // safeLimits is the same kind of upload app with the opt-in SafeLimits (a FastAPI Go
 // extension; FastAPI has no such option and its defaults stay unlimited otherwise):
 // 100 MiB for the whole body, at most 100 files and 1000 fields in a form, and 1 MiB for a
@@ -85,6 +93,8 @@ func tutorial002() *fastapi.App {
 //
 //	app = FastAPI()   # nothing is limited
 //	app = fastapi.New(fastapi.SafeLimits())
+//
+//docs:start safe-limits
 func safeLimits() *fastapi.App {
 	app := fastapi.New(fastapi.SafeLimits())
 	type upload struct {
@@ -97,6 +107,8 @@ func safeLimits() *fastapi.App {
 	fastapi.Post(app, "/archive", handler, fastapi.Name("archive"), fastapi.MaxBodySize(1<<30))
 	return app
 }
+
+//docs:end safe-limits
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002}
 

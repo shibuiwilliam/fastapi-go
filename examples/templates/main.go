@@ -23,6 +23,8 @@ import (
 
 // newApp serves GET /items/{id} with the template name (item.html or item_path.html);
 // the static files and the templates are in the directories given.
+//
+//docs:start app
 func newApp(staticDir, templatesDir, name string) *fastapi.App {
 	app := fastapi.New()
 	app.Mount("/static", staticfiles.New(staticfiles.Dir(staticDir)), fastapi.Name("static"))
@@ -35,6 +37,8 @@ func newApp(staticDir, templatesDir, name string) *fastapi.App {
 	}, fastapi.Name("read_item"), fastapi.ResponseClass[fastapi.HTMLResponse]())
 	return app
 }
+
+//docs:end app
 
 func main() {
 	uvicorn.Main(newApp("static", "templates", "item.html"))

@@ -74,23 +74,107 @@ linters:
           allow:
             - $gostd
             - github.com/shibuiwilliam/fastapi-go
+        # graphql and grpcx use the REST dependency engine through the bridge of package
+        # core (core/export_ext.go, docs/design/layout.md section 2.4 and 3.4) and
+        # nothing else of core: every file imports the root package, internal/... and the
+        # allowed dependencies, and only the bridge files (bridge.go and bridge_*.go, not
+        # their _test.go files, which have a rule of their own that denies core) import core itself. The
+        # bridge files may not import core/... either.
+        # TestExtensionsUseOnlyTheBridge (core) also checks that they use only the
+        # identifiers that core marks //fastapi:internal in export*.go. depguard applies
+        # the first rule that matches a file, so each extension has a rule for its bridge
+        # files and one for the rest, and the deny entry wins over the allow list.
         graphql:
           list-mode: strict
           files:
             - "**/graphql/**"
+            - "!**/graphql/bridge.go"
+            - "!**/graphql/bridge_*.go"
+            - "!**/graphql/**/bridge.go"
+            - "!**/graphql/**/bridge_*.go"
           allow:
             - $gostd
             - github.com/shibuiwilliam/fastapi-go
             - github.com/vektah/gqlparser/v2
+          deny:
+            - pkg: github.com/shibuiwilliam/fastapi-go/core
+              desc: "import github.com/shibuiwilliam/fastapi-go (package fastapi); only bridge.go / bridge_*.go may import core (the extension bridge, docs/design/layout.md section 2.4)"
+        graphql-bridge-tests:
+          list-mode: strict
+          files:
+            - "**/graphql/bridge_test.go"
+            - "**/graphql/bridge_*_test.go"
+            - "**/graphql/**/bridge_test.go"
+            - "**/graphql/**/bridge_*_test.go"
+          allow:
+            - $gostd
+            - github.com/shibuiwilliam/fastapi-go
+            - github.com/vektah/gqlparser/v2
+          deny:
+            - pkg: github.com/shibuiwilliam/fastapi-go/core
+              desc: "test files of the bridge are not bridge files: they use the root package (import github.com/shibuiwilliam/fastapi-go); the core identifiers of the bridge are checked in the bridge files"
+        graphql-bridge:
+          list-mode: strict
+          files:
+            - "**/graphql/bridge.go"
+            - "**/graphql/bridge_*.go"
+            - "**/graphql/**/bridge.go"
+            - "**/graphql/**/bridge_*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/shibuiwilliam/fastapi-go
+            - github.com/vektah/gqlparser/v2
+          deny:
+            - pkg: github.com/shibuiwilliam/fastapi-go/core/
+              desc: "the bridge files import package core only, not core/... (use the root package for those types)"
         grpcx:
           list-mode: strict
           files:
             - "**/grpcx/**"
+            - "!**/grpcx/bridge.go"
+            - "!**/grpcx/bridge_*.go"
+            - "!**/grpcx/**/bridge.go"
+            - "!**/grpcx/**/bridge_*.go"
           allow:
             - $gostd
             - github.com/shibuiwilliam/fastapi-go
             - google.golang.org/grpc
             - google.golang.org/protobuf
+          deny:
+            - pkg: github.com/shibuiwilliam/fastapi-go/core
+              desc: "import github.com/shibuiwilliam/fastapi-go (package fastapi); only bridge.go / bridge_*.go may import core (the extension bridge, docs/design/layout.md section 2.4)"
+        grpcx-bridge-tests:
+          list-mode: strict
+          files:
+            - "**/grpcx/bridge_test.go"
+            - "**/grpcx/bridge_*_test.go"
+            - "**/grpcx/**/bridge_test.go"
+            - "**/grpcx/**/bridge_*_test.go"
+          allow:
+            - $gostd
+            - github.com/shibuiwilliam/fastapi-go
+            - google.golang.org/grpc
+            - google.golang.org/protobuf
+          deny:
+            - pkg: github.com/shibuiwilliam/fastapi-go/core
+              desc: "test files of the bridge are not bridge files: they use the root package (import github.com/shibuiwilliam/fastapi-go); the core identifiers of the bridge are checked in the bridge files"
+        grpcx-bridge:
+          list-mode: strict
+          files:
+            - "**/grpcx/bridge.go"
+            - "**/grpcx/bridge_*.go"
+            - "**/grpcx/**/bridge.go"
+            - "**/grpcx/**/bridge_*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/shibuiwilliam/fastapi-go
+            - google.golang.org/grpc
+            - google.golang.org/protobuf
+          deny:
+            - pkg: github.com/shibuiwilliam/fastapi-go/core/
+              desc: "the bridge files import package core only, not core/... (use the root package for those types)"
         telemetry:
           list-mode: strict
           files:
@@ -108,10 +192,14 @@ linters:
           allow:
             - $gostd
             - github.com/shibuiwilliam/fastapi-go
+            # cmd/fastapi-go-vet is a separate module (D-093): the go/analysis
+            # framework is only needed there, never in the root module.
+            - golang.org/x/tools
         # Packages that use the public API only: they import the root package
         # (github.com/shibuiwilliam/fastapi-go), never the implementation
         # packages under core/ (D-060; docs/design/layout.md section 4.1).
-        # graphql, grpcx, telemetry and cmd may use them. depguard applies the
+        # telemetry and cmd may use them (graphql and grpcx: bridge files only, see
+        # their rules above). depguard applies the
         # first rule that matches a file, so these packages are excluded from the
         # "core" rule above and carry the same standard-library-and-module
         # allow list here; the deny entry is the more specific match and wins.

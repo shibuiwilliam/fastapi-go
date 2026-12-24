@@ -1,0 +1,14 @@
+{
+  "source": "generate_clients/tutorial001",
+  "description": "Generating SDKs: Item and ResponseMessage as request and response models, no tags (operationIds are name + path + method)",
+  "requests": [
+    {"name": "create-item", "method": "POST", "path": "/items/", "json": {"name": "Plumbus", "price": 5}},
+    {"name": "create-item-missing-price", "method": "POST", "path": "/items/", "json": {"name": "Plumbus"}},
+    {"name": "create-item-bad-price", "method": "POST", "path": "/items/", "json": {"name": "Plumbus", "price": "cheap"}},
+    {"name": "create-item-no-body", "method": "POST", "path": "/items/"},
+    {"name": "get-items", "method": "GET", "path": "/items/"},
+    {"name": "get-items-redirect-slashes", "method": "GET", "path": "/items"},
+    {"name": "users-not-found", "method": "POST", "path": "/users/", "json": {"username": "rick", "email": "rick@example.com"}},
+    {"name": "put-not-allowed", "method": "PUT", "path": "/items/", "json": {"name": "Plumbus", "price": 5}}
+  ]
+}

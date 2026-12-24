@@ -166,6 +166,10 @@ type exchange struct {
 	tmplCtx   map[string]any
 	truncated bool
 
+	// onAbort, when set, is called by abort (a WebSocket session drops its
+	// connection there).
+	onAbort func()
+
 	finishOnce sync.Once
 }
 
@@ -187,10 +191,16 @@ func (ex *exchange) errors() []error {
 func (ex *exchange) abort() {
 	ex.cancel()
 	_ = ex.pr.CloseWithError(errAborted)
+	if ex.onAbort != nil {
+		ex.onAbort()
+	}
 }
 
 // serve runs the handler.
-func (ex *exchange) serve(sreq *http.Request) {
+func (ex *exchange) serve(sreq *http.Request) { ex.serveWith(ex.rw, sreq) }
+
+// serveWith runs the handler with w, which is ex.rw or a writer that wraps it.
+func (ex *exchange) serveWith(w http.ResponseWriter, sreq *http.Request) {
 	defer close(ex.done)
 	aborted := false
 	defer func() {
@@ -205,7 +215,7 @@ func (ex *exchange) serve(sreq *http.Request) {
 		_ = sreq.Body.Close()
 		ex.rw.finish(v != nil, aborted)
 	}()
-	ex.c.h.ServeHTTP(ex.rw, sreq)
+	ex.c.h.ServeHTTP(w, sreq)
 }
 
 // finish waits until the exchange is over: the handler has returned and the
@@ -241,6 +251,9 @@ type responseWriter struct {
 	status    int
 	snapshot  http.Header
 	committed bool
+	// hijacked is set when the handler took over the connection (a WebSocket
+	// upgrade): there is no response to commit.
+	hijacked bool
 }
 
 var (
@@ -362,6 +375,10 @@ func (rw *responseWriter) commit(first []byte) {
 // aborted when the panic was http.ErrAbortHandler.
 func (rw *responseWriter) finish(failed, aborted bool) {
 	ex := rw.ex
+	if rw.hijacked {
+		_ = ex.pw.Close()
+		return
+	}
 	if !rw.committed {
 		if failed && !rw.wrote {
 			// The server-error layer of an App answers 500 itself; a plain

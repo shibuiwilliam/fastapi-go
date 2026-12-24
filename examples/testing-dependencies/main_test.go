@@ -38,21 +38,30 @@ func TestGolden(t *testing.T) {
 //
 //	async def override_dependency(q: str | None = None):
 //	    return {"q": q, "skip": 5, "limit": 10}
+//
+//docs:start override-fn
 func overrideDependency(ctx context.Context, in struct {
 	Q *string `query:"q"`
 }) (CommonParameters, error) {
 	return CommonParameters{Q: in.Q, Skip: 5, Limit: 10}, nil
 }
 
+//docs:end override-fn
+
 // newTestApp is the app with
 //
 //	app.dependency_overrides[common_parameters] = override_dependency
+//
+//docs:start new-test-app
 func newTestApp() *fastapi.App {
 	app := newApp()
 	fastapi.Override(app, overrideDependency)
 	return app
 }
 
+//docs:end new-test-app
+
+//docs:start test-items
 func TestOverrideInItems(t *testing.T) {
 	t.Parallel()
 	c := fastapitest.New(t, newTestApp())
@@ -63,6 +72,8 @@ func TestOverrideInItems(t *testing.T) {
 	c.Get("/items/?q=foo&skip=100&limit=200").AssertStatus(200).
 		AssertJSON(`{"message":"Hello Items!","params":{"q":"foo","skip":5,"limit":10}}`)
 }
+
+//docs:end test-items
 
 // The override is app-wide: the other endpoint is overridden as well.
 func TestOverrideInUsers(t *testing.T) {
@@ -79,6 +90,8 @@ func TestOverrideInUsers(t *testing.T) {
 // test_normal_app: with the overrides removed (app.dependency_overrides = None) the real
 // dependency answers. Overrides can be changed between requests, also after the client
 // was created.
+//
+//docs:start test-normal
 func TestNormalApp(t *testing.T) {
 	t.Parallel()
 	app := newTestApp()
@@ -90,8 +103,12 @@ func TestNormalApp(t *testing.T) {
 		AssertJSON(`{"message":"Hello Items!","params":{"q":"foo","skip":100,"limit":200}}`)
 }
 
+//docs:end test-normal
+
 // A value can replace the dependency too (OverrideValue), and ClearOverride removes the
 // override of one type (del app.dependency_overrides[common_parameters]).
+//
+//docs:start test-value
 func TestOverrideValue(t *testing.T) {
 	t.Parallel()
 	app := newApp()
@@ -103,3 +120,5 @@ func TestOverrideValue(t *testing.T) {
 	c.Get("/users/?skip=9").AssertStatus(200).
 		AssertJSON(`{"message":"Hello Users!","params":{"q":null,"skip":9,"limit":100}}`)
 }
+
+//docs:end test-value

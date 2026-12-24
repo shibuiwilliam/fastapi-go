@@ -43,6 +43,41 @@ Swagger UI（OAuth2 リダイレクトページ。逐語的に移植した資産
                同梱せず、既定では CDN（jsDelivr）から読み込む。
 
 ----------------------------------------------------------------------
+protobuf-go（依存ライブラリ。grpcx が使う。コードの複製・移植はしていない）
+  リポジトリ : https://github.com/protocolbuffers/protobuf-go
+  版         : v1.36.12（google.golang.org/protobuf）
+  ライセンス : BSD 3-Clause License
+  著作権表示 : Copyright (c) 2018 The Go Authors. All rights reserved.
+  使用箇所   : grpcx/internal/protogen（descriptorpb、protodesc、protoregistry、
+               well-known types の記述子）。go.mod の依存として取り込み、
+               配布物に含まれるバイナリにリンクされる。
+
+----------------------------------------------------------------------
+gqlparser（依存ライブラリ。graphql/ のパースとスキーマ・クエリの検証に使う。コードは複製していない）
+  リポジトリ : https://github.com/vektah/gqlparser
+  版         : v2.5.64（go.mod）
+  ライセンス : MIT License
+  著作権表示 : Copyright (c) 2018 Adam Scarr
+  使用箇所   : graphql/（graphql/internal/model が SDL のロードとスキーマの検証に、
+               実行器が文書のパースと検証に使う。公開 API には型を出さない）。
+
+----------------------------------------------------------------------
+levenshtein（gqlparser の間接依存。"Did you mean" の候補の計算）
+  リポジトリ : https://github.com/agnivade/levenshtein
+  版         : v1.2.2（go.mod）
+  ライセンス : MIT License
+  著作権表示 : Copyright (c) 2015 Agniva De Sarker
+
+----------------------------------------------------------------------
+graphql-js（挙動と書式の参照。コードは逐語的にコピーしていない）
+  リポジトリ : https://github.com/graphql/graphql-js
+  版         : v16 系（graphql-core 3.2.7 で同じ書式を確認した）
+  ライセンス : MIT License
+  著作権表示 : Copyright (c) GraphQL Contributors
+  参照範囲   : SDL の出力の書式（printSchema、printBlockString、printString、astFromValue）、
+               型の収集順（collectReferencedTypes）、エラー文言（以降のタスクで executor に使う）
+
+----------------------------------------------------------------------
 予定（参照取得後に版、commit、ライセンスを追記する）
   - pydantic / pydantic-core（P0-08 で参照取得）
   - 逐語的に移植する資産が生じた場合は、出典とライセンスをここに記載する。

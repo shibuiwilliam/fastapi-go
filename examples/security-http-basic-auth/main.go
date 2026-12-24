@@ -25,6 +25,8 @@ import (
 //	@app.get("/users/me")
 //	def read_current_user(credentials: Annotated[HTTPBasicCredentials, Depends(security)]):
 //	    return {"username": credentials.username, "password": credentials.password}
+//
+//docs:start simple-route
 func readCurrentUserSimple(ctx context.Context, in struct {
 	Credentials *security.HTTPBasicCredentials `depends:""`
 }) (any, error) {
@@ -35,6 +37,9 @@ func readCurrentUserSimple(ctx context.Context, in struct {
 	}{in.Credentials.Username, in.Credentials.Password}, nil
 }
 
+//docs:end simple-route
+
+//docs:start simple-app
 func newSimpleApp() *fastapi.App {
 	app := fastapi.New()
 	// The scheme of the tutorial: HTTPBasic().
@@ -43,8 +48,14 @@ func newSimpleApp() *fastapi.App {
 	return app
 }
 
+//docs:end simple-app
+
 // Username is what getCurrentUsername provides: the authenticated user name.
+//
+//docs:start username-type
 type Username string
+
+//docs:end username-type
 
 // getCurrentUsername is tutorial007's get_current_username. It compares the user name and
 // the password with crypto/subtle.ConstantTimeCompare (Python: secrets.compare_digest), so
@@ -52,6 +63,8 @@ type Username string
 // evaluates both comparisons before deciding, so that it does not tell which of the two
 // was wrong. (ConstantTimeCompare returns at once when the lengths differ, which reveals
 // the length of the expected value; the tutorial's secrets.compare_digest does the same.)
+//
+//docs:start check
 func getCurrentUsername(ctx context.Context, in struct {
 	Credentials *security.HTTPBasicCredentials `depends:""`
 }) (Username, error) {
@@ -68,6 +81,9 @@ func getCurrentUsername(ctx context.Context, in struct {
 	return Username(in.Credentials.Username), nil
 }
 
+//docs:end check
+
+//docs:start incorrect
 func incorrectCredentials() *fastapi.HTTPException {
 	return &fastapi.HTTPException{
 		StatusCode: http.StatusUnauthorized,
@@ -76,17 +92,24 @@ func incorrectCredentials() *fastapi.HTTPException {
 	}
 }
 
+//docs:end incorrect
+
 // readCurrentUser is tutorial007's
 //
 //	@app.get("/users/me")
 //	def read_current_user(username: Annotated[str, Depends(get_current_username)]):
 //	    return {"username": username}
+//
+//docs:start route
 func readCurrentUser(ctx context.Context, in struct {
 	Username Username `depends:""`
 }) (any, error) {
 	return map[string]string{"username": string(in.Username)}, nil
 }
 
+//docs:end route
+
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	fastapi.ProvideSecurity(app, security.HTTPBasic{})
@@ -94,6 +117,8 @@ func newApp() *fastapi.App {
 	fastapi.Get(app, "/users/me", readCurrentUser)
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/security-http-basic-auth to its app.
 var tutorials = withNonAnnotated(map[string]func() *fastapi.App{"006": newSimpleApp, "007": newApp})

@@ -134,6 +134,7 @@ func overridesApp() (*fastapi.App, *eventLog) {
 		}{true}, nil
 	}, fastapi.Name("read_guarded"), fastapi.Dependencies(fastapi.Dep[VerifyKey]()))
 
+	//docs:start overrides
 	// app.dependency_overrides[...] = ...
 	fastapi.Override(app, func(ctx context.Context, in struct {
 		Page int `query:"page" default:"1"`
@@ -154,5 +155,6 @@ func overridesApp() (*fastapi.App, *eventLog) {
 		return Child(in.Y * 100), nil
 	})
 	fastapi.Override(app, func(ctx context.Context, _ struct{}) (VerifyKey, error) { return VerifyKey{}, nil })
+	//docs:end overrides
 	return app, log
 }

@@ -930,6 +930,7 @@ func (ws *WebSocket) Close(ctx context.Context, code int, reason string) error {
 		// uvicorn ignores code and reason when the handshake is refused.
 		ws.app, ws.client = WebSocketDisconnected, WebSocketDisconnected
 		ws.mu.Unlock()
+		wsconfig.Refuse(ws.req.Context(), code, reason)
 		writeStatus(ws.w, http.StatusForbidden, "")
 		return nil
 	case ws.app == WebSocketConnected:

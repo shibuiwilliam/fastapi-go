@@ -20,9 +20,12 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start hello
 func hello(context.Context, struct{}) (any, error) {
 	return map[string]string{"message": "Hello World"}, nil
 }
+
+//docs:end hello
 
 // tutorial001 is
 //
@@ -30,6 +33,8 @@ func hello(context.Context, struct{}) (any, error) {
 //
 // An http request is answered with 307 to the same URL on https (ws to wss), so that the
 // method and the body are repeated.
+//
+//docs:start https-redirect
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	app.AddMiddleware(middleware.HTTPSRedirect())
@@ -37,11 +42,15 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end https-redirect
+
 // tutorial002 is
 //
 //	app.add_middleware(TrustedHostMiddleware, allowed_hosts=["example.com", "*.example.com"])
 //
 // A request whose Host header is not one of them gets 400 "Invalid host header".
+//
+//docs:start trusted-host
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	app.AddMiddleware(middleware.TrustedHost([]string{"example.com", "*.example.com"}))
@@ -49,12 +58,16 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end trusted-host
+
 // tutorial003 is
 //
 //	app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 //
 // and the route returns "somebigcontent". A response of at least 1000 bytes is compressed
 // for a client whose Accept-Encoding has gzip.
+//
+//docs:start gzip
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	app.AddMiddleware(middleware.GZip(middleware.GZipMinimumSize(1000), middleware.GZipCompressLevel(5)))
@@ -63,6 +76,8 @@ func tutorial003() *fastapi.App {
 	}, fastapi.Name("main"))
 	return app
 }
+
+//docs:end gzip
 
 var tutorials = map[string]func() *fastapi.App{
 	"001": tutorial001, "002": tutorial002, "003": tutorial003,

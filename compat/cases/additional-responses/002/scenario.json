@@ -1,0 +1,16 @@
+{
+  "source": "additional_responses/tutorial002",
+  "description": "200 documented with an image/png content",
+  "cwd": "..",
+  "volatile_headers": [
+    "etag",
+    "last-modified"
+  ],
+  "requests": [
+    {"name": "json", "method": "GET", "path": "/items/foo"},
+    {"name": "json-img-false", "method": "GET", "path": "/items/foo?img=false"},
+    {"name": "image", "method": "GET", "path": "/items/foo?img=true"},
+    {"name": "img-invalid", "method": "GET", "path": "/items/foo?img=maybe"},
+    {"name": "head-image", "method": "HEAD", "path": "/items/foo?img=1"}
+  ]
+}

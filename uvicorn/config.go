@@ -285,16 +285,28 @@ type Config struct {
 	TLSConfigFactory func(cfg *Config, def func() (*tls.Config, error)) (*tls.Config, error)
 
 	// Reload restarts the server when files change (uvicorn: --reload). A
-	// compiled Go program cannot reload itself: this is for "fastapi-go dev";
-	// Run returns an error when it is set.
+	// compiled Go program cannot reload itself, so with Reload Run and Main make the
+	// process a reloader: it binds the listeners, runs the program again as a child that
+	// serves them, and when a watched file changes builds the program with "go build ."
+	// and replaces the child (see Reload to build another way). The listening sockets
+	// stay with the reloader, so connections made meanwhile are not refused. Workers is
+	// ignored. Unix only. This is what "fastapi-go dev" uses; it is for development.
 	Reload bool
 	// ReloadDirs, ReloadIncludes and ReloadExcludes (uvicorn: --reload-dir,
-	// --reload-include, --reload-exclude) choose what to watch.
+	// --reload-include, --reload-exclude) choose what to watch. The directories
+	// are the working directory by default. The default includes are *.go, go.mod,
+	// go.sum and go.work (uvicorn: *.py), and the default excludes are .*, *_test.go,
+	// .sw.* and ~*. The patterns are fnmatch patterns matched like Python's
+	// Path.match; one that names a directory (or a glob that matches directories)
+	// adds it to the watched directories, or to the skipped ones for ReloadExcludes.
+	// Hidden directories and node_modules are not walked.
 	ReloadDirs     []string
 	ReloadIncludes []string
 	ReloadExcludes []string
 	// ReloadDelay is the time between checks (uvicorn: --reload-delay; default
-	// 250ms, negative means 0s).
+	// 250ms, negative means 0s, which is polled every 10ms). The files are
+	// compared by modification time and size, and a change is acted on once a
+	// check finds nothing more.
 	ReloadDelay time.Duration
 	// Workers is the number of worker processes (uvicorn: --workers). 0 means
 	// $WEB_CONCURRENCY, then 1. With more than one, Run and Main make the process a
@@ -595,23 +607,6 @@ func (c Config) warnings() []string {
 		w = append(w, `"workers" flag is ignored when reloading is enabled.`)
 	}
 	return w
-}
-
-// notImplemented reports an option that is set but whose behaviour is not
-// implemented yet, so that Run fails instead of silently serving something
-// else. The list shrinks as the later P8 tasks land.
-func (c Config) notImplemented() error {
-	for _, u := range []struct {
-		set  bool
-		name string
-	}{
-		{c.Reload, "reload (use fastapi-go dev)"},
-	} {
-		if u.set {
-			return fmt.Errorf("uvicorn: %s is not implemented yet", u.name)
-		}
-	}
-	return nil
 }
 
 // logLine is a message that prepare wants logged once the logger exists.

@@ -822,10 +822,12 @@ func uts46Map(s string) string {
 
 // checkIDNALabel rejects a label that has a code point IDNA 2008 does not allow, in the
 // words of the idna package. The allowed ones are approximated as letters, marks and
-// digits (the tables of the idna package are not built in).
+// digits (the tables of the idna package are not built in), and uppercase and
+// titlecase letters are not allowed (IDNA 2008 has no PVALID uppercase letter), which
+// is what rejects a Punycode label that decodes to one ("xn--00a0a" is "Ше").
 func checkIDNALabel(label, format string) {
 	for pos, c := range []rune(label) {
-		if c >= 0x80 && !unicode.IsLetter(c) && !unicode.Is(unicode.M, c) && !unicode.IsDigit(c) {
+		if c >= 0x80 && (!unicode.IsLetter(c) && !unicode.Is(unicode.M, c) && !unicode.IsDigit(c) || unicode.IsUpper(c) || unicode.IsTitle(c)) {
 			esyn(format, fmt.Sprintf("Codepoint U+%04X at position %d of %s not allowed", c, pos+1, pyStrRepr(label)))
 		}
 	}

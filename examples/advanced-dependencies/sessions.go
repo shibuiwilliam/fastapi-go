@@ -82,6 +82,8 @@ func (s *Session) Close() {
 //	    user = session.get(User, user_id)
 //	    if not user:
 //	        raise HTTPException(status_code=403, detail="Not authorized")
+//
+//docs:start get-user
 type GetUser struct {
 	UserID  int      `query:"user_id"`
 	Session *Session `depends:""`
@@ -95,8 +97,12 @@ func (g *GetUser) Resolve(ctx context.Context) error {
 	return nil
 }
 
+//docs:end get-user
+
 // GetUserEarlyClose is tutorial014's get_user, which closes the session itself once it
 // has checked the user, so that the connection is free while the response is sent.
+//
+//docs:start get-user-early-close
 type GetUserEarlyClose struct {
 	UserID  int      `query:"user_id"`
 	Session *Session `depends:""`
@@ -111,6 +117,8 @@ func (g *GetUserEarlyClose) Resolve(ctx context.Context) error {
 	return nil
 }
 
+//docs:end get-user-early-close
+
 // streamingApp is the app of tutorial013 (check = fastapi.Dep[GetUser]()) and of
 // tutorial014 (fastapi.Dep[GetUserEarlyClose]()):
 //
@@ -121,6 +129,8 @@ func (g *GetUserEarlyClose) Resolve(ctx context.Context) error {
 //	@app.get("/generate", dependencies=[Depends(get_user)])
 //	def generate(query: str):
 //	    return StreamingResponse(content=generate_stream(query))
+//
+//docs:start streaming-app
 func streamingApp(check fastapi.Dependency) (*fastapi.App, *Tracer) {
 	app := fastapi.New()
 	tr := &Tracer{}
@@ -153,6 +163,8 @@ func streamingApp(check fastapi.Dependency) (*fastapi.App, *Tracer) {
 	}, fastapi.Name("generate"), fastapi.Dependencies(check))
 	return app, tr
 }
+
+//docs:end streaming-app
 
 func tutorial013() (*fastapi.App, *Tracer) { return streamingApp(fastapi.Dep[GetUser]()) }
 func tutorial014() (*fastapi.App, *Tracer) { return streamingApp(fastapi.Dep[GetUserEarlyClose]()) }

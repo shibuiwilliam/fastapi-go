@@ -35,10 +35,14 @@ const (
 )
 
 // Token is the response of POST /token (pydantic model Token).
+//
+//docs:start token-model
 type Token struct {
 	AccessToken string `json:"access_token"`
 	TokenType   string `json:"token_type"`
 }
+
+//docs:end token-model
 
 // User is the public user model.
 type User struct {
@@ -57,12 +61,16 @@ type UserInDB struct {
 // BearerToken is the credential provided by the OAuth2PasswordBearer scheme.
 type BearerToken string
 
+//docs:start user-types
+
 // CurrentUser is provided by getCurrentUser and ActiveUser by getCurrentActiveUser; distinct
 // named types let the type-keyed dependency injection tell the two dependencies apart.
 type (
 	CurrentUser User
 	ActiveUser  User
 )
+
+//docs:end user-types
 
 func strPtr(s string) *string { return &s }
 func boolPtr(b bool) *bool    { return &b }
@@ -99,6 +107,7 @@ func authenticateUser(username, password string) (UserInDB, bool) {
 // now is the clock that stamps the tokens; see examples/security-oauth2-jwt.
 var now = time.Now
 
+//docs:start create-token
 func createAccessToken(subject, scope string, expiresDelta time.Duration) (string, error) {
 	// data={"sub": ..., "scope": ...} with "exp" added last, as in the tutorial.
 	return encodeHS256([]claim{
@@ -108,16 +117,21 @@ func createAccessToken(subject, scope string, expiresDelta time.Duration) (strin
 	}, secretKey)
 }
 
+//docs:end create-token
+
 // getCurrentUser is
 //
 //	async def get_current_user(security_scopes: SecurityScopes, token: Annotated[str, Depends(oauth2_scheme)]):
 //
 // The scopes in security_scopes are those of every path operation that asked for this
 // dependency through Security(...) (the tags `security:"..."` of the users below).
+//
+//docs:start get-current-user
 func getCurrentUser(ctx context.Context, in struct {
 	Scopes fastapi.SecurityScopes
 	Token  BearerToken `depends:""`
 }) (CurrentUser, error) {
+	//docs:start authenticate-value
 	authenticateValue := "Bearer"
 	if len(in.Scopes.Scopes) > 0 {
 		authenticateValue = fmt.Sprintf("Bearer scope=%q", in.Scopes.ScopeStr())
@@ -127,6 +141,7 @@ func getCurrentUser(ctx context.Context, in struct {
 		Detail:     "Could not validate credentials",
 		Headers:    map[string]string{"WWW-Authenticate": authenticateValue},
 	}
+	//docs:end authenticate-value
 	claims, err := decodeHS256(string(in.Token), secretKey)
 	if err != nil {
 		return CurrentUser{}, credentialsException
@@ -148,6 +163,7 @@ func getCurrentUser(ctx context.Context, in struct {
 	if !ok {
 		return CurrentUser{}, credentialsException
 	}
+	//docs:start check-scopes
 	for _, required := range in.Scopes.Scopes {
 		found := false
 		for _, granted := range tokenScopes {
@@ -163,12 +179,17 @@ func getCurrentUser(ctx context.Context, in struct {
 			}
 		}
 	}
+	//docs:end check-scopes
 	return CurrentUser(user.User), nil
 }
+
+//docs:end get-current-user
 
 // getCurrentActiveUser is
 //
 //	async def get_current_active_user(current_user: Annotated[User, Security(get_current_user, scopes=["me"])]):
+//
+//docs:start get-current-active-user
 func getCurrentActiveUser(ctx context.Context, in struct {
 	User CurrentUser `security:"me"`
 }) (ActiveUser, error) {
@@ -178,7 +199,11 @@ func getCurrentActiveUser(ctx context.Context, in struct {
 	return ActiveUser(in.User), nil
 }
 
+//docs:end get-current-active-user
+
 // loginForAccessToken is POST /token: the scopes of the form go into the token.
+//
+//docs:start login
 func loginForAccessToken(ctx context.Context, in struct {
 	Form security.OAuth2PasswordRequestForm `depends:""`
 }) (Token, error) {
@@ -193,30 +218,46 @@ func loginForAccessToken(ctx context.Context, in struct {
 	return Token{AccessToken: accessToken, TokenType: "bearer"}, nil
 }
 
+//docs:end login
+
 // readUsersMe is GET /users/me/ with response model User.
+//
+//docs:start read-users-me
 func readUsersMe(ctx context.Context, in struct {
 	User ActiveUser `depends:""`
 }) (User, error) {
 	return User(in.User), nil
 }
 
+//docs:end read-users-me
+
 // readOwnItems is GET /users/me/items/: it asks for the scope "items" in addition to "me"
 // (Security(get_current_active_user, scopes=["items"])).
+//
+//docs:start read-own-items
 func readOwnItems(ctx context.Context, in struct {
 	User ActiveUser `security:"items"`
 }) (any, error) {
 	return []map[string]string{{"item_id": "Foo", "owner": in.User.Username}}, nil
 }
 
+//docs:end read-own-items
+
 // readSystemStatus is GET /status/: Depends(get_current_user), no scopes.
+//
+//docs:start read-system-status
 func readSystemStatus(ctx context.Context, in struct {
 	User CurrentUser `depends:""`
 }) (any, error) {
 	return map[string]string{"status": "ok"}, nil
 }
 
+//docs:end read-system-status
+
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
+	//docs:start scheme
 	fastapi.ProvideSecurity(app, security.OAuth2PasswordBearer[BearerToken]{
 		TokenURL: "token",
 		Scopes: []security.OAuth2Scope{
@@ -224,6 +265,7 @@ func newApp() *fastapi.App {
 			{Name: "items", Description: "Read items."},
 		},
 	})
+	//docs:end scheme
 	fastapi.Provide(app, getCurrentUser)
 	fastapi.Provide(app, getCurrentActiveUser)
 
@@ -233,6 +275,8 @@ func newApp() *fastapi.App {
 	fastapi.Get(app, "/status/", readSystemStatus)
 	return app
 }
+
+//docs:end app
 
 // tutorials maps the case name under compat/cases/security-oauth2-scopes to its app.
 var tutorials = withNonAnnotated(map[string]func() *fastapi.App{"005": newApp})

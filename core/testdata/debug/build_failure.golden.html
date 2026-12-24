@@ -1,0 +1,67 @@
+
+<html>
+    <head>
+        <style type='text/css'>
+            p {
+    color: #211c1c;
+}
+.traceback-container {
+    border: 1px solid #038BB8;
+}
+.traceback-title {
+    background-color: #038BB8;
+    color: lemonchiffon;
+    padding: 12px;
+    font-size: 20px;
+    margin-top: 0px;
+}
+.frame-line {
+    padding-left: 10px;
+    font-family: monospace;
+}
+.frame-filename {
+    font-family: monospace;
+}
+.center-line {
+    background-color: #038BB8;
+    color: #f9f6e1;
+    padding: 5px 0px 5px 5px;
+}
+.lineno {
+    margin-right: 5px;
+}
+.frame-title {
+    font-weight: unset;
+    padding: 10px 10px 10px 10px;
+    background-color: #E4F4FD;
+    margin-right: 10px;
+    color: #191f21;
+    font-size: 17px;
+    border: 1px solid #c7dce8;
+}
+.collapse-btn {
+    float: right;
+    padding: 0px 5px 1px 5px;
+    border: solid 1px #96aebb;
+    cursor: pointer;
+}
+.collapsed {
+  display: none;
+}
+.source-code {
+  font-family: courier;
+  font-size: small;
+  padding-bottom: 10px;
+}
+
+        </style>
+        <title>FastAPI Go Debugger</title>
+    </head>
+    <body>
+        <h1>500 Server Error</h1>
+        <h2>The app failed to build</h2>
+        <pre>Build failed with 2 error(s):
+  - fastapi: GET /items/{item_id}: struct.ItemID (path &#34;id&#34;): the route path &#34;/items/{item_id}&#34; has no {id} placeholder (its placeholders: item_id)
+  - fastapi: GET /users/{user_id}: struct.UserID (path &#34;uid&#34;): the route path &#34;/users/{user_id}&#34; has no {uid} placeholder (its placeholders: user_id)</pre>
+    </body>
+</html>

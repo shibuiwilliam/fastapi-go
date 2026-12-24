@@ -1,0 +1,16 @@
+{
+  "source": "openapi_callbacks/tutorial001",
+  "description": "callbacks=invoices_callback_router.routes; the callback route is documentation only",
+  "requests": [
+    {"name": "ok", "method": "POST", "path": "/invoices/", "json": {"id":"fooinvoice","customer":"Conrad","total":5.0}},
+    {"name": "title", "method": "POST", "path": "/invoices/", "json": {"id":"fooinvoice","title":"Foo","customer":"Conrad","total":5}},
+    {"name": "callback-url", "method": "POST", "path": "/invoices/?callback_url=https://example.com/", "json": {"id":"fooinvoice","customer":"Conrad","total":5.0}},
+    {"name": "callback-url-invalid", "method": "POST", "path": "/invoices/?callback_url=not-a-url", "json": {"id":"fooinvoice","customer":"Conrad","total":5.0}},
+    {"name": "callback-url-ftp", "method": "POST", "path": "/invoices/?callback_url=ftp://example.com/", "json": {"id":"fooinvoice","customer":"Conrad","total":5.0}},
+    {"name": "missing-fields", "method": "POST", "path": "/invoices/", "json": {"id":"fooinvoice"}},
+    {"name": "total-str", "method": "POST", "path": "/invoices/", "json": {"id":"fooinvoice","customer":"Conrad","total":"five"}},
+    {"name": "no-body", "method": "POST", "path": "/invoices/"},
+    {"name": "get-not-allowed", "method": "GET", "path": "/invoices/"},
+    {"name": "callback-route-not-served", "method": "POST", "path": "/invoices/fooinvoice", "json": {"description":"Payment","paid":true}}
+  ]
+}

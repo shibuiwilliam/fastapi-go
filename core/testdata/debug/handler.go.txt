@@ -1,0 +1,11 @@
+package app
+
+import "context"
+
+type Item struct{ ID int }
+
+func readItem(ctx context.Context, in struct{ ID int }) (Item, error) {
+	var items map[int]Item
+	items[in.ID] = Item{ID: in.ID} // panics: assignment to entry in nil map
+	return items[in.ID], nil
+}

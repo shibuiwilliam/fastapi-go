@@ -205,6 +205,12 @@ func NewFuncProvider[In, T any](fn any, cleanup bool, call func(context.Context,
 		}
 		return p
 	}
+	if err := d.ArgFieldsError(); err != nil {
+		for _, e := range params.FlattenErrors(nil, err) {
+			p.failf("In type %s: %v", params.TypeLabel(p.In), e)
+		}
+		return p
+	}
 	p.Dep = d
 	return p
 }
@@ -434,6 +440,10 @@ func structDependency(t reflect.Type) Resolution {
 	if err != nil {
 		// A struct with a malformed tag is a struct dependency whose definition is
 		// wrong, not a type that nothing provides.
+		return Resolution{Kind: ResStruct, Err: err}
+	}
+	if err := d.ArgFieldsError(); err != nil {
+		// A struct whose only fields are arguments is still meant as a dependency.
 		return Resolution{Kind: ResStruct, Err: err}
 	}
 	if !isStructDependency(d) {

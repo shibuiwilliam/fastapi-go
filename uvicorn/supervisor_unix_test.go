@@ -81,6 +81,8 @@ type supervised struct {
 	url  string
 	w    *waiter
 	exe  string // the program to run; "" is this test binary
+	// helper is the value of helperEnv that the program gets; "" is helperWorkers.
+	helper string
 }
 
 // startSupervisor starts the supervisor with --workers n and the extra arguments on a
@@ -104,7 +106,11 @@ func (s *supervised) start(env, args []string) {
 		exe = os.Args[0]
 	}
 	s.cmd = exec.Command(exe, args...)
-	s.cmd.Env = append(append(os.Environ(), helperEnv+"="+helperWorkers), env...)
+	helper := s.helper
+	if helper == "" {
+		helper = helperWorkers
+	}
+	s.cmd.Env = append(append(os.Environ(), helperEnv+"="+helper), env...)
 	s.cmd.Stderr = s.logs
 	if err := s.cmd.Start(); err != nil {
 		s.t.Fatal(err)

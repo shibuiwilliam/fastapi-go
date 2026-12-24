@@ -12,6 +12,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
@@ -70,7 +71,7 @@ func (wsParams) BodyBytes() ([]byte, error) { return nil, errWebSocketNoBody }
 func (a *App) webSocketHandler(rr *resolvedRoute) (http.Handler, error) {
 	e := rr.entry
 	p := &routePlan{
-		app: a, rr: rr, entry: e, dep: rr.dep, label: e.label(),
+		app: a, rr: rr, entry: e, dep: rr.dep, label: e.label(), opFn: opFunction(e),
 		endpoint: exceptions.EndpointContext{Function: e.funcName(), Path: "WS " + rr.pathFormat},
 	}
 	if p.dep == nil {
@@ -200,15 +201,31 @@ func (p *routePlan) connect(ctx context.Context, ws *WebSocket, iv *injectValues
 		// FastAPI hands a Response to a WebSocket route as well; nothing sends it.
 		iv.response = &responses.Response{Headers: http.Header{}}
 	}
-	res, err := p.buildWebSocketInput(ctx, pg, ws, iv)
+	obs := observerIn(conninfo.Of(ws.HTTPRequest()))
+	if obs != nil {
+		if d := obs.Data(); d != nil {
+			d.WebSocket = ws
+		}
+	}
+	res, err := observeOp(ctx, obs, OperationDependencies, p.opFn, func(c context.Context) (params.BindResult, error) {
+		return p.buildWebSocketInput(c, pg, ws, iv)
+	})
+	if obs != nil {
+		p.recordInput(obs, &res, err)
+	}
 	switch {
 	case err != nil:
 	case len(res.Errs) > 0:
 		e := exceptions.NewWebSocketRequestValidationError(res.Errs)
 		e.Endpoint = p.endpoint
+		if obs != nil {
+			obs.ValidationFailed(ctx, e)
+		}
 		err = e
 	default:
-		err = p.entry.wsCall(ctx, ws, res.In.Addr().Interface())
+		_, err = observeOp(ctx, obs, OperationEndpoint, p.opFn, func(c context.Context) (struct{}, error) {
+			return struct{}{}, p.entry.wsCall(c, ws, res.In.Addr().Interface())
+		})
 	}
 	completed = true
 	return err

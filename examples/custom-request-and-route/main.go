@@ -27,15 +27,20 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start sum-type
 type sum struct {
 	Sum int `json:"sum"`
 }
+
+//docs:end sum-type
 
 // gunzip is GzipRequest: the body of a request that has a Content-Encoding header line
 // "gzip" is decompressed. Python's getlist("Content-Encoding") has one element per header
 // line, so "br, gzip" in one line does not match, and nor does "GZIP"; the same is done here.
 // A body that is not gzip data is a 400 (the exception of request.body() is turned into
 // "There was an error parsing the body").
+//
+//docs:start gunzip
 func gunzip() fastapi.Middleware {
 	return fastapi.HTTPMiddleware(func(ctx context.Context, r *fastapi.Request, next fastapi.CallNext) (fastapi.Responder, error) {
 		if slices.Contains(r.Header.Values("Content-Encoding"), "gzip") {
@@ -61,6 +66,8 @@ func gunzip() fastapi.Middleware {
 	})
 }
 
+//docs:end gunzip
+
 // tutorial001 is
 //
 //	app.router.route_class = GzipRoute
@@ -68,6 +75,8 @@ func gunzip() fastapi.Middleware {
 //	@app.post("/sum")
 //	async def sum_numbers(numbers: Annotated[list[int], Body()]):
 //	    return {"sum": sum(numbers)}
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	app.AddMiddleware(gunzip())
@@ -83,8 +92,12 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002 is the ValidationErrorLoggingRoute: a validation error of the route becomes
 // an HTTPException 422 whose detail has the errors and the body that was sent.
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	type detail struct {
 		Errors []schema.ErrorDetail `json:"errors"`
@@ -112,12 +125,19 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002
+
+//docs:start message-type
 type message struct {
 	Message string `json:"message"`
 }
 
+//docs:end message-type
+
 // tutorial003 is the TimedRoute of a router: its routes get the header X-Response-Time (the
 // seconds that the route took), the routes of the app do not. The middleware checks the path.
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
 	app.AddMiddleware(fastapi.HTTPMiddleware(func(ctx context.Context, r *fastapi.Request, next fastapi.CallNext) (fastapi.Responder, error) {
@@ -140,6 +160,8 @@ func tutorial003() *fastapi.App {
 	app.IncludeRouter(router)
 	return app
 }
+
+//docs:end tutorial003
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002, "003": tutorial003}
 

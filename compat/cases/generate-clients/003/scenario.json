@@ -1,0 +1,13 @@
+{
+  "source": "generate_clients/tutorial003",
+  "description": "Generating SDKs: the operations are tagged items and users; generate_unique_id_function makes the operationId tag-name (items-create_item)",
+  "requests": [
+    {"name": "create-item", "method": "POST", "path": "/items/", "json": {"name": "Plumbus", "price": 5}},
+    {"name": "create-item-missing-price", "method": "POST", "path": "/items/", "json": {"name": "Plumbus"}},
+    {"name": "get-items", "method": "GET", "path": "/items/"},
+    {"name": "create-user", "method": "POST", "path": "/users/", "json": {"username": "rick", "email": "rick@example.com"}},
+    {"name": "create-user-missing-email", "method": "POST", "path": "/users/", "json": {"username": "rick"}},
+    {"name": "create-user-bad-body", "method": "POST", "path": "/users/", "json": [1, 2]},
+    {"name": "get-users-not-allowed", "method": "GET", "path": "/users/"}
+  ]
+}

@@ -32,14 +32,20 @@ import (
 //	class Item(BaseModel):
 //	    name: str
 //	    description: str | None = None
+//
+//docs:start item
 type Item struct {
 	Name        string  `json:"name"`
 	Description *string `json:"description"`
 }
 
+//docs:end item
+
 // SplitItem is Item with model_config = {"json_schema_serialization_defaults_required": True}:
 // the JSON Schema of a response requires every member, so the document has SplitItem-Input
 // and SplitItem-Output.
+//
+//docs:start split-item
 type SplitItem struct {
 	Name        string  `json:"name"`
 	Description *string `json:"description"`
@@ -53,6 +59,9 @@ func (SplitItem) JSONSchemaExtra(mode schema.Mode) map[string]any {
 	return nil
 }
 
+//docs:end split-item
+
+//docs:start app
 type createIn struct {
 	Item Item `body:""`
 }
@@ -71,14 +80,26 @@ func newApp(opts ...fastapi.AppOption) *fastapi.App {
 	return app
 }
 
+//docs:end app
+
 // tutorial001 is the default: the schemas are separated where they differ.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App { return newApp() }
 
+//docs:end tutorial001
+
 // tutorial002 is FastAPI(separate_input_output_schemas=False).
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App { return newApp(fastapi.SeparateInputOutputSchemas(false)) }
+
+//docs:end tutorial002
 
 // splitApp is tutorial001 with SplitItem, a model whose two schemas differ, so that its
 // document has SplitItem-Input and SplitItem-Output.
+//
+//docs:start split-app
 func splitApp(opts ...fastapi.AppOption) *fastapi.App {
 	app := fastapi.New(opts...)
 	fastapi.Post(app, "/items/", createSplitItem)
@@ -90,6 +111,8 @@ type createSplitIn struct {
 }
 
 func createSplitItem(_ context.Context, in createSplitIn) (SplitItem, error) { return in.Item, nil }
+
+//docs:end split-app
 
 // tutorials maps the tutorial number to its app; compat/cases/separate-openapi-schemas/NNN
 // holds the golden files (see main_test.go).

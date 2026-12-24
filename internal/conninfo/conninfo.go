@@ -136,6 +136,11 @@ type Info struct {
 	Server *urlx.Server
 	// PathParams are the matched path parameters (scope["path_params"]).
 	PathParams map[string]string
+	// Observer is the core.RequestObserver of the request when an Instrumentation
+	// observes it (the analogue of scope["fastapi.telemetry"]), held as any so that this
+	// package does not depend on the core. It is read at every layer that reports to it,
+	// including the App mounted in an observed one, without a lookup in the context.
+	Observer any
 	// Route is the route the router matched (scope["route"]); nil before routing.
 	// It is the router's own item type, held as any.
 	Route any

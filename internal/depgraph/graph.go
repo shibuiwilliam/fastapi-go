@@ -248,7 +248,37 @@ type Graph struct {
 	// HasRuns: some node has Runs, so the solver needs the shared cache of the
 	// parallel solver.
 	HasRuns bool
+	// RootArgs: the path, query, body, form and file parameters of the root's input are
+	// arguments that the caller binds (Route.RootArgs); the solver passes
+	// params.BindOptions.SkipArgs for the root.
+	RootArgs bool
 }
+
+// SlotTable numbers the cache keys of several graphs with one sequence, so that the
+// graphs of the input structs that one operation solves (the resolvers of a GraphQL
+// query) can share one per-operation cache: a node of the same NodeKey has the same
+// Node.CacheSlot in all of them. It is not safe for concurrent use: compile the graphs
+// that share a table one after the other. The zero value is ready.
+type SlotTable struct {
+	m map[NodeKey]int
+}
+
+// slot returns the slot of k, numbering it if it is new.
+func (t *SlotTable) slot(k NodeKey) int {
+	if s, ok := t.m[k]; ok {
+		return s
+	}
+	if t.m == nil {
+		t.m = map[NodeKey]int{}
+	}
+	s := len(t.m)
+	t.m[k] = s
+	return s
+}
+
+// Len is the number of slots handed out so far: the length of the cache that a session
+// over all the graphs of the table needs.
+func (t *SlotTable) Len() int { return len(t.m) }
 
 // BindOptions returns the route-level options of the request binder; the injected
 // values are the caller's.
@@ -324,6 +354,8 @@ type graphCompiler struct {
 	cache map[NodeKey]*Node
 	slots map[NodeKey]int
 	nodes []*Node
+	// shared, when set, numbers the keys instead of slots (Route.SharedSlots).
+	shared *SlotTable
 	// stack holds the dependency types of the path being expanded, to find cycles.
 	stack []reflect.Type
 	// entry is the use at the root that is being expanded, the requirer of a cycle.
@@ -370,6 +402,22 @@ type Route struct {
 	// Limits holds the semaphores of the `max_concurrency=N` tags; nil means the tags
 	// give no limit (a graph compiled only to be checked or documented).
 	Limits *LimitStore
+
+	// The fields below are for an extension that solves input structs of its own
+	// (GraphQL resolvers, gRPC methods; docs/design/graphql.md §8.5.2). A REST route
+	// leaves them zero.
+
+	// SharedSlots, when set, numbers the cache keys of this graph (see SlotTable).
+	SharedSlots *SlotTable
+	// RootArgs: the path, query, body, form and file parameters of the root's own input
+	// are bound by the caller. They are not route parameters (Graph.Params) and the
+	// graph reads no body (Graph.Media is none). The dependencies of the root, and the
+	// providers' own parameters, are compiled as usual.
+	RootArgs bool
+	// Sequential: plan no concurrent runs (Node.Runs). The solver of an extension
+	// resolves the edges of one input struct in order; its callers are the concurrent
+	// ones.
+	Sequential bool
 }
 
 // CompileGraph compiles the dependency graph of r against the overrides of the
@@ -402,6 +450,7 @@ func CompileGraph(r *Route) (*Graph, []Problem) {
 		label:  r.Label,
 		cache:  map[NodeKey]*Node{},
 		slots:  map[NodeKey]int{},
+		shared: r.SharedSlots,
 		res:    map[reflect.Type]Resolution{},
 		uses:   map[reflect.Type]usesState{},
 	}
@@ -441,9 +490,15 @@ func CompileGraph(r *Route) (*Graph, []Problem) {
 		CacheSlots: len(c.slots),
 		Lenient:    r.StrictContentType != nil && !*r.StrictContentType,
 		Parallel:   r.ParallelDependencies != nil && *r.ParallelDependencies,
+		RootArgs:   r.RootArgs,
+	}
+	if c.shared != nil {
+		g.CacheSlots = c.shared.Len()
 	}
 	g.flatten()
-	g.planParallel()
+	if !r.Sequential {
+		g.planParallel()
+	}
 	return g, nil
 }
 
@@ -459,7 +514,9 @@ func (g *Graph) flatten() {
 			return
 		}
 		seenNode[n] = true
-		if n.Dep != nil {
+		// The arguments of the root are the caller's (Route.RootArgs): not route
+		// parameters and not part of the body the route reads.
+		if n.Dep != nil && (!g.RootArgs || n.Kind != NodeRoot) {
 			body = append(body, n.Dep.Body...)
 			// FastAPI's get_flat_params skips a dependant whose cache key it has
 			// already taken the parameters of, and what it depends on.
@@ -782,10 +839,15 @@ func (c *graphCompiler) edge(parent *Node, s edgeSpec, via string) *Edge {
 		}
 	}
 
-	slot, ok := c.slots[key]
-	if !ok {
-		slot = len(c.slots)
-		c.slots[key] = slot
+	var slot int
+	if c.shared != nil {
+		slot = c.shared.slot(key)
+	} else {
+		var ok bool
+		if slot, ok = c.slots[key]; !ok {
+			slot = len(c.slots)
+			c.slots[key] = slot
+		}
 	}
 	n := &Node{
 		CacheSlot: slot,

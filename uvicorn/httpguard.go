@@ -341,6 +341,17 @@ func (g *guardRW) Header() http.Header { return g.w.Header() }
 // Unwrap returns the wrapped writer (for http.ResponseController).
 func (g *guardRW) Unwrap() http.ResponseWriter { return g.w }
 
+// begin starts the response with the final status code: start, and the status goes
+// to the wrapped writer at once. A response that the guard counts as started but to which
+// nothing is written (a zero-byte ReadFrom, a Write refused for exceeding the declared
+// Content-Length) must still have the status, and the header map as start left it, that
+// the log line and the default headers were made for: a later WriteHeader or header edit
+// of the handler is as superfluous as it is in net/http.
+func (g *guardRW) begin(code int) {
+	g.start(code)
+	g.w.WriteHeader(code)
+}
+
 // start is the moment the final status is known: the defaults join the header
 // map and the framing the handler declared is recorded.
 func (g *guardRW) start(code int) {
@@ -377,8 +388,14 @@ func (g *guardRW) start(code int) {
 
 // WriteHeader implements http.ResponseWriter.
 func (g *guardRW) WriteHeader(code int) {
-	if !g.wroteHeader && (code < 100 || code >= 200 || code == http.StatusSwitchingProtocols) {
-		g.start(code)
+	if g.wroteHeader {
+		// net/http's "superfluous WriteHeader call": ignored. It must not reach the wrapped
+		// writer, which may not have been told the status yet (see begin).
+		return
+	}
+	if code < 100 || code >= 200 || code == http.StatusSwitchingProtocols {
+		g.begin(code)
+		return
 	}
 	g.w.WriteHeader(code) // informational (1xx) responses leave the response unstarted
 }
@@ -388,7 +405,7 @@ func (g *guardRW) WriteHeader(code int) {
 // what uvicorn's RuntimeError is; it is logged once.
 func (g *guardRW) Write(p []byte) (int, error) {
 	if !g.wroteHeader {
-		g.start(http.StatusOK)
+		g.begin(http.StatusOK)
 	}
 	if g.declared >= 0 && !g.noBody && g.written+int64(len(p)) > g.declared {
 		// net/http answers an overrun with ErrContentLength on HTTP/1.1 only;
@@ -417,7 +434,7 @@ func (g *guardRW) Flush() { _ = g.FlushError() }
 // one, its Flush otherwise, and http.ErrNotSupported when it has neither.
 func (g *guardRW) FlushError() error {
 	if !g.wroteHeader {
-		g.start(http.StatusOK)
+		g.begin(http.StatusOK)
 	}
 	switch f := g.w.(type) {
 	case interface{ FlushError() error }:
@@ -442,7 +459,7 @@ func (g *guardRW) longer() {
 // the excess is detected instead of sent.
 func (g *guardRW) readFrom(r io.Reader) (int64, error) {
 	if !g.wroteHeader {
-		g.start(http.StatusOK)
+		g.begin(http.StatusOK)
 	}
 	src, limit := r, int64(-1)
 	if g.declared >= 0 && !g.noBody {

@@ -1,0 +1,7 @@
+6 route(s):
+  GET       /items/{item_id}  read_item
+  POST      /items            create_item
+  WS        /ws               chat
+  GET,HEAD  /raw              raw
+  MOUNT     /static           http.HandlerFunc
+  GET       /v1/ping          ping

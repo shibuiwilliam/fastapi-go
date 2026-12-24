@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Short fuzzing run over every Fuzz* target of the main module (PLAN.md P13-03).
+#
+# Each target is fuzzed for FUZZTIME (default 5s) with
+#   go test <pkg> -run='^$' -fuzz='^<Name>$' -fuzztime=<FUZZTIME>
+# one target per invocation, because `go test -fuzz` accepts exactly one target
+# of one package. The targets are found by scanning the *_test.go files of the
+# packages that `go list ./...` reports, so a new Fuzz function is picked up
+# without editing this file. Nested modules (examples/..., cmd/fastapi-go-vet)
+# are not part of `./...` and are skipped.
+#
+# Usage:
+#   scripts/fuzz-short                 run everything, 5s per target
+#   FUZZTIME=10s scripts/fuzz-short    longer
+#   scripts/fuzz-short ./schema/...    only the targets of these packages
+#   scripts/fuzz-short -list           print "<package> <target>" and exit
+#   FUZZ_FILTER='Wire|Range' scripts/fuzz-short   only targets whose name matches (egrep)
+#
+# A target that fails leaves its minimized input under <pkg>/testdata/fuzz/<Name>/
+# (Go writes it; commit it as a regression seed after fixing the bug). The script
+# keeps going after a failure, prints a summary and exits 1 if anything failed.
+# Never run in `make verify`: it is for `make fuzz-short` and the scheduled CI job.
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 1
+
+FUZZTIME="${FUZZTIME:-5s}"
+FUZZ_FILTER="${FUZZ_FILTER:-.}"
+list_only=0
+patterns=()
+for arg in "$@"; do
+	case "$arg" in
+	-list | --list) list_only=1 ;;
+	*) patterns+=("$arg") ;;
+	esac
+done
+if [ "${#patterns[@]}" -eq 0 ]; then
+	patterns=(./...)
+fi
+
+targets=() # "<import path>|<dir>|<Name>"
+while IFS=$'\t' read -r importpath dir; do
+	[ -d "$dir" ] || continue
+	for f in "$dir"/*_test.go; do
+		[ -f "$f" ] || continue
+		while IFS= read -r name; do
+			[ -n "$name" ] || continue
+			echo "$name" | grep -Eq "$FUZZ_FILTER" || continue
+			targets+=("$importpath|$dir|$name")
+		done < <(sed -n 's/^func \(Fuzz[A-Za-z0-9_]*\)(.*testing\.F.*/\1/p' "$f")
+	done
+done < <(go list -f '{{.ImportPath}}{{"\t"}}{{.Dir}}' "${patterns[@]}")
+
+if [ "$list_only" = 1 ]; then
+	for t in "${targets[@]}"; do
+		IFS='|' read -r importpath _ name <<<"$t"
+		echo "$importpath $name"
+	done
+	exit 0
+fi
+
+echo "fuzz-short: ${#targets[@]} targets, ${FUZZTIME} each"
+failed=()
+n=0
+for t in "${targets[@]}"; do
+	IFS='|' read -r importpath dir name <<<"$t"
+	n=$((n + 1))
+	echo "=== [$n/${#targets[@]}] $importpath $name"
+	run_one() { out="$(go test "$importpath" -run='^$' -fuzz="^${name}\$" -fuzztime="$FUZZTIME" 2>&1)"; }
+	if ! run_one; then
+		# The fuzzing engine reports "context deadline exceeded" (no failing input) when
+		# the time limit ends while a worker is busy; that is not a finding, run it again.
+		if ! echo "$out" | grep -q 'Failing input written' && echo "$out" | grep -q 'context deadline exceeded'; then
+			echo "(engine timeout without a failing input, retrying once)"
+			run_one && continue
+		fi
+		echo "$out" | tail -25
+		failed+=("$importpath $name")
+	fi
+done
+
+if [ "${#failed[@]}" -gt 0 ]; then
+	echo
+	echo "fuzz-short: ${#failed[@]} of ${#targets[@]} targets failed:"
+	for f in "${failed[@]}"; do
+		echo "  $f"
+	done
+	echo "Minimized inputs were written to testdata/fuzz/ next to each package (git status shows them)."
+	exit 1
+fi
+echo "fuzz-short: all ${#targets[@]} targets passed"

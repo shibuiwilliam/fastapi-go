@@ -1,0 +1,5 @@
+The app failed to build
+
+Build failed with 2 error(s):
+  - fastapi: GET /items/{item_id}: struct.ItemID (path "id"): the route path "/items/{item_id}" has no {id} placeholder (its placeholders: item_id)
+  - fastapi: GET /users/{user_id}: struct.UserID (path "uid"): the route path "/users/{user_id}" has no {uid} placeholder (its placeholders: user_id)

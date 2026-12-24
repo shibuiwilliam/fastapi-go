@@ -277,3 +277,51 @@ func TestUpgradeNegotiateHook(t *testing.T) {
 	}
 	cli.Close(CloseNormal, "")
 }
+
+// A control character other than CR, LF and tab in the subprotocol, in a header value or
+// in the extension header fails the handshake with 500 instead of being written to the
+// client (P13-09). CR and LF are still turned into spaces, and tab is kept.
+func TestUpgradeRejectsControlCharacters(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		opts Options
+		want int
+	}{
+		{"header value NUL", Options{Header: http.Header{"X-A": {"a\x00b"}}}, 500},
+		{"header value ESC", Options{Header: http.Header{"X-A": {"a\x1bb"}}}, 500},
+		{"header value DEL", Options{Header: http.Header{"X-A": {"a\x7fb"}}}, 500},
+		{"header key control", Options{Header: http.Header{"X-\x01": {"a"}}}, 500},
+		{"subprotocol", Options{Subprotocol: "cha\x01t"}, 500},
+		{"extension header", Options{Negotiate: func([]string) (Extension, string, error) { return xorExt{}, "x\x00", nil }}, 500},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rec := httptest.NewRecorder()
+			r := httptest.NewRequest("GET", "/ws", nil)
+			r.Header = goodHeaders()
+			r.Header.Set("Sec-WebSocket-Protocol", "cha\x01t")
+			_, err := Upgrade(rec, r, tc.opts)
+			var he *HandshakeError
+			if !errors.As(err, &he) || he.Status != tc.want || rec.Code != tc.want {
+				t.Fatalf("err=%v code=%d", err, rec.Code)
+			}
+			if !strings.Contains(he.Message, "control character") { // not the recorder's "cannot hijack"
+				t.Fatalf("rejected for another reason: %v", he)
+			}
+			if rec.Result().Header.Get("Upgrade") != "" {
+				t.Fatalf("the handshake went on: %v", rec.Result().Header)
+			}
+		})
+	}
+}
+
+func TestHasControl(t *testing.T) {
+	t.Parallel()
+	for s, want := range map[string]bool{"": false, "plain text": false, "tab\there": false, "cr\r\nlf": false,
+		"nul\x00": true, "bell\a": true, "esc\x1b": true, "del\x7f": true, "café": false, "\u0085": false} {
+		if got := hasControl(s); got != want {
+			t.Errorf("hasControl(%q) = %v, want %v", s, got, want)
+		}
+	}
+}

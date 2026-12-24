@@ -1,0 +1,115 @@
+[
+  {
+    "name": "json",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "101"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "size": 24,
+        "content": {
+          "name": "Maaaagic",
+          "price": 42,
+          "description": "Just kiddin', no magic here. ✨"
+        }
+      }
+    }
+  },
+  {
+    "name": "text",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "100"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "size": 5,
+        "content": {
+          "name": "Maaaagic",
+          "price": 42,
+          "description": "Just kiddin', no magic here. ✨"
+        }
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "100"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "size": 0,
+        "content": {
+          "name": "Maaaagic",
+          "price": 42,
+          "description": "Just kiddin', no magic here. ✨"
+        }
+      }
+    }
+  },
+  {
+    "name": "unicode",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "100"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "size": 6,
+        "content": {
+          "name": "Maaaagic",
+          "price": 42,
+          "description": "Just kiddin', no magic here. ✨"
+        }
+      }
+    }
+  },
+  {
+    "name": "get-not-allowed",
+    "status": 405,
+    "headers": {
+      "allow": [
+        "POST"
+      ],
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Method Not Allowed"
+      }
+    }
+  }
+]

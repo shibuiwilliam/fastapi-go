@@ -579,9 +579,15 @@ func TestCheckViolations(t *testing.T) {
 		{"listed and marked internal", func(t *testing.T, root string) {
 			edit(t, filepath.Join(root, "core", "app.go"), "// Quiet returns nothing and takes nothing.\n", "// Quiet returns nothing and takes nothing.\n//\n//fastapi:internal\n")
 		}, 3, "core.Quiet"},
-		{"core itself must not carry markers", func(t *testing.T, root string) {
+		{"core carries markers only in export*.go", func(t *testing.T, root string) {
 			writeFile(t, filepath.Join(root, "core", "hidden.go"), "package core\n\n// Hidden is for the framework.\n//\n//fastapi:internal\nfunc Hidden() {}\n")
 		}, 3, "core.Hidden"},
+		{"a file whose name only resembles export*.go is not a bridge file", func(t *testing.T, root string) {
+			writeFile(t, filepath.Join(root, "core", "exporter.go"), "package core\n\n// Hidden is for the framework.\n//\n//fastapi:internal\nfunc Hidden() {}\n")
+		}, 3, "core.Hidden"},
+		{"an unmarked, unlisted identifier in export*.go is still a violation", func(t *testing.T, root string) {
+			writeFile(t, filepath.Join(root, "core", "export_ext.go"), "package core\n\n// Bridge is new.\nfunc Bridge() {}\n")
+		}, 3, "core.Bridge"},
 		{"public method added to a re-exported type changes the surface", func(t *testing.T, root string) {
 			writeFile(t, filepath.Join(root, "core", "more.go"), "package core\n\n// Extra is a new method.\nfunc (a *App) Extra() {}\n")
 		}, 4, "App"},
@@ -616,6 +622,35 @@ func TestCheckViolations(t *testing.T) {
 			}
 			if !found {
 				t.Errorf("no rule-%d violation mentioning %q in %v", tt.rule, tt.want, cr.Violations)
+			}
+		})
+	}
+}
+
+// TestCheckAllowsMarkersInCoreBridgeFiles checks that the Impl package may
+// carry //fastapi:internal in export.go and export_*.go only (graphql.md
+// G-4: the bridge of extension packages), and that the surface shows it.
+func TestCheckAllowsMarkersInCoreBridgeFiles(t *testing.T) {
+	for _, name := range []string{"export.go", "export_ext.go", "export_ext_session.go"} {
+		t.Run(name, func(t *testing.T) {
+			root := freshFixture(t)
+			writeFile(t, filepath.Join(root, "core", name), "package core\n\n// Bridge is for the framework, not a public API.\n//\n//fastapi:internal\nfunc Bridge() {}\n")
+			res, err := Generate(fxConfig(root))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := res.Write(root); err != nil {
+				t.Fatal(err)
+			}
+			cr, err := Check(fxConfig(root))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, v := range cr.Violations {
+				t.Errorf("unexpected violation: %v", v)
+			}
+			if s := readFile(t, filepath.Join(root, "surface.txt")); !strings.Contains(s, "func Bridge() [internal]\n") {
+				t.Errorf("surface.txt lacks the marked bridge function:\n%s", s)
 			}
 		})
 	}

@@ -113,6 +113,11 @@ type solver struct {
 	// branch says that this solver is the one of a branch of such a run.
 	pc     *parCache
 	branch bool
+	// sess is set when the solver works for an ExtSession (export_ext.go): the cache pc is
+	// the session's, the cleanups and holds go to the session as soon as a dependency has
+	// run (run), and skipRoot says that the root's own arguments are the caller's.
+	sess     *ExtSession
+	skipRoot bool
 }
 
 // cacheCell is the cache entry of one key.
@@ -223,6 +228,9 @@ func (s *solver) solveInput(n *depgraph.Node) (in reflect.Value, ok bool, err er
 		inj.Scopes = di.SecurityScopes{Scopes: slices.Clone(n.Scopes)}
 	}
 	o.Inject = &inj
+	if s.skipRoot && n.Kind == depgraph.NodeRoot {
+		o.SkipArgs = true
+	}
 	res := params.BindInputWith(s.req, n.Dep, s.body, o)
 	s.errs = append(s.errs, res.Errs...)
 	if len(s.errs) != mark {
@@ -281,6 +289,14 @@ func (s *solver) use(e *depgraph.Edge) (reflect.Value, error) {
 // run produces the value of the node n, used through the edge e (nil at startup), whose
 // input struct is in. A node with a max_concurrency limit runs under its semaphores.
 func (s *solver) run(e *depgraph.Edge, n *depgraph.Node, in reflect.Value) (reflect.Value, error) {
+	if s.sess != nil {
+		return s.runForSession(e, n, in)
+	}
+	return s.runUnit(e, n, in)
+}
+
+// runUnit is run without the bookkeeping of an ExtSession.
+func (s *solver) runUnit(e *depgraph.Edge, n *depgraph.Node, in reflect.Value) (reflect.Value, error) {
 	var edgeSem *depgraph.Semaphore
 	if e != nil {
 		edgeSem = e.Sem

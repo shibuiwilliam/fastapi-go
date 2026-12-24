@@ -15,11 +15,16 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start message
 type message struct {
 	Message string `json:"message"`
 }
 
+//docs:end message
+
 // tutorial001: a cookie on a response that the handler returns.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/cookie/", func(ctx context.Context, in struct{}) (*fastapi.JSONResponse, error) {
@@ -30,7 +35,11 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002: a cookie on the injected *Response.
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/cookie-and-object/", func(ctx context.Context, in struct {
@@ -41,6 +50,8 @@ func tutorial002() *fastapi.App {
 	}, fastapi.Name("create_cookie"))
 	return app
 }
+
+//docs:end tutorial002
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002}
 

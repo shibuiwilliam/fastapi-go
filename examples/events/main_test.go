@@ -19,6 +19,7 @@ import (
 // the lifespan starts and released when it ends. fastapitest.New is Starlette's
 // "with TestClient(app)": it runs the lifespan, and Close (t.Cleanup) ends it.
 
+//docs:start test-events
 func TestEvents(t *testing.T) {
 	t.Parallel()
 	models := NewModels()
@@ -35,6 +36,8 @@ func TestEvents(t *testing.T) {
 		t.Fatal("models should be empty after the lifespan")
 	}
 }
+
+//docs:end test-events
 
 func TestNoLifespanDoesNotLoad(t *testing.T) {
 	t.Parallel()
@@ -64,12 +67,16 @@ func TestOpenAPISchema(t *testing.T) {
 
 // The request.state variant: the lifespan returns a State that every request gets
 // (a shallow copy), and a router's lifespan adds to it; the app's keys win.
+//
+//docs:start test-state
 func TestStateVariant(t *testing.T) {
 	t.Parallel()
 	c := fastapitest.New(t, newStateApp())
 	c.Get("/state").AssertStatus(http.StatusOK).
 		AssertJSON(`{"app":"app","router":"router","who":"app"}`)
 }
+
+//docs:end test-state
 
 // started runs the lifespan of app, as the TestClient context manager does for the
 // scenarios of FastAPI; the golden replay serves the app without a server.

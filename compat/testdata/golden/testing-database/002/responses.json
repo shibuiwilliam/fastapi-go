@@ -1,0 +1,318 @@
+[
+  {
+    "name": "list-initial",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "2"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": []
+    }
+  },
+  {
+    "name": "get-1",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Hero not found"
+      }
+    }
+  },
+  {
+    "name": "create",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "37"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "id": 1,
+        "name": "Deadpond",
+        "age": null
+      }
+    }
+  },
+  {
+    "name": "create-age",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "37"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "id": 2,
+        "name": "Spider-Boy",
+        "age": 48
+      }
+    }
+  },
+  {
+    "name": "list",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "77"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "id": 1,
+          "name": "Deadpond",
+          "age": null
+        },
+        {
+          "id": 2,
+          "name": "Spider-Boy",
+          "age": 48
+        }
+      ]
+    }
+  },
+  {
+    "name": "get-1-again",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "37"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "id": 1,
+        "name": "Deadpond",
+        "age": null
+      }
+    }
+  },
+  {
+    "name": "get-2",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "37"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "id": 2,
+        "name": "Spider-Boy",
+        "age": 48
+      }
+    }
+  },
+  {
+    "name": "get-99",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Hero not found"
+      }
+    }
+  },
+  {
+    "name": "get-text",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "150"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "path",
+              "hero_id"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "page",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "39"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": [
+        {
+          "id": 2,
+          "name": "Spider-Boy",
+          "age": 48
+        }
+      ]
+    }
+  },
+  {
+    "name": "limit-too-big",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "144"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "less_than_equal",
+            "loc": [
+              "query",
+              "limit"
+            ],
+            "msg": "Input should be less than or equal to 100",
+            "input": "101",
+            "ctx": {
+              "le": 100
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "create-missing-secret",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "104"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "secret_name"
+            ],
+            "msg": "Field required",
+            "input": {
+              "name": "X"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "create-bad-age",
+    "status": 422,
+    "headers": {
+      "content-length": [
+        "148"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "body",
+              "age"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "old"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get-3",
+    "status": 404,
+    "headers": {
+      "content-length": [
+        "27"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "detail": "Hero not found"
+      }
+    }
+  }
+]

@@ -8,7 +8,7 @@ UVICORN_SHA   := 2a9369d442e16d565f51f70d3520dfd7cfcbc87b
 # pydantic v2.14.4 (bundles pydantic-core 2.50.5 under pydantic-core/).
 PYDANTIC_SHA  := 1642a816171707dd8c58da6fff8061a59348402c
 
-.PHONY: help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick harness docs docs-serve docs-lock docs-screenshots docs-check
+.PHONY: vet-module help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick fuzz-short harness docs docs-serve docs-lock docs-screenshots docs-check
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -18,6 +18,9 @@ test: ## go test -race ./...
 
 lint: ## golangci-lint run
 	golangci-lint run ./...
+
+fuzz-short: ## Fuzz every Fuzz* target for FUZZTIME (default 5s) each; PKGS=./schema/... limits it, FUZZ_FILTER=regexp selects names (not part of verify)
+	FUZZTIME=$(or $(FUZZTIME),5s) ./scripts/fuzz-short $(or $(PKGS),./...)
 
 bench: ## Run benchmarks
 	go test -run='^$$' -bench=. -benchmem ./...
@@ -70,11 +73,15 @@ facade-check: ## Fail if the root facade, the root file set or the API surface s
 fmt-check: ## Fail if a Go file is not gofmt-formatted (does not rewrite)
 	@./scripts/fmt-check
 
+vet-module: ## Vet, test and lint the nested module cmd/fastapi-go-vet (D-093)
+	cd cmd/fastapi-go-vet && go vet ./... && go test -race -count=1 ./... && golangci-lint run --config ../../.golangci.yml ./...
+
 verify: fmt-check facade-check docs-check ## Full verification: gofmt check, facade check, docs check, vet, build, test -race, lint, plan lint
 	go vet ./...
 	go build ./...
 	go test -race ./...
 	golangci-lint run ./...
+	$(MAKE) vet-module
 	./scripts/harness plan lint
 
 verify-quick: ## Fast verification of changed packages only (gofmt, vet, build, test)
@@ -119,3 +126,7 @@ docs-lock: ## Re-resolve site/uv.lock (first update exclude-newer and the == pin
 docs-screenshots: ## Regenerate the screenshots of PAGE=<page> (all when empty; needs uv and a Playwright browser; not run in CI)
 	@command -v uv >/dev/null || { echo "uv is required for 'make docs-screenshots' (https://docs.astral.sh/uv/)" >&2; exit 1; }
 	uv run --project site --locked --group screenshots python -I site/screenshots/run.py $(PAGE)
+
+.PHONY: autobahn
+autobahn: ## Run the Autobahn TestSuite (fuzzingclient) against the WebSocket echo server (needs docker; AUTOBAHN_SPEC=quick skips the long cases; not part of verify)
+	./scripts/autobahn.sh

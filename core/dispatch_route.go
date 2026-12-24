@@ -87,6 +87,9 @@ func unsupportedRawOptions(c routeConfig) []string {
 	if len(c.common.dependencies) > 0 {
 		bad = append(bad, "Dependencies")
 	}
+	if c.ext != nil {
+		bad = append(bad, "WithExtInputs")
+	}
 	return bad
 }
 

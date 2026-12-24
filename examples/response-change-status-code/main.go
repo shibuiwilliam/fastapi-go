@@ -23,6 +23,8 @@ import (
 //
 //	@app.put("/get-or-create-task/{task_id}", status_code=200)
 //	def get_or_create_task(task_id: str, response: Response): ...
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	var mu sync.Mutex
 	tasks := map[string]string{"foo": "Listen to the Bar Fighters"}
@@ -41,6 +43,8 @@ func tutorial001() *fastapi.App {
 	}, fastapi.Name("get_or_create_task"), fastapi.Status(http.StatusOK))
 	return app
 }
+
+//docs:end tutorial001
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001}
 

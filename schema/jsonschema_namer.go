@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -9,9 +10,9 @@ import (
 )
 
 // Namer decides how the JSON Schema generator names a model or an enum: its title
-// and the strings its $defs key is made of. The naming rules are decision P1-14
-// (the "schema-naming" design); until it is final DefaultNamer follows pydantic's
-// (docs/reference/pydantic.md 4.7) and this interface is where they change.
+// and the strings its $defs key is made of. The naming rules are decision P1-14,
+// written down in docs/design/schema-naming.md; DefaultNamer implements them and this
+// interface is where an application changes them.
 //
 // The generator builds the candidates for the key of a definition from the two
 // names, as pydantic's get_defs_ref does, normalising them (every character
@@ -39,16 +40,19 @@ type Namer interface {
 	QualifiedName(t *Type) string
 }
 
-// DefaultNamer is the provisional naming of decision P1-14: pydantic's rules with Go
-// types in place of Python classes.
+// DefaultNamer is the naming of decision P1-14 (docs/design/schema-naming.md):
+// pydantic's rules with Go types in place of Python classes.
 //
 //   - A model or enum is its Go type name: Item. Its title is the same.
 //   - An instantiated generic is named like a parametrized pydantic model:
 //     Page[Item] (title) and Page_Item_ (key), Pair[str, Item] and Pair_str_Item_.
 //     The type arguments are shown the Python way, so that a schema ported from
 //     FastAPI keeps its names: string is str, the integer types int, float32 and
-//     float64 float, []T list[T], map[K]V dict[K, V], *T Union[T, NoneType],
-//     time.Time datetime, time.Duration timedelta.
+//     float64 float, []T list[T], map[K]V dict[K, V], *T and Opt[T]
+//     Union[T, NoneType], Set[T] set[T], time.Time datetime, time.Duration
+//     timedelta, Date date, TimeOfDay time. A type declared in a function loses
+//     the "·N" suffix reflect gives it and an unnamed struct is "struct" (the
+//     qualified name keeps both, which tell such types apart).
 //   - Types with the same name in different packages are qualified with the import
 //     path: github.com/x/a.Item is github__com_x_a__Item. Package maps the path to
 //     something shorter if the application wants that. The type arguments of a
@@ -74,6 +78,9 @@ func (n DefaultNamer) QualifiedName(t *Type) string { return n.format(t.Name, tr
 func (n DefaultNamer) format(tn TypeName, qualify bool, sep string) string {
 	base := tn.Name
 	var pkg func(string) string
+	if !qualify {
+		base = trimLocalSuffix(base)
+	}
 	if qualify {
 		pkg = func(p string) string {
 			if n.Package != nil {
@@ -104,6 +111,11 @@ var builtinDisplay = map[[2]string]string{
 	{"net/netip", "Prefix"}:         "IPvAnyNetwork",
 	{"net/url", "URL"}:              "AnyUrl",
 	{uuidPkgPath(), "UUID"}:         "UUID",
+	{schemaPkgPath, "Date"}:         "date",
+	{schemaPkgPath, "TimeOfDay"}:    "time",
+	{schemaPkgPath, "Email"}:        "EmailStr",
+	{schemaPkgPath, "HTTPURL"}:      "HttpUrl",
+	{schemaPkgPath, "AnyURL"}:       "AnyUrl",
 	{"", "string"}:                  "str",
 	{"", "bool"}:                    "bool",
 	{"", "float32"}:                 "float",
@@ -126,18 +138,18 @@ var builtinDisplay = map[[2]string]string{
 func uuidPkgPath() string { return typeUUID.PkgPath() }
 
 // displayTypeName is pydantic's display_as_type for a type argument. With pkg set
-// the name of a defined type carries its package (pkg(import path) + "."), which
-// makes the qualified names of Page[a.Item] and Page[b.Item] differ; the types that
-// stand for a Python builtin keep their Python name.
+// (a qualified name) the name of a defined type carries its package
+// (pkg(import path) + "."), which makes the qualified names of Page[a.Item] and
+// Page[b.Item] differ, and a type declared in a function keeps the "·N" reflect
+// gives it, which tells two such types apart; the types that stand for a Python
+// builtin keep their Python name. Without pkg (a title or a short name) the "·N" is
+// dropped and a type literal such as an unnamed struct is shown as its keyword
+// ("struct"), as in the labels of a union (docs/design/schema-naming.md 3.4, F1 to F3).
 func displayTypeName(tn TypeName, pkg func(string) string) string {
 	if tn.PkgPath == "" {
 		switch {
 		case tn.Name == "*" && len(tn.Args) == 1:
-			if isUnionName(tn.Args[0]) {
-				// Optional[Union[int, str]] is Union[int, str, NoneType]: typing flattens it
-				return "Union[" + displayArgs(tn.Args[0].Args, pkg) + ", NoneType]"
-			}
-			return "Union[" + displayTypeName(tn.Args[0], pkg) + ", NoneType]"
+			return displayUnion(unionMembers(tn, pkg))
 		case tn.Name == "[]" && len(tn.Args) == 1:
 			if e := tn.Args[0]; e.PkgPath == "" && e.Name == "uint8" {
 				return "bytes"
@@ -158,14 +170,24 @@ func displayTypeName(tn TypeName, pkg func(string) string) string {
 			return "tuple[" + strings.Join(parts, ", ") + "]"
 		}
 	}
-	if isUnionName(tn) {
-		return "Union[" + displayArgs(tn.Args, pkg) + "]"
+	if isUnionName(tn) || isOptName(tn) {
+		return displayUnion(unionMembers(tn, pkg))
+	}
+	if tn.PkgPath == schemaPkgPath && tn.Name == "Set" && len(tn.Args) == 1 {
+		return "set[" + displayTypeName(tn.Args[0], pkg) + "]"
 	}
 	if s, ok := builtinDisplay[[2]string{tn.PkgPath, tn.Name}]; ok {
 		return s
 	}
 	name := tn.Name
-	if pkg != nil && tn.PkgPath != "" {
+	if pkg == nil {
+		if tn.PkgPath == "" {
+			if kw := typeLiteralKeyword(name); kw != "" {
+				return kw
+			}
+		}
+		name = trimLocalSuffix(name)
+	} else if tn.PkgPath != "" {
 		name = pkg(tn.PkgPath) + "." + name
 	}
 	if len(tn.Args) == 0 {
@@ -176,6 +198,74 @@ func displayTypeName(tn TypeName, pkg func(string) string) string {
 		args[i] = displayTypeName(a, pkg)
 	}
 	return name + "[" + strings.Join(args, ", ") + "]"
+}
+
+// unionMembers is the members of the Union that typing builds for tn (a pointer, an
+// Opt or a UnionN), flattened the way typing does: Optional[Optional[int]] is
+// Optional[int] and Optional[Union[int, str]] is Union[int, str, NoneType]. The
+// NoneType of an optional comes after the members of what it wraps, and a repeated
+// member is kept once.
+func unionMembers(tn TypeName, pkg func(string) string) []string {
+	var out []string
+	add := func(s string) {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	switch {
+	case tn.PkgPath == "" && tn.Name == "*" && len(tn.Args) == 1, isOptName(tn):
+		for _, m := range unionMembers(tn.Args[0], pkg) {
+			add(m)
+		}
+		add("NoneType")
+	case isUnionName(tn):
+		for _, a := range tn.Args {
+			for _, m := range unionMembers(a, pkg) {
+				add(m)
+			}
+		}
+	default:
+		add(displayTypeName(tn, pkg))
+	}
+	return out
+}
+
+// displayUnion writes the members as typing's Union (a lone member is that type).
+func displayUnion(members []string) string {
+	if len(members) == 1 {
+		return members[0]
+	}
+	return "Union[" + strings.Join(members, ", ") + "]"
+}
+
+// isOptName reports whether tn names schema.Opt[T] (pydantic: Optional[T]).
+func isOptName(tn TypeName) bool {
+	return tn.PkgPath == schemaPkgPath && tn.Name == "Opt" && len(tn.Args) == 1
+}
+
+// trimLocalSuffix drops the "·N" reflect appends to the name of a type declared in a
+// function when it spells the name as a type argument ("local·12"). N depends on the
+// place of the declaration, so it has no business in a title or a name.
+func trimLocalSuffix(s string) string {
+	i := strings.LastIndex(s, "·")
+	if i < 0 || !allDigits(s[i+len("·"):]) {
+		return s
+	}
+	return s[:i]
+}
+
+// typeLiteralKeyword is the keyword a type literal ("struct { A int }",
+// "func(int)", "<-chan int") starts with, or "" if s is not one.
+func typeLiteralKeyword(s string) string {
+	if !isLiteralTypeKeyword(s) {
+		return ""
+	}
+	for _, kw := range [...]string{"struct", "interface", "func", "chan", "<-chan"} {
+		if strings.HasPrefix(s, kw) {
+			return strings.TrimPrefix(kw, "<-")
+		}
+	}
+	return ""
 }
 
 // isUnionName reports whether tn names schema.Union2 ... Union8 (pydantic: Union[...]).

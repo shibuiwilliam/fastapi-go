@@ -23,12 +23,18 @@ import (
 //	class Item(BaseModel):
 //	    name: str
 //	    price: float
+//
+//docs:start item
 type Item struct {
 	Name  string  `json:"name"`
 	Price float64 `json:"price"`
 }
 
+//docs:end item
+
 // tutorial001: app = FastAPI(strict_content_type=False).
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New(fastapi.StrictContentType(false))
 	fastapi.Post(app, "/items/", func(ctx context.Context, in struct {
@@ -38,6 +44,8 @@ func tutorial001() *fastapi.App {
 	}, fastapi.Name("create_item"))
 	return app
 }
+
+//docs:end tutorial001
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001}
 

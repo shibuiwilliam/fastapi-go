@@ -234,6 +234,23 @@ func (e *FieldError) Unwrap() error { return e.Err }
 type Plan struct {
 	Type   reflect.Type
 	Fields []Field
+	// ArgFields are the exported fields that have an arg tag (other than arg:"-") and no
+	// source tag: the arguments of a GraphQL resolver or a gRPC method (docs/design/
+	// graphql.md §8.2.6). REST never sets them and they are not in Fields; a constraint
+	// tag on them is not an error here. The caller rejects them where an argument has no
+	// meaning (a REST route, a provider).
+	ArgFields []ArgField
+}
+
+// ArgField is a field of an input struct that is an argument of an extension (GraphQL,
+// gRPC) and has no REST source tag.
+type ArgField struct {
+	// GoName is the Go field name.
+	GoName string
+	// Index is the field's index path from the input struct.
+	Index []int
+	// Name is the value of the arg tag, verbatim.
+	Name string
 }
 
 type planResult struct {
@@ -278,7 +295,7 @@ func BuildPlan(t reflect.Type, o Options) (*Plan, error) {
 	if err := errors.Join(b.errs...); err != nil {
 		return nil, err
 	}
-	return &Plan{Type: t, Fields: b.fields}, nil
+	return &Plan{Type: t, Fields: b.fields, ArgFields: b.args}, nil
 }
 
 // NewField analyses one struct field in isolation: the field's tags are parsed
@@ -332,6 +349,7 @@ type builder struct {
 	header   bool
 	visiting map[reflect.Type]bool
 	fields   []Field
+	args     []ArgField
 	errs     []error
 }
 
@@ -441,7 +459,8 @@ func (b *builder) input(t reflect.Type, prefix []int) {
 			b.fields = append(b.fields, f)
 			continue
 		}
-		if ft.FirstConstraintTag != "" && sf.IsExported() {
+		arg, isArg := argTagOf(sf)
+		if ft.FirstConstraintTag != "" && sf.IsExported() && !isArg {
 			b.fail(b.root, sf.Name, fmt.Errorf(
 				"tag %q on a field with no source tag has no effect; add one of path, query, header, cookie, body, form, file, depends or security (did you forget `query:\"...\"`?)",
 				ft.FirstConstraintTag))
@@ -456,6 +475,11 @@ func (b *builder) input(t reflect.Type, prefix []int) {
 			}
 			continue
 		}
+		if isArg && sf.IsExported() {
+			// An argument of GraphQL / gRPC: one field, even if it is an embedded struct.
+			b.args = append(b.args, ArgField{GoName: sf.Name, Index: idx, Name: arg})
+			continue
+		}
 		if sf.Anonymous {
 			if st := structOf(sf.Type); st != nil && !b.o.isUnion(st) {
 				if err := embedOK(sf); err != nil {
@@ -466,6 +490,14 @@ func (b *builder) input(t reflect.Type, prefix []int) {
 			}
 		}
 	}
+}
+
+// argTagOf returns the value of sf's arg tag and whether the field is an argument: it has
+// the tag with a value other than "-" (arg:"-" keeps a REST-only field out of the
+// arguments and says nothing else; the empty tag is reported by the extension).
+func argTagOf(sf reflect.StructField) (string, bool) {
+	v, ok := sf.Tag.Lookup("arg")
+	return v, ok && v != "-"
 }
 
 // model collects the members of t and returns its model configuration: the

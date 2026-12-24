@@ -6,8 +6,10 @@ import (
 	"errors"
 	"io"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAppendHeaderLengths(t *testing.T) {
@@ -255,4 +257,44 @@ func TestLargeFrameChunkedRead(t *testing.T) {
 	if err != nil || !bytes.Equal(ev.data, p) {
 		t.Fatalf("err=%v len=%d", err, len(ev.data))
 	}
+}
+
+// An invalid UTF-8 sequence fails the connection when its bytes have arrived,
+// before the rest of the frame does (RFC 6455 section 8.1; Autobahn 6.4.3 and
+// 6.4.4 send one frame in three chops and expect the second to be rejected).
+func TestDecoderUTF8FailsFastInsideFrame(t *testing.T) {
+	t.Parallel()
+	part1 := []byte("\xce\xba\xe1\xbd\xb9\xcf\x83\xce\xbc\xce\xb5")
+	part2 := []byte("\xf4\x90\x80\x80") // above U+10FFFF
+	part3 := []byte("edited")
+	payload := slices.Concat(part1, part2, part3)
+	frame := wire(true, 0, OpText, payload, true)
+	headerLen := len(frame) - len(payload)
+
+	pr, pw := io.Pipe()
+	defer pr.Close()
+	d := newFrameDecoder(bufio.NewReader(pr), true, -1, 0)
+	done := make(chan error, 1)
+	go func() { _, err := d.next(); done <- err }()
+
+	if _, err := pw.Write(frame[:headerLen+len(part1)]); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("a valid prefix ended the read: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if _, err := pw.Write(frame[headerLen+len(part1) : headerLen+len(part1)+len(part2)]); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if code := closeCode(err); code != CloseInvalidPayload {
+			t.Fatalf("err = %v (code %d), want 1007", err, code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the invalid sequence was not rejected before the end of the frame")
+	}
+	_ = pw.Close()
 }

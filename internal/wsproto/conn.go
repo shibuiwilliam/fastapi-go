@@ -362,8 +362,17 @@ func (c *Conn) Close(code int, reason string) error {
 		return ErrCloseReasonTooLong
 	}
 	if _, err := c.sendClose(code, reason); err != nil {
+		// A transport that was closed under the write (the reader saw the peer's close
+		// frame and ended the connection, or the peer hung up) is a connection that is
+		// already gone, not a failure of this close. A write that timed out is.
+		gone := false
+		select {
+		case <-c.done:
+			gone = !errors.Is(err, os.ErrDeadlineExceeded) && !errors.Is(err, context.DeadlineExceeded)
+		default:
+		}
 		c.closeNet()
-		if errors.Is(err, ErrClosed) {
+		if gone || errors.Is(err, ErrClosed) {
 			return nil
 		}
 		return err
@@ -391,9 +400,10 @@ func (c *Conn) CloseNow() {
 // closeNet closes the transport once and wakes everything waiting on it.
 func (c *Conn) closeNet() {
 	c.netOnce.Do(func() {
+		// done first: a writer that fails because of the closing below finds it closed.
+		close(c.done)
 		c.cancel()
 		c.nc.Close()
-		close(c.done)
 		if cl, ok := c.ext.(io.Closer); ok {
 			cl.Close()
 		}

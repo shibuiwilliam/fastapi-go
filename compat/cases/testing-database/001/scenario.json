@@ -1,0 +1,19 @@
+{
+  "description": "production database: one hero, Prod Hero, is already there",
+  "requests": [
+    {"name": "list-initial", "method": "GET", "path": "/heroes/"},
+    {"name": "get-1", "method": "GET", "path": "/heroes/1"},
+    {"name": "create", "method": "POST", "path": "/heroes/", "json": {"name":"Deadpond","secret_name":"Dive Wilson"}},
+    {"name": "create-age", "method": "POST", "path": "/heroes/", "json": {"name":"Spider-Boy","age":48,"secret_name":"Pedro Parqueador"}},
+    {"name": "list", "method": "GET", "path": "/heroes/"},
+    {"name": "get-1-again", "method": "GET", "path": "/heroes/1"},
+    {"name": "get-2", "method": "GET", "path": "/heroes/2"},
+    {"name": "get-99", "method": "GET", "path": "/heroes/99"},
+    {"name": "get-text", "method": "GET", "path": "/heroes/x"},
+    {"name": "page", "method": "GET", "path": "/heroes/?offset=1&limit=1"},
+    {"name": "limit-too-big", "method": "GET", "path": "/heroes/?limit=101"},
+    {"name": "create-missing-secret", "method": "POST", "path": "/heroes/", "json": {"name":"X"}},
+    {"name": "create-bad-age", "method": "POST", "path": "/heroes/", "json": {"name":"X","age":"old","secret_name":"s"}},
+    {"name": "get-3", "method": "GET", "path": "/heroes/3"}
+  ]
+}

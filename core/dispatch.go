@@ -13,6 +13,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 	"github.com/shibuiwilliam/fastapi-go/internal/urlx"
+	"github.com/shibuiwilliam/fastapi-go/internal/wsconfig"
 )
 
 // The router (Starlette: Router.app, as FastAPI uses it).
@@ -102,6 +103,9 @@ type dispatchItem struct {
 	allow string   // the Allow header of the 405 of an itemRoute ("" when none)
 	// notAllowedResp is the response of the default handler for the 405 of an itemRoute.
 	notAllowedResp *responses.Response
+	// ext is the compiled ExtInputs of a route registered with WithExtInputs; nil for
+	// every other item (ext_plan.go).
+	ext *extPlan
 }
 
 // dispatcher is the compiled router: an immutable value, safe for concurrent use.
@@ -243,6 +247,9 @@ func (d *dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	it := &d.items[idx]
 	remaining := d.record(r, ci, it, ps)
 	putParams(ps)
+	if ci.Observer != nil {
+		routeSelected(ci, it)
+	}
 	if m == routing.MatchPartial {
 		d.methodNotAllowed(w, r, it)
 		return
@@ -309,7 +316,7 @@ func (d *dispatcher) record(r *http.Request, ci *conninfo.Info, it *dispatchItem
 // unmatched answers a request that no route matched.
 func (d *dispatcher) unmatched(w http.ResponseWriter, r *http.Request, ci *conninfo.Info, ws bool, full, path string) {
 	if ws {
-		d.notFoundWebSocket(w)
+		d.notFoundWebSocket(w, r)
 		return
 	}
 	if d.redirectSlashes && path != "/" {
@@ -321,9 +328,12 @@ func (d *dispatcher) unmatched(w http.ResponseWriter, r *http.Request, ci *conni
 			next = full + "/"
 		}
 		ps := getParams()
-		_, m := d.seq.Lookup(routing.ScopeHTTP, requestHost(r), routing.RoutePath(next, ci.RootPath), r.Method, ps)
+		ridx, m := d.seq.Lookup(routing.ScopeHTTP, requestHost(r), routing.RoutePath(next, ci.RootPath), r.Method, ps)
 		putParams(ps)
 		if m != routing.MatchNone {
+			if ci.Observer != nil {
+				routeSelected(ci, &d.items[ridx])
+			}
 			d.redirect(w, r, ci, next)
 			return
 		}
@@ -340,6 +350,9 @@ func (d *dispatcher) serveFrontend(w http.ResponseWriter, r *http.Request, path 
 	for i := range d.low {
 		it := &d.low[i]
 		if rest, ok := frontendRest(it.frontendPath, path); ok {
+			if obs := observerIn(conninfo.Of(r)); obs != nil {
+				obs.RouteSelected(it.frontendPath, false)
+			}
 			r.SetPathValue(frontendPathKey, rest)
 			it.handler.ServeHTTP(w, r)
 			return true
@@ -397,7 +410,9 @@ func (d *dispatcher) methodNotAllowed(w http.ResponseWriter, r *http.Request, it
 
 // notFoundWebSocket closes a handshake before accept: servers answer 403
 // without a body (uvicorn: "websocket.close" before "websocket.accept").
-func (d *dispatcher) notFoundWebSocket(w http.ResponseWriter) {
+func (d *dispatcher) notFoundWebSocket(w http.ResponseWriter, r *http.Request) {
+	// Starlette's not_found sends WebSocketClose(), whose code is 1000.
+	wsconfig.Refuse(r.Context(), 1000, "")
 	w.WriteHeader(http.StatusForbidden)
 }
 
@@ -424,4 +439,15 @@ func headerHasToken(vals []string, token string) bool {
 		}
 	}
 	return false
+}
+
+// routeSelected tells the observer of the request which item the router selected
+// (FastAPI: _route_selected). A host item has no path, so it selects nothing.
+func routeSelected(ci *conninfo.Info, it *dispatchItem) {
+	if it.kind == itemHost || it.pattern == nil {
+		return
+	}
+	if obs := observerIn(ci); obs != nil {
+		obs.RouteSelected(it.pattern.Format(), it.kind == itemMount)
+	}
 }

@@ -3,6 +3,7 @@ package wsproto
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"math"
 	"slices"
 	"unicode/utf8"
@@ -179,7 +180,19 @@ func (d *decoder) readPayload(dst []byte, h *frameHeader, validate bool) ([]byte
 		n := int(min(remaining, readChunk))
 		dst = slices.Grow(dst, n)
 		chunk := dst[len(dst) : len(dst)+n]
-		if err := readFull(d.br, chunk); err != nil {
+		if validate {
+			// Take what has arrived rather than waiting for the whole chunk, so that
+			// an invalid UTF-8 sequence fails the connection as soon as its bytes are
+			// here (RFC 6455 section 8.1 "fail fast"; Autobahn 6.4.3 and 6.4.4).
+			got, err := d.br.Read(chunk)
+			if got == 0 {
+				if err == nil || err == io.EOF {
+					err = io.ErrUnexpectedEOF
+				}
+				return nil, err
+			}
+			chunk, n = chunk[:got], got
+		} else if err := readFull(d.br, chunk); err != nil {
 			return nil, err
 		}
 		if h.masked {

@@ -18,10 +18,14 @@ import (
 )
 
 // item is the dict {"name": ..., "size": ...} of the tutorial.
+//
+//docs:start item
 type item struct {
 	Name *string `json:"name"`
 	Size *int    `json:"size"`
 }
+
+//docs:end item
 
 func text(s string) *string { return &s }
 func number(n int) *int     { return &n }
@@ -37,6 +41,8 @@ func number(n int) *int     { return &n }
 // An item that exists is updated and returned with the default 200; a new one is
 // returned in a JSONResponse with status 201. The two body fields are optional, so the
 // body is {"name": ..., "size": ...} and may be missing.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	var mu sync.Mutex
 	items := map[string]*item{
@@ -61,6 +67,8 @@ func tutorial001() *fastapi.App {
 	}, fastapi.Name("upsert_item"))
 	return app
 }
+
+//docs:end tutorial001
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001}
 

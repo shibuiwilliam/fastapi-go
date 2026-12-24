@@ -19,7 +19,9 @@ import (
 // The request stack (CLAUDE.md §4.3, FastAPI.build_middleware_stack), outermost
 // first:
 //
+//	instrumentation   server span and metrics (Instrumentation.Wrap; only with Telemetry)
 //	server error      panic recovery, 500 handler, traceback page in debug mode
+//	exception telemetry  reports the errors that no handler answered (only with Telemetry)
 //	body limit        max_body_size of the app            (bodylimit.go)
 //	user middleware   AddMiddleware; the last added is outermost
 //	exception         exception handlers (exception_handlers.go; this file)
@@ -65,7 +67,18 @@ func (a *App) assemble(middlewares []Middleware) (http.Handler, error) {
 	if layer := a.bodyLimitLayer(); layer != nil {
 		h = layer(h)
 	}
-	return a.serverErrorLayer()(h), nil
+	if layer := a.exceptionTelemetryLayer(); layer != nil {
+		h = layer(h)
+	}
+	h = a.serverErrorLayer()(h)
+	if a.cfg.instr != nil {
+		// Outside everything (FastAPI: NativeTelemetry in FastAPI.__call__), so that the
+		// span sees the status that the server-error layer wrote.
+		if h = a.cfg.instr.Wrap(h); h == nil {
+			return nil, errors.New("fastapi: Instrumentation.Wrap returned a nil handler")
+		}
+	}
+	return h, nil
 }
 
 // exceptionLayer is Starlette's ExceptionMiddleware (see handleRaised).

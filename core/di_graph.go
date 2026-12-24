@@ -77,15 +77,40 @@ func (a *App) checkDependencies(routes []*resolvedRoute, entered []*APIRouter) [
 	for _, r := range entered {
 		registries = append(registries, &r.providers)
 	}
-	droutes := make([]*depgraph.Route, len(routes))
+	droutes := make([]*depgraph.Route, len(routes), len(routes)+4)
 	for i, rr := range routes {
 		droutes[i] = a.depRoute(rr)
+	}
+	// The input structs of the extensions (WithExtInputs) are checked with the routes:
+	// each entry of an ExtInputs, for each route that has it, is one more route here.
+	ext := a.extUnits(routes)
+	for _, u := range ext.units {
+		droutes = append(droutes, a.extDepRoute(u.rr, u.x, u.i, nil))
 	}
 	graphs, errs := depgraph.Check(registries, droutes)
 	for i, rr := range routes {
 		rr.graph = graphs[i]
 	}
-	return errs
+	errs = append(ext.errs, errs...)
+	return append(errs, ext.check(graphs[len(routes):])...)
+}
+
+// extDepRoute packs entry i of x, as the route rr serves it, for depgraph.CompileGraph (see
+// export_ext.go). slots, when set, numbers the cache keys of all the entries of one session.
+func (a *App) extDepRoute(rr *resolvedRoute, x *ExtInputs, i int, slots *depgraph.SlotTable) *depgraph.Route {
+	en := x.entries[i]
+	return &depgraph.Route{
+		Label:        en.Label + " (" + rr.entry.label() + ")",
+		InType:       en.In,
+		Dependant:    x.deps[i],
+		Dependencies: en.Dependencies,
+		Chain:        a.chainOfRoute(rr),
+		Overrides:    &a.overrides,
+		Limits:       &a.limits,
+		SharedSlots:  slots,
+		RootArgs:     x.spec.RootArgs,
+		Sequential:   true,
+	}
 }
 
 // chainOfRoute returns the registries that rr sees, innermost first.

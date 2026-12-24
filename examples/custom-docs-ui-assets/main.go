@@ -29,9 +29,12 @@ const (
 	title             = "FastAPI" // app.title
 )
 
+//docs:start docs-type
 type docs struct {
 	swaggerJS, swaggerCSS, redocJS string
 }
+
+//docs:end docs-type
 
 // register adds the three pages and the user route. In Python:
 //
@@ -40,6 +43,8 @@ type docs struct {
 //	    return get_swagger_ui_html(openapi_url=app.openapi_url, title=app.title + " - Swagger UI",
 //	                               oauth2_redirect_url=app.swagger_ui_oauth2_redirect_url,
 //	                               swagger_js_url=..., swagger_css_url=...)
+//
+//docs:start register
 func (d docs) register(app *fastapi.App) *fastapi.App {
 	fastapi.Get(app, "/docs", func(ctx context.Context, _ struct{}) (*fastapi.HTMLResponse, error) {
 		return fastapi.SwaggerUIHTML(fastapi.SwaggerUIConfig{
@@ -67,6 +72,8 @@ func (d docs) register(app *fastapi.App) *fastapi.App {
 	return app
 }
 
+//docs:end register
+
 func readUser(ctx context.Context, in struct {
 	Username string `path:"username"`
 }) (any, error) {
@@ -74,6 +81,8 @@ func readUser(ctx context.Context, in struct {
 }
 
 // tutorial001 loads the assets from unpkg instead of jsDelivr.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	return docs{
 		swaggerJS:  "https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js",
@@ -82,9 +91,13 @@ func tutorial001() *fastapi.App {
 	}.register(fastapi.New(fastapi.DocsURL(""), fastapi.RedocURL("")))
 }
 
+//docs:end tutorial001
+
 // tutorial002 serves the assets itself from the directory dir, mounted at /static:
 //
 //	app.mount("/static", StaticFiles(directory="static"), name="static")
+//
+//docs:start tutorial002
 func tutorial002(dir string) *fastapi.App {
 	app := fastapi.New(fastapi.DocsURL(""), fastapi.RedocURL(""))
 	app.Mount("/static", staticfiles.New(staticfiles.Dir(dir)), fastapi.Name("static"))
@@ -94,6 +107,8 @@ func tutorial002(dir string) *fastapi.App {
 		redocJS:    "/static/redoc.standalone.js",
 	}.register(app)
 }
+
+//docs:end tutorial002
 
 // selectTutorial removes --tutorial NAME (or --tutorial=NAME) from args and returns NAME,
 // "001" when it is not given. The rest of the arguments are uvicorn's.

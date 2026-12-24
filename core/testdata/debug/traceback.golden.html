@@ -1,0 +1,129 @@
+
+<html>
+    <head>
+        <style type='text/css'>
+            p {
+    color: #211c1c;
+}
+.traceback-container {
+    border: 1px solid #038BB8;
+}
+.traceback-title {
+    background-color: #038BB8;
+    color: lemonchiffon;
+    padding: 12px;
+    font-size: 20px;
+    margin-top: 0px;
+}
+.frame-line {
+    padding-left: 10px;
+    font-family: monospace;
+}
+.frame-filename {
+    font-family: monospace;
+}
+.center-line {
+    background-color: #038BB8;
+    color: #f9f6e1;
+    padding: 5px 0px 5px 5px;
+}
+.lineno {
+    margin-right: 5px;
+}
+.frame-title {
+    font-weight: unset;
+    padding: 10px 10px 10px 10px;
+    background-color: #E4F4FD;
+    margin-right: 10px;
+    color: #191f21;
+    font-size: 17px;
+    border: 1px solid #c7dce8;
+}
+.collapse-btn {
+    float: right;
+    padding: 0px 5px 1px 5px;
+    border: solid 1px #96aebb;
+    cursor: pointer;
+}
+.collapsed {
+  display: none;
+}
+.source-code {
+  font-family: courier;
+  font-size: small;
+  padding-bottom: 10px;
+}
+
+        </style>
+        <title>FastAPI Go Debugger</title>
+    </head>
+    <body>
+        <h1>500 Server Error</h1>
+        <h2>*errors.errorString: assignment to &lt;entry&gt; in nil map</h2>
+        <div class="traceback-container">
+            <p class="traceback-title">Traceback</p>
+            <div>
+<div>
+    <p class="frame-title">File <span class="frame-filename">testdata/debug/handler.go.txt</span>,
+    line <i>9</i>,
+    in <b>example.com/app.readItem</b>
+    <span class="collapse-btn" data-frame-id="testdata/debug/handler.go.txt-9" onclick="collapse(this)">&#8210;</span>
+    </p>
+    <div id="testdata/debug/handler.go.txt-9" class="source-code ">
+<p><span class="frame-line">
+<span class="lineno">6.</span> </span></p>
+
+<p><span class="frame-line">
+<span class="lineno">7.</span> func&nbspreadItem(ctx&nbspcontext.Context,&nbspin&nbspstruct{&nbspID&nbspint&nbsp})&nbsp(Item,&nbsperror)&nbsp{</span></p>
+
+<p><span class="frame-line">
+<span class="lineno">8.</span> 	var&nbspitems&nbspmap[int]Item</span></p>
+
+<p class="center-line"><span class="frame-line center-line">
+<span class="lineno">9.</span> 	items[in.ID]&nbsp=&nbspItem{ID:&nbspin.ID}&nbsp//&nbsppanics:&nbspassignment&nbspto&nbspentry&nbspin&nbspnil&nbspmap</span></p>
+
+<p><span class="frame-line">
+<span class="lineno">10.</span> 	return&nbspitems[in.ID],&nbspnil</span></p>
+
+<p><span class="frame-line">
+<span class="lineno">11.</span> }</span></p>
+</div>
+</div>
+
+<div>
+    <p class="frame-title">File <span class="frame-filename">/src/app/wrap.go</span>,
+    line <i>20</i>,
+    in <b>example.com/app.wrap.func1</b>
+    <span class="collapse-btn" data-frame-id="/src/app/wrap.go-20" onclick="collapse(this)">+</span>
+    </p>
+    <div id="/src/app/wrap.go-20" class="source-code collapsed"></div>
+</div>
+
+<div>
+    <p class="frame-title">File <span class="frame-filename">/nonexistent/go/src/net/http/server.go</span>,
+    line <i>2220</i>,
+    in <b>net/http.HandlerFunc.ServeHTTP</b>
+    <span class="collapse-btn" data-frame-id="/nonexistent/go/src/net/http/server.go-2220" onclick="collapse(this)">+</span>
+    </p>
+    <div id="/nonexistent/go/src/net/http/server.go-2220" class="source-code collapsed"></div>
+</div>
+</div>
+        </div>
+        
+<script type="text/javascript">
+    function collapse(element){
+        const frameId = element.getAttribute("data-frame-id");
+        const frame = document.getElementById(frameId);
+
+        if (frame.classList.contains("collapsed")){
+            element.innerHTML = "&#8210;";
+            frame.classList.remove("collapsed");
+        } else {
+            element.innerHTML = "+";
+            frame.classList.add("collapsed");
+        }
+    }
+</script>
+
+    </body>
+</html>

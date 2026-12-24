@@ -63,11 +63,18 @@ func run(h http.Handler, cfg Config) (os.Signal, error) {
 		fmt.Fprintf(os.Stderr, "ERROR:    %v\n", err)
 		return nil, &ExitError{Code: exitStartupFailure, Err: err}
 	}
-	if w != nil {
+	switch {
+	case w != nil:
 		defer w.close()
 		cfg.Listener, cfg.FD, cfg.UDS, cfg.SystemdActivation = w.listener(), nil, "", false
-	} else if cfg.Workers != 1 {
-		if pc, _, plogs, err := cfg.prepare(osEnv()); err == nil && pc.Workers > 1 && !pc.Reload { // uvicorn: workers is ignored when reloading
+	case cfg.Reload:
+		// The reloader runs the program as a child, builds it again when a file changes and
+		// never serves itself (uvicorn: ChangeReload). Workers is ignored then, as in uvicorn.
+		if pc, _, plogs, err := cfg.prepare(osEnv()); err == nil {
+			return reloadRun(cfg, pc, plogs, ReloadTarget{})
+		}
+	case cfg.Workers != 1:
+		if pc, _, plogs, err := cfg.prepare(osEnv()); err == nil && pc.Workers > 1 {
 			return superviseRun(cfg, pc, plogs)
 		}
 	}
@@ -182,11 +189,11 @@ func newRunLogger(cfg Config, override *logEnv) (*logger, error) {
 func (s *Server) serve(ctx context.Context) error {
 	force := s.force
 	cfg, _, prepared, err := s.cfg.prepare(osEnv())
-	if err == nil {
-		err = cfg.notImplemented()
-	}
 	if err == nil && cfg.Workers > 1 && !s.worker {
 		err = &ConfigError{Option: "--workers", Msg: "Server serves in the calling process: use Run or Main for Workers > 1 (the supervisor)."}
+	}
+	if err == nil && cfg.Reload && !s.worker {
+		err = &ConfigError{Option: "--reload", Msg: "Server serves in the calling process: use Run, Main or Reload for Reload (the reloader)."}
 	}
 	ln := s.cfg.Listener
 	closeListener := func() {
@@ -320,8 +327,14 @@ func (s *Server) serve(ctx context.Context) error {
 	if lim != nil && lim.hasMaxAge {
 		srv.ConnContext = lim.connContext
 	}
+	fresh := &freshConns{set: map[net.Conn]struct{}{}}
+	srv.ConnState = fresh.state
 	if lg.traceOn() {
-		srv.ConnState = traceConnState(lg)
+		trace := traceConnState(lg)
+		srv.ConnState = func(c net.Conn, st http.ConnState) {
+			fresh.state(c, st)
+			trace(c, st)
+		}
 	}
 	setProtocols(srv, tlsCfg != nil, useHTTP2)
 	if tlsCfg != nil {
@@ -385,6 +398,16 @@ func (s *Server) serve(ctx context.Context) error {
 		case <-force:
 		}
 		t.Stop()
+	}
+	if !serveDone {
+		// Stop accepting (the sockets of a supervisor or a reloader stay open in the parent, so
+		// the next process gets what is still queued), and let the connections that were
+		// accepted just before send their request: net/http drops a connection whose request is
+		// read after Shutdown has begun, which a restart under load would turn into resets.
+		ln.Close()
+		<-serveErr
+		serveDone = true
+		fresh.wait(freshGrace, force)
 	}
 	shutting.begin()
 	guard.wsReg.shutdown() // the WebSocket connections are told 1012 (uvicorn: connection.shutdown())
@@ -485,4 +508,58 @@ func callHook(fn func() error) (err error) {
 		}
 	}()
 	return fn()
+}
+
+// freshGrace bounds the wait for the connections that were accepted just before the listener
+// closed to send their first request (see freshConns).
+const freshGrace = 250 * time.Millisecond
+
+// freshConns tracks the connections that net/http has accepted and has not read a byte from
+// yet (http.StateNew): a request that is on its way to one of them is lost when the graceful
+// shutdown begins, so the shutdown waits a moment for them.
+type freshConns struct {
+	n   atomic.Int64
+	mu  sync.Mutex
+	set map[net.Conn]struct{}
+}
+
+// state is the ConnState hook.
+func (f *freshConns) state(c net.Conn, st http.ConnState) {
+	switch st {
+	case http.StateNew:
+		f.mu.Lock()
+		f.set[c] = struct{}{}
+		f.n.Add(1)
+		f.mu.Unlock()
+	case http.StateActive, http.StateClosed, http.StateHijacked:
+		if f.n.Load() == 0 {
+			return // the common case: no connection is waiting for its first request
+		}
+		f.mu.Lock()
+		if _, ok := f.set[c]; ok {
+			delete(f.set, c)
+			f.n.Add(-1)
+		}
+		f.mu.Unlock()
+	}
+}
+
+// wait returns when no connection is fresh, after at most d, or when abort is closed.
+func (f *freshConns) wait(d time.Duration, abort <-chan struct{}) {
+	if f.n.Load() == 0 {
+		return
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	tick := time.NewTicker(2 * time.Millisecond)
+	defer tick.Stop()
+	for f.n.Load() > 0 {
+		select {
+		case <-t.C:
+			return
+		case <-abort:
+			return
+		case <-tick.C:
+		}
+	}
 }

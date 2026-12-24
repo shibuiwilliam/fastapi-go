@@ -32,25 +32,37 @@ import (
 //	    data: bytes
 //
 //	    model_config = {"val_json_bytes": "base64"}
+//
+//docs:start data-input
 type DataInput struct {
 	_           struct{} `val_json_bytes:"base64"`
 	Description string   `json:"description"`
 	Data        []byte   `json:"data"`
 }
 
+//docs:end data-input
+
 // DataOutput is the same model with model_config = {"ser_json_bytes": "base64"}.
+//
+//docs:start data-output
 type DataOutput struct {
 	_           struct{} `ser_json_bytes:"base64"`
 	Description string   `json:"description"`
 	Data        []byte   `json:"data"`
 }
 
+//docs:end data-output
+
 // DataInputOutput has both val_json_bytes and ser_json_bytes.
+//
+//docs:start data-input-output
 type DataInputOutput struct {
 	_           struct{} `val_json_bytes:"base64" ser_json_bytes:"base64"`
 	Description string   `json:"description"`
 	Data        []byte   `json:"data"`
 }
+
+//docs:end data-input-output
 
 // tutorial001:
 //
@@ -67,6 +79,8 @@ type DataInputOutput struct {
 //	@app.post("/data-in-out")
 //	def post_data_in_out(body: DataInputOutput) -> DataInputOutput:
 //	    return body
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/data", func(_ context.Context, in struct {
@@ -90,6 +104,8 @@ func tutorial001() *fastapi.App {
 	}, fastapi.Name("post_data_in_out"))
 	return app
 }
+
+//docs:end tutorial001
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001}
 
