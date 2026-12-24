@@ -202,7 +202,7 @@ App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIR
   2. **ルートのファイルの制限**: ルートの `*.go` が `doc.go` と一覧の生成ファイル 4 個だけである（`_test.go` も不可）。手書きのファイルを足すとテストが落ちる。
   3. **公開識別子の分類**: 公開の実装パッケージ（`core`、`core/datastructures`、`core/responses`、`core/exceptions`、`core/di`）の公開トップレベル識別子は、`api.txt` にあるか、`//fastapi:internal` が付いているかのどちらか**ちょうど一方**である。`core` に `//fastapi:internal` を置いてよいのは、ファイル名が `export.go` または `export_*.go`（`export_ext.go` など）のときだけである（G-4。拡張パッケージ `graphql/`・`grpcx/` が REST と同じ DI のエンジンを使うための橋。§3.4・§4.2）。それ以外のファイルに置くと違反になる（`exporter.go` のようにファイル名が似ているだけのものも不可）。
   4. **公開面のスナップショット**: 上の 5 パッケージの公開面（公開のトップレベル宣言、公開型の公開フィールドと公開メソッドのシグネチャ、`//fastapi:internal` の印）を `surface.txt` に書き出したものと一致する。ルートが再公開する型にメソッドやフィールドを足すと、それが利用者向けの API の追加として差分に現れる（レビューで見落とさないため）。
-- 公開 API を足す手順: 実装パッケージに doc 付きで書く → `api.txt` に 1 行足す → `go generate ./...`（ルートの生成ファイルと `surface.txt` が更新される）→ 3 つを一緒にコミットする。api.md・`examples/` の更新は従来どおり（CLAUDE.md §14）。
+- 公開 API を足す手順: 実装パッケージに doc 付きで書く → `api.txt` に 1 行足す → `make generate`（`schema` の生成の後にルート）（ルートの生成ファイルと `surface.txt` が更新される）→ 3 つを一緒にコミットする。api.md・`examples/` の更新は従来どおり（CLAUDE.md §14）。
 
 ### 2.5 却下した案
 
@@ -325,7 +325,7 @@ App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIR
 
 | 追加するもの | 置き場所 |
 |---|---|
-| 公開 API | 定義元のパッケージ（`core` か `core/...`）に doc 付きで書き、`tools/facadegen/api.txt` に足して `go generate ./...`（§2.4） |
+| 公開 API | 定義元のパッケージ（`core` か `core/...`）に doc 付きで書き、`tools/facadegen/api.txt` に足して `make generate`（`schema` の生成の後にルート）（§2.4） |
 | App・ルータ・オプション・ルート登録 | `core` |
 | Request / WebSocket のメソッド、form の解析 | `core`（`request*.go`、`websocket.go`）。プロトコルは `internal/wsproto`・`internal/multipart` |
 | レスポンスクラス、SSE / JSONL の書き出し | `core/responses`（ルートの返り値からの選択はパイプライン = `core`） |
@@ -444,7 +444,7 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
    - ただし**同名のキーを持つ複合リテラル**（`T{Headers: h}`）は壊すので、コンパイラのエラーを見て手で直す。
    - go/types で参照を正確に修飾する使い捨てのツールを scratchpad に書いてもよい（リポジトリには入れない）。
 5. **T1〜T6（§3.5）の書き換えをする。** ロジックは変えない（移動と境界の書き換えだけ）。レビューは `git diff -M --color-moved` で移動以外の差分だけを見る。
-6. **ルートを生成し直す。** `tools/facadegen/api.txt` の定義元を直し、`go generate ./...` でルートと `surface.txt` を作り直す。
+6. **ルートを生成し直す。** `tools/facadegen/api.txt` の定義元を直し、`make generate`（`schema` の生成の後にルート） でルートと `surface.txt` を作り直す。
 7. **検証する。** 内容は §6 の共通の DoD。
 
 - 実績（S3〜S5）: `gopls rename` のインストール版（0.14.2）は本モジュールを読み込めなかったので、手順 2 の参照の置換は `go/types` ベースの自前ツールで行った。

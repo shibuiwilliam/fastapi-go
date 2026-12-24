@@ -139,7 +139,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [x] **P14-22** テスト・互換性・ベンチマークのガイド — deps: P14-19, P13-01, P13-03 — agent: `docs`（2026-12-25 完了。contributing/testing 4 ページ。事実確認は P14-26 の横断レビュー）（2026-12-25 完了）
   - 内容: `contributing/testing/`: テスト先行の方針、`examples/` のテスト、`compat/`（`scenario.json`・`gen.py`・golden の作り方と更新、印 `skip`・`unordered_paths`・`known_openapi_diffs` を使う規則）、実物の FastAPI との比較（`make compat`・`make compat-ref`）、fuzz、`testing/synctest`、`-race`、ベンチマークの取り方（`make bench`）と `docs/benchmarks.md`、互換性ポリシー（CLAUDE.md §10）と非互換の記録方法。
   - DoD: 手順が実際のコマンドと一致する（レビュー）。
-- [ ] **P14-23** 機能の追加・ドキュメントの書き方・リリース — deps: P14-19, P13-07, P14-25, P14-34 — agent: `docs`
+- [x] **P14-23** 機能の追加・ドキュメントの書き方・リリース — deps: P14-19, P13-07, P14-25, P14-34 — agent: `docs`（2026-12-25 完了。adding 7 ページ・release・writing-docs の追記。手順は `make generate`。事実確認は P14-26）（2026-12-25 完了）
   - 内容: `contributing/adding/`: 公開 API の追加（`core/` に書く → `api.txt` → `go generate` → `facadegen -check`）、標準ミドルウェアの追加、セキュリティスキームの追加、`schema` の型の追加、struct タグの追加、決定ログ（ADR）の書き方、互換性の判断（再現するか・非互換にするか）。`contributing/writing-docs`（P14-03 の規約を参照。ページの追加手順、example の取り込み、`docscheck`）、`contributing/release`（CHANGELOG、タグ、pkg.go.dev、バージョンの方針）。
   - DoD: 手順が実際のコマンドと一致する（レビュー）。
 - [x] **P14-24** AI 支援開発とハーネス — deps: P14-19 — agent: `docs`（2026-12-25 完了。ai-development.md。事実確認は P14-26 の横断レビュー。OQ-7 は Q-18）（2026-12-25 完了）
