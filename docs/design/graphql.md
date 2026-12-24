@@ -188,7 +188,7 @@ REST の入力 struct（`api.md` §4）と同じタグを使う。GraphQL での
 
 - **`arg` と REST の入力解析（P10-12）**: `internal/reflectx` は、`arg`（`-` 以外）を持つソースタグなしのフィールドには「ソースタグのない制約タグは無効」のエラーを出さず、`Plan.ArgFields`（と `params.Dependant.ArgFields`）に控える。このフィールドは REST の束縛・OpenAPI の入力に現れない（`Plan.Fields` に入らない）。`params.DependantOf` は受け付けるので、橋（§8.5.2）はリゾルバの `In` をそのまま通せる（引数は `RootArgs` / `SkipArgs` で呼び出し側が束縛）。それ以外の場所は `(*Dependant).ArgFieldsError()` で Build エラーにする。REST の API ルート・WebSocket ルート（`core/route_params.go`）、プロバイダの `In`、struct 依存（`internal/depgraph/provider.go`）。メッセージは `<型>.<フィールド> (arg:"name"): the arg tag is only valid in GraphQL and gRPC inputs, ...`。ソースタグを併記したフィールド（`query:"x" arg:"y"`）、`arg:"-"`、注入型のフィールドは対象外（REST の通常のフィールド）。タグの typo を検出する `cmd/fastapi-go-vet` は `arg` を既知の他ライブラリのキーとして扱っており、この変更で挙動は変わらない。
 - 引数の型の写像・必須・既定値は §8.3.3。制約タグ（`ge`、`max_length`、`pattern`、`enum`、`items_*`）は REST と同じ検証器で検査し、違反は `BAD_USER_INPUT`（§8.5.5）。引数の名前の重複は Build エラー。
-- `body:"item"` は引数 `item: ItemInput!`、`file:"doc"` は `doc: Upload!` になる。`embed` は意味を持たない（無視）。
+- `body:"item"` は引数 `item: ItemInput!`、`file:"doc"` は `doc: Upload`（nullable。Go の `*UploadFile` が non-null を表せないため。必須は実行時に強制され、欠落と明示の `null` は `BAD_USER_INPUT`。§8.3.3・§8.6.4a）になる。`embed` は意味を持たない（無視）。
 - `context.Context` は第 1 引数で受ける。フィールドの情報は `graphql.InfoFromContext(ctx)`（§8.2.10）。
 
 #### 8.2.7 フィールドのオプション
@@ -274,17 +274,21 @@ func WebSocketTransport(enabled bool) MountOption       // graphql-transport-ws�
 func SSETransport(enabled bool) MountOption             // graphql-sse。既定 true
 func ConnectionInitTimeout(d time.Duration) MountOption // 既定 3s（graphql-ws の既定）
 func OnConnect(fn func(ctx context.Context, conn fastapi.HTTPConnection, payload map[string]any) (ack map[string]any, err error)) MountOption
-func MaxOperationsPerConnection(n int) MountOption      // 既定 0 = 無制限
+func MaxOperationsPerConnection(n int) MountOption      // 既定 0 = 無制限（SafeLimits は 32）
+func WebSocketAllowedOrigins(origins ...string) MountOption // 許す Origin（既定は同一 Origin だけ。§8.6.5 の P10-09 レビュー対応）
+func WebSocketCheckOrigin(fn func(origin string, r *http.Request) bool) MountOption // Origin の検査を差し替える
+func WebSocketMaxMessageSize(n int64) MountOption       // 受信メッセージの上限。既定はサーバの上限（SafeLimits は 1 MiB）
+func WebSocketWriteTimeout(d time.Duration) MountOption // 1 メッセージの書き込みの期限。既定 30s、0 以下で無効
 func UploadCSRFPrevention(enabled bool) MountOption     // 既定 true（§8.6.3）
 func Batching(max int) MountOption                      // 既定 0 = 無効
 func APQ(cache APQCache) MountOption                    // 既定 nil = 無効
 func SDLEndpoint(enabled bool) MountOption              // GET <path>/schema.graphql。既定 false
-func RouteOptions(opts ...fastapi.RouteOption) MountOption // GET と POST のルートに渡す（Tags、Dependencies、MaxBodySize ほか）
+func RouteOptions(opts ...fastapi.RouteOption) MountOption // GET・POST・SDL のルートに渡す（Tags、Dependencies、MaxBodySize ほか）。WebSocket のルートには効かない（§8.6.1）
 // 実行
 func Introspection(enabled bool) MountOption  // 既定 true
 func MaxDepth(n int) MountOption              // 既定 0 = 無制限
 func MaxComplexity(n int) MountOption         // 既定 0 = 無制限
-func DefaultListSize(n int) MountOption       // ListSizeArg が無いリストの倍率。既定 1
+func DefaultListSize(n int) MountOption       // 大きさが分からないリストの倍率（ListSizeArg が無い、省略されて既定値も無い）。既定 1
 func MaxTokens(n int) MountOption             // 既定 0 = 無制限
 func SafeLimits() MountOption                 // §8.4.11 の値をまとめて設定（個別の指定が後なら勝つ）
 func MaxParallelism(n int) MountOption        // 既定 64。1 で逐次（§8.4.5）
@@ -368,7 +372,7 @@ func NewAPQMemoryCache(maxEntries int) APQCache
 | `*T` + `required` | `T`（GraphQL では「必須で null 可」を書けない） | 省略すると `missing`（BAD_USER_INPUT） | — |
 | `schema.Opt[T]` | `T` | 任意（未設定・null・値を区別する。部分更新の mutation に使う） | `default` があれば `T! = 既定値`（REST と同じく null 不可） |
 | 名前付き struct | 入力 object `<Name>Input` | 上と同じ | |
-| `*fastapi.UploadFile` / `[]*fastapi.UploadFile` | `Upload` / `[Upload!]!` | 上と同じ | — |
+| `*fastapi.UploadFile` / `[]*fastapi.UploadFile` | `Upload` / `[Upload!]!` | `file` タグ付きの `*UploadFile` は REST と同じく**既定で必須**（D-049。SDL は `Upload` のままで、省略すると `missing` の BAD_USER_INPUT。`file:"doc,optional"` で任意）。スライスは値型なので `[Upload!]!` | — |
 | `JSON` になる型（`any`、map） | `JSON` | 上と同じ | |
 | `schema.UnionN`、interface | Build エラー（GraphQL に入力の union は無い。`@oneOf` は followup） | | |
 
@@ -457,8 +461,10 @@ transport が GraphQL のリクエスト（query, operationName, variables, exte
 #### 8.4.2 文書キャッシュ
 
 - キーは query の文字列、値は parse と validate を済ませた文書と、operation ごとの実行計画（ルートの CollectFields の結果、各選択集合の「リゾルバを含むか」の印）。validate の失敗も覚える（同じ不正な文書を何度も検証しない）。
-- Mount ごとに 1 つ（introspection の有無などで検証の規則が違うため）。上限は `DocumentCacheSize`（既定 1000 件）の LRU。query の長さが 64 KiB を超えるものは入れない。
-- 文書と計画は不変で、全 goroutine が共有する。
+- Mount ごとに 1 つ（introspection の有無などで検証の規則が違うため）。上限は `DocumentCacheSize`（既定 1000 件）**と AST のメモリの概算（既定 64 MiB。ノード数からの見積もり。64 KiB の query の AST は本文よりずっと大きい）の両方**。超えたら古いものから捨てる（second chance 方式の LRU: 読み取りは読み取りロックだけで、エントリに「使った」印を付ける。印のある最古のものは 1 回見逃して先頭に戻す。全リクエストが 1 つの mutex に直列化しない）。query の長さが 64 KiB を超えるものは入れない。概算が上限全体を超える文書も入れない。
+- **同じ query の並行コンパイルは 1 回にまとめる**（single flight。キャッシュに入らない長い query にも効く）。先頭の呼び出しがコンパイルし、同時に来た呼び出しはその結果を待って使う。コンパイルが panic したら flight は終わらせ、待っていた呼び出しは自分でコンパイルし直す。
+- 文書と計画は不変で、全 goroutine が共有する（キャッシュされた検証の失敗 `errs` と、`MaxDepth` の失敗 `depthEr` も、そのまま全リクエストに返すので、誰も書き換えてはいけない）。
+- **コンパイル時の解析は文書の大きさに線形**でなければならない。フラグメントを 2 回ずつ参照する鎖（`F_i { a: t {...F_{i+1}} b: t {...F_{i+1}} }` を 30 段、2 KB）は展開すると 2^30 個のフィールドになるので、深さ・複雑度・「リゾルバを含むか」の印はどれも、フラグメントごと（印は選択集合の AST ノードと型ごと）に 1 回だけ計算して使い回す。「リゾルバを含むか」の印のために部分木の CollectFields を再帰的に先読みしない（abstract 型が自分自身を返すフィールドを持つと k^depth になる）。
 
 #### 8.4.3 検証の規則
 
@@ -486,12 +492,13 @@ transport が GraphQL のリクエスト（query, operationName, variables, exte
 
 - **タスク**: リゾルバ（ルートフィールド、`Field` / `Method`、DI の解決を含む）を 1 回呼ぶ単位。struct のフィールドを読むだけのフィールドと `__typename` は**タスクにせず**呼び出し元でその場で完成させる。選択集合の中にリゾルバを含まない部分木（計画の印）はリストでもその場で処理する（goroutine を作らない）。
 - **生成**: 1 つの選択集合でリゾルバのフィールドが k 個あれば、k−1 個を goroutine で、最後の 1 つを呼び出し元で走らせる。リストの要素で、要素の型の選択集合がリゾルバを含むなら、要素ごとにタスクを作る（全要素のタスクを**先に全部作ってから**待つ。要素ごとに待つと DataLoader がバッチにできない）。
-- **上限**（`MaxParallelism`、既定 64）: operation ごとのセマフォ（容量 n の channel、FIFO）で、**リゾルバのコードを実行している区間**（リゾルバ関数と DI の解決）だけを数える。子を待つ間、Loader の結果を待つ間はスロットを返す。上限は「同時に走るリゾルバのコードの数」であって goroutine の数ではない（goroutine の数は複雑度の制限で抑える）。`MaxParallelism(1)` は「リゾルバのコードを同時に 1 つだけ、応答の位置の順に」走らせ、Loader を待つリゾルバだけが次に順番を譲る（バッチは効く）。
-- **所有と終了**: タスクの goroutine の所有者はそれを作った選択集合の実行で、選択集合の実行は**自分が作った全タスクの終了を待ってから**戻る（goroutine は operation より長生きしない）。operation の実行関数が戻る時点で、Loader の発行用を含む全 goroutine が終わっている。
+- **上限**（`MaxParallelism`、既定 64）: operation ごとのセマフォ（容量 n の channel、FIFO）で、**リゾルバのコードを実行している区間**（リゾルバ関数と DI の解決）だけを数える。子を待つ間、Loader の結果を待つ間はスロットを返す。上限は「同時に走るリゾルバのコードの数」であって goroutine の数ではない（goroutine の数は複雑度の制限で抑える）。`MaxParallelism(1)` は「リゾルバのコードを同時に 1 つだけ」走らせ、Loader を待つリゾルバだけが次に順番を譲る（バッチは効く）。**走る順番は応答の位置の順を保証しない**（スロットは FIFO だが、タスクの goroutine が待ち行列に入る順は起動の競争で決まる。位置順にするにはチケットが要り、バッチの窓と両立しにくい）。決定的なのは `data` と `errors` だけである。
+- **所有と終了**: タスクの goroutine の所有者はそれを作った選択集合の実行で、選択集合の実行は**自分が作った全タスクの終了を待ってから**戻る（goroutine は operation より長生きしない）。待ちは `defer` で行う: 呼び出し元の goroutine で走らせたフィールドが panic しても、作った子は必ず join してから戻る。
+- **goroutine の数**: リストの要素の型の選択集合がリゾルバを含むなら、要素ごとに goroutine を作る（Loader が全要素のキーを見てからバッチを発行できるように、チャンクにはしない）。100 万件のリストなら 100 万の goroutine になるので、リストの大きさは複雑度の制限（`MaxComplexity` + `ListSizeArg`）かリゾルバ自身で抑える（godoc に書く）。operation の実行関数が戻る時点で、Loader の発行用を含む全 goroutine が終わっている。
 - **ctx**: タスクの ctx は operation の ctx（HTTP ならリクエストの ctx、WebSocket なら operation ごとに作って `complete`・切断で取り消す ctx）に `ResolveInfo` を載せたもの。兄弟のエラーでは取り消さない（GraphQL はエラーを位置ごとに扱い、他のフィールドは続ける。取り消すと結果とエラーが時刻に依存して決定的でなくなる）。operation の ctx が終われば、待っているタスク（セマフォ、Loader）は待つのをやめ、リゾルバは ctx を見て戻る。
-- **panic**: タスクの goroutine で回収し、その位置のフィールドのエラー（§8.4.8。`*srverr.PanicError` で報告）にする。`http.ErrAbortHandler` の panic だけは operation の goroutine に戻して再送出する（応答を中断する）。
+- **panic**: リゾルバを含むフィールド（`async` のもの）は、**どの goroutine で走らせても**（タスクの goroutine でも呼び出し元でも）回収し、その位置のフィールドのエラー（§8.4.8。`*srverr.PanicError` で報告）にする。リゾルバ関数の呼び出しだけでなく、DI の `Solve`（プロバイダ）、引数の `Bind`（`Validate()` フック）、`Solve` が呼ぶ bind のコールバックも対象で、フィールドの位置が先頭でも末尾でも結果は同じ。リストの要素も同じ。`http.ErrAbortHandler` の panic だけは operation の goroutine に戻して再送出する（応答を中断する）。
 - **並行安全の注意**（godoc と公開ドキュメントに書く）: 同じ operation のリゾルバと、そのプロバイダ（キャッシュで共有した値を含む）は並行に走りうる。REST の `ParallelDependencies` の注意（`api.md` §5.2.6）と同じで、共有する値は利用者が同期するか、`MaxParallelism(1)` にする。
-- **観測される順序**: `data` と `errors` の内容と並び（§8.4.8）は並列でも逐次でも同じ。違うのはリゾルバ・プロバイダの副作用の開始順と、cleanup の順序（§8.5.4）だけである。
+- **観測される順序**: `data` と `errors` の内容と並び（§8.4.8）は並列でも逐次でも同じ。違うのはリゾルバ・プロバイダの副作用の開始順と、cleanup の順序（§8.5.4）だけで、**`MaxParallelism(1)` でもこの 2 つの順序は保証しない**。
 
 #### 8.4.6 mutation の直列実行
 
@@ -541,7 +548,11 @@ transport が GraphQL のリクエスト（query, operationName, variables, exte
   - `Load`: キーを Loader の保留中のバッチに積み、スロットを返し、`running--`。0 になったら**静止**として、このスケジューラに登録された全 Loader の保留中のバッチを発行する。結果を待つ。
   - バッチの結果を配る側は、**起こす待ち手の数だけ先に `running` を増やしてから**起こす（起きるまでの隙間に偽の静止を作らない）。起きたタスクはスロットを取り直す。
   - 発行は 1 バッチ 1 goroutine（スケジューラが所有。`running` に 1 と数える。`fetch` の中から別の Loader の `Load` を呼べるようにするため）。ctx は最初にキーを積んだタスクの operation の ctx。
-  - 利用者が自分で作った goroutine から `Load` を呼ぶと数がずれるが、0 未満は 0 として扱う。**ずれてもバッチが小さくなるだけで、結果は正しい**（godoc に書く）。
+  - **同じリゾルバの ctx から複数の goroutine（リゾルバ内の fan-out、`ParallelDependencies` のプロバイダ）が `Load` する**と、全員が同じ `*Task` を共有する。タスクは park した goroutine の数（`parked`）と、起こすと告知された数（`woken`）を持ち、**スロットの解放は最初の park（0 → 1）、取り直しは最後の `Reacquire`（1 → 0）だけ**が行う。`running` に数えるのは「park が無い、または park した全員が告知済み」の間だけで、数が変わるのはこの状態の遷移のときだけ（n 個の fan-out でも 1 つ。他のタスクの数を奪わない）。告知（`Task.WillWake`）は `Park` より先に来てもよく、どの順序でも同じ数になる。park 済みのタスクがさらに park して静止になる場合も、フックを走らせる。`Reacquire` の待ちの途中で別の goroutine が park したときは、取ったスロットをすぐ返す（park 中のタスクはスロットを持たない）。
+  - 利用者が自分で作った goroutine から（リゾルバの ctx を使わずに）`Load` を呼ぶと数がずれるが、0 未満は 0 として扱う。**ずれてもバッチが小さくなるだけで、結果は正しい**（godoc に書く）。
+  - 解決した（または破棄した）エントリは `batch` への参照を手放す。キャッシュされたエントリが、バッチ経由でリクエストの ctx とスケジューラを持ち続けないようにするため（App で 1 つ作った Loader でもリークしない）。
+  - 共有 Loader では、別の operation が同じキーの送信中の読み込みを待つことがある。`fetch` は最初に積んだ operation の ctx で走るので、その operation が先に終わると待ち手は `context.Canceled` / `DeadlineExceeded` を受ける（そのキーは忘れられ、次の `Load` がやり直す）。godoc に書く。
+  - キャッシュはバッチ全体の失敗（`fetch` の panic、長さの不一致、長さ 1 の単一エラー）もキーごとに覚える（graphql-js は失敗したバッチのキーをキャッシュから消すが、この Loader は ctx の終了だけを消す。必要なら `Clear`）。長さ 1 で要素が nil の `errs` は、キーの数にかかわらず「失敗なし」として受け入れる。godoc に書く。
 - `LoaderMaxBatch(n)`: 保留中のキーが n に達したらその場で発行する。
 - `LoaderWait(d)`（既定 1 ms）: 最初のキーを積んでから d 経っても静止しなければ発行する。スケジューラの無い ctx（GraphQL の外、REST のハンドラ）では時間窓と `MaxBatch` だけで動く。
 - キャッシュ: Loader ごとにキー → 結果（成功もエラーも）を覚える。`LoaderCache(false)` で無効。`Prime` / `Clear` で操作する。同じキーの同時の `Load` は 1 つのバッチの 1 キーにまとめる。
@@ -553,18 +564,29 @@ transport が GraphQL のリクエスト（query, operationName, variables, exte
 | 制限 | 計算 | 失敗の文言（request error、`GRAPHQL_VALIDATION_FAILED`） | `SafeLimits()` の値 |
 |---|---|---|---|
 | `MaxTokens(n)` | gqlparser の parser のトークン上限（`ParseQueryWithTokenLimit` 系） | gqlparser の文言（`exceeded token limit of N`。parse の失敗として `GRAPHQL_PARSE_FAILED`） | 15000 |
-| `MaxDepth(n)` | フラグメントを展開した選択の入れ子の最大（ルートのフィールドが 1）。`__schema` / `__type` の部分木は数えない（gqlparser の `MaxIntrospectionDepth` が別に抑える）。`__typename` は数えない | `Query depth D exceeds the maximum allowed depth of N.` | 12 |
-| `MaxComplexity(n)` | 各フィールドの `Cost`（既定 1）+ 子の複雑度 × 倍率。倍率はリスト型のフィールドで `ListSizeArg` の引数の値（変数を適用後。無ければ `DefaultListSize`）、それ以外は 1。フラグメントは展開、`@skip` / `@include` は変数を適用して評価。introspection の部分木は数えない | `Query complexity C exceeds the maximum allowed complexity of N.` | 5000 |
+| `MaxDepth(n)` | フラグメントを展開した選択の入れ子の最大（ルートのフィールドが 1。フラグメントごとに 1 回だけ計算する）。`__schema` / `__type` の部分木は数えない（gqlparser の `MaxIntrospectionDepth` が別に抑える）。`__typename` は数えない | `Query depth D exceeds the maximum allowed depth of N.` | 12 |
+| `MaxComplexity(n)` | 各フィールドの `Cost`（既定 1）+ 子の複雑度 × 倍率。倍率はリスト型のフィールドで `ListSizeArg` の引数の値（変数を適用後）。**省略されたとき（値のない変数を含む）は引数の既定値（整数のとき）、それも無ければ `DefaultListSize`**。リスト型以外は 1。フラグメントは展開（フラグメントごとに 1 回だけ計算する）、`@skip` / `@include` は変数を適用して評価。introspection の部分木は数えないが、**ルートの `__schema` / `__type` のフィールド 1 つにつき、スキーマの型の数（introspection の型を含む）の複雑度を足す**（alias で何百個も繰り返して、制限なしにスキーマ全体の走査をさせられないようにするため。graphql-js は何も数えず、`SafeLimits` の `MaxTokens` 15000 にも約 1000 個の alias が収まる。`MaxComplexity` が 0 のときは何も数えない。フラグメントの展開と `@skip` / `@include` は他のフィールドと同じ）。**加算と乗算は飽和する**（`int` の上限で止め、巻き戻って小さな値にならない。`ListSizeArg` に 2147483647 を 3 段重ねても制限を通らない） | `Query complexity C exceeds the maximum allowed complexity of N.` | 5000（`DefaultListSize` は 10） |
 | `Batching(max)` | 1 リクエストの操作の数 | `Batch size B exceeds the maximum of N.`（HTTP 400。§8.6.4） | 有効にしたとき 10 |
-| `MaxOperationsPerConnection(n)` | WebSocket の同時の operation 数 | 超えた `subscribe` に `error` メッセージ（`Too many operations`） | 100 |
+| `MaxOperationsPerConnection(n)` | WebSocket の同時の operation 数 | 超えた `subscribe` に `error` メッセージ（`Too many operations`） | 32（P10-09 のレビューで 100 から変更。`SafeLimits` が実際に設定するようにした） |
+| `WebSocketMaxMessageSize(n)` | WebSocket で 1 メッセージの受信の上限（超えたら 1009）。`connection_init` の前にも効く | 1009 で接続を閉じる | 1 MiB（既定はサーバの 16 MiB） |
 
-`SafeLimits()` は opt-in。値は P10-08 / P10-10 の計測で見直してよい（変えたら本表と決定ログを直す）。
+`SafeLimits()` は opt-in で、`DefaultListSize(10)` も含む（既定の 1 だと、`ListSizeArg` の無いリストや省略した引数で複雑度を低く見積もれてしまう）。値は P10-08 / P10-10 の計測で見直してよい（変えたら本表と決定ログを直す）。
 
 #### 8.4.12 introspection
 
 - `__schema`、`__type(name:)`、`__typename` を実行器が解決する。データは自前の型モデル（順序付き）から作り、gqlparser の `ast.Schema`（map で順序が無い）は使わない。
-- `__schema.types` の順序は SDL と同じ（§8.3.9 の 3）の後に、組み込みスカラーと introspection の型。`directives` は `include`、`skip`、`deprecated`、`specifiedBy`、`oneOf`（`defer` は載せない。§8.1）。`fields` / `args` / `inputFields` / `enumValues` の `includeDeprecated` は仕様どおり。`isOneOf` は常に false。`specifiedByURL` は §8.3.2 のスカラーだけ。
+- `__schema.types` の順序は SDL と同じ（§8.3.9 の 3）の後に、組み込みスカラーと introspection の型。`directives` は `include`、`skip`、`deprecated`、`specifiedBy`、`oneOf`（`defer` は載せない。§8.1）。`fields` / `args` / `inputFields` / `enumValues` の `includeDeprecated` は仕様どおり。`isOneOf` は入力 object で false、他の種類で null（P10-07 で graphql-core と一致を確認）。`specifiedByURL` は §8.3.2 のスカラーだけ。
 - golden（P10-07 の DoD）: 本プロジェクトの SDL を graphql-core（Python。`compat/` の uv 環境、開発専用）の `build_schema` に読ませて `get_introspection_query()` を実行した結果と比べる。`types` と `directives` の 2 つのリストだけは名前でソートして比べ、他は順序も比べる。
+
+**P10-07 の実装メモ（確定した細目）**
+
+- 実装は `graphql/internal/exec/introspect.go`（データの構築とゲッター）、`introspect_texts.go`（生成物。説明文の表）。introspection の型（`__Schema`・`__Type`・`__TypeKind`・`__Field`・`__InputValue`・`__EnumValue`・`__Directive`・`__DirectiveLocation`）の形は、gqlparser のバリデータが検査に使う prelude から読む（実行器が答えられるフィールドと検証が通すフィールドが食い違わない）。各フィールドにはネイティブのゲッター（`fieldInfo.native`）を対応させる。ゲッターが無いフィールドがあれば `exec.New` が Build エラーにする。ゲッターは親を完成させる goroutine でそのまま走り、goroutine を起こさない（resolver ではないので `async` にしない）。
+- データ（`iSchema` ほか）は初回の introspection で 1 度だけ作り（`sync.Once`）、以後は読むだけで全リクエストが共有する。`types` はモデルの順序、続いて**参照されている**組み込みスカラー（graphql-js と同じく、どの型・ディレクティブからも参照されない `Int` / `Float` / `ID` は載せない。`String` と `Boolean` は常に載る。ディレクティブの引数が使うため）、続いて introspection の型。
+- `directives` は `include`、`skip`、`deprecated`、`specifiedBy`、`oneOf`。`isOneOf` は入力 object で false、他の種類で null（graphql-js と同じ。graphql-core 3.2.7 の出力と一致を確認）。
+- **説明文**は graphql-core 3.2.7 の文言を使う（gqlparser の prelude は `Float` が `http://`、`subscriptionType` が `support` など古い・誤植のある文言）。表は `graphql/testdata/gen_introspection.py` が graphql-core から生成する。
+- **意図した差（graphql-core 3.2.7 との）**: `__DirectiveLocation` に `DIRECTIVE_DEFINITION` がある（`@deprecated` の位置にも）。gqlparser の prelude が新しい仕様に従うため。golden の比較ではこの 1 点だけを両側から除く（`introspection_test.go` の `normalize`）。
+- 複雑度と深さの計算は `__` で始まるフィールドを数えない（変更なし）。`Introspection(false)` の検証規則（`NoSchemaIntrospection`）も変更なし。
+- golden: `graphql/testdata/gen_introspection.py`（`uv run --no-project --with graphql-core==3.2.7 python -I gen_introspection.py`）が、`shop.graphql`・`abstract.graphql`・`resolvers.graphql` から `introspection_<名前>.json`（graphql-core のすべてのオプションを有効にした標準の introspection クエリ `introspection_query.graphql` の結果）と、小さなクエリ集 `introspection_cases.json`（`__type(name:)`、`__typename`、`includeDeprecated` の変数、フラグメント、alias、`@skip` / `@include`、`isOneOf`）を作る。Go のテストは Python を走らせない。fuzz は `FuzzIntrospectionSubsets`（introspection のフィールドの任意の部分集合）。
 
 ### 8.5 DI と検証の統合
 
@@ -653,9 +675,17 @@ core 側の変更（P10-11。§8.10.2）:
 
 graphql 側（P10-05）は、Build の `Prepare` でスキーマを Build してリゾルバの入力を `ExtEntry` の列にし（ルートフィールドとフィールドリゾルバ。添字を実行計画が持つ）、`Check` で §8.2.6 の表のエラーを報告し、リクエストで `NewExtSession` → 各リゾルバで `Solve` → `Finish` を呼ぶ。入力に DI も header / cookie も注入も `Dependencies` も無いリゾルバは、`Solve` を呼ばずに引数だけを束縛する（速い経路。判定は `params.DependantOf(In)` で Build 時に済ませる）。
 
+実装（P10-05。`graphql/bridge.go`、`graphql/present.go`）:
+
+- **足場**。`Mount` は P10-08 なので、`bridge`（非公開）が `newBridge(schema, bridgeConfig)` で `core.ExtInputs` を作り、`routeOption()`（`core.WithExtInputs`。Mount が GET / POST / WebSocket のルートに渡す）と `attach(app)`（`core.AttachExtInputs`。ルートを持たない App、gRPC と同じ）を提供する。operation は `begin(ctx, conn, own)`（`core.NewExtSession` を呼び、セッションを ctx に載せる）か、HTTP の 1 結果なら `execute(ctx, conn, req)`（`own = false`、`Finish(nil)` を defer する）で始める。`exec.Config.Inputs` は `bridge` 自身（`Solve` が ctx のセッションからリゾルバの添字を引く）。
+- **`Prepare`** は `Schema.Build()` の結果と、**登録順の全リゾルバ**（`Schema.registered()`。ルートフィールド・`Field`・`Method`・`MethodArgs`。埋め込みで継承されるリゾルバは 1 つ）を返す。スキーマの Build エラーがあっても、入力の解析に成功したリゾルバのエントリは返すので、スキーマの誤りと DI の誤り（プロバイダ不足・循環・スコープ違反・ゼロ値の `fastapi.Dependency`）が 1 回の `*BuildError` に入る。入力の解析（§8.2.6）に失敗したリゾルバは、その誤りを core が重ねて報告しないようにエントリへ入れない。エンジン（`exec.Engine`）は Build が通ったときだけ作る。
+- **`Check`** は、エントリのグラフの**プロバイダ**（ルートではない節点）に対し、`*Request`・`*WebSocket`・`*Response`・`*BackgroundTasks` の注入、`query` パラメータ、`body` / `form` / `file` パラメータをエラーにする（`path`・`header`・`cookie` は可）。エントリ自身の入力は登録時（`analyzeIn`）に検査済み。
+- **エラーの写像**（`present`）。`WithErrorPresenter` → `*graphql.Error`（実行器の既定へ nil を返す）→ `fastapi.ValidationException`（`*RequestValidationError`、`*schema.ValidationError` を含む。`BAD_USER_INPUT` と `extensions.detail`）→ `*fastapi.HTTPException`（§8.4.8 の表。5xx は報告する）→ それ以外（`context.Canceled` / `DeadlineExceeded` 以外は報告）。`MaskErrors` の既定は operation の開始時に `conn.App().Debug()` を ctx へ載せて決める（Mount は App を知らない `Registrar` を受けるため、リクエスト時に分かる値を使う）。
+- プロバイダに渡す ctx は、実行器が `Solve` に渡す ctx（operation の ctx に、スケジューラの印と `ResolveInfo` なしのフィールドの文脈が載ったもの）。`InfoFromContext` は nil になる（§8.2.10）。
+
 #### 8.5.3 Build と lifespan
 
-- App の `Build()` が、Mount したルートの ExtInputs を通じて `Schema.Build`（型と SDL の検査）と全リゾルバの DI の検査を行い、まとめて `*BuildError` で返す。エラーの例: `graphql field Item.reviews (POST /graphql): no provider for type *graphql.Loader[graphql.ID,[]*main.Review]`、`graphql field Query.me (POST /graphql): *fastapi.Request is not available in GraphQL; use fastapi.HTTPConnection`。
+- App の `Build()` が、Mount したルートの ExtInputs を通じて `Schema.Build`（型と SDL の検査）と全リゾルバの DI の検査を行い、まとめて `*BuildError` で返す。エラーの例（`fastapi: ...` の本文の後に `required by:` が続く REST の形式。リゾルバの注入は登録時の検査なので `graphql field <型>.<名>: <入力型>.<フィールド>: ...`）: `fastapi: no provider for type *graphql.Loader[graphql.ID,[]*main.Review]: ...` / `required by: graphql field Item.reviews (POST /graphql) (struct.Reviews (depends ""))`、`graphql field Query.me: GetMeIn.R: *fastapi.Request is not available in GraphQL; use fastapi.HTTPConnection (...)`。プロバイダが `*Request` を持つときは `graphql field Query.me (POST /graphql): provider for *main.X (loadX): LoadXIn.R: *fastapi.Request is not available in GraphQL; ...`。
 - 同じ ExtInputs を GET・POST・WebSocket の 3 ルートに付けるので、問題はルートごとに出うる。同じ型・同じ問題は REST の規則（1 件にまとめ、ルートを最大 5 件示す）で 1 件にする。
 - lifespan 依存は REST と同じく `Startup` で 1 回起動し、全 operation で共有する。
 
@@ -670,7 +700,7 @@ graphql 側（P10-05）は、Build の `Prepare` でスキーマを Build して
 
 - 依存は、それを必要としたものより後に cleanup される（cleanup は解決を終えた順の逆に走る。複数の `Solve` が並行に走っても、依存はそれを使うものより先に解決を終えるので、この保証は変わらない）。
 - プロバイダの ctx は operation の ctx（`ResolveInfo` を載せない）。`own = true` の cleanup の ctx は `context.WithoutCancel`（REST と同じ。接続が切れても最後まで走る）。
-- 並列のリゾルバが共有する依存の cleanup の順序は「解決を終えた順の逆」で、並列のときは実行ごとに変わりうる（`MaxParallelism(1)` なら決定的）。REST の並列解決（辺の順に揃える）と違う点として §8.9 に記録する。
+- 並列のリゾルバが共有する依存の cleanup の順序は「解決を終えた順の逆」で、並列のときは実行ごとに変わりうる（`MaxParallelism(1)` でもリゾルバの走る順は保証しないので、決定的とは言えない。決定的なのは `data` と `errors`）。REST の並列解決（辺の順に揃える）と違う点として §8.9 に記録する。
 
 #### 8.5.5 検証エラーの写像（BAD_USER_INPUT）
 
@@ -701,7 +731,8 @@ graphql 側（P10-05）は、Build の `Prepare` でスキーマを Build して
 | `GET path/schema.graphql` | `SDLEndpoint(true)` のとき。`fastapi.IncludeInSchema(false)`、名前 `graphql_sdl`、`text/plain; charset=utf-8` | 出ない |
 
 - GET のルートは `AllowGET(false)`・`GraphiQL(false)` でも常に登録する（OpenAPI を Strawberry と同じに保つため）。GraphiQL を返さない GET は、`AllowGET(false)` なら 404（`fastapi.NewHTTPException(404, nil)`。OpenAPI の 404 の説明「GraphiQL か GET のクエリが無効なら Not found」のとおり）、`AllowGET(true)` で `query` が無ければ 400（`Missing query`）。
-- `RouteOptions` は GET・POST にだけ渡す（WebSocket ルートは `Name` と `Dependencies` 以外を panic にするので。WebSocket の認証は `OnConnect` か、payload を読むプロバイダで行う）。
+- `RouteOptions` は GET・POST（と SDL）にだけ渡す（WebSocket ルートは `Name` と `Dependencies` 以外を panic にするので）。**`RouteOptions(Dependencies(...))` で要求したログインは WebSocket のルートには効かない**（P10-09 のレビューで追記）: WebSocket の認証は `OnConnect`（payload・ヘッダ・Cookie を検査する）か、payload を読むプロバイダで行う。`Mount` と `RouteOptions` の godoc にも同じ警告を書く。購読を使わないなら `WebSocketTransport(false)`。
+- WebSocket のルートの守りは別に 2 つある: ハンドシェイクの **Origin の検査**（§8.6.5。既定は同一 Origin だけ）と、接続・メッセージの上限（§8.6.8）。
 - `NewRouter(s, opts...)` は `fastapi.NewRouter()` に `Mount(router, "", s, opts...)` したもの。`app.IncludeRouter(graphql.NewRouter(s), fastapi.Prefix("/graphql"))` で Strawberry の例（`app.include_router(graphql_app, prefix="/graphql")`）と同じになる。
 
 #### 8.6.2 POST と GET（GraphQL over HTTP）
@@ -741,6 +772,7 @@ graphql 側（P10-05）は、Build の `Prepare` でスキーマを Build して
 #### 8.6.3 multipart upload
 
 - graphql-multipart-request-spec: `multipart/form-data` の `operations`（JSON。1 operation かバッチ）、`map`（JSON。ファイルの part 名 → `"variables.file"` のようなパスの配列）、ファイルの part。`Request.FormData()`（ルートのフォームの上限が効く）で読み、`map` のパスの位置（null でなければ 400）に `*fastapi.UploadFile` を入れてから通常どおり実行する。ファイルはリクエストの終了時に閉じる（REST と同じ）。
+- **1 つの part は 1 か所にだけ入れる**: `map` の値（パスの配列）が 2 つ以上なら 400（`Invalid map: the file part "0" is mapped to 2 places; map each part to one place`）。仕様は 1 つのファイルを複数の場所に入れてよいとするが、`*UploadFile` は読み取り位置を 1 つだけ持ち並行利用できない（`core/datastructures` の注記）のに対し、リストの resolver・query のフィールド・バッチの operation は並列に走るので、同じポインタを複数の場所に入れるとデータ競合になり、各 resolver にはストリームの一部しか見えない。場所ごとに内容を複製する案は、小さな `map` でアップロードのメモリを何倍にもできる（増幅）ので採らない。
 - スキーマが `Upload` を使わなければ multipart は 415。
 - **CSRF の防止**（`UploadCSRFPrevention`、既定 true）: multipart はブラウザの「単純リクエスト」で preflight 無しに送れるので、`GraphQL-Require-Preflight`・`Apollo-Require-Preflight`・`X-Apollo-Operation-Name` のどれかの空でないヘッダを要求する（無ければ 400 `Missing a header that triggers a CORS preflight request ...`）。POST の `application/json` は preflight が必要なので対象外。
 - 不正な `operations` / `map`（JSON でない、パスが無い・不正、map にあるファイルの part が無い）は 400。
@@ -749,7 +781,24 @@ graphql 側（P10-05）は、Build の `Prepare` でスキーマを Build して
 
 - **バッチ**（`Batching(max)`）: POST の本文が配列なら、各要素を独立の operation（DI のセッションも別）として実行し、結果を同じ順の配列で返す。実行は並列（`MaxParallelism` は operation ごと）。応答は常に `application/json`・200（要素の不正は要素の結果の errors）。要素数が `max` を超えたら 400。GET と multipart のバッチは multipart の `operations` 配列だけ。
 - **APQ**（Apollo の Automatic Persisted Queries。`APQ(cache)`）: `extensions.persistedQuery = {"version": 1, "sha256Hash": "<hex>"}`。`query` があれば SHA-256 を検査して（不一致は request error `provided sha does not match query`）保存、無ければ cache から引き、無ければ request error `PersistedQueryNotFound`（`PERSISTED_QUERY_NOT_FOUND`）。APQ が無効なのに `persistedQuery` だけが来たら `PersistedQueryNotSupported`。GET でも使える（GET のキャッシュが目的）。
+- 保存するクエリ文字列は 64 KiB まで（実行器の文書キャッシュと同じ上限）。それより長いものはハッシュを検査して実行するが、登録しない（キャッシュは件数だけを数えるので、巨大な文字列で埋められないようにする。ハッシュだけの要求には `PersistedQueryNotFound` を返す）。
 - `NewAPQMemoryCache(n)` は上限付きの LRU（mutex）。分散したいときは利用者が `APQCache` を実装する。
+
+#### 8.6.4a P10-08 の実装メモ（確定した細目）
+
+実装は `graphql/mount.go`（オプションと `Mount`）、`transport.go`（ハンドラ）、`transport_parse.go`（パースと Accept と multipart の map。純粋関数で fuzz 対象）、`apq.go`、`bridge_http.go`（HTTP の operation のセッションの開始と終了）。
+
+- **処理の順**: GET は (1) `query` が無く、Accept が `text/html` で、GraphiQL のハンドラがあれば GraphiQL（P10-07 が `mount.graphiql` を設定する。それまでは常に次へ）、(2) `AllowGET(false)` なら 404、(3) Accept の交渉（406。ただし `query` が無く `text/html` を受け付けるブラウザには 406 ではなく 400 `Missing query`）、(4) クエリ文字列のパース（400）、(5) APQ の解決、(6) 実行（`AllowedOperations` は query だけ）。POST は (1) Accept（406）、(2) Content-Type（415。charset が utf-8 以外も 415）、(3) 本文（400）、(4) APQ、(5) 実行。
+- **`application/graphql`**: 本文が query、`operationName` と `variables` と `extensions` はクエリ文字列から読む（express-graphql と同じ）。
+- **メッセージ**: JSON が壊れていれば `Unparsable JSON body`、他は §8.6.2 の表のとおり。バッチは `The batch must not be empty`、`Too many operations in the batch (the maximum is N)`。multipart は `Missing multipart field 'operations'` / `'map'`、`Invalid operations: <理由>`、`Invalid map: <理由>`（`must be an object`、`the value of "K" must be an array of paths`、`P does not point to a null in operations`）、`Missing file part "K" of the map`。406 は `{"errors":[{"message":"Not acceptable: ..."}]}`。
+- **GET のパラメータの重複**: `query`・`operationName`・`variables`・`extensions` のどれかが 2 回以上あれば 400（`Duplicate parameter <name>`）。Starlette の `QueryParams`（Strawberry が読む）は最後の値、`url.Values` は最初の値で、プロキシや WAF とサーバが同じリクエストを違う意味に読むのを避ける（`application/graphql` の POST のクエリ文字列も同じ）。
+- **GET の mutation と POST の subscription の判定**: 実行器の request error（`extensions.code` が `BAD_REQUEST`、データ無し、`Response.OperationType` が `mutation` / `subscription`）から行う。GET の mutation は 405 と `Allow: POST`、subscription は文言を §8.6.2 の表のものに置き換える（実行器の文言には依存しない）。同じ書き換え（`refuseOperation`）をバッチの要素にも適用する。
+- **Accept**: 品質値は最も具体的な範囲（完全一致、`type/*`、`*/*`）のものを使う。`application/graphql-response+json` は完全一致で名指しされ、かつ `application/json` の品質以上のときだけ選ぶ（`*/*` や `application/*` では選ばない）。`text/event-stream` は SSE のトランスポート（`SSETransport(true)`、既定）が有効なときだけ候補になる。無効なら 406（他に受け付ける型があればそれ）。
+- **バッチの並行性**: 1 つの HTTP リクエストの operation のセッションは**リクエストの goroutine で順に開始**する（開始時にリクエストの遅延初期化キャッシュ — Headers・QueryParams・CookieMap・State・URL を読むため、並行に呼ぶと競合する。P10-05 のレビューの制約）。不変条件は「すべてのセッションを開いてから fan-out する」で、`core.NewExtSession` が最初の 1 回でそのキャッシュを温める（ハンドラ側の `warmRequest` は冗長なので削除した）。実行だけを goroutine で並列にし、resolver が `http.ErrAbortHandler` を出したときは回収してハンドラの goroutine で再 panic する。
+- **必須の Upload に null**: `file:"x"`（必須）の引数にスキーマ上は `Upload`（nullable。Go の `*UploadFile` が non-null を表せないため）が付くので、明示の `null` が実行器を通る。REST は必須のファイルに nil を渡さないので、`Bind` は null を引数が無いときと同じ `missing`（`BAD_USER_INPUT`）にする。
+- **サイズの上限**: JSON 本文はルートの `MaxBodySize`（`RouteOptions(fastapi.MaxBodySize(n))`）か App の `MaxBodySize`、multipart は `MaxFormFiles` などのフォームの上限と `MaxBodySize` が効く（超過は REST と同じ 413 / 400）。GraphQL 固有の上限は `MaxTokens`・`MaxDepth`・`MaxComplexity`・`Batching(n)`。既定は無制限（本番は `fastapi.SafeLimits()` と `graphql.SafeLimits()`）。
+- **Mount のオプションのうち、このタスクでは記録だけで効かないもの**: `WithTracer` は P10-10 で接続する（`GraphiQL`・`GraphiQLAssets`・`SDLEndpoint` は P10-07、`WebSocketTransport`・`SSETransport`・`ConnectionInitTimeout`・`OnConnect`・`MaxOperationsPerConnection` は P10-09 で接続済み。§8.6.5・§8.6.6・§8.6.7・§8.6.9）。
+- **compat**: `compat/cases/graphql/001`（Strawberry 0.345.3 の GraphQLRouter。`FastAPI` 0.168.4）。POST・GET の成功の応答と `openapi.json` はバイト単位で一致する。検証エラーと構文エラーは Strawberry が `data: null` を先に置き graphql-core の文言（`extensions` 無し）なので `skip` にして理由を書いた（§8.9 の違い 2・3）。Strawberry は `compat/python/pyproject.toml` にはまだ入っていないので、生成は `uv run --frozen --with 'strawberry-graphql[fastapi]==0.345.3' python -I gen.py --case graphql/001`。
 
 #### 8.6.5 graphql-transport-ws（P9 との関係）
 
@@ -772,7 +821,24 @@ graphql 側（P10-05）は、Build の `Prepare` でスキーマを Build して
 | 終了済み・未知の id の `complete` | 無視（プロトコルの規則） |
 
 - mutation も WebSocket で受ける（プロトコルが許す）。operation は並行に走る（id ごと）。
+- **Origin の検査（Cross-Site WebSocket Hijacking の対策。P10-09 のレビューで追加）**: ブラウザは WebSocket に同一生成元ポリシーも CORS の preflight も適用せず、cookie を付けて接続する。JSON の POST は preflight、multipart は `UploadCSRFPrevention`、GET の mutation は 405 で守られているので、WebSocket が他のサイトから mutation を実行できる唯一の経路だった。そこで、ハンドシェイクを **`Accept` の前に**検査する（`fastapi.AcceptConfig(WebSocketConfig{CheckOrigin})`。通らなければ 403 で、`connection_ack` も `OnConnect` も無い。サブプロトコルを提示しないクライアントを 4406 で閉じる経路も同じ検査を通す）。既定は **`Origin` ヘッダが無い（ブラウザ以外のクライアント）か、`Origin` のホスト（とポート）がリクエストの `Host` と同じ**（gorilla/websocket の既定と同じ。スキームは見ない）。`"null"`（サンドボックスやファイルのページ）と解釈できない値は拒否する。許可を足すのは `WebSocketAllowedOrigins("https://app.example", ...)`（`scheme://host[:port]` の完全一致、大文字小文字を区別しない。同一 Origin は常に許す。`"*"` で全許可）、完全に差し替えるのは `WebSocketCheckOrigin(func(origin string, r *http.Request) bool)`（空の Origin も関数が決める）。後に書いた方が勝つ。Host を書き換えるプロキシの背後では既定が自サイトのページも拒否するので `WebSocketAllowedOrigins` で列挙する。**これは `core/websocket.go` の「既定は全 Origin を許可（uvicorn・Starlette と同じ）」からの意図的な差**で、`docs/compat.md` に記録する（GraphQL の WebSocket だけ。ルート `fastapi` の WebSocket の既定は変えない）。`OnConnect` で `conn.Headers().Get("origin")` を検査して独自の規則を足すこともできる。
 - サーバの shutdown では P9 の規則（1012）で閉じ、走っている operation を取り消して request スコープの cleanup まで待つ。
+
+**P10-09 の実装メモ（確定した細目）** — `graphql/ws.go`・`ws_message.go`・`bridge_stream.go`・`graphql/internal/exec/subscribe.go`
+
+- **実行器の入口**: `Engine.Start(ctx, req)` が query・mutation（1 結果の `Stream`）と subscription（ソースを持つ `Stream`）を始め、request error は `(nil, *Response)` で返す。`Stream.Next()`/`NextIdle(idle)` が結果（`EventResult`）・終了（`EventDone`）・ソースの失敗（`EventFailed`。応答は errors のみ、`Err()` が原因）・取り消し（`EventCanceled`）・アイドル（`EventIdle`。SSE の keep-alive 用）を返し、`Close()` が producer の終了まで待つ（冪等）。`Execute` は従来どおり subscription を拒否する。subscribe 関数は `callResolver` と同じ段階（引数の型変換 → スロット → DI の `Solve` → 呼び出し。`prepareCall`）で 1 回呼び、その ctx に task は載せない（イテレータは呼び出しより長生きする）。イベントごとに**専用のスケジューラ**で選択集合を実行する（DataLoader のバッチはイベントごと）。
+- **goroutine**: 接続ごとに、ハンドラの goroutine（受信ループ。operation の session もここで 1 つずつ開く: `core.NewExtSession` が初回に接続の遅延キャッシュを温めるため）、書き込み専用の 1 goroutine（容量 16 の channel。operation は ctx 付きで待つ）、operation ごとに 1 goroutine（subscription はさらに producer 1）。ハンドラは戻る前に全 operation を取り消して join し、close frame（プロトコル違反のとき）を書き込みの channel の最後に積み、writer の終了を待つ（クライアントが close に答えなければ 5 秒で `Abort`）。operation の panic（`http.ErrAbortHandler` を含む）は接続を畳み、ハンドラが再送出する（ServerError 層へ）。
+- **`complete` と id**: クライアントの `complete` は id を表から消して operation を取り消し、以後その id の何も送らない。operation 自身の `complete`・`error` は**送る前に** id を表から消す（`complete` を受けた直後に同じ id で subscribe し直しても 4409 にならない）。
+- **終了の保証（P10-09 のレビューで追加）**: ハンドラの終了は、クライアントが何をしても有限の時間で終わる。(1) 書き込む goroutine は**書き込み 1 回ごとに期限**（`WebSocketWriteTimeout`、既定 30 秒）を持ち、読まないクライアントは切られて operation が取り消される。(2) 終了処理は、operation の終了を待った後、**`wsCloseWait`（5 秒）のタイマーを先に始め**、close frame の enqueue も writer の終了待ちも同じ期限の下に置く（期限が来たら `Abort` で接続を落とし、書き込みを失敗させて writer にキューを捨てさせる）。以前は close frame を素の `c.out <- ...` で積んでいたので、キューが満杯（読まないクライアントが高速なソースを購読している）の状態で不正メッセージや重複 id（4409）を送ると、ハンドラと writer が TCP が死ぬまで残った。
+- **`complete` の後に何も送らない（同上）**: `send` は、ctx の終了・operation の取り消しを enqueue の前に見る（`select` は準備のできたケースを乱択するため、キューに空きがあるとき古い `next` が積まれた）。クライアントの `complete` は `wsOp.canceled` を立ててから `cancel` し、writer は取り出したメッセージが取り消し済みの operation のものなら捨てる（`wsOut.stale`）。同じ id で subscribe し直した後に、古い operation のメッセージが新しいものの前に書かれることは無い（`complete` を受け取った後に書かれる古いメッセージは無い）。ただし `complete` がサーバに届く前にワイヤへ出たものは、プロトコル上の行き違いでありクライアントが扱う。
+- **panic した operation**: 接続を 1011 `Internal Server Error` の close frame で閉じてから、ハンドラが panic を再送出する（ServerError 層へ）。`OnConnect` の panic も同じ。
+- **`OnConnect`**: エラーは `slog` の警告に残す（クライアントには `Forbidden` のみ）。実行時間は `ConnectionInitTimeout` の対象外（`connection_init` を受けた時点で計時が止まる）。`InitPayloadFromContext` の map は全 operation で共有するので読み取り専用。
+- **終了処理の順序**（§8.5.4）: query・mutation は結果を作り終えたら function スコープの cleanup、成功なら `next` → `complete` → request スコープ（`End`、App が追跡する goroutine）。cleanup がエラーを返したら `next` の代わりに `error` メッセージ。subscription は終了（ソースの終了・クライアントの `complete`・切断）で producer の終了を待ってから cleanup を走らせる。ソースが失敗したら function スコープの cleanup にそのエラーを渡し、`error` を送る。operation を駆動するコードは `defer guard()` で、panic でも `Finish` する（D-098）。
+- **メッセージの検証**（graphql-ws の `validateMessage`）: JSON でない・オブジェクトでない・`type` が文字列でない・未知の `type`・`connection_init`/`ping`/`pong` の `payload` がオブジェクトでも null でもない・`subscribe` の `id` が空か文字列でない・`payload` がオブジェクトでない・`query` が文字列でない・`variables` / `extensions` がオブジェクトでも null でもない・`operationName` が文字列でも null でもない・`complete` の `id` が空か文字列でない、はすべて 4400 `Invalid message received`（接続の状態より先に検査する。ack 前でも 4401 ではなく 4400）。クライアントから来るはずのない `connection_ack`・`next`・`error` は 4400 `Unexpected message of type <type> received`。理由は 123 バイト以内（文字の境界で切る）。バイナリのメッセージも UTF-8 のテキストとして読む。
+- **`ConnectionInitTimeout`** は接続（accept）から `connection_init` の受理（ack）までの全体の期限で、その間に `ping` を送っても延びない。0 以下で無効。`OnConnect` の実行中は計らない。
+- **`OnConnect`**: `payload` は encoding/json の値（`map[string]any`。payload が無ければ nil）。エラーは 4403 `Forbidden`（エラーの内容は返さない）。`ack` が空でなければ `connection_ack` の `payload` になる。`conn` は `*fastapi.WebSocket`。payload は `InitPayloadFromContext(ctx)`（`OnConnect` の ctx と、全 operation の ctx。プロバイダにも見える）で読める。
+- **`MaxOperationsPerConnection(n)`**: n 個が動いているときの `subscribe` は、接続を閉じず、その id の `error` メッセージ（`message: Too many operations on this connection (the maximum is n)`、`extensions.code: TOO_MANY_OPERATIONS`）で断る（id は登録しない。`complete` で枠が空けば再び受け付ける）。
+- **申し送り**: `graphql-ws`（旧プロトコル `graphql-ws` の subprotocol）は扱わない（4406）。`subscribe` の `extensions.persistedQuery`（APQ）は HTTP と同じ解決を通る。接続ごとの operation の ctx の寿命は接続（ハンドラ）に結び付く。
 
 #### 8.6.6 graphql-sse（P5-06 との関係）
 
@@ -781,13 +847,36 @@ graphql 側（P10-05）は、Build の `Prepare` でスキーマを Build して
 - request error（検証など）は 400 にせず、`next`（errors のみ）を 1 つ送って `complete`（プロトコルの規則。400 だと EventSource が接続を諦めるため）。HTTP の段の不正（§8.6.2 の 400 / 415 / 406）はストリームを始める前なので通常の応答。
 - 実装は `fastapi.StreamingResponse`（producer goroutine と容量 1 の channel。切断で ctx を取り消して待つ）を返す。single connection mode（`PUT` の予約、`X-GraphQL-Event-Stream-Token`）は扱わない（`PUT` はルータの 405）。
 
+**P10-09 の実装メモ（確定した細目）** — `graphql/sse.go`
+
+- 入口は `mount.single`（`chooseMedia` が `mediaSSE` を返したとき）。HTTP の段の不正（Accept 以外の 400 / 415 / APQ の本文の不備）は通常の応答のまま、**実行に入ってからの失敗はすべて 200 のストリーム**: 構文・検証・引数の検証・subscribe 関数の失敗・ソースの失敗は `next`（errors のみ）の後に `complete`。バッチ（`Batching` が有効な配列）は 400 `A batch is not supported over graphql-sse`。
+- session は handler の goroutine で開き（own）、`Start`（query・mutation の実行と subscribe 関数の呼び出し）も handler の goroutine で行う。GET の mutation は `Start` の request error から 405 にする（ストリームを始める前）。続きは `fastapi.StreamingResponse` の `Content`（フレームワークが回す producer goroutine）で `drive` する。終了処理は §8.5.4 のとおり（function スコープはストリームの最後、`complete` の前。request スコープは `Background` の後始末か `drive` の終了で、`complete` を送った後）。応答が一度も書かれなくても `Background` が走り、session を終わらせる（`abandon`）。
+- **応答が置き換えられたとき（P10-09 のレビューで追加）**: session は handler の goroutine で開くが、終了は返す `StreamingResponse` の `Content`（`drive`）か `Background` につながっていた。route の function スコープの依存の cleanup が失敗すると `beforeSend` が panic し（`core/pipeline_cleanup.go`）、応答は 500 に置き換わって `Content` も `Background` も走らず、request スコープの cleanup と `max_concurrency` の単位が戻らなかった（D-098）。リクエストの ctx に `context.AfterFunc(ctx, so.abandonUndriven)` を結び付け、**`drive` がまだ始まっていなければ**（始まっていれば `drive` が終わらせる。クライアントの切断で `drive` と競合させない）リクエストの終わりに `abandon` する。`Background` の `abandon` は残す（冪等）。
+- keep-alive は 15 秒（既定。テストでは非公開のオプションで短くする）イベントが無ければ `: ping` のコメント（`fastapi.SSEKeepAliveComment`）。クライアントの切断はリクエストの ctx の取り消しで subscription を止める。
+
 #### 8.6.7 GraphiQL
 
 - GET で `query` が無く、Accept が `text/html` を受け付け、`GraphiQL(true)` のときに HTML を返す。ページはテンプレートを自前で書き（Strawberry のテンプレートを写さない。ライセンス）、GraphiQL・React などを CDN（jsdelivr）から読み込む。版は P10-07 で動作を確かめて固定し（メジャーだけでなく完全な版を固定し、SRI の `integrity` を付ける）、`GraphiQLAssets` で差し替えられるようにする。
 - fetcher は同じパスの HTTP、購読は同じパスの `ws(s)://`（`WebSocketTransport(false)` なら SSE）を使うよう設定する。`root_path`（`Request.BaseURL()`）の下でも動く URL を組む。
 - introspection を無効にしたら GraphiQL も既定で無効にする（明示の `GraphiQL(true)` は尊重する）。
 
+**P10-07 の実装メモ（確定した細目）** — `graphql/graphiql.go`
+
+- **レビューの対応（P10-06+P10-07）**: ページの応答に `X-Frame-Options: DENY` と `Content-Security-Policy: frame-ancestors 'none'` を付ける（GraphiQL 自身は埋め込まれない前提。クリックジャッキングの防止）。それ以外の CSP は付けない。ページは cdn.jsdelivr.net の script / style と、ページ自身の inline script、GraphiQL が書く inline style を要するので、`script-src 'self'` のような厳格な CSP の下では「GraphiQL could not be loaded」になる。対処は、GraphiQL のパスをその CSP から外すか、`GraphiQLAssets` で自前ホストにして、そのパスに専用の CSP（inline script の nonce かハッシュ、inline style の許可）を与えること。`GraphiQLAssets` の URL は http(s) か相対 URL（`html/template` が `javascript:` などを `#ZgotmplZ` に置き換える）。
+
+- GraphiQL **3.9.0**（UMD の `graphiql.min.js` / `graphiql.min.css`。4 以降の最新系は ES module のみで、バンドラ無しでは読めない）と React / ReactDOM **18.3.1**（`umd/*.production.min.js`）を jsdelivr から読む。4 ファイルとも完全な版の URL と SRI（`sha384-…`）と `crossorigin="anonymous"` を付ける。ハッシュは実際の CDN のファイルから計算した（`GRAPHQL_CDN_CHECK=1 go test -run TestGraphiQLIntegrityMatchesTheCDN ./graphql/` が再取得して照合する）。版を変えるときは URL とハッシュを一緒に変え、ブラウザで動作を確かめる。
+- **URL はブラウザで作る**（`window.location` の `origin + pathname`。購読は `ws(s)://host + pathname`）。ページにはリクエスト由来の値を一切書かない（`Host` や `X-Forwarded-*` を偽装しても HTML に入らない。`root_path` やプロキシの prefix の下でも、ブラウザが開いた URL がそのまま使われるので動く）。設計の当初案（`Request.BaseURL()` から組む）は、Host ヘッダがクライアント由来であることと、`root_path` を考えなくてよいことから取りやめた。書き込む値は `GraphiQLAssets` の URL（開発者が決める）と購読の有無（真偽値）だけで、`html/template` が属性のエスケープと `javascript:` の拒否を行う。
+- `GraphiQLAssets(jsURL, cssURL)` は GraphiQL の JS と CSS だけを差し替える（空なら CDN のまま）。差し替えたファイルには `integrity` を付けない（内容を知らない）。React / ReactDOM は CDN のままで、自前ホストにはできない（**未決**: `GraphiQLAssets` に React の URL を足すか、別のオプションにするか。要望が出たら設計する）。
+- 購読は `WebSocketTransport(true)`（既定）のときだけ `subscriptionUrl` を設定する。`WebSocketTransport(false)` の SSE は、GraphiQL 3.x の fetcher に graphql-sse が無いので、ページからは使えない（クエリと mutation は動く）。
+- 返すのは `text/html; charset=utf-8` の 200。GET で `query` が無く、`Accept` が `text/html` を名指しし、GraphiQL が有効なときだけ（§8.6.4a の処理順の (1)）。
+
 #### 8.6.8 本番での設定
+
+**WebSocket（P10-09 のレビューで追加）**: (1) **Origin**: 既定で同一 Origin 以外を 403 にする（§8.6.5）。cookie で認証する API は、これを緩めない（`WebSocketAllowedOrigins("*")` にしない）。`WebSocketAllowedOrigins` に自サイトの Origin を列挙する。(2) **認証**: `RouteOptions(Dependencies(...))` は WebSocket に効かない。`OnConnect` で `connection_init` の payload（トークン）・ヘッダ・Cookie を検査する。(3) **上限**: `SafeLimits()` は `MaxOperationsPerConnection(32)` と `WebSocketMaxMessageSize(1 MiB)` を設定する（既定は無制限と、サーバの 16 MiB。後者は `connection_init` の前の未認証のクライアントにも効くので、`SafeLimits` を使わないなら `WebSocketMaxMessageSize` を明示する。`connection_init` の前だけを小さくする仕組みは、下の `wsproto` の読み取り上限が接続ごとの固定なので持たない）。`WebSocketWriteTimeout`（既定 30 秒）は読まないクライアントを切る。`ConnectionInitTimeout`（既定 3 秒）は `connection_init` までの時間を縛る。
+
+**GraphiQL と introspection の godoc（P10-06/07 の持ち越し）**: `GraphiQLAssets` の URL は http(s) か相対 URL だけ（それ以外は `html/template` が `#ZgotmplZ` にする）、自前ホストのファイルには `integrity` が付かない（CSP で許可する）。`GraphiQL` のページは `X-Frame-Options: DENY` と `frame-ancestors 'none'`、厳格なサイト全体の CSP の下では「GraphiQL could not be loaded」になる。`Introspection` / `SafeLimits`: `__schema` / `__type` は `MaxDepth` の外で、`MaxComplexity` があればルート 1 つにつきスキーマの型数を数える（D-099）。いずれも `mount.go` の godoc に書いた。
+
+introspection のコスト: `__schema` / `__type` のフィールドは深さの対象外で、ゲッターは ctx を見ない。**`MaxComplexity` を設定すると**、ルートの introspection のフィールド 1 つが型の数の複雑度になる（§8.4.11）ので、`SafeLimits()` で alias の繰り返しは抑えられる。`MaxComplexity` を設定しない（または 0 の）ときは何も数えない（graphql-js と同じ）。公開する API では introspection を無効にするのが確実。GraphiQL のページの CSP とフレーミングは §8.6.7 の実装メモ。
 
 推奨（godoc と公開ドキュメントに書く）: `graphql.Introspection(false)`（GraphiQL と SDL のエンドポイントも連動して無効）、`graphql.SafeLimits()`、`fastapi.SafeLimits()`（本文の上限）、`MaskErrors` は既定のまま。既定を本番向けにしないのは、Strawberry・graphql-js と同じ挙動を既定にし、`fastapi.SafeLimits()`（D-073）と同じ opt-in の形に揃えるためである。
 
@@ -795,20 +884,44 @@ graphql 側（P10-05）は、Build の `Prepare` でスキーマを Build して
 
 - `(*Schema).SDL()`（プログラムから）、`SDLEndpoint(true)`（`GET <path>/schema.graphql`）。
 - CLI（P12-02 の `fastapi-go sdl`）: アプリを隠しフラグで起動し、`graphql_sdl` という名前のルートにプロセス内でリクエストを送る方式を推奨する（エクスポートのモードでは introspection の設定にかかわらず SDL のルートを有効にする仕組みが要る）。詳細は P12-02 で決める（§8.10.3）。
+- **確定（P12-02、P12-07）**: 上の推奨案は採らず、App のエクスポータ（`(*App).Export("sdl[:ラベル]", w)`。出力は `Schema.SDL()`）を、`uvicorn.Main` の隠しフラグ `--fastapi-go-export=SPEC` で呼ぶ（D-104。`docs/design/cli.md` §4）。`Introspection(false)` と `SDLEndpoint(false)`（既定）の影響を受けない。
+- **脅威モデル（P12-02 の独立レビューの指摘。`docs/design/cli.md` §4.5）**: このフラグは `Introspection(false)` を**迂回する**。マーカー無しで常に有効だと、本番のバイナリを起動できる者（コンテナの `command`/`args`、`docker run IMAGE --fastapi-go-export=sdl`、`kubectl exec`、起動スクリプトの `--` 以降）が、HTTP では 404 になるスキーマを得られ、`Introspection(false)` の意味が argv の制御だけで崩れる。対策として、`uvicorn.Main` は環境変数 `FASTAPI_GO_EXPORT=1`（マーカー。`fastapi-go openapi|sdl|proto` だけが子に設定し、`dev`・`run` は取り除く）があるときだけフラグを処理し、無ければ終了コード 2・stdout 空で、サーバも立てない。環境変数も制御できる者（同じ権限のローカルの攻撃者）は防げない（実行ファイルを持つので型の定義は取り出せる）。
 
-#### 8.6.10 telemetry のフック（P10-10）
+**P10-07 の実装メモ（確定した細目）** — `graphql/sdl_route.go`
 
-otel に依存しないインタフェースを `graphql` に置き、`telemetry/` が実装する（コアと同じ方針。`api.md` §2.6）。
+- `SDLEndpoint(true)` で `GET <path>/schema.graphql`（`path` の末尾の `/` は 1 つにする）を登録する。`fastapi.Name("graphql_sdl")`、`fastapi.IncludeInSchema(false)`、本文は `(*Schema).SDL()`（`text/plain; charset=utf-8`）。`RouteOptions` は渡す（`Dependencies` で認証をかけられる。SDL は introspection と同じ情報なので、GraphQL のルートと同じ認可にそろえられるようにする）。`Mount` のルートの DI（`b.routeOption()`）は要らないので付けない。
+- **`Introspection(false)` のときは、ルートは登録したまま 404 を返す**（`{"detail":"Not Found"}`）。ルートを登録しないと名前 `graphql_sdl` が消え、P12-02 の CLI がプロセス内で引けなくなるため。エクスポートのモードで introspection の設定を越えて有効にする仕組みは P12-02 が決める（隠しフラグの下でだけ 404 の判定を外す、など。この実装は 404 の判定を 1 か所（`handleSDL`）に置いてある）。
+- `RouteOptions(fastapi.Dependencies(...))` は SDL のルートと GraphiQL のページ（GraphQL の GET ルート）を守る（認証に失敗すれば 401 / 403 で、本文は SDL でもページでもない）。HEAD はどちらのルートのメソッドでもなく（FastAPI は GET ルートに HEAD を足さない）、キーの有無にかかわらず 405 で本文を返さない。
+- CLI 用の関数は、既存の `(*Schema).SDL()` を使う（`fastapi-go sdl` が `graphql_sdl` の応答か `SDL()` を使う）。この段階では新しい公開 API は足していない。
+
+#### 8.6.10 telemetry のフック（P10-10。実装済み）
+
+GraphQL の観測は、core（P12-01）・grpcx（P11-08）と同じく、リクエストの context にある `fastapi.RequestObserver`（`fastapi.RequestObserverFrom(ctx)`）に報告する形で実装した。`Instrumentation` の無い App は observer が無く、実行器は何もせず確保もしない。`graphql` は otel を import せず、`telemetry` は `graphql` を import しない（depguard。telemetry は gqlparser に依存しない）。両者は基本型だけのメソッド 2 つで繋がる（Go のインタフェースは構造的に満たされる）。
 
 ```go
-type Tracer interface {
-	StartOperation(ctx context.Context, op OperationInfo) (context.Context, func(errs int))
-	StartField(ctx context.Context, f *ResolveInfo) (context.Context, func(err error)) // リゾルバのあるフィールドだけ
+// graphql/observe.go。RequestObserver がこれも実装していれば、operation とフィールドの span を作る。
+type TraceObserver interface {
+	GraphQLOperation(ctx context.Context, document string) (context.Context, func(opType, opName string, failure error))
+	GraphQLField(ctx context.Context, coordinate, parentType, field, returnType, path string) (context.Context, func(failure error))
 }
-type OperationInfo struct{ Name, Type, DocumentHash string; Transport string }
 ```
 
-parse / validate の時間は `StartOperation` の span の属性にする。フィールドの span はリゾルバのあるフィールドだけ（struct のフィールドを読むだけのものは作らない）。属性名はスキーマ座標（`Query.item`。仕様 2.14 の Schema Coordinates）を使う。詳細は P10-10 と P12-01 で詰める。
+**報告の流れ**（`opTracer`＝operation ごとに 1 つの `exec.Tracer`。`bridge.begin` が observer のある context にだけ入れる。HTTP の単発・バッチの各 operation・WebSocket・SSE のどれも `begin` を通る）:
+
+| 何を | どこで | 誰に |
+|---|---|---|
+| operation の span の開始 | `Engine.Execute` / `Start` の最初（パースの前） | `GraphQLOperation`（observer が持たなければ `Operation("graphql")`） |
+| 文書のコンパイル（パースと検証。キャッシュに無かった要求だけ） | `Engine.compile`（single flight の先頭の要求） | `Operation("graphql.parse")`・`Operation("graphql.validate")`（span 名 `fastapi.graphql.parse` ほか。operation の span の子） |
+| リゾルバの呼び出し（`TraceFields(true)` のときだけ。リゾルバのあるフィールドだけ。struct のフィールドを読むだけのものは作らない） | `callResolver`（リゾルバ関数の呼び出し。スロットの待ちと依存の解決は含まない） | `GraphQLField` |
+| 要求を実行できなかった（構文・検証・変数・制限・operation の選択） | `Execute` / `Start` が request error を返すとき | `ValidationFailed`（`*RequestValidationError`。`type` はエラーコードの小文字、`loc` は `["query"]`（変数は `["variables"]`）、`input` は無し） |
+| フィールドのエラー | `fieldError`（フィールドのエラーを作る 1 か所。リゾルバが返したエラーそのまま、presenter の前） | 検証エラー（制約タグの違反）は `ValidationFailed`、答え（`*graphql.Error`、500 未満の `HTTPException`、context の取り消し）は何もしない、それ以外（panic、プロバイダの失敗、500 以上の `HTTPException`、`ResponseValidationError`）は `Exception`（panic はスタック付き）で、operation と呼び出しの span を失敗にする |
+| operation の終了 | operation の終わり。subscription は `Stream.Close`（1 operation = 1 span で、イベントごとの span は作らない） | `GraphQLOperation` が返した関数（型・名前・最初の失敗） |
+
+- **span の名前と属性は終了時に決まる**（operation はパースの後で選ばれる）。開始時は仮の名前 `graphql` で、子の span（パース・検証・フィールド）を operation の子にできる。要求が operation の選択の前に失敗したときは名前が `graphql` のまま、型と名前の属性は無い。
+- **分類は presenter を見ない**（`classify`）: `WithErrorPresenter` がリゾルバのエラーを `*graphql.Error` に変えても、telemetry には元のエラーが失敗として見える。ドメインエラーを答えにしたいときは、リゾルバが `*graphql.Error` を返す。
+- 機密: document（クエリ文書）は observer に渡すが、telemetry は `GraphQLDocument(true)` のときだけ `graphql.document` に載せる（既定は載せない）。変数と引数の値は、どの属性にもログにも載せない（`ValidationFailed` の `input` は REST と同じく `TelemetryData.Errors` に入るが、ログは件数だけ）。
+- 費用: tracer が無い operation の追加は `context.Value` の検索 1 回（operation ごと）・フィールドのエラーごとの検索・リゾルバごとの `nil` 比較で、確保はゼロ（`TestExecuteWithoutATracerAllocatesNoMoreThanBefore`）。フィールドごとの span はリゾルバ 1 本あたり約 3.7 allocs が加わる（docs/benchmarks.md 9.5）。
+- 当初案（`graphql.Tracer` インタフェースと `StartField`）は採らなかった。`RequestObserver` の既存の呼び出し（`ValidationFailed`・`Exception`・`Operation`）で足りる部分はそれを使い、span の名前と属性を決める部分だけを `TraceObserver` にした。
 
 ### 8.7 パッケージ構成と層
 
@@ -869,7 +982,7 @@ FastAPI 自体は GraphQL を持たないので、互換の対象は `how-to/gra
   1. Strawberry は依存性注入を持たない（`info.context` で request を読む）。本プロジェクトは REST と同じ DI と制約タグを使う。
   2. 応答の鍵の順は `errors` → `data`（graphql-js v16 と同じ。Strawberry / graphql-core は `data` → `errors`）。
   3. GraphQL over HTTP は 2024 年版の規則（現行の作業草案の 422 / 294 は使わない。G-5）。
-  4. 変数の型変換の失敗の文言で、値の表示は graphql-js の `inspect` ではなく compact な JSON。
+  4. 変数の型変換の失敗の文言で、値の表示は graphql-js の `inspect` ではなく compact な JSON。ただし graphql-js の `inspect` と同じく切り詰める（文字列 100 バイト、リストと object は先頭 10 件、3 段より深い入れ子は `[Array]` / `[Object]`、全体 512 バイトで打ち切り。エラーは最大 50 件で、そのたびに値を繰り返すので、切り詰めないと 1 MB の変数が 50 MB の応答になる）。メッセージに引用するクライアントの名前（未知のフィールド名、enum の値、パスのキー）も 100 バイトで切る。
   5. カスタムスカラー（`DateTime` など）の書式の誤りは、変数でも request error ではなくフィールドの `BAD_USER_INPUT`（pydantic の `detail` を載せるため。仕様は request error を求める）。
   6. `@defer` は無視して通常どおり実行する（introspection の `directives` にも載せない）。
   7. `errors` は結果の位置の前順（graphql-js は発生順）。

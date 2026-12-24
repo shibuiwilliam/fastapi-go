@@ -71,7 +71,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
     - `verify-quick`: 変更のあるパッケージだけを対象に gofmt / vet / build / test を行う。
     - `harness`: CLI をビルドする。
   - DoD: 各ターゲットが動く。小さな変更なら `verify-quick` が数秒で終わる。
-- [ ] **PH-07** スキル — deps: PH-05, PH-06 — agent: `design`
+- [~] **PH-07** スキル — deps: PH-05, PH-06 — agent: `design`
   - 内容:
     - `.claude/skills/` に `/task`、`/next`、`/batch`、`/review-task`、`/plan-status`、`/handoff` を作る（§16.8）。
     - 副作用のあるスキルには `disable-model-invocation: true` を付ける。

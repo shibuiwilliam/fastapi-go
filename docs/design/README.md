@@ -18,6 +18,7 @@
 | `union.md` | ユニオン型（`int \| str`、`Union[A, B]`、判別 union）の表現（`schema.Union2`〜`Union8`）、`KindUnion` の型モデル、smart / left_to_right / 判別 union のデコード（exactness、エラーのラベル）、直列化、JSON Schema（`anyOf` / `oneOf` + `discriminator`）、実装タスクの分割案。pydantic 2.14.4 / FastAPI 0.168.4 の実測を付録に含む | P1-16 | 設計（公開 API の判断 U-1〜U-3 は要確認） |
 | `schema-naming.md` | Go の型（名前付き型、generics、無名 struct、埋め込み struct）から JSON Schema の `$defs` / OpenAPI の `components.schemas` の定義名と title への写像規則。定義になる型、`schema.Namer` の 3 つの素、型引数の Python 風の表示、埋め込みの平坦化と設定の継承、名前の明示指定をしない理由、衝突の解決順序（pydantic の候補と remapping）、決定性の保証、pydantic との意図的な差、既存実装との差分（F1〜F7）、確認テスト、pydantic 2.14.4 の実測 | P1-14 | 確定案（差分 F1〜F4・F7 は実装待ち、F5 は要確認） |
 | `telemetry.md` | OpenTelemetry 統合（`telemetry/`）の設計。コアの計装フック（`Instrumentation` / `RequestObserver` / `TelemetryData`、呼び出し点、無効時の確保ゼロ）、サーバスパン・operation スパン・メトリクス・ログ・`exclude`・`GetTelemetryData`・自動設定（OTLP/HTTP）、FastAPI との対応表と差 | P12-01 | 実装済み（D-092） |
+| `api-review.md` | v0.1.0 に向けた公開 API の総点検。全公開パッケージの計測（識別子の数、godoc の欠落、頭字語、内部の型の漏れ）、命名と形の規則 R-1〜R-12、観点別の所見（命名、FastAPI との対応、オプション、エラー型、context、ファサードの線引き、不安定 API、拡張パッケージ、godoc、CLI と vet）、破壊的変更の候補（必須 A1〜A3、推奨 B1〜B9、v0.2 以降 C1〜C10、やらない D1〜D17）、互換性方針の案（v0.x の版、安定・実験トラック、`Deprecated:` の運用）、実装タスク案（P13-10〜P13-14）、決定ログ案 | P13-07 | 案（AR-1〜AR-3 は要確認） |
 
 ## 予定している文書
 

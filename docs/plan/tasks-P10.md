@@ -17,31 +17,31 @@
     - Query / Mutation / Subscription のルートフィールドを、引数 struct（`arg` タグ、制約タグ、`depends`）で定義できるようにする。
     - フィールドリゾルバ（メソッドまたは `Field[T]`）。
   - DoD: 登録時の検証テストが通る。
-- [~] **P10-04** 実行器 — deps: P10-03 — agent: `impl`
+- [x] **P10-04** 実行器 — deps: P10-03 — agent: `impl`（2026-12-24 完了。graphql/internal/exec（実行器）。レビュー中。GraphQL 実行器 + レビュー指摘（指数時間の解析・複雑度のオーバーフロー・panic の回収）を修正。再現テストを先に書いて失敗を確認）
   - 内容:
     - CollectFields、フラグメント、ディレクティブ（@skip / @include / @deprecated）、変数の型変換、null 伝播、エラーの path / locations / extensions。
     - クエリは上限付きで並列実行し、mutation は直列に実行する。
     - Loader 用のスケジューラの会計（running の数。graphql.md §8.4）。
   - DoD: 仕様の例（graphql-js の主要テスト相当。移植する範囲を graphql.md §8.4 に従って明記する）が通る。
-- [ ] **P10-05** DI と検証の統合 — deps: P10-04, P10-11, P10-12, P3-04 — agent: `impl`
+- [x] **P10-05** DI と検証の統合 — deps: P10-04, P10-11, P10-12, P3-04 — agent: `impl`（2026-12-24 完了。graphql/bridge.go・present.go（REST と同じ DI・検証・エラー写像）。レビュー中）
   - 内容: operation 単位のリクエストスコープのキャッシュ、`*Request` へのアクセス、security。制約違反は `BAD_USER_INPUT` にする。
   - DoD: REST と同じ依存を GraphQL でも使える。
-- [ ] **P10-06** DataLoader — deps: P10-05 — agent: `impl`
+- [x] **P10-06** DataLoader — deps: P10-05 — agent: `impl`（2026-12-24 完了。DataLoader（静止検出でバッチ発行、operation 単位のバッチ、個別エラー）。レビューは GraphQL のまとめレビューで。レビュー指摘（park の深さ・entry の保持・introspection のコスト・GraphiQL のフレーミング）を修正済み）
   - 内容: `NewLoader[K, V]`。batch window、リクエスト単位のキャッシュ、エラーの個別伝播。
   - DoD: N+1 が解消することをテストで確認する。
-- [ ] **P10-07** introspection・GraphiQL・SDL のエクスポート — deps: P10-04, P10-08 — agent: `impl`
+- [x] **P10-07** introspection・GraphiQL・SDL のエクスポート — deps: P10-04, P10-08 — agent: `impl`（2026-12-24 完了。introspection（graphql-core 3.2.7 の golden と一致）・GraphiQL（SRI 付き）・SDL エンドポイント。レビュー中。レビュー指摘（park の深さ・entry の保持・introspection のコスト・GraphiQL のフレーミング）を修正済み）
   - 内容: GraphiQL は CDN から読み込む。SDL はエンドポイントと CLI でエクスポートできるようにする。
   - DoD: introspection の golden が一致する。
-- [ ] **P10-08** HTTP トランスポート — deps: P10-04, P10-05 — agent: `impl`
+- [x] **P10-08** HTTP トランスポート — deps: P10-04, P10-05 — agent: `impl`（2026-12-24 完了。GraphQL HTTP トランスポート（Mount・GET/POST/multipart・バッチ・APQ）。compat golden が Strawberry と一致。レビュー中。GraphQL HTTP トランスポート + レビュー指摘（1 パートの複数パスへのマップは 400 で拒否、重複 GET パラメータは 400、APQ は 64KiB 超を保存しない））
   - 内容:
     - GraphQL over HTTP 仕様: GET / POST、`application/graphql-response+json`、ステータスコードの規則。
     - 深さと複雑度の制限。
     - APQ とバッチ処理はオプションにする。
   - DoD: 仕様に準拠していることをテストで確認する。`compat/` に FastAPI の `docs_src/graphql_/tutorial001` の golden（POST の応答と openapi.json）を作って一致させる。`examples/graphql` の最初の版を作る。
-- [ ] **P10-09** Subscriptions — deps: P10-08, P9-05, P5-06 — agent: `impl`
+- [x] **P10-09** Subscriptions — deps: P10-08, P9-05, P5-06 — agent: `impl`（2026-12-24 完了。graphql-transport-ws と graphql-sse（distinct connections）、subscription の実行経路。プロトコル表の全行にテスト。レビュー中。graphql-transport-ws・graphql-sse + レビュー指摘（close フレームのブロック、Origin 検査、古い next/complete、SSE のセッション解放）を修正）
   - 内容: WebSocket 上の graphql-transport-ws と、graphql-sse。
   - DoD: プロトコルテストが通る。プロトコル表（graphql.md §8.6.5）を `internal/wsproto` のクライアントで 1 行ずつ確かめる。
-- [ ] **P10-10** telemetry・サンプル・ベンチマーク — deps: P10-09 — agent: `impl`
+- [x] **P10-10** telemetry・サンプル・ベンチマーク — deps: P10-09 — agent: `impl`（2026-12-24 完了。GraphQL の telemetry（RequestObserver 経由）・examples/graphql の完成・ベンチ（docs/benchmarks.md §9））
   - 内容: telemetry のフック、`examples/graphql`、ベンチマーク（並列解決の効果を測る）。
   - DoD: 結果を記録している。
 - [x] **P10-11** core の拡張の橋（GraphQL・gRPC 用） — deps: P10-01, P3-09, P9-05 — agent: `impl`（2026-12-24 完了。レビュー R2 必須。core の橋（ExtInputs/ExtSession）。レビュー済み、minor 8 件修正済み）

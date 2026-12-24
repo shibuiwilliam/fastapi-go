@@ -63,5 +63,31 @@ data := telemetry.GetTelemetryData(ctx) // ログプロセッサの record の c
 
 **ログ**: `fastapi.validation.failed`（WARN。属性はエラー数と `http.route` だけ。入力値は載せない）、`http.server.request.exception` / `fastapi.websocket.exception`（ERROR。`exception.type` / `exception.message` / `exception.stacktrace`）。サーバスパンがサンプリングされなくても出す。WebSocket の正常な切断（1000 / 1001）は出さない。
 
+**gRPC の呼び出し**（P11-08。`telemetry/rpc.go`）: `Wrap` は `POST` で `Content-Type` が `application/grpc`（`+subtype`・`;params` つき、`application/grpc-web`・`grpc-web-text` も）のリクエストを HTTP ではなく **rpc の規約**で記録する。telemetry は grpc を import せず、Content-Type・応答のヘッダ・`RouteSelected` だけで判断する。スキーマは HTTP と同じ 1.44.0 の新しい rpc 規約（`rpc.system.name` ほか。旧来の `rpc.system`・`rpc.service`・`rpc.grpc.status_code`・`rpc.server.duration`（ms）は使わない）。
+- スパン名: `pkg.Service/Method`（`rpc.method`）。grpcx が `RouteSelected("/pkg.Service/Method", false)` を呼ぶまでは `grpc`、呼ばれない（サーバに無いメソッド）ままなら `grpc` のまま。親は HTTP と同じく `traceparent` から（メタデータは HTTP/2 のヘッダ）。
+- 属性: `rpc.system.name=grpc`、`rpc.method`（呼ばれなければ `_OTHER` と `rpc.method_original`）、`rpc.response.status_code`（`OK`・`NOT_FOUND` などコードの名前）、`error.type`（失敗のときだけ。同じ名前）、`server.address` / `server.port`、`network.peer.address` / `network.peer.port`（接続のアドレス）。`http.*`・`url.*` は付けない。メタデータ（`authorization` を含む）とメッセージは一切載せない。
+- コード: 応答の `Grpc-Status`（トレーラ、Trailers-Only ならヘッダ。レスポンスライターのヘッダのマップから、ハンドラが戻った後に読む。`http.TrailerPrefix` つきも見る）。無ければ HTTP ステータスを gRPC 仕様の対応表で写す（400 Internal、401 Unauthenticated、403 PermissionDenied、404 Unimplemented、429・502・503・504 Unavailable、他は Unknown）。応答が完了していない（200 でトレーラ無し）・値が不正なら `UNKNOWN`、panic は `INTERNAL`。
+- 失敗: `UNKNOWN`・`DEADLINE_EXCEEDED`・`UNIMPLEMENTED`・`INTERNAL`・`UNAVAILABLE`・`DATA_LOSS` はスパンのステータスを Error にし `error.type` を付ける。ほかのコードはクライアントに答えたものとして Unset。
+- メトリクス: ヒストグラム `rpc.server.call.duration`（単位 s、境界は HTTP と同じ）。属性は `rpc.system.name`・`rpc.method`（未知は `_OTHER`。呼び出し側が選べる無制限の名前は載せない）・`rpc.response.status_code`・`error.type`。HTTP のメトリクス（`http.server.*`）は出さず、アクティブ数のカウンタも無い。`rpc.server.request.size` / `response.size` は未実装。
+- ログ: `fastapi.validation.failed`（WARN。`rpc.method` とエラー数）、`rpc.server.call.exception`（ERROR。`rpc.method`・`exception.*`）。
+- operation span（`fastapi.dependencies` / `endpoint` / `serialization`）は grpcx が `RequestObserver.Operation` で報告する（grpc.md §9.12）。除外（`Exclude`）・各シグナルの有効／無効は HTTP と同じ。
+
 **自動設定**（`Startup`）: `AutoConfigure` が真で `OTEL_SDK_DISABLED` が真でないとき、シグナルごとに `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT`（無ければ `OTEL_EXPORTER_OTLP_ENDPOINT` に `/v1/<signal>`）を調べ、OTLP **http/protobuf** のエクスポータを足す。`OTEL_{signal}_EXPORTER` は `otlp`（既定）か `none`、プロトコルは `http/protobuf` だけ。ほかは警告して設定しない（FastAPI はエラー文を出すが起動は止めない）。プロバイダが明示されていればそこにプロセッサ / リーダを足し、無ければ SDK のプロバイダを作ってグローバルに登録する（既に設定済みならそこに足す）。足したものは `Shutdown` で `ForceFlush`、`Close(ctx)` で停止する。同じプロバイダには 1 度しか足さない。
 - 追加した依存: `go.opentelemetry.io/otel` 系（api・sdk・sdk/metric・log・sdk/log・OTLP/HTTP の 3 エクスポータ・テスト用の `sdk/trace/tracetest`）。`go.opentelemetry.io/otel` は 1.46.0 を使う（1.47 以降は go 1.26 を要求し、`go.mod` の `go 1.25` と合わない。1.46.0 は 2026-08-25 公開）。OTLP エクスポータは推移的に protobuf と gRPC に依存する。
+
+## 4. GraphQL の operation（P10-10。`telemetry/graphql.go`）
+
+`graphql.Mount` したスキーマの operation は、HTTP のサーバ span（`POST /graphql`）の下の operation span として出る。`reqState` が `graphql.TraceObserver` の 2 つのメソッド（`GraphQLOperation`・`GraphQLField`。基本型だけ）を実装するので、`telemetry` は `graphql` を import しない。連携の全体は `docs/design/graphql.md` §8.6.10。
+
+OpenTelemetry の GraphQL のセマンティック規約（`graphql.*`。この版のスキーマ 1.44.0 でも stability は development）に合わせる:
+
+| 対象 | span 名 | 属性 |
+|---|---|---|
+| operation | `{graphql.operation.type} {graphql.operation.name}`（無名なら `{type}`、operation を選ぶ前に失敗したら `graphql`） | `graphql.operation.type`（`query`・`mutation`・`subscription`）、`graphql.operation.name`（名前があるとき）、`graphql.document`（`GraphQLDocument(true)` のときだけ）。失敗のとき `error.type` と status Error |
+| 文書のコンパイル | `fastapi.graphql.parse`・`fastapi.graphql.validate`（キャッシュに無かった要求だけ。operation の子） | なし（`code.function.name` も付けない） |
+| リゾルバ（`graphql.TraceFields(true)`） | スキーマ座標（`Query.item`） | `graphql.field.coordinate`・`graphql.field.name`・`graphql.field.type`（戻り値の型）・`graphql.field.path`（`items.0.name`）。規約にフィールドの span は無いので、名前は OpenTelemetry の JavaScript の GraphQL 計装に揃えた。失敗のとき `error.type` と status Error |
+
+- kind は INTERNAL（HTTP のサーバ span が親にある）。規約は SERVER を想定するが、この位置では INTERNAL が正しい（gRPC の operation span と同じ）。
+- **operation の span は `OperationSpans(false)`・`Tracing(false)`・`Exclude` に従う**（他の operation span と同じ `opTracer`）。`GraphQLDocument` は既定 false: 文書はクライアントが書いたとおりの文字列で、リテラルに機密が入りうる。変数の値はどの設定でも出さない。
+- 失敗の定義は graphql.md §8.6.10 のとおり: 答え（`*graphql.Error`、500 未満の `HTTPException`）と要求の誤り（構文・検証・変数・制約タグ）は失敗でなく、operation の span を Error にしない。要求の誤りと引数の検証エラーは `fastapi.validation.failed`（WARN、件数と `http.route`）、答えのないエラーは `http.server.request.exception`（ERROR。`exception.*`）を出し、**HTTP のサーバ span も Error になる**（REST の 500 と同じ扱い。HTTP のステータスは 200 のまま）。
+- subscription は operation 全体で 1 span（WebSocket・SSE。接続の終了かクライアントの `complete` で終わる）。イベントごとの span は作らない。バッチは operation ごとに 1 span。

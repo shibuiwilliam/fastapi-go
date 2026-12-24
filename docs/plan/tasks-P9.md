@@ -38,6 +38,6 @@
 - [x] **P9-07** Autobahn TestSuite — deps: P9-02 — agent: `test`（2026-12-24 完了。Autobahn fuzzingclient 517 ケース: 507 OK / 7 NON-STRICT / 3 INFORMATIONAL、失敗なし。docs/conformance-websocket.md）
   - 内容: docker で動かす CI ジョブを追加する（任意実行）。
   - DoD: fuzzingclient のレポートで全項目が OK（または non-strict）になる。
-- [ ] **P9-08** WebSocket と uvicorn 設定の連携 — deps: P9-03, P8-01 — agent: `impl`
+- [x] **P9-08** WebSocket と uvicorn 設定の連携 — deps: P9-03, P8-01 — agent: `impl`（2026-12-24 完了。uvicorn の --ws-* が WebSocket に効くことを実サーバでテスト。wsproto.Upgrade が lost transport で ctx を取り消すバグを修正。レビュー中）
   - 内容: ws_max_size、ws_ping_interval / timeout、ws_per_message_deflate を、サーバ情報としてリクエストの context 経由でアプリに渡す（素の net/http で動かすときは既定値を使う）。
   - DoD: 設定が反映されることを確認するテストが通る。

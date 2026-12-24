@@ -3,7 +3,7 @@
 基盤（`schema`、`internal/routing`、`internal/jsonx`、`internal/multipart`、`internal/wsproto`、レスポンスの書き出しなど）のベンチマークの一覧、計測方法、ベースラインを記録する。
 性能の主張は必ずここに記録した計測結果を根拠にする（CLAUDE.md §14）。**同条件の比較結果がないものは、「X 倍速い」と書かない。**
 
-関連: PLAN の P1-13（本書）、P13-01（FastAPI との比較実行）、P13-02（プロファイリングと最適化）。
+関連: PLAN の P1-13（本書）、P13-01（FastAPI との比較実行。10 節）、P13-02（プロファイリングと最適化）。
 
 ## 1. 計測環境
 
@@ -40,7 +40,7 @@ benchstat old.txt new.txt
 - ベンチは `b.Loop()` で書き、`-benchmem` で B/op と allocs/op を出す。
 - ベンチを比較するときは、**同じマシンで、他のビルドやテストが走っていない状態で、`-count=5` 以上**にする。単発の値は使わない。
 - `tools/bench/benchmedian` は中央値と min..max を Markdown の表にする（`go test -bench` の出力、複数ファイルまたは標準入力）。
-- この環境には `benchstat`、`wrk`、`hey`、`oha` は入っていない（`uv` は入っている）。
+- この環境には `benchstat`、`wrk`、`hey`、`oha` は入っていない（`uv` は入っている）。負荷生成は自作の `tools/bench/loadgen` を使う（10 節）。
 
 ## 3. ベンチの一覧
 
@@ -176,23 +176,14 @@ benchstat old.txt new.txt
 
 ## 7. FastAPI（Python）との比較
 
-**まだ計測していない。したがって、本書には「FastAPI より X 倍速い」という記述は 1 つもない。**
+FastAPI + uvicorn との比較は **10 節**（P13-01）にある。1〜6 節の `encoding/json` との比較と、この比較は別物である。
 
-比較の足場は `tools/bench/` にある。
+比較の足場は 2 つある。
 
 | 部品 | 内容 |
 |---|---|
-| `tools/bench/python/` | 比較対象の Python アプリ（`app.py`）と、uv で固定した環境（`pyproject.toml`、`uv.lock`。fastapi 0.168.4、starlette 1.10.0、pydantic 2.14.4、`uvicorn[standard]`） |
-| `tools/bench/run.sh` | サーバを起動し、5 つのシナリオ（`health`、`item-get`、`items-list-100`、`item-create`、`item-422`）に負荷をかけ、JSON を `.harness/bench/<日時>/` に書く。Go 側は環境変数 `GO_SERVER_CMD` で指定する |
-| `tools/bench/loadgen/` | `wrk` / `hey` / `oha` が無い環境のための、標準ライブラリだけの負荷ジェネレータ（closed-loop）。RPS と p50 / p90 / p99 を JSON で出す |
-| `tools/bench/README.md` | エンドポイントの仕様（Go 側が満たすべきもの）、実行手順、公平な比較の条件 |
-
-状況:
-
-- Python 側は、`tools/bench/run.sh python` で動くことを確認した（uv で環境を作成し、5 つのシナリオが応答する。Python 3.13.6、fastapi 0.168.4、uvicorn 0.58.0）。**ただし、混んだマシンで短時間（8 接続、1 秒）流しただけなので、その数値は本書に載せない。**
-- Go 側のサーバは未実装（P13-01 で作る）。P13-01 が定めるシナリオ（hello、パス / クエリの検証、ネストした body、DI 3 段、JSONL、静的ファイル）のうち、`tools/bench` が用意したのは最初の 3 つ相当だけで、DI 3 段、JSONL、静的ファイルは P13-01 で足す。`run.sh go` と `run.sh both` は、`GO_SERVER_CMD` が無いと拒否する。
-- 比較を実行するときの条件（`tools/bench/README.md` にも書いた）: 同じマシンで 2 つのサーバを順に動かす。Python に与えるワーカー数（`WORKERS`）と Go の使うコア数を揃えて、結果に明記する。接続数と keep-alive の扱いを揃える。繰り返して中央値を取る。`loadgen` は closed-loop なので、p99 は「その同時接続数での値」としてだけ引用する。
-- この環境（macOS、混んだ共有マシン）では、比較の絶対値に意味のある数字は得られない。P13-01 では静かな Linux マシンで取ることを推奨する。
+| `bench/`、`scripts/bench-compare`、`tools/bench/{loadgen,verify,benchreport,ceiling}` | 10 節の比較（6 シナリオ、両方のサーバ、再現手順）。現行 |
+| `tools/bench/python/`、`tools/bench/run.sh` | 最初に作った小さな足場（Python 側だけ、5 シナリオ）。10 節の比較に置き換えられた。`run.sh python` で Python のアプリだけを起動したいときに使える |
 
 ## 8. 全ベンチの結果（中央値）
 
@@ -464,3 +455,271 @@ benchstat old.txt new.txt
 |---|---:|---:|---:|---:|---:|
 | BenchmarkParseDotenv | 5 | 9411 | 7909..10594 | 7000 | 5 |
 | BenchmarkLoad | 5 | 2615 | 2536..3254 | 1448 | 46 |
+
+## 9. GraphQL（P10-10）
+
+`graphql/` の実行器（`graphql/internal/exec`）のベンチ。ファイルは `graphql/exec_bench_test.go`（P10-04。構造体のみ、リゾルバ 1000 本、最小の operation、変数）と `graphql/exec_bench_parallel_test.go`（P10-10。並列解決、DataLoader、introspection、subscription、telemetry のフック）、`graphql/loader_test.go` の `BenchmarkLoader*`（P10-06）。**FastAPI + Strawberry との比較は行っていない（P13-01 は REST の 6 シナリオ。10 節）。本節に「Strawberry より X 倍速い」という記述は無い。**
+
+### 9.1 環境と手順
+
+| 項目 | 値 |
+|---|---|
+| CPU / OS / Go | Apple M5 Max（18 コア）、macOS（Darwin 27.2.0、arm64）、go1.26.2 |
+| 対象 | 2026-12-24 の作業ツリー（P10-10 の変更を含む。未コミット） |
+| コマンド | `go test ./graphql/ -run='^$' -bench='ExecuteStructFields\|ExecuteFieldResolvers\|ExecuteSmall\|ExecuteWithVariables\|ParallelRoot\|ParallelList\|DataLoader\|Introspection\|SubscriptionEvents\|TracerOverhead' -benchmem -benchtime=500ms -count=5`（中央値は `go run ./tools/bench/benchmedian`） |
+| マシン負荷 | **静かではなかった**（load average 10〜14 / 18 コア）。ns/op は静かな環境より悪い側に寄りうる。結論は allocs/op と、待ち時間が支配的な行の比（逐次 : 並列）から読む |
+
+待ち時間を測る行（`ParallelRoot`、`ParallelList`、`DataLoader`）は、リゾルバが `time.Sleep(1ms)` する（データベースや他サービスの呼び出しの代わり）。CPU の仕事は測らないので、ノイズに強い。
+
+### 9.2 並列解決の効果
+
+N 本の遅いリゾルバ（各 1 ms）を持つ operation の所要時間（ns/op の中央値。`maxpar` は `MaxParallelism`）。理論値は `ceil(N / maxpar)` ms。
+
+| ベンチ | maxpar=1（逐次） | maxpar=4 | maxpar=64（既定） | 逐次 ÷ 並列(64) |
+|---|---:|---:|---:|---:|
+| `ParallelRootResolvers/n=1` | 1.14 ms | 1.14 ms | 1.14 ms | 1.0 |
+| `ParallelRootResolvers/n=8` | 9.16 ms | 2.33 ms | 1.16 ms | 7.9 |
+| `ParallelRootResolvers/n=64` | 73.5 ms | 18.5 ms | 1.20 ms | 61 |
+| `ParallelListElements/n=8`（リストの要素 8 個のフィールドリゾルバ） | 9.16 ms | | 1.17 ms | 7.8 |
+| `ParallelListElements/n=64` | 72.9 ms | | 1.23 ms | 59 |
+
+N 本の遅いリゾルバは、逐次の約 1/N（`maxpar` ≧ N のとき）、`MaxParallelism(4)` なら約 1/4 になる。1 本あたりの固定費は約 0.14 ms の超過（`time.Sleep(1ms)` の精度）と、1 リゾルバあたり約 11 allocs / 約 0.7 KB（B/op が n に比例する）で、待ち時間に比べて小さい。`n=1` は 3 通りとも同じで、`MaxParallelism` は単独のリゾルバに影響しない。
+
+### 9.3 DataLoader（N+1）
+
+`users { id name }`（100 ユーザー）で、`name` が「1 ms かかるデータベース呼び出し」を使う。`db-calls/op` は呼び出しの回数（`b.ReportMetric`）。loader は `LoaderCache(false)` で、イテレーション間で値を覚えない。
+
+| ケース | ns/op（中央値） | db-calls/op | allocs/op |
+|---|---:|---:|---:|
+| N+1（loader なし）、maxpar=64 | 2.32 ms | 100 | 1833 |
+| N+1、maxpar=1 | 113.7 ms | 100 | 1879 |
+| DataLoader、maxpar=64 | 1.42 ms | **1** | 1877 |
+| DataLoader、maxpar=1 | 1.46 ms | **1** | 1879 |
+
+DataLoader は 100 回の呼び出しを 1 回にまとめる。並列実行だけでも 100 本は 64 本ずつ 2 回転（2.3 ms）で済むが、呼び出しは 100 回で、データベースの接続とクエリを 100 回使う。`maxpar=1`（逐次）では loader の有無で 78 倍の差が出る。loader の有無で allocs/op は同じ水準（約 1850）。バッチはスケジューラの静止検出で作られるので（graphql.md §8.4.10）、`maxpar=1` でも 1 回にまとまる。
+
+### 9.4 待ちの無い operation の費用
+
+| ベンチ | 内容 | ns/op | B/op | allocs/op |
+|---|---|---:|---:|---:|
+| `ExecuteSmall` | ルートのリゾルバ 1 本、文書はキャッシュ済み | 754 | 1568 | 28 |
+| `ExecuteWithVariables` | 変数 1 つ、ネスト 3 段、フィールド 5 個 | 7781 | 6024 | 102 |
+| `ExecuteStructFields` | 構造体のフィールドだけ 1000 行（`id name tags[2]`）、リゾルバ無し、goroutine 無し | 449889 | 1093623 | 13040 |
+| `ExecuteFieldResolvers` | 1000 オブジェクトに各 1 本のフィールドリゾルバ（要素ごとに 1 goroutine） | 1614301 | 1149220 | 18807 |
+| `Introspection` | GraphiQL の introspection クエリ（`testdata/introspection_query.graphql`）を `shop` スキーマに、文書キャッシュ済み | 213124 | 485630 | 4411 |
+| `SubscriptionEvents/scalar` | 1000 イベントの subscription（`ticks: Int!`）を最後まで読む | 401291（約 401 ns/イベント） | 567681 | 9774 |
+| `SubscriptionEvents/object` | 同じ、イベントが 3 フィールド（`tags` は 2 要素）のオブジェクト | 955974（約 956 ns/イベント） | 1529746 | 24030 |
+
+- **構造体のフィールドだけ 1000 行**は、行あたり約 13 allocs（P10-04 のレビューの指摘は約 16）。P10-10 の最適化前は 15042（約 15/行）で、本タスクで 13040 に減らした（下記）。残りの主な内訳（`-memprofilerate=1` の alloc_objects）は、応答のパスのノード（`path.field` 3 と `path.index` 3、行あたり 6）、リーフの JSON（約 2。`jsonx.AppendString` と `strconv.AppendUint`）、`out.kids`（オブジェクトとリストで各 1）、`objVal`（1）。
+- **最適化（P10-10）**: (1) `execParallel` は、リゾルバを含まない選択集合（`c.anyAsync` が偽）では join を作らない。(2) `completeList` は、要素を順に完成させる場合に `rv.Index` のメソッド値（確保が起きる）を作らない（並列に完成させるときだけ作る）。結果は、`ExecuteStructFields` が 15042 → 13040 allocs/op、`ExecuteSmall` が 30 → 28、`ExecuteWithVariables` が 107 → 102。応答は変わらない（既存の全テストが通る）。
+- **試して採用しなかった最適化**: 応答のパスのノードを、実行ごとの chunk（`atomic` のカウンタで切り出す）から割り当てる方法。`ExecuteStructFields` は 7089 allocs/op（-45%）まで減ったが、ns/op は改善せず（このマシンの負荷では 500〜560 µs 対 500〜520 µs の差で、ノイズの内）、最小の operation は chunk の初期確保で B/op が約 1.1 倍、ns/op が約 1.2 倍になった（`ExecuteSmall`: 917 → 1150 ns）。確保の回数は減っても壁時計時間で得をしないので、実装は戻した。パスを遅延生成する（エラーかリゾルバが info を読むときだけ作る）案は、`execGroup` から `complete` 系の約 10 の関数の引数を変える大きな変更になるので、P13-02 に回す（`docs/plan/backlog.md` に載せる候補）。
+- **subscription** のイベント 1 件は、そのイベント用のスケジューラを作る（1 イベント = 1 回の実行。graphql.md §8.4.9）ので、約 10 allocs（スカラー）と約 24 allocs（3 フィールドのオブジェクト）。ネットワーク（WebSocket / SSE への書き出し）は含まない。
+
+### 9.5 telemetry のフックの費用
+
+`BenchmarkTracerOverhead`: 1000 オブジェクトに各 1 本のフィールドリゾルバ（`ExecuteFieldResolvers` と同じ operation）に、何もしない `exec.Tracer` を付けて、フックそのものの費用を測る。
+
+| ケース | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| `none`（context に tracer が無い。telemetry の無い App と同じ） | 1575390 | 1149692 | 18810 |
+| `operation`（operation の span だけ） | 1622898 | 1149528 | 18809 |
+| `fields`（`graphql.TraceFields(true)`。リゾルバ 1000 本が 1 span ずつ） | 1722149 | 1235624 | 22556 |
+
+- **telemetry の無い App の追加 allocs はゼロ。** tracer が無いときの費用は、operation あたりの `context.Value` の検索 1 回（確保なし。`TestNoTracerNoExtraAllocations`）、リゾルバ呼び出しあたりの `nil` との比較 1 回、フィールドのエラーあたりの検索 1 回だけで、`ExecuteSmall` は P10-10 の前（30 allocs/op）より少ない（28）。`TestExecuteWithoutATracerAllocatesNoMoreThanBefore` が固定する。
+- operation の span だけなら、1 operation あたり数 allocs（フックの呼び出しと、`graphql.operation.*` の属性）。フィールドごとの span は、リゾルバ 1 本あたり約 3.7 allocs（パスの列、FieldTrace、context、終了の関数）で、実際の OpenTelemetry の span 1 つ（約 1 µs 以上）がこれに加わる。**1000 要素のリストでフィールドごとに span を作ると 1000 span になるので既定は off**（`graphql.TraceFields(true)` で opt-in）。
+- 上の `fields` の ns/op はノイズ（`min..max` の幅）の内に収まっているので、費用の下限としてだけ読む。実際の span の費用は OpenTelemetry SDK の費用による（telemetry の有無の差は `telemetry/bench_test.go` の `BenchmarkOff` / `BenchmarkObserved`）。
+
+## 10. FastAPI + uvicorn との比較（P13-01）
+
+PLAN の P13-01。同じ仕様の 2 つのアプリ（FastAPI 0.168.4 + uvicorn と、FastAPI Go）に同じ負荷をかけて比べる。**この節の数値は、共有されて混んだ開発機（macOS）で取った。Q-05（代表シナリオで 10 倍以上）の判定には使えるが、絶対値と大きな倍率には使えない。静かな Linux マシンでの再計測が必要である（10.8）。**
+
+### 10.1 結論
+
+1. **目標（Q-05: 代表シナリオで FastAPI + uvicorn の 10 倍以上）は、この環境の計測では達成していない。** 1 プロセス・1 コア同士の比較で、スループットは **1.3 倍から 5.8 倍**（軽いシナリオ hello、validate、di は 2.7〜4.3 倍）。10 倍に届いたシナリオは無い。
+2. **フレームワークの中だけを見ると差は大きい**（10.6）。リクエスト 1 件をアプリに直接渡す費用は、hello が約 0.9 µs 対 FastAPI の約 21 µs（約 23 倍）、validate が 34 倍、DI 3 段が 36 倍。hello は 8 allocs/op で、**「hello world で 10 allocs/op 以下」は達成している。**
+3. **それでも HTTP 越しの差が 3〜4 倍にとどまるのは、時間のほとんどがフレームワークの外にあるからである**（10.7）。hello の CPU プロファイルでは 94% が `read` / `write` のシステムコールで、ユーザー空間のフレームワークは数 % しかない。macOS の loopback は 1 リクエストあたりの read + write が高く、FastAPI + uvicorn（httptools + uvloop）も同じ床を払う。Linux では床が低いので、倍率は上がる見込みだが、**測っていない**。
+4. **目標に届かない原因として、計測で確かめられたもの**は 3 つある。(a) サーバ層とカーネルが支配する軽いシナリオ（上の 3）。(b) `jsonl` は 1 行ごとに `Flush`（`write` システムコール）するので、CPU の 99% が `write`。(c) `nested` はデコードが重く（343 allocs/op、フレームワーク内の比は 3.1 倍だけ）、確保の 67% が JSON の木（`jsonx.Object`）の構築。いずれも P13-02 の入力にする（10.7）。
+5. **メモリは小さい。** 1 プロセスの RSS は Go が 21〜52 MB、uvicorn が 53〜105 MB。全コア構成では uvicorn（18 ワーカー）が約 1 GB、Go が 32〜61 MB。
+6. **全コア構成（`np`）の倍率は、この環境では意味が無い。** 負荷生成器とマシンの混雑が上限になる（10.5）。
+
+### 10.2 環境
+
+| 項目 | 値 |
+|---|---|
+| CPU / OS | Apple M5 Max（18 コア）、macOS 27.2.1（Darwin 27.2.0、arm64） |
+| Go | go1.26.2 darwin/arm64 |
+| Python / パッケージ | Python 3.13.6、fastapi 0.168.4、starlette 1.10.0、pydantic 2.14.4、uvicorn 0.58.0、uvloop 0.24.0、httptools 0.9.0（`bench/python/uv.lock` で固定） |
+| FastAPI Go | コミット `c192deb` に、他タスクの未コミット変更を加えた作業ツリー |
+| 負荷生成器 | `tools/bench/loadgen`（自作。`wrk`、`oha`、`hey` はこの機に入っていない） |
+| 実行日 | 2026-12-24 |
+| **マシンの負荷** | **静かではなかった。** 主計測の 144 回の実行で、実行開始時の load average（18 コア）は **中央値 34、最小 13、最大 71**。他のエージェントのビルドやテスト、Spotlight などが並行して動いていた。1 実行ごとの値は結果の JSON の `load1` にある |
+
+### 10.3 シナリオ
+
+`bench/scenarios.tsv` に定義し、`bench/python/app.py`（FastAPI）と `bench/go/`（FastAPI Go）が同じ振る舞いで実装する。Python 側の関数と依存はすべて `async def`（ブロックしないコードで FastAPI が最速になる書き方。`def` だとリクエストごとにスレッドプールに回る）。ドキュメント用のルートは両方で無効にした。
+
+| 名前 | リクエスト | 内容 |
+|---|---|---|
+| `hello` | `GET /` | `{"message":"hello"}`。レスポンスモデルあり |
+| `validate` | `GET /items/42?q=foobar&limit=20` | `Path(ge=1)`、`Query(min_length=3, max_length=50)`、`Query(ge=1, le=100)`（既定値あり）、レスポンスモデル |
+| `nested` | `POST /orders`（465 バイトの body） | 入れ子の JSON（customer、address、5 行の items、note）。文字列長、パターン、数値の制約。レスポンスモデルで返す |
+| `di` | `GET /di?tenant=acme` | 依存 3 段（service、repo、tenant。cleanup なし）。tenant はハンドラも直接受け取る（1 リクエスト 1 回の解決） |
+| `jsonl` | `GET /jsonl` | 検証した 1000 行の `application/jsonl` ストリーム（約 60 KB） |
+| `static` | `GET /static/blob.txt` | `StaticFiles`（100 KB のファイル） |
+
+**同じ応答であることの確認。** 計測の前に `tools/bench/verify` が、`scenarios.tsv` の 17 件のリクエスト（上の 6 件と、404、405、422 の本文、既定値などの 11 件）を両方のサーバに送り、ステータス、メディアタイプ、本文（JSON は値で、JSONL は行ごとに、それ以外はバイト列で）を突き合わせる。一致しなければ計測を始めない。**今回は 17 件すべてがバイト単位で一致した**（JSON の文面の違いを示す note も 0 件）。422 の `detail` も同一である。
+
+### 10.4 方法と再現手順
+
+```sh
+scripts/bench-compare verify     # 両方のサーバが同じ応答を返すことの確認（約 20 秒）
+make bench-compare               # 検証してから計測（約 90 分）。結果は .harness/bench/<日時>/
+scripts/bench-compare ceiling    # 計測系そのものの上限（何もしないサーバに loadgen をかける）
+scripts/bench-compare inproc     # フレームワークだけの費用（サーバもネットワークも無し）
+scripts/bench-compare profile nested   # Go サーバの CPU とアロケーションのプロファイル
+```
+
+`go`、`uv`、`jq` が要る。ノブ（環境変数）と結果ディレクトリの中身は `bench/README.md`。
+
+- **構成 2 通り。** `1p`: 1 プロセス・1 コア（uvicorn `--workers 1`、Go は `GOMAXPROCS=1`）。`np`: 全コア（uvicorn `--workers 18`、Go は既定の `GOMAXPROCS`）。
+- **負荷。** 同時接続数 64 と 256、keep-alive、各接続 1 リクエストずつ（closed-loop）。ウォームアップ 3 秒の後に 30 秒測り、**これを 3 回**繰り返して中央値を取る。接続は計測の前に全部開く（macOS は listen の backlog が 128 で頭打ちなので、接続の一斉開始でサーバが接続を落とす。最初の版の `loadgen` はこれで 256 接続のときにエラーを出したため、接続を段階的に開いて計測前に張り終える形に直した）。
+- 同じマシンで、サーバを 1 つずつ（シナリオごとに起動し直す）、同じ負荷生成器と同じリクエストで測る。サーバはどちらも `--log-level warning --no-access-log`。
+- **RSS** は、サーバのプロセス全部（uvicorn のワーカーを含む）の常駐メモリの合計を、各実行の後に取った最大値の中央値。
+- **CPU / リクエスト**は、`/usr/bin/time` でサーバを包み、サーバの一生の CPU 時間（user + system）を、答えたリクエスト数（ウォームアップは実行のレートから推定）で割った値。時間あたりの本数と違って、他のプロセスにコアを取られても下がらないので、混んだ環境ではこちらのほうが安定する。
+- 結果は `.harness/bench/` に書かれ、コミットしない。下の表は `tools/bench/benchreport` が出力したもので、数値は手で直していない。
+
+### 10.5 結果
+
+#### 主計測（30 秒 × 3 回、中央値。構成 `1p` と `np`、接続 64 と 256）
+
+`py` は FastAPI + uvicorn、`go` は FastAPI Go。倍率は go / py。errors は「接続エラー + 想定外のステータス」の合計（3 回分）。
+
+**構成 `1p`（1 プロセス・1 コア同士）、接続 64**
+
+| scenario | py rps | go rps | rps 倍率 | py p50 ms | go p50 ms | py p99 ms | go p99 ms | py RSS MB | go RSS MB | errors py/go |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hello | 16,917 | 46,722 | **2.8x** | 3.62 | 1.36 | 6.85 | 2.46 | 54 | 21 | 0 / 0 |
+| validate | 12,425 | 46,683 | **3.8x** | 4.93 | 1.33 | 9.34 | 2.78 | 53 | 23 | 0 / 0 |
+| nested | 12,339 | 24,317 | **2.0x** | 5.18 | 2.66 | 10.1 | 4.80 | 53 | 24 | 0 / 0 |
+| di | 11,651 | 42,813 | **3.7x** | 5.70 | 1.46 | 10.4 | 2.91 | 53 | 23 | 0 / 0 |
+| jsonl | 62 | 137 | **2.2x** | 1040 | 455 | 1082 | 926 | 57 | 22 | 0 / 0 |
+| static | 950 | 3,615 | **3.8x** | 58.9 | 17.2 | 199 | 59.9 | 69 | 28 | 0 / 0 |
+
+**構成 `1p`、接続 256**
+
+| scenario | py rps | go rps | rps 倍率 | py p50 ms | go p50 ms | py p99 ms | go p99 ms | py RSS MB | go RSS MB | errors py/go |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hello | 15,739 | 44,119 | **2.8x** | 16.0 | 5.70 | 20.7 | 8.00 | 56 | 26 | 0 / 0 |
+| validate | 11,895 | 38,885 | **3.3x** | 21.2 | 6.34 | 27.9 | 9.60 | 56 | 30 | 0 / 0 |
+| nested | 9,528 | 32,308 | **3.4x** | 24.3 | 7.49 | 76.8 | 15.0 | 56 | 31 | 0 / 0 |
+| di | 9,501 | 40,586 | **4.3x** | 26.9 | 6.21 | 32.0 | 9.09 | 56 | 30 | 0 / 0 |
+| jsonl | 68 | 133 | **1.9x** | 4096 | 893 | 4259 | 7406 | 66 | 28 | 0 / 0 |
+| static | 955 | 5,526 | **5.8x** | 248 | 36.4 | 512 | 118 | 105 | 52 | 0 / 0 |
+
+**構成 `np`（全コア。uvicorn 18 ワーカー、Go 1 プロセス）、接続 64**。この表の倍率は引用しない（下の注意）。
+
+| scenario | py rps | go rps | rps 倍率 | py p50 ms | go p50 ms | py p99 ms | go p99 ms | py RSS MB | go RSS MB | errors py/go |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hello | 49,234 | 64,405 | 1.3x | 1.20 | 0.87 | 3.74 | 3.17 | 998 | 32 | 0 / 0 |
+| validate | 50,556 | 55,832 | 1.1x | 1.07 | 0.92 | 4.29 | 3.81 | 998 | 35 | 0 / 0 |
+| nested | 43,976 | 42,504 | 1.0x | 0.95 | 0.94 | 5.31 | 6.21 | 997 | 40 | 0 / 0 |
+| di | 35,832 | 60,391 | 1.7x | 1.33 | 0.89 | 5.95 | 3.23 | 998 | 34 | 0 / 0 |
+| jsonl | 124 | 242 | 2.0x | 549 | 182 | 1098 | 1294 | 1008 | 35 | 0 / 3 |
+| static | 1,036 | 1,305 | 1.3x | 42.5 | 34.3 | 283 | 227 | 1033 | 33 | 0 / 0 |
+
+**構成 `np`、接続 256**（同じく倍率は引用しない）
+
+| scenario | py rps | go rps | rps 倍率 | py p50 ms | go p50 ms | py p99 ms | go p99 ms | py RSS MB | go RSS MB | errors py/go |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hello | 50,378 | 64,947 | 1.3x | 4.80 | 3.81 | 15.2 | 9.86 | 1003 | 40 | 0 / 0 |
+| validate | 51,483 | 59,415 | 1.2x | 4.29 | 3.74 | 14.7 | 15.2 | 1004 | 47 | 0 / 0 |
+| nested | 51,747 | 47,364 | 0.9x | 4.00 | 2.40 | 16.3 | 28.9 | 1004 | 61 | 0 / 0 |
+| di | 51,082 | 66,682 | 1.3x | 4.16 | 3.74 | 14.0 | 8.00 | 1004 | 43 | 0 / 0 |
+| jsonl | 163 | 239 | 1.5x | 1556 | 487 | 4162 | 6750 | 1025 | 48 | 177 / 643 |
+| static | 584 | 763 | 1.3x | 365 | 223 | 1458 | 1622 | 1063 | 56 | 0 / 0 |
+
+**注意（`np` の読み方）。**
+
+- **hello、validate、nested、di の `np` は、計測系の上限で頭打ちになっている。** 何もしないサーバ（`tools/bench/ceiling`）に同じ `loadgen` をかけると、主計測の前後に 3 回ずつ測った 12 回で、接続 64 は 72〜82k rps、接続 256 は 67〜78k rps（約 70〜80k）にしかならない。`np` の 4 シナリオは Go が 42〜67k、Python が 36〜52k で、上限の 6 割から上限そのものまでに収まっている。つまり**サーバの能力ではなく、負荷生成器と loopback とマシンの混雑を測っている**。この表から「全コアで X 倍」とは言えない。
+- `jsonl` と `static` の `np` は上限に届いていないが、**コアに比例して伸びていない**（Go の `jsonl` は `1p` の 137 rps に対し `np` が 242 rps、Python は 62 に対し 124）。両者とも約 2 倍止まりで、18 コアのうち使えたのが 2 コア分ほどだったことを示す。マシンの load average が 35〜45 だったことと合う。
+- 接続 256 の `jsonl` で、`np` では接続が切られる読み取りエラー（`read: EOF` が大半）が出た（Go 643 件、Python 177 件。3 回分で、Go は約 2 万、Python は約 1.5 万のリクエストに対して）。原因は、応答が遅い接続のクライアント側が 5 秒以内に次のリクエストを送れず、サーバの keep-alive タイムアウト（既定 5 秒）で切られたこと。Go サーバを `--timeout-keep-alive 120` で動かすと同じ負荷でエラーは 0 になった（切り分けの 1 回。表には含めていない）。ただし、そもそも一部の接続が数秒から 20 秒待たされること（p99 が 4〜7 秒、max が 20 秒台）は別の問題で、10.7 の仮説に入れた。
+
+#### 別の実行（15 秒 × 3 回、構成 `1p`、接続 64。CPU / リクエストを取るために追加した実行）
+
+同じ構成をもう一度（`DURATION=15s CONNS=64 CONFIGS=1p make bench-compare`。load average は中央値 19、最大 45）。**同じ構成なのに、`nested` の Python が 12.3k から 22.4k rps に変わっている。** 実行間のゆらぎが、混んだ環境ではこの程度あるということである。主計測の 48 系列（実装 × 構成 × シナリオ × 接続数）で、3 回の rps の幅（最大 − 最小）を中央値で割った値は、中央値でも 14%、最大で 450%（`np` の `static`）だった。
+
+| scenario | py rps | go rps | rps 倍率 | py p50 ms | go p50 ms | py p99 ms | go p99 ms | py RSS MB | go RSS MB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hello | 17,296 | 47,103 | **2.7x** | 3.55 | 1.33 | 6.08 | 2.46 | 55 | 23 |
+| validate | 13,046 | 50,811 | **3.9x** | 4.80 | 1.17 | 9.09 | 3.42 | 55 | 24 |
+| nested | 22,408 | 29,961 | **1.3x** | 2.66 | 2.03 | 5.31 | 4.29 | 55 | 24 |
+| di | 13,768 | 57,378 | **4.2x** | 4.42 | 1.04 | 8.32 | 2.53 | 55 | 23 |
+| jsonl | 98 | 137 | **1.4x** | 614 | 463 | 827 | 909 | 58 | 24 |
+| static | 1,448 | 2,814 | **1.9x** | 43.5 | 21.2 | 59.9 | 64.0 | 68 | 29 |
+
+#### CPU / リクエスト（構成 `1p`、上の別の実行。サーバの CPU 時間 ÷ リクエスト数）
+
+| scenario | py µs/req | go µs/req | py / go |
+|---|---:|---:|---:|
+| hello | 57.2 | 16.0 | **3.6x** |
+| validate | 65.5 | 17.5 | **3.7x** |
+| nested | 47.1 | 31.8 | **1.5x** |
+| di | 73.4 | 16.4 | **4.5x** |
+| jsonl | 9,613 | 7,231 | **1.3x** |
+| static | 991 | 287 | **3.5x** |
+
+CPU の倍率は 1.3〜4.5 倍で、rps の倍率と同じ水準である。user + system の合計なので、**どちらもカーネル（loopback の read / write）の時間を含む**（Go の hello は、サーバの一生の CPU 53 秒のうち 32 秒が system。Python は 53 秒のうち 16 秒）。
+
+### 10.6 フレームワークだけの費用（サーバとネットワークを除く）
+
+`scripts/bench-compare inproc`。FastAPI は ASGI アプリを直接呼ぶ（`bench/python/inproc.py`。uvloop 上で 3000 回 × 7 回の中央値）。FastAPI Go は `App.ServeHTTP` を、何も保持しない `ResponseWriter` で呼ぶ（`go test ./bench/go -bench Scenarios -benchmem -count=5` の中央値）。`jsonl` と `static` の Python の数値は、直接呼びの測り方が現実と合わない（`jsonl` が uvicorn 経由の CPU 時間より遅い）ので、表に載せない。
+
+| scenario | FastAPI µs/req | FastAPI Go µs/req | 倍率 | Go の allocs/op | Go の B/op |
+|---|---:|---:|---:|---:|---:|
+| hello | 20.9 | 0.90 | **23x** | **8** | 1,044 |
+| validate | 41.6 | 1.21 | **34x** | 13 | 1,397 |
+| nested | 46.4 | 15.2 | **3.1x** | 343 | 12,573 |
+| di | 56.5 | 1.59 | **36x** | 21 | 1,590 |
+| jsonl（1000 行） | - | 854 | - | 6,927 | 266,832 |
+| static（100 KB） | - | 706（min..max 358..1358） | - | 46 | 35,579 |
+
+- **Q-05 の「hello world で 10 allocs/op 以下」は達成**（8 allocs/op。ベンチは `App.ServeHTTP` から。実際の `net/http` サーバでは、リクエストの読み取りで増える。10.7）。
+- フレームワークの中では hello、validate、di が 23〜36 倍で、10 倍の目標を超えている。**HTTP 越しの倍率が 3〜4 倍に下がるのは、サーバ層とカーネルの費用が支配するからである**（次節）。
+- `nested` は 3.1 倍しかなく、343 allocs/op。ここが最も遅れている。
+- 取り直した別の時間帯（より静か）の Go は、hello 0.61 µs、validate 0.98 µs、nested 11.8 µs、di 1.28 µs だった。数 10% 動く。
+
+### 10.7 目標との差の原因（P13-02 への入力）
+
+`scripts/bench-compare profile <シナリオ>` で、構成 `1p`、接続 64、20 秒の CPU プロファイルとアロケーションのプロファイルを取った（pprof。Go サーバに `BENCH_PPROF_ADDR`）。
+
+| シナリオ | CPU プロファイルの上位（flat） | 読み取り |
+|---|---|---|
+| hello | `syscall.rawsyscalln` 94.0%（`Write` が累積 57%、`Read` が 37%）、`runtime.kevent` 4.1%。`core.(*App).ServeHTTP` は 1% 未満 | **CPU の 98% が OS との I/O。フレームワークは見えない** |
+| nested | `rawsyscalln` 90.1%、`kevent` 2.7%。`core.(*App).ServeHTTP` は累積 4.9%（デコード（`jsonx` と `schema`）が約 3%、エンコードが約 1%） | 同上。フレームワークの本体は約 5% |
+| jsonl | `rawsyscalln` 99.8%。`bufio.(*Writer).Flush` が累積 **99.4%**（`StreamingResponse.stream` → `flushStream` → `FlushError`） | **1 行ごとに 1 回 `write` する。1000 行 = 1000 回のシステムコール**。1 リクエストの CPU が 7.2 ms（`App.ServeHTTP` 単体は 0.85 ms） |
+
+アロケーション（`alloc_objects`）:
+
+| シナリオ | 上位 | 読み取り |
+|---|---|---|
+| hello | `net/textproto.readMIMEHeader` 18%、`MIMEHeader.Set` 11%、`http.Header.Clone` 10%、`uvicorn.newGuardWriter` 6% | `net/http` のリクエスト読み取りと、`uvicorn/` の層（ガードの `ResponseWriter`）が支配的 |
+| nested | **`jsonx.(*parser).str` 37%、`jsonx.(*Object).Set` 30%**、`parser.array` 5%、`parser.object` 5%（累積で `jsonx` が 78%） | **JSON を `jsonx.Object` の木に読んでから struct に詰める 2 段階**。確保の約 7 割が木の構築 |
+| jsonl | `registerJSONL` のハンドラ（行の生成。`"row " + i` と `Tags` のスライス）50%、`reflect.unsafe_New` 32%、`bytes.Clone` 16% | 1 行あたり約 7 allocs。検証のコピーと、行ごとのバッファの複製 |
+
+仮説（検証はこれから。P13-02 で順に試す）:
+
+1. **サーバ層（`uvicorn/` と `net/http`）の費用を下げる。** 軽いシナリオでは CPU の約 98% が OS との I/O と `net/http` で、フレームワークの 1 µs 未満はノイズに埋もれる。10 倍に近づけるには、(a) 1 接続あたりの `read` / `write` の回数を減らす（応答のヘッダと本体を 1 回の `write` にまとめているか、リクエストの先読みが余計な `read` をしていないかを `strace` / `dtruss` で確認）、(b) `net/http` の確保（`readMIMEHeader`、`Header.Clone`、ガードの `ResponseWriter`）を減らす、(c) Linux で測る（macOS の loopback は read / write の床が高い。静かな Linux で床が下がれば、フレームワークの 23〜36 倍が見えてくるはず）。
+2. **`jsonl` の `Flush` を間引く。** FastAPI も 1 項目ごとに 1 つの ASGI メッセージを送るが、uvicorn はそれをまとめて 1 回の書き込みにできる。Go は項目ごとに `Flush` して 1000 回の `write` になっている。「ハンドラがブロックしたときと、バッファが一定量（例: 4〜16 KB）たまったときに `Flush` する」だけで、1 リクエストの `write` が数回になる。観測できる挙動（行の区切り、`application/jsonl`）は変わらない。生成が遅いストリームでは項目ごとの即時送信が必要なので、「次の項目がすぐ出てこないとき」に出す方針にする。
+3. **`nested` のデコードを 1 段にする。** 現状は `jsonx` が `Object`（キーと値の組の列）の木を作り、`schema` が struct に詰める。確保の 67% が木の構築（`parser.str` と `Object.Set`）で、343 allocs/op。JSON のトークン列から直接 struct を埋める単一パスのデコーダにすれば、`jsonx` の確保はほぼ消える（architecture.md の方針と、PLAN の P13-02 の「デコーダの単一パス化」）。
+4. **接続数が多いときの公平性。** 接続 256 の `jsonl` で、p99 が 4〜7 秒、max が 20 秒台。公平なキューなら 1 リクエストの待ちは `256 × 7 ms ÷ コア数` の数百 ms のはずで、ばらつきが大きい。仮説は、1 行ごとのブロッキング `write` が、同時に数百の OS スレッドを占有し、ランタイムのスケジューラと macOS のスレッドスケジューラの上で一部の接続が飢えること。仮説 2 で `write` の回数を減らせば緩和されるはずで、効果は再計測で確かめる。
+5. `static`（Go 1 コアで 2.8〜5.5k rps = 約 280〜550 MB/s）は、`sendfile` が使われているかを確認する（`uvicorn` の `ResponseWriter` のラップが `io.ReaderFrom` を隠していると、`sendfile` が使われず、ユーザー空間のコピーになる）。
+
+### 10.8 制約と、やり直しの条件
+
+- **混んだマシン。** load average の中央値は 34（18 コア）。`1p` の結果は 2 度の実行で `hello` が 2.7〜2.8 倍、`validate` が 3.8〜3.9 倍と近かったが、`nested` と `static` は倍率が 1.3〜3.4 倍、1.9〜5.8 倍と動いた。**倍率の「X 倍」は 1 桁の精度で読む**。
+- **macOS の loopback。** 軽いシナリオは OS の I/O が支配的なので、倍率の上限が低く出る。Linux での値は別である。**リリースの性能の主張や 10 倍の目標の判定には、静かな Linux マシンでの再計測が必要**（`make bench-compare` と `scripts/bench-compare ceiling` を同じ手順で。負荷生成器は別のマシンに置くのが望ましい。`wrk` / `oha` が使えるなら、固定レートの測定も併せる）。
+- **負荷生成器が同じマシンにいる。** `np` の 4 つの軽いシナリオは上限で頭打ち（10.5）。全コア構成の比較には、より強い負荷生成器（`wrk`、複数プロセスの `loadgen`、別マシン）が要る。
+- **closed-loop。** `loadgen` は前の応答を受けてから次を送る。過負荷のときの遅延は小さく出る（coordinated omission）。p50 / p99 は「その同時接続数での値」として読む。固定レートでの遅延の主張には使わない。
+- **Python のワーカー数。** `np` は uvicorn のワーカー 18 と、`1p` は 1 つ。ワーカー数のチューニング（コア数より少ない値）は試していない。`gunicorn` + uvicorn のワーカーも試していない。
+- **FastAPI の書き方。** `async def` を使った。`orjson` などの高速なシリアライザは使っていない（FastAPI 0.168 の既定のまま）。
+- 実行ごとの結果は `.harness/bench/<日時>/`（コミットしない）。この節の表は 2026-12-24 の 4 回の実行から取った（主計測 `p13-01`、別の実行 `p13-01-cpu`、`inproc`、`profile`）。

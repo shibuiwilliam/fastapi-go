@@ -90,6 +90,7 @@ uvicorn.Server（httpguard: アクセスログ、既定ヘッダ、上限）
 ```
 
 - **gRPC はミドルウェアのスタックを通らない**。理由: (1) HTTP のミドルウェア（CORS、Session、`AuthenticationMiddleware`、`HTTPMiddleware`）は HTTP のエラー応答を書き、gRPC の応答（トレーラ必須）を壊す。`HTTPMiddleware` は下流をコルーチンで包み、トレーラと全二重のストリームを保証しない。(2) App の `MaxBodySize` はリクエスト全体の上限で、長い client-stream を切る。gRPC の上限はメッセージ単位（§9.9.5）。(3) grpc-go の `ServeHTTP` の推奨構成（Content-Type で振り分けてからマルチプレクサ）と同じ。横断的な処理は gRPC の interceptor で書く（§9.12）。
+- **警告（セキュリティ）: ミドルウェアが効かないので、認証・認可も効かない。** 認証（`AuthenticationMiddleware`、Security の依存）、CORS、`TrustedHost`、`MaxBodySize`、`ProxyHeaders` など、App のミドルウェアと App・ルータの `Dependencies(...)` は REST のルートにだけ効き、`grpcx.Of(app)` で登録したサービスには**効かない**。グローバルな認証を掛けた App にサービスを登録すると、そのサービスは**認証なしで公開される**。interceptor（§9.12。P11-06 以降）ができるまでは、メソッドの中（コードファーストなら依存の中）でメタデータ（`authorization`）を検査して認証・認可する。この注意は `grpcx` のパッケージドキュメントと `Of` の godoc にも書く。
 - 例外: uvicorn の層（アクセスログ、既定ヘッダ、`LimitConcurrency`、lame duck の `Connection: close`）は App の外側なので gRPC にも効く。アクセスログは `"POST /items.v1.ItemService/GetItem HTTP/2" 200 OK` になる（gRPC の status は HTTP 200 の後のトレーラなので出ない。§9.12 のログで補う）。
 - **root_path**: core は、ルーティングと同じく App の root_path を除いたパスを `r.URL.Path` にしたコピーを `ExtProtocol.ServeHTTP` に渡す。gRPC クライアントは `/package.Service/Method` を送るので、通常 root_path は無い。
 
@@ -139,6 +140,14 @@ func (s *ExtSession) End(err error)               // request スコープの cle
 // 公開 API（ルートが再公開する。uvicorn.HTTP2Requirer の実装）
 func (a *App) RequiresHTTP2() bool // 付けたプロトコルのどれかが HTTP/2 を要るなら真
 ```
+
+**確定した形（P11-11 で実装。差分だけ）**: 名前と形は上のとおり（`ExtProtocol`、`UseExtProtocol[P]`、`AttachExtInputs`、`ExtSpec.Owned`、`(*ExtSession).SolveInto`、`(*App).RequiresHTTP2`）。実装は `core/export_ext_protocol.go`（A・B の宣言）、`core/export_ext.go`（Owned・SolveInto）、`core/ext_protocol.go`（App 側）。
+
+- **`Owned`** は最上位フィールドごとに `Build` で 1 回呼ぶ。印の付いたフィールドの path / query / header / cookie / body / form / file の**パラメータだけ**を、解析結果（`params.Dependant.Without`）から外す。したがってバインダは束縛も検査もせず、`Check` に渡るグラフにも無い。注入型と `depends` / `security` のフィールドは外さない（`pb` との併用は grpcx が自分で Build エラーにする）。ソースタグの無い `pb:"N"` のフィールドは、そもそも解析結果の `ArgFields` に入り（`argTagOf` を `pb` に広げた。制約タグを付けてもエラーにならない）、REST のルート・プロバイダ・struct 依存では `ArgFieldsError` が Build エラーにする（メッセージは `pb:"N"` を名指しする）。
+- **`SolveInto`** の `in` は `*In`。違う型・nil は error。`Solve` と同じ解決で、`in` の `Owned` のフィールドは触らない。検証エラーの並びは「サブ依存 → header / cookie → `inputErrs`」。
+- **`AttachExtInputs`** した入力は 1 つの App にだけ属する（別の App に付けると panic、同じ App への再度は何もしない）。ビルド済みの App に付けると、遅れて登録したルートと同じく次の Build でコンパイルし直す。エントリのラベルは `"<Label> (the App)"`。
+- **ルートの外のセッション**は `own == true` だけ（`own == false` を引き取れるのはルートのパイプラインだけ）。ハンドラの panic や早期 return で終わりを呼び忘れても core は拾わない（`own` の呼び出し側が `defer s.Finish(err)` で終える）。`conn` の context に App の接続情報が無い `*Request`（専用ポートの合成リクエスト）は、セッションの中で接続情報を持つコピーに置き換える（呼び出し側のリクエストは変えない。`HTTPConnection` の注入はこのコピー）。App が Build 済みでなければ `NewExtSession` が Build する。
+- **振り分け**: `ExtProtocol.ServeHTTP` の panic は core が回収しない（ServerError 層の外側）。`BuildProtocol` は再コンパイルのたびに呼ばれる（べき等に書く）。プロトコルを Build の後に新しく付けると panic、付いている型を引くだけなら可。
 
 core 側の仕様（P11-11 の DoD）:
 
@@ -401,7 +410,7 @@ proto3 には required が無く、presence の無いスカラーは「欠落 = 
 | Go | proto | 補足 |
 |---|---|---|
 | `[]T`（`T` が `byte` 以外） | `repeated T` | 数値・bool・enum は packed で送り、受信は packed と非 packed の両方を受ける（仕様の要求） |
-| `[N]T` | `repeated T` | 長さが N でなければ `too_short` / `too_long`（REST の固定長配列と同じ） |
+| `[N]T` | `repeated T` | 要素が N 個に満たなければ、足りない添字ごとに `missing`（loc は `…<フィールド>.<添字>`。REST の固定長配列と同じで、`too_short` ではない）、多ければ `too_long`。要素が 1 つも来なければ（フィールドが丸ごと無ければ）何も言わず、ゼロ値のまま。要素数は 1 つのメッセージの出現（マージされる出現はまとめて 1 つ）ごとに数える |
 | `schema.Set[T]` | `repeated T` | 重複は REST の set と同じに扱う |
 | `map[K]V` | `map<K, V>` | K は整数・bool・string（proto の map キー型）。`V` が repeated / map なら Build エラー（名前付き struct で包むよう案内する）。送信はキーの昇順（決定的。`proto.MarshalOptions{Deterministic: true}` と同じ）。受信の重複キーは後勝ち |
 | `[]*S`（要素がポインタ） | `repeated S` | 受信した要素は nil にならない。送信の nil 要素は `Internal`（protobuf-go の「nil の要素」と同じ扱い） |
@@ -522,20 +531,29 @@ enum Status {
 
 #### 9.6.2 デコード
 
-1. **ワイヤの読み取り**: タグを読み、番号でフィールドのデコーダを引く。宣言と違うワイヤ型のフィールドは未知のフィールドとして扱う（protobuf-go と同じ）。未知のフィールドは読み飛ばし、モデルが `extra:"forbid"` なら `extra_forbidden`（loc はフィールド番号の文字列）を記録する。入れ子の深さは 10000 まで（protobuf-go の既定と同じ）。
+1. **ワイヤの読み取り**: タグを読み、番号でフィールドのデコーダを引く。宣言と違うワイヤ型のフィールドは未知のフィールドとして扱う（protobuf-go と同じ）。未知のフィールドは読み飛ばし、モデルが `extra:"forbid"` なら `extra_forbidden`（loc はフィールド番号の文字列）を記録する。この `extra_forbidden` は走査の外で見つかるので、**他のエラーより前にまとめて**（読んだ順に）並ぶ。入れ子の深さは 10000 まで（protobuf-go の既定と同じ。`Limits.MaxDepth` で変えられる）。
+   - 同じメッセージ・同じ単数フィールドが 2 回現れたら**マージ**する（スカラーは後勝ち、repeated は連結、メッセージは再帰してマージ、oneof は同じメンバーならマージ・違うメンバーなら置き換え。protobuf と同じ）。**既定値（`default`）は新しい値にだけ**適用する。2 回目の出現は 1 回目が作った値にマージし、既定値を再適用しない（再適用すると 1 回目の値を既定値で上書きする）。例外: `google.protobuf.Value` / `Struct` / `ListValue` の単数フィールドが 2 回現れたときは**置き換え**（protobuf はマージ。`any` / `map[string]any` にはマージの意味を決めにくいため。`docs/compat.md` に記録）。
+   - map の値は出現ごとに新しい値で、同じキーは後勝ち（置き換え）。
 2. **失敗の分類**:
    - **ワイヤの失敗**（切れている、不正な varint、長さが超過、proto3 の string の不正な UTF-8、深すぎる）は**その場で止めて** `codes.Internal`、メッセージは `grpc: failed to unmarshal the received message: <原因>`（grpc-go の `recvAndDecompress` の失敗と同じ code と接頭辞。標準モードと一致させる）。
-   - **値の変換の失敗**（固定長整数の範囲外、Timestamp・Duration の範囲外、テキスト型の解析の失敗）は検証エラーとしてフィールドごとに記録して続ける。
+   - **値の変換の失敗**（固定長整数の範囲外、Timestamp・Duration の範囲外、テキスト型の解析の失敗、固定長配列の長さ）は検証エラーとして位置（フィールド・添字・キーの経路）ごとに記録して続ける。
 3. **検証の走査**（デコードの後に 1 回）: 宣言順にフィールドをたどり、(a) 変換の失敗があればそれを出してそのフィールドは飛ばす、(b) struct は中を再帰し、中にエラーが無ければその struct の `Validate`、(c) repeated は要素を順に（要素の制約 → 要素の中 → 要素の `Validate`）、続いて repeated 自身の制約（`min_length` など）と `Validate`、(d) map はキーの昇順に値を同様に、(e) スカラーは制約（`schema` の `CheckValue`: 制約タグ・Literal・Enum の所属）→ `Validate`。メッセージの全フィールドの後、エラーが無ければメッセージの `Validate`（pydantic の after validator と同じ「中が全部通ったら」）。
 4. **loc**: 先頭は `"message"`（REST の `"body"` に当たる）、続いて proto のフィールド名、repeated の添字（int）、map のキー（string）。Union のメンバーのエラーは oneof のメンバー名を挟む。
 5. 検証エラーがあっても DI は走る（§9.7）。
+6. **エラーの件数の上限**（R-13。REST の 422 には上限が無いが、gRPC の要求は 1 件ごとに全件を返す理由が無い）: 報告するエラーは**最大 `MaxErrors`（既定 100）件**で、全エラーの loc の要素数の合計は最大 `MaxLocElements`（既定 32768）。理由: 4 MiB の packed `[]int8` の全要素が範囲外なら 200 万件、10000 段の再帰メッセージの各段にエラーがあれば loc の長さの 2 乗に比例する量になる。
+   - 打ち切りは**黙って**行う（エラーの末尾に印を足さない。`len(errs) == MaxErrors` が「それ以上かもしれない」の合図）。入力は不正なので、どのエラーを返しても要求は拒否される。
+   - 変換エラーは**ワイヤに現れた順に最初の `MaxErrors` 件**を記録し（以降は記録も変換の呼び出しもしない）、走査がそれらと制約のエラーを宣言順に並べて、`MaxErrors` 件に達したところで止まる。件数が上限以内なら全件が宣言順に出る。上限を超えるときは、どの `MaxErrors` 件かは宣言順の先頭とは限らない（変換エラーはワイヤの順で選ばれるため）。loc の合計が `MaxLocElements` に達したときは `MaxErrors` 件より少なくなる（極端に深い入れ子の深部のエラーだけのとき）。
+   - デコード自体は最後まで続ける（DI のため。§9.7）。
+   - `Message.WithLimits(Limits)` で変えられる（grpcx は `MaxRecvMsgSize` に連動させる。P11-05）。
+7. **メモリのガード**（`ErrExpansion`）: デコード中に作る Go の値のメモリを見積もり（list・map・ポインタ・set の要素、`Value` / `Struct` / `ListValue` の部品、記録した位置・エラー・固定長配列の計数）、`MemoryFloor`（既定 4 MiB = grpc-go の既定の受信上限）+ `MaxExpansion`（既定 64）× 入力のバイト数 を超えたら `*DecodeError`（原因は `ErrExpansion`）で止める。1 つのメッセージが 2 バイト（空のメッセージ 1 個）で数十〜数百バイトの値になる入力で、4 MiB の要求が GB になるのを防ぐ。文字列・bytes は入力と同じ長さなので数えない。見積もりの定数（`Value` 48、`Struct` の map のヘッダ 48 と最初の 1 エントリの 264 など）は `runtime.MemStats` の実測（50000 要素の形ごと）に合わせてある。再帰の深さの上限は型ごとには持たない（再帰しない型は宣言の入れ子より深くならず、再帰する型の深さは `MaxDepth` と上の見積もりが止める）。
+8. **位置と計数の持ち方**: 変換エラーの位置は経路の木（trie）の節の番号で持つ（走査が各ノードで 1 回の map 参照で引ける。経路の文字列を作ると深さの 2 乗になる）。固定長配列の要素数は、メッセージの**出現（インスタンス）の番号**と配列のフィールドで引く（値のアドレスでは引かない。スライスが伸びたり、map の値・oneof のメンバーの一時値がコピーされたりしてアドレスが変わる・GC 後に再利用されるため）。インスタンスの番号は、既定値か固定長配列を持つ型（とそれを含む型）のメッセージにだけ付ける。
 
 - **型・msg は REST と同じ**（`schema` のエラーカタログ）。input は Go の値（gRPC では送らないので、ログと `ErrorHandler` 用）。
 - `Validate` や制約が 1 つも無い型は、走査を省く（プランに印を持つ）。
 
 #### 9.6.3 エンコード
 
-- §9.5.3 の規則で書く。入れ子のメッセージ（長さ付き）は、先に大きさを計算してから 1 回の追記で書く（protobuf-go の `Size` → `MarshalAppend` と同じ 2 段）。バッファは `sync.Pool`。
+- §9.5.3 の規則で書く。入れ子のメッセージ（長さ付き）は **1 パス**で書く（長さのために先頭に 1 バイトを予約し、書き終えて 128 バイト以上だったときだけ中身を後ろへ詰め直す。protobuf-go の `Size` → `MarshalAppend` の 2 段ではない。`BenchmarkCodec` の `Item` 相当で 0 割り当て）。呼び出し側が持つバッファに追記する（`Append(dst, v)`）。
 - **応答の検証**: REST の response model と同じく、送る前に §9.6.2 の 3 の走査を応答にもかける。エラーは `*fastapi.ResponseValidationError` として `Internal`（§9.8）。
 - ポインタの nil の `Out`、nil の repeated 要素は `Internal`（`ResponseValidationError` と同じ扱い）。
 
@@ -628,10 +646,10 @@ google.rpc.Code の HTTP 写像（`google/rpc/code.proto`、AIP-193）の逆を�
 
 | 向き | 規則 |
 |---|---|
-| 受信 | grpc-go の `NewServerHandlerTransport` と同じ: リクエストのヘッダを小文字のキーで、予約のもの（`:` で始まる疑似ヘッダ、`content-type`、`user-agent`、`grpc-encoding`、`grpc-message`、`grpc-status`、`grpc-timeout`、`grpc-message-type`、`te`）を除いて入れ、`content-type`・`:authority`（`r.Host`）・`user-agent` は入れる。`-bin` のキーは base64（パディングの有無どちらも）を復号。不正なら `Internal`（`malformed binary metadata`） |
+| 受信 | grpc-go の `NewServerHandlerTransport` と同じ: リクエストのヘッダを小文字のキーで、予約のもの（`:` で始まる疑似ヘッダ、`content-type`、`user-agent`、`grpc-message-type`、`grpc-encoding`、`grpc-message`、`grpc-status`、`grpc-timeout`、`te`。grpc-go の `isReservedHeader` と同じ厳密な集合）を除いて入れ、`content-type`・`:authority`（`r.Host`）・`user-agent` は入れる。`grpc-*` を一括で除くのではなく、`grpc-previous-rpc-attempts` と `grpc-retry-pushback-ms` は通る（grpc-go と同じ）。`-bin` のキーは base64（パディングの有無どちらも）を復号。不正なら `Internal`（`malformed binary metadata`） |
 | 送信ヘッダ | `grpc.SetHeader` / `SendHeader` の値。最初のメッセージか status の時点で送る。送った後の `SetHeader` はエラー（grpc-go と同じ） |
 | 送信トレーラ | `grpc.SetTrailer` の値と `HTTPException.Headers`。`-bin` は base64（パディングなし） |
-| 予約 | 利用者が予約のキー（`grpc-*`、`content-type`、`te`、`:` で始まる）を送ろうとしたら捨てる（grpc-go と同じ） |
+| 予約 | 利用者が予約のキー（受信の行と同じ集合）を送ろうとしたら捨てる（grpc-go と同じ）。加えて grpcx は `grpc-status-details-bin` も捨てる（status の詳細を自分で書くため、衝突させない。grpc-go はこのキーを予約にしていない） |
 
 `header` / `cookie` パラメータ（DI）は HTTP のヘッダをそのまま読むので、ヘッダ名の大文字小文字を区別せず、値は latin-1 として読み、`-bin` は base64 の文字列のまま（REST と同じ規則）。
 
@@ -639,7 +657,7 @@ google.rpc.Code の HTTP 写像（`google/rpc/code.proto`、AIP-193）の逆を�
 
 - `grpc-timeout`（`\d{1,8}[HMSmun]`）を `context.WithTimeout` にする。不正なら `Internal`（`malformed grpc-timeout: …`）。
 - クライアントの RST_STREAM・切断は net/http がリクエストの ctx を cancel する。ハンドラが ctx のエラーを返せば `Canceled` / `DeadlineExceeded`（表 9.8.1 の 6・7）。
-- deadline を過ぎた後もハンドラが戻らなければ、status を書かずにストリームを閉じる（クライアントは自分の deadline で `DeadlineExceeded` を見る）。
+- deadline を過ぎた後もハンドラが戻らなければ、status を書かずにストリームを閉じる（クライアントは自分の deadline で `DeadlineExceeded` を見る）。同一ポートの自前トランスポートでは、このうち**書き込みで詰まっている場合だけ**を実装した（§9.10.1。`Send` / `SendHeader` の間だけ `http.ResponseController.SetWriteDeadline(deadline)` を掛け、RST_STREAM で `Send` を `DeadlineExceeded` で戻す）。ハンドラが ctx を見ずに計算し続ける場合は切り離せない（既知の差）。
 - graceful shutdown: 実行中の RPC は uvicorn の shutdown（`TimeoutGracefulShutdown`）まで待たれ、超えると ctx が cancel される。長いストリームは `uvicorn.ShuttingDown(ctx)` を見て自分で終えてよい（ctx はリクエストの ctx なので取れる）。
 
 ### 9.9 自前トランスポート（同一ポート。P11-02）
@@ -647,7 +665,7 @@ google.rpc.Code の HTTP 写像（`google/rpc/code.proto`、AIP-193）の逆を�
 #### 9.9.1 振り分け（`MatchRequest`）
 
 - `Content-Type` が `application/grpc`、または `application/grpc+` か `application/grpc;` で始まる（grpc-go の `grpcutil.ContentSubtype`）。`SamePort(false)` なら常に偽。gRPC-Web（P11-10）を有効にしたら `application/grpc-web*` も。
-- 一致したリクエストのうち: POST でなければ 405（`Allow: POST`、本文 `invalid gRPC request method "GET"`）、HTTP/2 でなければ 505（`gRPC requires HTTP/2`）。どちらも grpc-go と同じ平文。サブタイプが `proto` 以外（`+json` など）は status `Unimplemented`（M6 は proto だけ）。
+- 一致したリクエストのうち: POST でなければ 405（`Allow: POST`、本文 `invalid gRPC request method "GET"`）、HTTP/2 でなければ 505（`gRPC requires HTTP/2`）、`ResponseWriter` が `http.Flusher`（`Unwrap` を辿ってもよい）でなければ 500（`gRPC requires a ResponseWriter supporting http.Flusher`）。いずれも grpc-go と同じ平文。サブタイプが `proto` 以外（`+json` など）は status `Unimplemented`（M6 は proto だけ）。
 
 #### 9.9.2 メソッドの解決
 
@@ -694,6 +712,56 @@ go gs.Serve(lis)        // App の Startup の後に（uvicorn.Server なら Wai
 - lifespan は App を配信する側（uvicorn）が行う。gRPC だけのデプロイで専用ポートを使うときは、利用者が `app.Startup` / `app.Shutdown` を呼ぶ（godoc に例を置く。`grpcx.ServeNative` のような補助は M6 では作らない。§9.15 の followup）。
 - `grpc.SetSendCompressor`、`StatsHandler`（otelgrpc）、keepalive の強制など grpc-go の機能はここでは使える。
 
+#### 9.10.1 実装メモ（P11-02。設計との差と、設計に無かった判断）
+
+実装は `grpcx/`（`server.go`・`serve.go`・`native.go`・`options.go`・`bridge.go`）、`grpcx/internal/transport/`（フレーム、圧縮、メタデータ、`Call`）、`grpcx/grpcxtest/`。標準モードだけで、interceptor・DI・コードファースト・エラーの写像の拡張（P11-05〜P11-08）は含まない（P11-06 で入った分は §9.10.3）。
+
+- **`Of`** は `core.UseExtProtocol` に非公開の `protocol`（`bridge.go`。core を import する唯一のファイル）を渡す。`*Server` は `ExtProtocol` を実装しない。`RequiresHTTP2` は `SamePort` の値（`SamePort(false)` の App は HTTP/2 を要求しない）。`ExtInputs` の付与（`AttachExtInputs`）はコードファーストの P11-05 で足す。
+- **登録と Build**: `RegisterService` は `HandlerType` を検査し（grpc-go と同じ条件で panic）、Build（`BuildProtocol`）の後は panic。同じサービス名は Build エラー（メッセージに `registered twice`）。メソッド表は Build で作って `atomic.Pointer` で差し替える（再コンパイルでも同じ内容）。
+- **未実装**: 表にない `/<service>/<method>` は Trailers-Only の `Unimplemented`（§9.9.2 の文言）。
+- **`Call`（`internal/transport`）**: 1 呼び出し 1 つ。`Accept` が POST・HTTP/2・content-subtype（`proto` だけ。他は `Unimplemented`）・`grpc-timeout`（不正なら `Internal`）・メタデータ（`-bin` の base64 が不正なら `Internal`）・`grpc-encoding`（`identity` / `gzip` 以外は `Unimplemented` + `grpc-accept-encoding: gzip`）を見て、ctx（metadata・peer・`grpc.ServerTransportStream`・deadline）を作る。`*Call` が `grpc.ServerTransportStream`、`*Stream` が `grpc.ServerStream`（`SetTrailer` の戻り値が違うため別の型）。
+- **応答の形**: ヘッダはヘッダの設定か最初のメッセージの時に出す（`Content-Type` は要求のものを返す。`Trailer: Grpc-Status, Grpc-Message, Grpc-Status-Details-Bin` を宣言し、利用者のトレーラは `http.TrailerPrefix` で付ける）。メッセージもヘッダも無く、`SetHeader` の値も無ければ Trailers-Only（`Flush` せずに HEADERS 1 枚）。`SetHeader` の値があるときは grpc-go と同じくヘッダを別に送ってからトレーラで終える。`grpc-message` は grpc-go と同じパーセントエンコード。unary は最後まで `Flush` せず、ストリームはメッセージごとに `Flush`。
+- **deadline・キャンセル（P11-06 から移した分）**: `grpc-timeout` を `context.WithTimeout` にし、ctx が終わったら `context.AfterFunc` で `r.Body.Close()` する。net/http の HTTP/2 の本文は ctx を見ないので、`Recv` で待つハンドラを起こすため（`Recv` は ctx のエラーを `DeadlineExceeded` / `Canceled` の status にして返す）。ハンドラが ctx を見ずに戻らない場合に status を書かずにストリームを閉じる（§9.8.5）処理は実装していない（1 呼び出し 1 ゴルーチンの設計では、ハンドラを放置せずに切り離す手段が無い。ハンドラが戻れば、その結果を status に書く）。例外は書き込みで詰まったとき: クライアントが読まずにフロー制御の窓が尽きると `Send` が戻らなくなるので、`Send`（と `SendHeader`）が書いて `Flush` する間だけ `http.ResponseController.SetWriteDeadline(grpc-timeout の deadline)` を掛け、書き終えたら外す。deadline に達すると net/http が RST_STREAM（`INTERNAL_ERROR`）でストリームを閉じ、詰まっていた書き込みが失敗して `Send` は `DeadlineExceeded` で戻る（このときリクエストの ctx は `Canceled` になるが、deadline を過ぎていれば `DeadlineExceeded` と報告する）。アイドルなストリームや順調に書けているストリームは外した後なので影響を受けない。**既知の差**: (1) `Send` の外にある書き込み、つまりハンドラが戻ってから net/http が本文の残りを `Flush` する間（unary で窓より大きい応答を読まないクライアント）は、deadline では起こせない（status のトレーラはその後に出るため。接続のタイムアウトか shutdown に任せる）。(2) ハンドラが ctx を見ずに戻らない場合は、書き込みをしない限り切り離せない。クライアントが自分の deadline で RST_STREAM を送ると、サーバの ctx は `Canceled` になりうる（サーバ自身のタイマと競る。grpc-go のネイティブも同じ）。
+- **カーディナリティ**: unary と server-stream の要求は `Stream.Single` / `Call.RecvSingle` が §9.9.3 の文言で検査する（2 通目の有無を確かめるために本文の EOF まで読むので、クライアントは unary でも half-close しなければならない。grpc-go のクライアントはそうする）。
+- **`panic`**: 回収して `Internal`（`Internal Server Error`）にし、`srverr.Report`（無ければ slog）で報告する。`http.ErrAbortHandler` は回収しない。
+- **エラーの写像（暫定。P11-06 で §9.8 の表に置き換えた。§9.10.3）**: `status` を持つエラーはそのまま、`context.DeadlineExceeded` / `Canceled` は対応する code、それ以外は `Unknown` + `err.Error()`（grpc-go と同じ。RPC-5）。`HTTPException`・検証エラー・`ErrorHandler` は P11-06。
+- **`NativeServer`**: `App.Build` の後に `grpc.NewServer(MaxRecvMsgSize, MaxSendMsgSize, 利用者の opts...)` に登録した記述子をそのまま登録する。コーデックの委譲（`ForceServerCodecV2`）はコードファーストの P11-05 で足した（§9.10.2）。呼び出し器での包み（計装・interceptor・写像を同一ポートと揃える。§9.10）は P11-06・P11-08。標準モードの専用ポートでは panic は回収されない（grpc-go の挙動）。
+- **性能**（`BenchmarkUnary`、32 バイト、grpc-go のクライアント込み、18 コア、`-benchtime 2s`）: 同一ポート 45 µs / 198 allocs、専用ポート 18 µs / 143 allocs（約 2.5 倍。§9.1.2 のスパイクと同じ傾向）。ping-pong は 57 µs と 50 µs。
+- **テスト**: `interop_test.go` に grpc-go の interop（`interop/test_utils.go`）の 14 ケース（empty_unary、large_unary、client_streaming、server_streaming、ping_pong、empty_stream、timeout_on_sleeping_server、cancel_after_begin、cancel_after_first_response、custom_metadata、status_code_and_message、special_status_message、unimplemented_service、unimplemented_method）を移植し、2 つのトランスポートで通す（`interop` パッケージは `x/oauth2` を引くので import せず、`interop/grpc_testing` の生成コードを使う）。`wire_test.go` は net/http の h2c クライアントで直接話して、Trailers-Only・405・505・圧縮・展開爆弾・panic・deadline を見る。フレームのパーサ、`grpc-timeout`、`grpc-message` の往復に fuzz がある。
+
+#### 9.10.2 実装メモ（P11-05。コードファーストのメソッド。設計との差と、設計に無かった判断）
+
+実装は `grpcx/service.go`（`Service`・`NewService`・`Mount`・オプション）、`methods.go`（`Unary` / `ServerStream` / `ClientStream` / `BidiStream` と 4 種類の実行）、`stream.go`（`Stream`・受信用と送信用の値）、`compile.go`（Build でのコンパイル）、`invoke.go`（呼び出しの枠・エラーの暫定の写像）、`codec.go`（専用ポートのコーデック）、`bridge_codefirst.go`（DI の橋。core を import する 2 つ目のファイル）。
+
+- **コードファーストも `grpc.ServiceDesc` にする**: コンパイルは各サービスを、動的な `grpc.ServiceDesc`（`HandlerType` は `(*any)(nil)`、`Metadata` は `.proto` のパス、`impl` は空の値）にして、標準モードのサービスと同じ表（`callTable`）と同じ `RegisterService` に載せる。同一ポートの `serveUnary` / `serveStream` も、`NativeServer` も、標準モードと同じ経路で動き、違いは `method.codeFirst`（同一ポートで呼び出しの環境を context に入れる）と、専用ポートのコーデックだけになる。
+- **メッセージの受け渡し**: `internal/transport` に `Unmarshaler`（`UnmarshalWire([]byte) error`）と `Marshaler`（`AppendWire([]byte) ([]byte, error)`）を足し、`Call.Recv` / `Call.Send` が `proto.Message` の代わりに受け付ける。受信用の値 `receiver` は wire のプランで `Decode` し、**デコードの失敗と検証エラーは値に持って `nil` を返す**（grpc-go のネイティブのトランスポートはコーデックのエラーを `Internal` に包んでしまうので、ハンドラが `*wire.DecodeError` → `Internal`（`grpc: failed to unmarshal the received message: …`）、`wire.ErrExpansion` → `ResourceExhausted` と、両方のトランスポートで同じに写す）。送信用の値 `encoded` はハンドラが検証とエンコードを済ませた（応答の検証エラーを写像できるように）バイト列で、専用ポートのコーデックは `*encoded` をそのまま書く。
+- **専用ポートのコーデック**: `NativeServer` は、コードファーストのサービスがあるときだけ、最後に `grpc.ForceServerCodecV2(codec)` を足す。名前は `proto`。`transport.Unmarshaler` / `Marshaler` はコーデックが扱い、それ以外は `encoding.GetCodecV2("proto")` に委ねる。
+- **DI（足場）**: `Mount` が最初に `core.NewExtInputs` + `AttachExtInputs` で App に付ける（`Owned` は `pb` タグのあるフィールド。`pb:"-"` と `pb:"*"` も含む）。`ExtSpec.Prepare` は、コンパイルが決めた**エンジンが要るメソッド**（`Dependencies` オプション、または `Without(Owned)` した `In` に依存・header・cookie・注入型・path/query/body があるもの）の `In` をエントリにする。`ExtSpec.Check` は `*Request` / `*Response` / `*WebSocket` / `*BackgroundTasks` の注入と、`pb` の無い path / query / body / form / file を Build エラーにする（`metadata` タグの規則は P11-06）。エンジンが要らないメソッドはセッションを作らない（§9.7 の省略）。
+- **呼び出しの枠 `frame`**: 1 呼び出し 1 つ。`open`（`NewExtSession`。own）→ `solve`（`SolveInto`。セッションが無ければ検証エラーだけ）→ ハンドラ → `endFunction`（function スコープ。応答の送信の前）→ `scheduleEnd`（request スコープ。同一ポートは status を書いた後に `callEnv.runAfter` で `End`、専用ポートはハンドラが戻った時点で `End`＝応答の flush より前。grpc-go のネイティブにはハンドラが後で動ける時点が無い。既知の差）。**D-098**: 各呼び出しに `defer f.guard(&err)` を置き、panic（`Internal` + 報告）・途中の return・`SolveInto` のエラーのあとでも、`End` を予約していなければ `Finish` で終える。テスト `TestCodeFirstSessionEndsWhateverHappens`（panic、後続の依存の失敗、client が捨てる server-stream、ハンドラが途中で戻る bidi）で、開いた数と閉じた数が一致することを確かめた。
+- **接続**: 同一ポートの依存は本物の `*http.Request`（`callEnv`。`ctx.Value`）を見る。専用ポートは `synthRequest`（§9.10 の表どおり。`-bin` は base64、`:authority` は `Host`、TLS は `credentials.TLSInfo`）。
+- **interceptor**: 専用ポートの unary interceptor は `MethodDesc.Handler` の `interceptor` 引数で連鎖に入り、`req` に `*In`（`pb` フィールドだけ埋まった状態）を渡し、ハンドラの生のエラーを受け取る（写像は連鎖の外側）。stream の interceptor は grpc-go が `StreamDesc.Handler` の外側で呼ぶ。同一ポートの interceptor は P11-06。
+- **暫定の写像**（`invoke.go` の `statusError`。P11-06 が §9.8 の表に置き換える）: status を持つエラー（ラップされていても）はそのまま、`ValidationException` は `InvalidArgument`（メッセージは `validation error: <field>: <msg>; …`。`BadRequest` の details は無い）、`*ResponseValidationError` は `Internal Server Error` で報告、`context.DeadlineExceeded` / `Canceled` はその code、それ以外は `Unknown` + `err.Error()`。`HTTPException` の写像と `ErrorHandler` は無い。ストリームの検証エラーの status メッセージに何通目かは付けていない（P11-06）。
+- **`Stream.All`**: 「1 回だけ range できる」は強制していない（`Recv` の繰り返しで、EOF の後は EOF を返し続ける）。
+- **実行順**: 応答の検証とエンコードは `EndFunction` の前（表 9.7 の 7 → 8）。サーバストリームの列は `EndFunction` の後に引く。
+- **性能**（`BenchmarkGRPCUnary`、32 バイト、18 コア、grpc-go のクライアント込み）: 同一ポート 30 µs / 197 allocs（標準モード 27 µs / 197 allocs）、専用ポート 12.7 µs / 140 allocs（標準モード 12.8 µs / 143 allocs）。3 段の依存で +5〜6 µs / +23〜41 allocs。コードファーストは標準モードの +20% 以内に収まっている。`docs/benchmarks.md` への記録はオーケストレータ。
+- **`examples/grpc-code-first`** はこのタスクでは作っていない（§9.14 の表の P11-05 の行。followup）。
+
+#### 9.10.3 実装メモ（P11-06。DI・metadata・エラーの写像・interceptor。設計との差と、設計に無かった判断）
+
+実装は `grpcx/errmap.go`（写像の表・`ErrorHandler`・`CodeFromHTTPStatus`・BadRequest）、`wrap.go`（呼び出し器の外側の包み）、`metadata.go`（`metadata` タグ）。`invoke.go` の暫定の `statusError` は廃止した。
+
+- **包み（`wrap.go`）**: Build が全サービス（標準モードもコードファーストも）の `ServiceDesc` を `wrapDesc` で包み、**両方のトランスポートが包んだ表を使う**（同一ポートの `callTable` も `NativeServer` の `RegisterService` も）。包みは、(1) panic の回収（`Internal Server Error`、報告。`http.ErrAbortHandler` は同一ポートでは net/http に任せて再 panic し、専用ポートでは握りつぶしてプロセスが落ちるのを防ぐので `Internal`）、(2) サーバの interceptor（`UnaryInterceptors` / `StreamInterceptors`。grpc-go の連鎖と同じく先に渡したものが外側）、(3) 連鎖の**外側**での表 9.8.1 の写像、をする。そのため interceptor はメソッドの生のエラー（`*fastapi.HTTPException` など）を見る。専用ポートで利用者が `grpc.UnaryInterceptor` / `grpc.StreamInterceptor` を渡したときは、unary は grpcx の interceptor より外で生のエラーを見るが、**stream は包みの外側なので写像後の status を見る**（grpc-go が stream interceptor を `StreamDesc.Handler` の外で呼ぶため。既知の差）。
+- **`ErrorHandler`**: `Server` に登録順の表を持つ（同じ `E` は置き換え）。照合は連鎖の外側から、リンクごとに登録順で型アサーション。ハンドラの戻り値は表の 1 行目から写像し直す（同じハンドラは再び聞かない。深さは 8 まで）。**`nil` を返すと辞退**（次のハンドラか表の行が答える）。ハンドラの panic は `Internal`。`E = error` は最後の砦（表の 10 行目）で、元のエラーを先に報告し、その戻り値の写像では二重に報告しない。**Build 後の登録は panic**（`RegisterService` と同じ。設計書は時期を決めていなかった）。
+- **`HTTPException`**: メッセージと code は表のとおり。`Headers` は `grpc.SetTrailer(ctx, …)` で送る（小文字のキー。予約のキーと `grpc-status-details-bin` は捨てる）ので、トレーラだけの応答ではヘッダに入る。`security` の失敗（`401` + `WWW-Authenticate: Bearer`）も `www-authenticate` が付く（設計書どおり。依頼の「WWW-Authenticate は出さない」とは食い違うので要確認）。
+- **検証エラー**: 入力の検証エラーは `*inputError`（`*fastapi.RequestValidationError` を埋め込み、`errors.As` で取り出せる）で、要求メッセージの記述子と、ストリームでは何通目かを持つ。記述子が要るのは、loc の文字列が「フィールド名」か「map のキー」かを記述子でしか判別できないため（`attrs["color"].price`）。BadRequest の `field` は §9.8.3 のとおり。`reason` は `strings.ToUpper(type)`。メッセージは最初の 10 件、超えると `; and N more`、デコーダの上限（`wire.MaxErrors` = 100）に達しているときは `; and N or more`（それ以上あるかもしれない）。ストリームの何通目かは `validation error in message N: …`（クライアントストリームと bidi の受信、`Stream.Recv` / `All`）。
+- **ストリームの受信の失敗**: ワイヤの失敗（protobuf でない・接続断）は `recvState` に**ラッチ**する。以後の `Recv` は同じエラーを返して読み進めず、`All` と client-stream の列はそのエラーの後で終わる（P11-05 のレビュー指摘。検証エラーはラッチしない）。
+- **`metadata` タグ**: `internal/reflectx` が `metadata` を `arg` / `pb` と同じ引数タグとして扱い（制約タグが付けられる。REST・provider・struct 依存では `ArgFieldsError`）、grpcx が Build で `schema.CompileField` した型から束縛の計画を作る。値は `metadata.FromIncomingContext(ctx)` から読む（`:authority` を含む）。`string` と scalar は最初の値（`SetFromString`）、`[]T` は全部（`SetFromStrings`）、`[]byte` は文字列のバイト列（`-bin` は grpc-go が復号済み）、既定値は `SetFromStringUnchecked`（`default:"null"` は何もしない）。必須は header と同じ。エラーの loc は `("metadata", key)`。Build エラー: 大文字・不正な文字のキー、`grpc-` で始まるキー、空のキー、`pb`（`-` 以外）・REST の源のタグ・`depends` / `security`・注入型との併用、map / interface などの型、同じキーの重複。束縛の順は「メッセージの検証エラー → metadata のエラー」を `inputErrs` として `SolveInto` に渡す（エンジンの header / cookie のエラーが先）。client-stream と bidi も metadata だけは束縛する。
+- **`ParallelDependencies`**: `core.ExtEntry.Parallel` を足した（`extDepRoute` が `Sequential` を外して `ParallelDependencies` を立てる）。メソッドの指定がサービスに勝つ。
+- **接続**: 同一ポートの依存が見る `*http.Request` は `env.r.WithContext(ctx)`（RPC の ctx。`grpc-timeout` の deadline・metadata・peer を持つ）にした。専用ポートの `synthRequest` と同じになる（P11-05 のレビュー指摘）。
+- **`wire.Limits`**: `Message.WithLimits(Limits{MemoryFloor: MaxRecvMsgSize})` を `In` と `Req` のプランに掛ける（`MaxRecvMsgSize(0)` は既定の 4 MiB）。
+- **`*Server.NativeServer`**: 包んだ表を登録する。godoc に、専用ポートの request スコープの cleanup は `ExtSession.End`（追跡付きのゴルーチン）で非同期に走るので、応答より前に終わらせたい処理（コミットなど）は function スコープに置く、と書いた。
+- **既知の差・残り**: 専用ポートでの利用者の stream interceptor は写像後の status を見る。`RequestObserver` への報告・`Logger` は P11-08。`examples/grpc-errors` は作っていない（followup）。
+
 ### 9.11 reflection・health・`.proto` の配信（P11-07）
 
 - **reflection**（`Reflection(true)`）: `reflection.NewServerV1(reflection.ServerOptions{Services: s, DescriptorResolver: 解決器})` を v1 と v1alpha（`asV1Alpha` は非公開なので `reflection.NewServer` を使う）で登録する。解決器は App の `*protoregistry.Files`（コードファースト）→ `protoregistry.GlobalFiles`（標準モードと WKT）の順（スパイクで確認）。`Services` は `s.GetServiceInfo()`（全サービスの名前とメソッド。`Metadata` にファイル名）。
@@ -706,15 +774,15 @@ go gs.Serve(lis)        // App の Startup の後に（uvicorn.Server なら Wai
 
 P12-01（D-092）の core の計装は `Instrumentation`（`Wrap` がスタックの最外層でサーバの span とメトリクスを作る）と、リクエストの context に入る `RequestObserver`（`Operation`・`RouteSelected`・`ValidationFailed`・`Exception`・`Data`）の 2 つである（`core/instrument.go`）。gRPC はこれに次のように載る。外側から順に:
 
-1. **サーバの span**（telemetry の `Wrap`。同一ポートだけ）: 振り分けは `Wrap` の内側にある（§9.2.3）ので、gRPC のリクエストも `Wrap` を通る。telemetry は `Content-Type: application/grpc*`（gRPC-Web も）を見て **rpc の規約に切り替える**: span 名は `<package>.<Service>/<Method>`（パスから）、属性は P12-01 が固定した semconv の版の rpc 系（旧来の名前なら `rpc.system=grpc`、`rpc.service`、`rpc.method`、`rpc.grpc.status_code`、`server.address`、`network.peer.address`）、code は応答の `Grpc-Status`（トレーラ、または Trailers-Only のヘッダ）から読む。メトリクスは同じ版の `rpc.server.*`。**telemetry は grpc を import しない**（文字列だけで判定する。depguard の `telemetry` 規則）。HTTP の `http.route` と `RouteSelected` は使わない。
-2. **ログ**（`Logger(l)`）: 1 呼び出し 1 レコード（`INFO`。code が `OK` 以外は `WARN`、`Internal` / `Unknown` / `DataLoss` は `ERROR`）、メッセージ `gRPC call`、属性 `method`、`code`、`duration`、`peer`。既定は出さない（uvicorn のアクセスログが HTTP の行を出す）。
+1. **サーバの span**（telemetry の `Wrap`。同一ポートだけ）: 振り分けは `Wrap` の内側にある（§9.2.3）ので、gRPC のリクエストも `Wrap` を通る。telemetry は `POST` で `Content-Type: application/grpc*`（gRPC-Web も）を見て **rpc の規約に切り替える**。P12-01 が固定した semconv（スキーマ 1.44.0）の rpc は新しい名前で、span 名は `<package>.<Service>/<Method>`（`rpc.method`。`RouteSelected` が来るまでは `grpc`）、属性は `rpc.system.name=grpc`・`rpc.method`・`rpc.response.status_code`（`OK`・`NOT_FOUND` などの名前）・`error.type`（失敗のとき）・`server.address`・`server.port`・`network.peer.address`・`network.peer.port`、メトリクスは `rpc.server.call.duration`（s）。旧来の名前（`rpc.system`・`rpc.service`・`rpc.grpc.status_code`・`rpc.server.duration`（ms））は使わない。code は応答の `Grpc-Status`（トレーラ、または Trailers-Only のヘッダ）から読み、`UNKNOWN`・`DEADLINE_EXCEEDED`・`UNIMPLEMENTED`・`INTERNAL`・`UNAVAILABLE`・`DATA_LOSS` だけ span を Error にする。**telemetry は grpc を import しない**（文字列だけで判定する。depguard の `telemetry` 規則）。HTTP の `http.route` は使わず、grpcx が `RouteSelected("/pkg.Service/Method", false)` で method を知らせる（サーバに無いメソッドは通知しない: `rpc.method=_OTHER`＋`rpc.method_original`）。詳細は `docs/design/telemetry.md` §3。メタデータ・メッセージ・`authorization` は属性にもログにも出さない。
+2. **ログ**（`Logger(l)`）: 1 呼び出し 1 レコード（`INFO`。code が `OK` 以外は `WARN`、`Unknown` / `Internal` / `DataLoss` は `ERROR`）、メッセージ `gRPC call`、属性 `service`・`method`・`code`（コードの名前。`NotFound` など grpc-go の `Code.String()`）・`duration`・`peer`。`l` が Debug を有効にしているときだけ、失敗した呼び出しに `error`（写像の前のエラー。クライアントに伝えない詳細を含みうる）を足す。メタデータとメッセージは出さない。同一ポートと専用ポートの両方で出す（同一ポートでは存在しないメソッドも `Unimplemented` として出す。専用ポートは grpc-go が自分で答えるので出ない）。既定は出さない（uvicorn のアクセスログが HTTP の行を出す）。
 3. **panic の回収**（`Internal`、報告。`RequestObserver.Exception` にもスタック付きで渡す）。grpc-go は panic でプロセスが落ちるが、grpcx は回収する（REST と同じ。`docs/compat.md`）。
 4. （デコード）
 5. **利用者の interceptor**（`UnaryInterceptors` / `StreamInterceptors`。grpc-go の型なので go-grpc-middleware などがそのまま使える）。
-6. 検証・DI・ハンドラ。grpcx は context の `RequestObserver`（P12-01 が公開する取り出し関数で引く。無ければ何もしない）に、REST の pipeline と同じ operation span を報告する: `OperationDependencies`（段 4〜5）、`OperationEndpoint`（ハンドラ）、`OperationSerialization`（応答の検証とエンコード。ストリームは要素ごとではなく列全体で 1 つ）。検証エラーは `ValidationFailed`、表 9.8.1 の 5・9・10 は `Exception`。
+6. 検証・DI・ハンドラ。grpcx は context の `RequestObserver`（`fastapi.RequestObserverFrom(ctx)`。無ければ何もせず、確保もしない。`observe.go`）に、REST の pipeline と同じ operation span を報告する: `OperationDependencies`（セッションを開く・メタデータの束縛・検証・依存の解決）、`OperationEndpoint`（ハンドラ。function はハンドラのシンボル）、`OperationSerialization`（応答の検証とエンコード。server-stream は要素ごとではなく列全体で 1 つ。bidi は serialization なし）。operation の終了エラーは、status エラー（`GRPCStatus` を持つもの）なら nil（答えであって失敗ではない）、それ以外はそのまま（`*HTTPException`・検証エラーは telemetry が答えと判断する）、panic は panic のエラー。`RouteSelected` は各メソッドのラッパー（wrap.go）が呼ぶ。標準モード（protoc 生成）のサービスは route と例外だけで operation span は出ない。検証エラー（`*RequestValidationError`）は、ErrorHandler が答える場合も含めて写像の入口（深さ 0）で `ValidationFailed` に 1 度渡す。表 9.8.1 の 5・9・10 と panic は `Exception`（panic はスタック付き）。
 
 - 写像（§9.8）は 5 の外側・2 の内側で行う（ログは最終の code を記録する）。
-- **専用ポート**には `Wrap` が無い（HTTP の層が無い）。計装は grpc-go の `StatsHandler`（otelgrpc など）を `NativeServer(grpc.StatsHandler(...))` で渡す（利用者の依存。grpcx は otel を import しない）。operation span は `RequestObserver` が無いので出ない。
+- **専用ポート**には `Wrap` が無い（HTTP の層が無い）。計装は grpc-go の `StatsHandler`（otelgrpc など）を `NativeServer(grpc.StatsHandler(...))` で渡す（利用者の依存。grpcx は otel を import しない）。operation span・`RouteSelected` は `RequestObserver` が無いので出ない（`Logger` は専用ポートでも出る）。
 - `StatsHandler` は同一ポートでは使えない（grpc-go のトランスポートの機能）。
 
 ### 9.13 統一ハンドラ（REST・gRPC・GraphQL。P11-09）
@@ -836,6 +904,7 @@ func main() {
 
 | 項目 | grpcx | 参照 |
 |---|---|---|
+| 未対応の content-subtype（`application/grpc+json` など） | `Unimplemented`（`grpc: unsupported content-subtype "json" (only proto is served)`。同一ポートでは `proto` だけ） | grpc-go は登録済みの codec が無いサブタイプを proto に fallback する（専用ポートでは grpc-go の挙動のまま） |
 | ハンドラの panic | `Internal` にして報告（プロセスは落ちない） | grpc-go は回収しない |
 | その他のエラー | `Unknown` + `err.Error()`（REST の 500 と違い詳細を送る） | grpc-go と同じ |
 | デコードの失敗 | `Internal`（`grpc: failed to unmarshal the received message: …`） | grpc-go と同じ（connect-go は `InvalidArgument`） |
@@ -846,7 +915,8 @@ func main() {
 | proto3 の欠落 | REST の「必須」（`missing`）は presence のあるフィールドにだけ効く（§9.5.3） | REST との差 |
 | `Opt[T]` の null | 表せない（未設定と同じ） | REST との差 |
 | `any` の数 | 受信は常に `float64` | REST との差 |
-| App の `MaxBodySize`・ミドルウェア | gRPC には効かない | REST との差（§9.2.2） |
+| App の `MaxBodySize`・ミドルウェア（**認証・CORS・TrustedHost を含む**） | gRPC には効かない。**グローバル認証のある App に `Of` で登録したサービスは認証なしで公開される**（§9.2.2 の警告。godoc にも書く） | REST との差（§9.2.2） |
+| 4 GiB 以上のメッセージ | 送信は `MaxSendMsgSize` に関わらず `ResourceExhausted`（フレームの長さは 32 ビット） | grpc-go も `ResourceExhausted`（`grpc: message too large (N bytes)`。rpc_util.go の `encode`） |
 | App / ルータの `Dependencies(...)` | gRPC に継承しない | REST との差 |
 
 ### 9.18 リスク（`docs/plan/risks.md` への追記案）

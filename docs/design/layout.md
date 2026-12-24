@@ -390,7 +390,7 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
   - `core/datastructures`: `HeaderItems`、`QueryItems`、`FormItems`（複製しない読み取り用）、`HeadersFromRequest`（Host と Transfer-Encoding を含めて作る。現在の `headersFromHTTP`）、`NewURLPath`。`URL` の内部の文字列は `URL.String()` で足り、分割は `urlx.Split(u.String())` で足りるのでアクセサは要らない。
   - `core/responses`: `Outgoing`（受け渡し用の struct。フィールド 6 個）、`WriteOut`、`RunBackground`、`MediaTypeHeader`、`Tasks`。
   - `core/di`: `SpecOf` と `DependencySpec`（`Dependency` の型・scopes・use_cache・scope）、`ProvideSettings` と `ProvideConfig`（`ProvideOption` を適用した結果）。
-  - `core`（P10-11、G-4）: `export_ext.go` の拡張の橋。`ExtEntry`・`ExtSpec`・`ExtInputs`・`NewExtInputs`・`WithExtInputs`・`ExtSession`（とそのメソッド `Solve`・`EndFunction`・`End`・`Finish`）・`NewExtSession` の 7 個。ルート `fastapi` は再公開しない。実装は `ext_*.go`（印は付けない）。これは検査 3 の「`core` には印を置かない」の唯一の例外で、ファイル名が `export.go` / `export_*.go` のものに限る。橋を使ってよいのは `graphql/`・`grpcx/` の `bridge*.go` だけである（§3.4）。gRPC の追加（P11-11）も `export_ext.go` に足す。
+  - `core`（P10-11、G-4）: `export_ext.go` の拡張の橋。`ExtEntry`・`ExtSpec`・`ExtInputs`・`NewExtInputs`・`WithExtInputs`・`ExtSession`（とそのメソッド `Solve`・`EndFunction`・`End`・`Finish`）・`NewExtSession` の 7 個。ルート `fastapi` は再公開しない。実装は `ext_*.go`（印は付けない）。これは検査 3 の「`core` には印を置かない」の唯一の例外で、ファイル名が `export.go` / `export_*.go` のものに限る。橋を使ってよいのは `graphql/`・`grpcx/` の `bridge*.go` だけである（§3.4）。gRPC の追加（P11-11。実装済み）は `export_ext_protocol.go` と `export_ext.go` に足した: `ExtProtocol`・`UseExtProtocol`・`AttachExtInputs`（識別子 3 個）、`ExtSpec.Owned` と `ExtSession.SolveInto`（メンバー）。公開 API は `(*App).RequiresHTTP2` だけ。
 
 ### 4.3 godoc の質の規則（`core/...` のページ）
 

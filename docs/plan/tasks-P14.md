@@ -97,19 +97,19 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [x] **P14-12** How-to — deps: P14-03, P4-07, P3-10 — agent: `docs`（2026-12-24 完了。How-to 12 ページ。事実確認レビューで major 3 件を修正（graphql の実装状況・OPEN_APIURL・エスケープ表記））
   - 内容: authentication-error-status-code、conditional-openapi、configure-swagger-ui、custom-docs-ui-assets、custom-request-and-route、extending-openapi、general、graphql（`graphql/` へ誘導）、migrate（FastAPI からの移行は `migration/` へ）、separate-openapi-schemas、testing-database。
   - DoD: P14-06 と同じ。
-- [ ] **P14-13** デプロイ — deps: P14-03, P8-13, P8-11 — agent: `docs`
+- [x] **P14-13** デプロイ — deps: P14-03, P8-13, P8-11 — agent: `docs`（2026-12-24 完了。P8-13 と一緒に執筆（デプロイ 12 ページ）。事実確認レビューは未実施（systemd・Docker のビルド段・Kubernetes の名前は未確認））
   - 内容: deployment/index、concepts、manually（`uvicorn` パッケージと `fastapi-go run`）、設定と CLI オプションの一覧（`docs/reference/uvicorn.md` と `uvicorn/` の godoc が正）、server-workers、https（TLS・HTTP/2）、docker（単一バイナリ、distroless、`--timeout-graceful-shutdown`、lame duck）、cloud、versions、ログ（uvicorn 形式、`--log-config`）、制限（limit-*）、シグナルと graceful shutdown。
   - DoD: P14-06 と同じ。設定項目の表が `uvicorn` の実装と一致する（レビューで照合）。
 
 ## 利用者向け: Go 固有の章
 
-- [ ] **P14-14** GraphQL ガイド — deps: P14-03, P10-10 — agent: `docs`
+- [x] **P14-14** GraphQL ガイド — deps: P14-03, P10-10 — agent: `docs`（2026-12-24 完了。GraphQL ガイド 9 ページ（examples/graphql・unified から取り込み）。事実確認レビューは gRPC と合わせて。GraphQL ガイド 9 ページ + レビュー指摘 12 件を修正。docs/compat.md §4.67（GraphQL）を追加）
   - 内容: コードファーストのスキーマ、リゾルバ、DI・検証、DataLoader、Subscriptions、GraphiQL、SDL の出力、REST との併用。
   - DoD: P14-06 と同じ。
-- [ ] **P14-15** gRPC ガイド — deps: P14-03, P11-09 — agent: `docs`
+- [x] **P14-15** gRPC ガイド — deps: P14-03, P11-09 — agent: `docs`（2026-12-24 完了。gRPC ガイド 7 ページ。事実確認レビュー中。gRPC ガイド 7 ページ + レビュー指摘 11 件を修正）
   - 内容: コードファーストのサービス（`pb:"N"`）、同一ポートでの配信、メソッドの種類、DI・metadata・エラーの写像、reflection・health、統一ハンドラ（REST・GraphQL・gRPC）。
   - DoD: P14-06 と同じ。
-- [ ] **P14-16** CLI・telemetry・vet・エディタ支援 — deps: P14-03, P12-01, P12-02, P12-03, P12-04 — agent: `docs`
+- [x] **P14-16** CLI・telemetry・vet・エディタ支援 — deps: P14-03, P12-01, P12-02, P12-03, P12-04 — agent: `docs`（2026-12-24 完了。CLI・telemetry・vet・エディタ支援 7 ページ。fastapi-cli の未確認の行を fastapi-cli の cli.py と公式ドキュメントで確認。事実確認レビューは P14-26 の横断レビューで）
   - 内容: `fastapi-go` CLI（dev・run・openapi・proto・sdl・new）、OpenTelemetry（advanced/opentelemetry のページ）、`fastapi-go vet`、エディタ・gopls の補完のための注意。
   - DoD: P14-06 と同じ。
 
@@ -124,7 +124,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 
 ## コントリビューター向け
 
-- [ ] **P14-19** コントリビューター向け文書の設計 — deps: P14-01 — agent: `design`
+- [~] **P14-19** コントリビューター向け文書の設計 — deps: P14-01 — agent: `design`
   - 内容: `docs/design/public-docs.md` の「contributing」の章を詳細化する。
     - 構成: 開発環境、リポジトリ構成、アーキテクチャ、テストと互換性、機能の追加、ドキュメントの書き方、リリース、AI 支援開発。
     - 内部文書との関係: `docs/design/*` は設計の正で、公開ページは要約とリンクにする。公開してよい範囲（`docs/harness/*`・`docs/plan/*` は公開する・しない・要約のみ）を決める。

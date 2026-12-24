@@ -245,6 +245,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
   - 未知のタグキーはエラーとし、「did you mean」を付ける（既知キーのタイポを検出する）。
   - `required` を非ポインタ・非 Opt の型に付けるとエラー。
   - `depends` / `security` のフィールドに制約タグを付けるとエラー。
+  - `metadata:"…"` は gRPC のメソッド入力（`pb` / `arg` と同じ引数タグ）になったので、他のライブラリ由来の `metadata` タグ（以前は `foreignTagKeys` で無視）を REST の入力 struct・provider・struct 依存に残すと Build エラー（`ArgFieldsError`。P11-06・P11-13）。
 
 ### 4.9 internal/routing（P1-10）
 
@@ -419,7 +420,9 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **値の検査**: `Config.Validate` が `--port`・`--fd` などの範囲を検査し、終了コード 2 にする（実物の uvicorn は検査しない）。float オプションの `nan` / `inf`、`int` の範囲を超える整数、ASCII 以外の Unicode の数字は拒否する（click / Python は受理する）。整数・小数は Python 風（`1_000`、` 5 `、`+5`、`.5`、`1e2`）を受理し、`0x10` は拒否。
 - **環境変数**: `WEB_CONCURRENCY=""` は未設定扱い（Python の `int("")` は例外）。`--env-file` は設定済みの変数を上書きしない（空でも。python-dotenv の `override=False`）。`--env-file` 内の `UVICORN_*` はオプションの解析に効かない（uvicorn は先に解析するため）。`--env-file` の方言は python-dotenv（`settings` の Starlette 方言とは別実装）。
 - **受理して無視するフラグ**: `--loop`、`--http`、`--app-dir`、`--factory`、`--reset-contextvars`（Python 固有）。`--interface wsgi` は拒否。
-- **未実装のオプション**: なし（`--reload` は P8-11、`--workers` は P8-10、`--http2`・`--ssl-*`・`--timeout-lame-duck`・`--limit-*` は P8-07・P8-04・P8-06 で実装済み）。`--reload --workers 2` は uvicorn と同じく reloader になり、`"workers" flag is ignored when reloading is enabled.` を警告する。
+- **未実装のオプション**: なし（P8-13 の時点。`--reload` は P8-11、`--workers` は P8-10、`--http2`・`--ssl-*`・`--timeout-lame-duck`・`--limit-*` は P8-07・P8-04・P8-06 で実装済み）。全オプションの対応表は §4.26b。`--reload --workers 2` は uvicorn と同じく reloader になり、`"workers" flag is ignored when reloading is enabled.` を警告する。
+- **`--help` の本文は 3 つの説明だけ Go 用**（P8-14）: `--reload-include`・`--reload-exclude`（Go の既定の `*.go` `go.mod` `go.sum` `go.work` と `.*` `*_test.go` `.sw.*` `~*`。watchfiles の記述なし）と `--ssl-ciphers`（Go の `crypto/tls` の既定。OpenSSL の既定の記述なし）。残りは実物の uvicorn の文言のまま（golden。テストは `renderHelp(prog, true)` で uvicorn の文言と全文一致を検査し、`option.goHelp` が差の唯一の場所）。`--ssl-version`・`--ssl-cert-reqs` の「stdlib ssl module」などの Python 風の文言は残る。
+- **`uvicorn.Main` の godoc**は P8-14 で直した（全オプション実装済み、Python 固有のフラグだけ受理して無視、PID 1 の終了コード）。
 
 ### 4.26a uvicorn のリロード（P8-11。参照: `.ref/uvicorn/uvicorn/supervisors/basereload.py`・`statreload.py`・`watchfilesreload.py`、`config.py:resolve_reload_patterns`）
 - **再ビルドする**: コンパイル言語なので、変更を見つけたら `go build -o <tmp>/app-N .`（`ReloadTarget.Build` で差し替え）で作り直したバイナリを子にする（uvicorn は同じ Python コードを再 import するだけ）。ビルド中は古い子が配信を続け、ビルドが失敗したら古い子を残してコンパイラの出力をログに出す（uvicorn には無い）。unix のみ（Windows は `--reload` で `*ConfigError`）。`Config.Listener` とは併用できない（`--workers` と同じ）。
@@ -431,6 +434,40 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **graceful shutdown の `freshGrace`**（`--workers` と `--reload` の子の入れ替えで、バックログに積まれた要求を落とさないための Go の追加。uvicorn には無い）: 停止はまずリスナーを閉じ、その後に、受け付け済みでまだ最初のリクエストを読み終えていない接続（net/http の `StateNew`。リクエストヘッダが全部届くまで）を**最大 250ms** 待つ。`StateNew` のまま何も送らない（またはヘッダを途中までしか送らない）接続が 1 本あると、停止が最大 250ms 遅れる。`--timeout-graceful-shutdown 0`（待たない指定）でも、この待ちは行う（強制終了、または 2 回目の SIGINT でだけ中断する）。通常の接続（リクエスト済み・キープアライブ待ち・閉じた接続）は待たない。
 - **ビルドの出力先は `os.TempDir()`**（`fastapi-go-reload-*` ディレクトリ。終了時に消す）。`/tmp` が `noexec` のマウントだと子を起動できないので、`TMPDIR` で実行できるディレクトリに変える。
 - **worker の中で `uvicorn.Reload` を呼ぶと `*ConfigError`**（reloader や supervisor が起動したプロセスから reloader を起動すると、再ビルドと再起動が連鎖するため。uvicorn に相当する状況は無い）。`Reload` は `Config.Reload` を自動で true にする（`ReloadDirs` だけ指定しても "will not reload" の警告は出ない。`Workers > 1` なら "workers flag is ignored" を出す）。
+
+### 4.26b uvicorn の全 CLI オプションの対応表（P8-13。参照: `.ref/uvicorn/uvicorn/main.py`、`uvicorn/options.go` の `optionTable`）
+`uvicorn.Main` / `ParseFlags` が受け付けるフラグは uvicorn 0.54 のものと同じ（`uvicorn --help` の golden と双方向に突き合わせる。`cli_test.go`）。環境変数は `UVICORN_<パラメータ名>`（`--reload-dir` は `UVICORN_RELOAD_DIRS`、`--header` は `UVICORN_HEADERS`）。公開ドキュメントは `site/docs/en/deployment/server-settings.md`。「同じ」は意味・既定値とも uvicorn と同じこと。
+
+| uvicorn のオプション | Go での扱い（`Config` のフィールド） | 差異・備考 |
+|---|---|---|
+| `APP`（位置引数）、`UVICORN_APP` | なし | `uvicorn.Main(h)` はハンドラを直接受け取る。位置引数は `Got unexpected extra argument` で終了コード 2 |
+| `--host` `--port` `--uds` `--fd` `--backlog` | `Host` `Port`（0 は `EphemeralPort`）`UDS` `FD *int` `Backlog` | 同じ。リスナの選択順は `Listener` > `FD` > `UDS` > `SystemdActivation` > `Host`/`Port`。`--fd` は dup して元を閉じる（§4.21） |
+| `--reload` `--reload-dir` `--reload-include` `--reload-exclude` `--reload-delay` | `Reload` `ReloadDirs` `ReloadIncludes` `ReloadExcludes` `ReloadDelay` | 再ビルドして子を差し替える。ポーリングのみ（watchfiles なし）、Unix のみ、既定の include/exclude が Go 用（§4.26a） |
+| `--workers`（`WEB_CONCURRENCY`） | `Workers` | 2 以上で supervisor（Unix のみ。§4.61）。`--reload` と併用すると警告して reloader |
+| `--loop` | なし（受理して無視） | イベントループが無い。値は検査しない |
+| `--http` | なし（受理して無視） | `net/http` なので h11・httptools・zttp の選択が無い。値は検査しない |
+| `--http2` | `HTTP2` | `--http zttp` を要求しない。TLS は ALPN の h2、平文は prior knowledge の h2c。`Upgrade: h2c` は非対応（§4.32） |
+| `--ws` | `WS` | `auto`・`none` と互換名（`websockets` `websockets-sansio` `wsproto`）。互換名はすべて Go の実装を指す。`none` はアップグレードを断る |
+| `--ws-max-size` `--ws-max-queue` `--ws-ping-interval` `--ws-ping-timeout` `--ws-per-message-deflate` | `WSMaxSize` `WSMaxQueue` `WSPingInterval` `WSPingTimeout` `NoWSPerMessageDeflate` | ping の 0 は既定（20 秒）、負で無効（§4.61）。接続ごとに適用（P9-08） |
+| `--lifespan` | `Lifespan` | 同じ（`auto` はハンドラが `Lifespan` を実装していれば on） |
+| `--interface` | なし | `auto`・`asgi3` は受理して無視。`wsgi` は `ConfigError`（Go に WSGI は無い） |
+| `--env-file` | `EnvFile` | python-dotenv 相当の独自実装。設定済みの変数は上書きしない（§4.26）。フラグ経由は存在するファイルのみ（`kPath`） |
+| `--log-config` `--log-level` `--access-log` `--use-colors` | `LogConfig` `LogLevel` `NoAccessLog` `UseColors *bool` | `--log-config` は JSON のみ・`dictConfig` の部分集合（§4.49）。ログ形式は golden で一致 |
+| `--proxy-headers` `--forwarded-allow-ips`（`FORWARDED_ALLOW_IPS`） | `NoProxyHeaders` `ForwardedAllowIPs` | 同じ。`*` はテキスト全体が `*` のときだけ全員を信頼（§4.61） |
+| `--root-path` | `RootPath` | 同じ。`FastAPI(root_path=)` に当たる App オプションは無い（サーバ由来のみ） |
+| `--server-header` `--date-header` `--header` | `NoServerHeader` `NoDateHeader` `Headers` | 既定の `Server` は `fastapi-go`。ハンドラが付けた同名ヘッダを優先して重複させない。`--header` は起動時に検証（§4.21） |
+| `--limit-concurrency` `--limit-max-requests` `--limit-max-requests-jitter` `--limit-connection-max-age` | `LimitConcurrency` `LimitMaxRequests` `LimitMaxRequestsJitter` `LimitConnectionMaxAge` | 数え方が違う（リクエスト数。0 は無制限）。HTTP/2 の GOAWAY の送り方が違う（§4.49） |
+| `--timeout-keep-alive` `--timeout-graceful-shutdown` `--timeout-lame-duck` `--timeout-worker-healthcheck` | `TimeoutKeepAlive` `TimeoutGracefulShutdown` `TimeoutLameDuck` `TimeoutWorkerHealthcheck` | 秒（`Config` は `Duration`。ゼロ値は既定、負は 0 秒）。graceful の 0 は、フラグでは待たない、`Config` では無期限（§4.43） |
+| `--ssl-keyfile` `--ssl-certfile` `--ssl-keyfile-password` `--ssl-version` `--ssl-cert-reqs` `--ssl-ca-certs` `--ssl-ciphers` | `SSLKeyfile` `SSLCertfile` `SSLKeyfilePassword` `SSLVersion` `SSLCertReqs` `SSLCACerts` `SSLCiphers` | `crypto/tls` に写像。証明書なしの他の `--ssl-*` は `Validate` のエラー（uvicorn は無視して平文）。暗号スイートは Go の TLS 1.2 の部分集合（§4.32） |
+| `--h11-max-incomplete-event-size` | `H11MaxIncompleteEventSize` | `MaxHeaderBytes`。0 は 1 MiB、超過は 431（§4.21） |
+| `--app-dir` | なし（受理して無視） | import パスが無い |
+| `--factory` | なし（受理して無視） | `main` がアプリを作る |
+| `--reset-contextvars` | なし（受理して無視） | ContextVar が無い。リクエストごとに `context.Context` |
+| `--version` `--help` | 同じ | `--version` は `Running uvicorn 0.54 with Go <ver> on <OS>`（§4.26） |
+
+- **フラグを持たない Go の追加フィールド**: `ReadHeaderTimeout`（既定 10 秒。§4.21）、`Listener`、`SystemdActivation`、`Signals`、`LogWriter`、`AccessLogWriter`、`TLSConfigFactory`（`ssl_context_factory`）、`TimeoutNotify`・`CallbackNotify`（gunicorn のハートビート）。
+- **Go に不要な uvicorn 側の項目**（コード・フラグとも）: `--loop`・`--http`・`--interface`・`--app-dir`・`--factory`・`--reset-contextvars`・`APP`。理由は表のとおりで、Python のプロセスモデル（イベントループ、HTTP パーサの選択、import 文字列、ContextVar）にだけ意味がある。
+- **`fastapi-go dev` / `run`**（`docs/design/cli.md`）が `--` の後に渡すのは、この表のフラグ。
 
 ### 4.27 リクエストのパイプライン（P2-08。参照: `.ref/fastapi/fastapi/routing.py`）
 - **204 / 304 / 205**: 204 と 304 はレスポンスクラスの `Content-Type`（JSON なら `application/json`）を出し、`Content-Length` は付けない（FastAPI の実際の挙動）。205 は本文を空にして `Content-Length: 0`（FastAPI は捨てた本文の元のサイズを `Content-Length` に残す）。
@@ -555,12 +592,18 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **ユニオン型**: 判別子の印の検査は、`discriminator` タグ（名前または `-`）の無い使用だけで行う（使用箇所のタグがメンバーの印に勝つ）。印が不正な union と、そこへ至るポインタ・スライス・配列・map のノードはキャッシュしない。`UnionN` は比較できない（`_ [0]func()`。`==` と map のキーはコンパイルエラー。**暫定: Q-11**）。union の query/path/header/cookie/form パラメータは P2-17 まで Build エラー。スキーマのシリアライザは `errUnionEncode`（P1-20）、デコーダは `errUnionDecode`（P1-19）を返す。`UnionN.MarshalJSON`（encoding/json 経路）は動く。
 
 ### 4.43 uvicorn のライフサイクル（P8-04。参照: `.ref/uvicorn/uvicorn/server.py`、`main.py`）
-- **シグナルの再送出**: `Main` だけが、最後に捕捉したシグナルが SIGTERM のときに再送出する（`signal.Reset` + `kill(getpid, SIGTERM)`）。`Run` は再送出せず nil を返す（ホストプログラムの `Run` 後のコードが動く）。SIGINT は再送出しない（uvicorn も Python が KeyboardInterrupt にして `run()` が握りつぶすので終了コード 0）。Windows と SIGTERM が無視されているときは 143 で終了。2 回目の SIGINT で強制終了する（2 回目の SIGTERM では強制しない）。
+- **シグナルの再送出**: `Main` だけが、最後に捕捉したシグナルが SIGTERM のときに再送出する（`signal.Reset` + `kill(getpid, SIGTERM)`）。`Run` は再送出せず nil を返す（ホストプログラムの `Run` 後のコードが動く）。SIGINT は再送出しない（uvicorn も Python が KeyboardInterrupt にして `run()` が握りつぶすので終了コード 0）。Windows と SIGTERM が無視されているときは 143 で終了。PID 1 では再送出しない（カーネルが捨てるため。終了コード 0。下記）。2 回目の SIGINT で強制終了する（2 回目の SIGTERM では強制しない）。
 - **lame duck**（`TimeoutLameDuck > 0`）: その間は accept を続け、全レスポンスに `Connection: close`（HTTP/2 は GOAWAY）。2 回目の SIGINT で早期に終わる。uvicorn の `retire(within=lame/2)`（idle な接続を最初の半分のランダムな時点で閉じる）は再現しない: idle な接続は次のリクエストか keep-alive タイムアウトまで残る（idle を閉じるとリクエストの到着と競合するため）。ログの期間は `%s` 秒（`0.6`、`60`。uvicorn は `%d`）。
 - **lifespan の起動中のシグナル**は、起動を終えてから lifespan の shutdown を含む graceful shutdown を行う（uvicorn も `started` なら `shutdown()` で `lifespan.shutdown()` を実行するので同じ。P8-04 のレビューで確認）。
 - **hijack 済みの接続**（WebSocket）はサーバが閉じない。ハンドラは `uvicorn.ShuttingDown(ctx) <-chan struct{}`（lame duck の後、`http.Server.Shutdown` と同時に閉じる）を受け取り、graceful のタイムアウトで ctx がキャンセルされ、自分で接続を閉じる（uvicorn はトランスポートを閉じる）。`TimeoutGracefulShutdown: 0` で `ShuttingDown` も ctx も無視するハンドラは、2 回目の SIGINT か `ForceExit()` までシャットダウンをブロックする（godoc に警告）。WebSocket の実装（P9-04）は `ShuttingDown` で close フレーム 1012 を送って戻る。
 - **ログ**: 起動のログ（`Started server process [pid]`、`Waiting for application startup.`、`Application startup complete.`、`Uvicorn running on ... (Press CTRL+C to quit)`）は uvicorn と同じ。`Waiting for connections to close` は in-flight のリクエストがあるときだけ（uvicorn は idle な接続も数えるが直ちに閉じる）。サーバを閉じた後の 0.1 秒の sleep は再現しない。起動失敗は終了コード 3。
 - **`Server` の API**: `Serve(ctx)` は 1 回だけ。`Started() <-chan struct{}`（`Uvicorn running on` の後に閉じる。起動失敗では閉じない）、`Addr() net.Addr`（実際の bind アドレス）、`ForceExit()`（冪等）。
+- **コンテナの PID 1**（P8-13・P8-14 で Docker で確認）: PID 1 は既定動作のシグナルを受け付けない（カーネルが捨てる）ので、再送出しても落ちない。Go のランタイムは自分のハンドラで `exit(2)` するので、P8-13 では終了コードが 2 だった。**uvicorn は 0**（`python:3.13-slim` で uvicorn の原典を PID 1 として `docker stop` して 0 を確認。`raise_signal` が戻り、通常終了する）。P8-14 で合わせた: `Main` は PID 1（`os.Getpid() == 1`。テストは内部変数 `isPID1` に注入）のとき再送出せず終了コード 0 で終わる。SIGINT は元から 0。`--workers 2` の supervisor は 0。`docker run --init` では 143（uvicorn も同じ）。標準的な 143 を PID 1 で返すには終了コードを自分で返す必要があるが、uvicorn と同じ 0 を選んだ（Docker・Kubernetes は 0 を成功として扱う）。実コンテナ（alpine:3.20、静的バイナリ）の結果: PID 1 の `docker stop` は 0、`--init` は 143、`--workers 2` は 0。
+- **BackgroundTasks は graceful timeout で縛られる**（P8-14。P8-13 では対象外だった）: ハンドラが `WaitBackground(ctx) error` を持つとき（`*fastapi.App` は持つ）、サーバは lifespan の Shutdown の**前に別の段階として**それを呼ぶ。ctx は graceful のタイムアウト（lame duck の後、`srv.Shutdown` の直前から数える）で `uvicorn.ErrGracefulTimeout` を原因（`context.Cause`）に取り消され、強制終了（2 回目の SIGINT・`ForceExit`）では `uvicorn.ErrForcedExit`。`App.WaitBackground` は完了を待ち、ctx が終わるとタスクの ctx を同じ原因で取り消す（uvicorn の ASGI タスクの cancel に相当。uvicorn はバックグラウンドを ASGI タスクの一部として数え、同じタイムアウトで cancel する）。タイムアウト内に終わるタスクは切らずに完了を待つ。取り消しに応じて戻らないタスクは、取り消しから最大 1 秒（`cancelGrace`）待ち（戻ったタスクの request スコープ cleanup が lifespan の停止より前に終わるように）、まだ動いていれば待つのをやめて `fastapi: background task(s) did not return after the cancellation, not waiting for them` を slog に出す（goroutine はプロセスの終了まで残る。Go に goroutine の強制終了は無い）。そのタスクは `WaitBackground`（厳密な待ち）では数え続けるが、`Shutdown` の待ち（`waitLive`）は数えないので、続く `Shutdown` は止まらない。`TimeoutGracefulShutdown: 0`（無期限）では上限が無く、2 回目の SIGINT だけが終わらせる。実コンテナで 4 秒のタスクが `--timeout-graceful-shutdown 1` で約 1.1 秒で終わることを確認。リクエストの ctx のキャンセル原因も同じ（`ErrGracefulTimeout` / `ErrForcedExit`）。
+- **lifespan の Shutdown は graceful timeout で縛られない**（P8-14 のレビューで修正。uvicorn も `lifespan.shutdown` はタスクの待ちの後で、`timeout_graceful_shutdown` の対象外）: `Lifespan.Shutdown` の ctx は強制終了（`ErrForcedExit`）でだけ終わる（P8-14 の初版は ctx をタイムアウトで終わらせ、`pool.Close(ctx)` が残り時間より長いと失敗した）。`*App` も他の `Lifespan` も ctx の扱いに注意が要らない。`Shutdown` が強制終了で返したエラー（`ErrForcedExit` を `%w` で包んだものも、強制終了後の `context.Canceled` も）は `Application shutdown aborted by a forced exit.`、それ以外の失敗は `Application shutdown failed. Exiting.`。
+- **強制終了のタイミングごとの挙動**: lifespan の停止関数が始まる前（lame duck・リクエスト待ち・バックグラウンド待ち）に 2 回目の SIGINT が来ると、待ちは終わり、リクエストとバックグラウンドの ctx は `ErrForcedExit` で取り消され、停止関数は**実行しない**（uvicorn は `force_exit` で `lifespan.shutdown` を飛ばす）。実行中なら ctx が `ErrForcedExit` で取り消される（飛ばさない）。
+- **ログ**: タイムアウトでバックグラウンドを取り消したときは `ERROR:    Cancel the application's background work, timeout graceful shutdown exceeded`（uvicorn の `Cancel N running task(s)` と違い、バックグラウンドの数は uvicorn のサーバ側では分からない。数は slog の `tasks` に出る）。この原因だけの失敗は `Application shutdown failed` にしない。
+- **`freshGrace`**（§4.26a）は `Run` の graceful shutdown 全般にも効く: リスナを閉じた後、リクエストをまだ読んでいない接続を最大 250ms 待つ。
 
 ### 4.44 セキュリティのスキーム群（P6-02〜P6-04。参照: `.ref/fastapi/fastapi/security/`）
 - `HTTPBasic` の `Realm` に引用符とバックスラッシュがあるとき、`WWW-Authenticate` ではエスケープする（FastAPI は生のまま出し、壊れたヘッダになる）。それらを含まない realm は同一。base64 は Python の `b64decode` の寛容な挙動を移植（空白・アルファベット外の文字は捨て、末尾のパディングは無視。51,000 件超の表で分岐ごとに検証）。デコードできない・ASCII でない・`:` が無い値は、`DisableAutoError` でも 401。スキーム名の比較は Python の `lower()` に合わせて ASCII のみ（`strings.EqualFold` でない）。
@@ -680,6 +723,7 @@ JSONL・SSE の `itemSchema`、`response_model=None`、`Response` の直接返�
 - **uvicorn との差**: (1) worker が終了コード 3（起動失敗）で終わると supervisor も 3 で終わる（uvicorn の親は 0）。(2) **新しいバイナリを反映するには supervisor を再起動する**: Linux は `/proc/self/exe` で自分のイメージを exec するので deploy でバイナリが置き換わっても respawn と SIGHUP は壊れない（同じ版で作り直す）。それ以外の OS は起動時のパスを再実行し、device・inode・mtime の変化を spawn ごとに検出して警告する（新しいファイルが実行されうる）。(3) respawn は slot ごとに指数バックオフ（500 ms〜30 秒。60 秒生きたらリセット。終了コード 0 は即座に再起動）、起動失敗のログは間引く（uvicorn は 0.5 秒ごとに即再起動）。(4) INT・TERM は即時に効き、進行中の再起動・health check を中断する。2 回目の INT・TERM は worker に SIGINT を送って強制終了させる。(5) SIGTERM は SIGCONT と一緒に送り、graceful タイムアウト（0 のとき 30 秒）+ 5 秒後も残る worker は SIGKILL。supervisor が消えた孤児の worker も同じ期限で強制終了する（uvicorn は無期限に join）。(6) worker が ping に答えるのは `Run`/`Main` が呼ばれてから: `main` の初期化は `--timeout-worker-healthcheck`（既定 5 秒）より短くする。(7) SIGHUP のローリング再起動は、新 worker が ready になってから旧 worker を退役させる。TTIN・TTOU で増減（最小 1）。
 - **proxy headers**: server は最外層（`httpguard`）で `internal/proxyheaders`（`middleware.ProxyHeaders` と共有）を適用し、アクセスログ・TRACE にも反映する。`*` と完全一致するときだけ全ピアを信頼（`" * "` は信頼しない）。UNIX ソケットのピアは `*` のみ。`--ws none` のときはアップグレードを断り、`X-Forwarded-Proto` に ws の形を与えない。`--root-path` は `path` と `raw_path` の前に付く（既にプレフィックスを持つリクエストは 404）。`Config.RootPath` の ASCII 検証はしない（uvicorn はリクエストごとに失敗する）。
 - **WebSocket**: `--ws-max-size`・`--ws-max-queue`・`--ws-ping-interval`・`--ws-ping-timeout`・`--ws-per-message-deflate` を接続ごとに適用（`internal/wsconfig`）。shutdown では生きている接続に close 1012（理由なし）を送り、peer の close の echo を graceful タイムアウトと force exit を上限に待つ（uvicorn は transport を即座に落とす）。shutdown 開始後に受理された接続は即座に閉じる。101 のレスポンスにも既定のヘッダ（`Server`・`--header`）と `Date` が付く。
+- **WebSocket の設定（P9-08）**: 設定はリクエストの context（`internal/wsconfig`）経由で `fastapi.WebSocket` に渡り、ルートの `AcceptConfig` が上書きできる。実サーバ（`uvicorn.Run`）の結合テストで、`--ws-max-size` の超過は close 1009、`--ws-ping-interval` / `--ws-ping-timeout` は pong の無いクライアントを 1011 `keepalive ping timeout` で切断し、`--ws-per-message-deflate` が偽なら 101 に `Sec-WebSocket-Extensions` が出ないことを確認した。**差**: (1) uvicorn を通さない素の `net/http`（`httptest.Server` と `fastapitest`）では `WebSocketConfig` のゼロ値（16 MiB・ping なし・圧縮なし）が既定で、uvicorn の既定（20 秒の ping と timeout・圧縮あり）とは異なる。(2) `AcceptConfig` はゼロ値を未設定として扱うので、ルートからサーバの ping や圧縮を無効にはできない。(3) `--ws-ping-interval` / `--ws-ping-timeout` の 0 は既定（20 秒）、負値が無効（uvicorn の `None`）。(4) **不具合の修正**: net/http はハイジャック後でも、自前の bufio.Reader 越しの read が失敗するとリクエストの context をキャンセルする。以前は相手の切断・keepalive 失敗の後に `ReadMessage(r.Context())` が close エラーではなく `context canceled` を返すことがあった（ルートはこれを未処理のエラーとして記録した）。`wsproto.Upgrade` は、すでに読み込み済みのバイトを先に返したうえで、素の `net.Conn` から読むようにした。
 
 ### 4.62 WebSocket ルート・Frontend（P9-05・P7-08。参照: `.ref/fastapi/fastapi/routing.py`・`exception_handlers.py`）
 - **WebSocket ルート**: path・query・header・cookie・`depends`・`security` を HTTP と同じ束縛・検証・solver で解決する（lifespan 依存・`max_concurrency`・並列・`Override` が効く）。`WebSocketRequestValidationError` は close 1008 で、**reason は 123 バイトに収めた JSON 文字列**（FastAPI はエラーのリストをそのまま渡すが、フレームに入らない）: フル → `{type,loc,msg}` → `{type,loc}` → 先頭の何件か → `[]` の順に縮める（UTF-8 の途中で切らない）。accept 前の拒否は実サーバでは HTTP 403（FastAPI の TestClient は 1008 の切断として見せる）。accept 後の panic・通常のエラーは close フレームなしで切断する（uvicorn と同じ）。**`*WebSocketDisconnect` をハンドラが返すと静かに終了する**（FastAPI は未処理の例外としてサーバが記録する）。**ユーザーの `ExceptionHandler[E]` は WebSocket ルートに効かない**（`WebSocketException`・`WebSocketRequestValidationError` のハンドラの差し替えは未対応）。WebSocket ルートやその依存に `*Request`・`*BackgroundTasks` を置くと Build エラー（FastAPI は `BackgroundTasks` を注入するがタスクは実行されず、`Request` は埋まらない）。cleanup は接続の終了後に function スコープ → request スコープの順（`context.WithoutCancel` で最後まで走る）。
@@ -707,3 +751,38 @@ Starlette の `StaticFiles` は `HTTPException` を投げ、app の例外ハン�
 - 機密のクエリキーの集合は FastAPI と同じで大文字小文字を区別する（`X-Amz-Signature` など。`access_token` や `api_key` は伏せない）。
 - `GetTelemetryData` の `TelemetryData` は同期的な processor（ログの record と同じ goroutine）からだけ読む。別 goroutine からの読み取りは同期されない（FastAPI と同じ注意）。
 
+
+### 4.66 `fastapi-go` CLI（P12-02・P12-07。設計: `docs/design/cli.md`。D-104・D-105）
+FastAPI の `fastapi` コマンド（fastapi-cli）に相当する。fastapi-cli の原典は `.ref/` に無いので、対応表の一部は未確認（`cli.md` §2.4）。
+- **`dev` は debug を有効にする**: FastAPI の `fastapi dev` は debug を有効にしない（`FASTAPI_ENV=development` と reload だけ）。Go 版は P12-04 の開発体験（トレースバックのページ・ルート一覧）を `dev` で自動にするため、子に `FASTAPI_GO_DEBUG=1` を渡す（既にあれば尊重。`--no-debug` で止める）。`--host` が loopback 以外なら stderr に `debug pages are exposed on a non-loopback address` の警告を出す。
+- **`FASTAPI_GO_DEBUG`**（FastAPI に無い）: 真（`1 true t yes y on`）なら `core.New` の debug の既定が true。`Debug(true|false)` オプションが常に優先する。**`fastapi-go run` は子の環境から取り除く**ので、開発者のシェルに残っていても本番で debug にならない。バイナリを直接起動するときは環境変数がそのまま効く（本番の環境に設定しない）。
+- **隠しフラグ `--fastapi-go-export=SPEC` とマーカー `FASTAPI_GO_EXPORT=1`**（FastAPI に無い。`python -c 'print(json.dumps(app.openapi()))'` に相当する）: `uvicorn.Main` が処理し、`openapi`・`sdl`・`proto` のコマンドが使う。**環境変数 `FASTAPI_GO_EXPORT=1`（CLI が設定）があるときだけ**処理し、無ければ終了コード 2・stdout 空で、サーバも立てない（`Introspection(false)` などを argv の制御だけで迂回させないため。脅威モデルは `cli.md` §4.5・`graphql.md` §8.6.9）。`dev`・`run` はマーカーを子に渡さない。`uvicorn.Run` に自前の `Config` を渡す main は、このフラグを処理しない。
+- **`dev` は Unix のみ**（リロードあり。`uvicorn.Reload` が Windows では `*ConfigError`）。`dev --no-reload`・`run`・エクスポート・`new` は Windows でも動くが CI では未検証。
+- **非対応（fastapi-cli にあるもの）**: `--entrypoint module:app`・`--app`・`pyproject.toml` の `[tool.fastapi] entrypoint`（入口は main パッケージの `main()`。`PKG` で選ぶ）、`fastapi cloud`・`fastapi login` など。
+- **子の孤児化**: CLI が SIGKILL で死ぬと `run`・`dev --no-reload` の子が残る（Linux は `Pdeathsig` で道連れにする。他の OS は既知の制限）。
+- `new` は `--module`・`--version` を検証する（`go.mod` への directive の注入を防ぐ）。`proto -o` はシンボリックリンク経由を含め、出力ディレクトリの外へ書かない。
+
+### 4.67 GraphQL（P10-02〜P10-10、P10-12。設計: `docs/design/graphql.md` §8.9。参照: Strawberry 0.345.3、graphql-js v16、graphql-core 3.2.7、GraphQL over HTTP 2024 年版）
+FastAPI 自体は GraphQL を持たない。互換の対象は `how-to/graphql.md` の Strawberry の例（`POST /graphql` の応答と `/openapi.json` の `/graphql`）で、`compat/cases/graphql/001` の golden で検証する（成功の応答と openapi.json はバイト単位で一致）。意図的な差異:
+
+- **DI と検証**: Strawberry は依存性注入を持たず（`info.context` で request を読む）、本プロジェクトは REST と同じ DI と制約タグを使う（検証の違反は `BAD_USER_INPUT` で、`extensions.detail` に REST の 422 と同じ配列が入る）。
+- **応答の鍵の順**: エラーのある応答は `errors` → `data`（graphql-js v16 と同じ）。Strawberry（graphql-core）は `data` → `errors`。検証エラーと構文エラーの compat ケースはこのため `skip`（文言も graphql-js のもので、Strawberry の `extensions` 無しの文言と違う）。
+- **HTTP のステータス**: GraphQL over HTTP の **2024 年版**（`Accept: application/graphql-response+json` なら実行できない要求は 400、`application/json` のみなら 200 と `errors`）。現行の作業草案の 422 / 294 は使わない。実行された要求（全フィールドが失敗でも）は常に 200。
+- **変数の型変換の文言**: 値の表示は graphql-js の `inspect` ではなく compact な JSON。ただし `inspect` と同じく切り詰める（文字列 100 バイト、リストと object は先頭 10 件、3 段より深い入れ子は `[Array]` / `[Object]`、全体 512 バイト。エラーは最大 50 件）。メッセージに引用するクライアントの名前（未知のフィールド名、enum の値、パスのキー）も 100 バイトで切る。変数の `Int` は `1.0` のような整数の float を受ける（graphql-js と同じ）。
+- **カスタムスカラー**: `DateTime` などの書式の誤りは、変数でも request error ではなくフィールドの `BAD_USER_INPUT`（pydantic の `detail` を載せるため。仕様は request error を求める）。
+- **`@defer`**: 無視して通常どおり実行する（introspection の `directives` にも載せない）。`@stream`・カスタムディレクティブ・Federation・入力 union は無い。
+- **`errors` の順**: 結果の位置の前順（graphql-js は発生順）。1 つの位置に記録するエラーは 1 つ。graphql-js の同期経路は Non-Null の失敗で後続の兄弟を実行しないが、本実装は並列なので兄弟のエラーも返す。
+- **未知のエラーはマスク**: 既定で `Internal Server Error`（`MaskErrors` の既定は App が debug でないこと）にして、REST の 500 と同じ経路で報告する（Strawberry・graphql-js は `str(e)` を出す）。5xx の `HTTPException` も報告する（REST は `HTTPException` を報告しない）。
+- **cleanup の失敗**: HTTP の 1 結果の operation で function スコープの cleanup が失敗すると、REST と同じく例外層の応答（500 など）になり、GraphQL の形にならない。
+- **並列と cleanup の順序**: 並列のリゾルバが共有する依存の cleanup の順序は「解決を終えた順の逆」で、実行ごとに変わりうる（REST の並列解決は辺の順に揃える）。`MaxParallelism(1)` も位置順の実行は保証しない。決定的なのは `data` と `errors`。
+- **出力の nil のスライス**は `[]`（型は `[T!]!`。`null` にするにはスライスへのポインタ）。
+- **`isOneOf`**: introspection で入力 object は false、それ以外は null。**`__DirectiveLocation`** に `DIRECTIVE_DEFINITION` を含む（graphql-core 3.2.7 は持たない。gqlparser の prelude が新しい仕様）。組み込みスカラー `Int`・`Float`・`ID` は参照されたときだけ `types` と SDL に載る。
+- **introspection のコスト（D-099）**: `MaxComplexity` を設定すると、ルートの `__schema` / `__type` 1 つにつきスキーマの型数（introspection の型を含む）を複雑度に足す（graphql-js は何も数えない）。`__schema` / `__type` は `MaxDepth` の外。`Introspection(false)` でも「Did you mean」の提案はスキーマの名前を漏らす（公開 API では introspection を切るだけでなく、フィールドごとの認可を resolver で行う）。GraphiQL のページは `X-Frame-Options: DENY` と `frame-ancestors 'none'` を付ける。
+- **GraphiQL**: エンドポイントの URL はブラウザの `window.location` から作る（`Request.BaseURL()` を使わない。Host の偽装がページに入らない）。`GraphiQLAssets` は JS と CSS だけを差し替え、React は CDN のまま、差し替えたファイルには `integrity` が付かない。GraphiQL 3.x の fetcher は graphql-sse に未対応で、`WebSocketTransport(false)` では購読できない。
+- **HTTP トランスポート**: 1 つの multipart パートを複数のパスにマップする `map` は 400（仕様と Strawberry は許す。`UploadFile` は並行使用できず、複製はメモリの増幅になる）。GET の重複するクエリパラメータは 400（Starlette は最後の値）。APQ は 64 KiB を超えるクエリを保存しない。HEAD は 405。GET の mutation は 405。multipart は `GraphQL-Require-Preflight` などのヘッダを要求する（`UploadCSRFPrevention`）。必須の `file` の引数は SDL では `Upload`（nullable）のままで、欠落と明示の `null` は `BAD_USER_INPUT`。
+- **DataLoader**: `LoaderCache` はバッチ全体の失敗をキーごとにキャッシュする（graphql-js のキャッシュは消す）。
+- **subscription**: graphql-sse は実行開始後の失敗がすべて 200 のストリーム、バッチを SSE で受けると 400。`connection_init` のタイムアウト（既定 3 秒）は ack までで、ping では延びない。旧 `graphql-ws` サブプロトコルと graphql-sse の single connection mode は未対応（4406）。`MaxOperationsPerConnection` 超過は close ではなく該当 id への `error`。
+- **WebSocket の Origin（D-101）**: GraphQL の WebSocket ルートは、`Origin` ヘッダがあり `Host` と一致しないハンドシェイクを既定で 403 にする（Origin 無しの非ブラウザは通す）。ルート `fastapi` の WebSocket の既定（任意の Origin。uvicorn・Starlette と同じ）は変えない。許可を足すのは `WebSocketAllowedOrigins`、置き換えは `WebSocketCheckOrigin`。`RouteOptions`（`Dependencies` を含む）は WebSocket に効かず、認証は `OnConnect` で行う。
+- **`SafeLimits()` の値**: 深さ・複雑度（5000。`DefaultListSize` は 10）・トークン数（15000）・`MaxOperationsPerConnection(32)`・`WebSocketMaxMessageSize(1 MiB)` などをまとめて設定する。opt-in（既定は Strawberry・graphql-js と同じく無制限）。`MaxComplexity` は list の見積もり（`ListSizeArg`、`DefaultListSize`）が実際の大きさと合っているときだけタスク数の上限になる。`Batching(n)` の制限は operation ごとに効く（n × `MaxComplexity`、n × `MaxParallelism`、n セッションを先に開く）。
+- **隠しフラグ `--fastapi-go-export`（`fastapi-go sdl`）**は `Introspection(false)` を越えて SDL を出すので、マーカー `FASTAPI_GO_EXPORT=1` が無いと拒否する（§4.66。環境変数かバイナリを制御できる者は防げない）。
+- **telemetry**: 分類は `WithErrorPresenter` の前のエラーを見る。クエリ文書は `GraphQLDocument(true)` のときだけ `graphql.document` に載せる。変数と引数の値は属性にもログにも載せないが、検証エラーの `input` は REST と同じく `TelemetryData.Errors` に入り、失敗した provider の `exception.message` にそのメッセージが入りうる。

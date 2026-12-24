@@ -53,6 +53,27 @@ protobuf-go（依存ライブラリ。grpcx が使う。コードの複製・移
                配布物に含まれるバイナリにリンクされる。
 
 ----------------------------------------------------------------------
+grpc-go（依存ライブラリ。grpcx が使う。コードの複製・移植はしていない）
+  リポジトリ : https://github.com/grpc/grpc-go
+  版         : v1.84.1（google.golang.org/grpc。v1.85 以降は go 1.26 を要求するので使わない。D-095）
+  ライセンス : Apache License 2.0
+  著作権表示 : Copyright 2014 gRPC authors.
+  使用箇所   : grpcx/（標準モードのサービス登録 grpc.ServiceRegistrar、status・metadata・peer・codes の型、
+               専用ポートの *grpc.Server（NativeServer）、grpcx/grpcxtest のクライアント）。同一ポートの
+               トランスポート（grpcx/internal/transport）は grpc-go の ServeHTTP を使わず自前で実装した。
+               grpc-go の挙動（フレーム、grpc-timeout、grpc-message のパーセントエンコード、予約ヘッダ、
+               エラー文言）は v1.84.1 のソースで確認して移植した（コードの逐語的なコピーはしていない）。
+               テストは interop/grpc_testing の生成コードを使い、interop/test_utils.go のケースを移植した。
+
+----------------------------------------------------------------------
+genproto（grpc-go の依存。google.golang.org/genproto/googleapis/rpc）
+  リポジトリ : https://github.com/googleapis/go-genproto
+  版         : go.mod の版（grpc-go の status・errdetails が使う google.rpc.Status などの生成コード）
+  ライセンス : Apache License 2.0
+  著作権表示 : Copyright 2026 Google LLC（ファイルごとの表示に従う）
+  使用箇所   : grpcx の許可リストに足した（errdetails の BadRequest は P11-06 で使う）。
+
+----------------------------------------------------------------------
 gqlparser（依存ライブラリ。graphql/ のパースとスキーマ・クエリの検証に使う。コードは複製していない）
   リポジトリ : https://github.com/vektah/gqlparser
   版         : v2.5.64（go.mod）

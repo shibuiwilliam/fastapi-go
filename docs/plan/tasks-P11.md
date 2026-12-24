@@ -5,7 +5,7 @@
 - [x] **P11-01** gRPC の設計を確定する — deps: P3-10, P0-05 — agent: `design`（2026-12-24 完了。D-095。`docs/design/grpc.md` §9.0〜§9.19。RPC-1〜RPC-5 は Q-16 で暫定進行）
   - 内容: `docs/design/grpc.md` に標準モード、コードファースト、同一ポートと専用ポートの選択、status への写像表を書く。
   - DoD: 設計を確定し、決定ログ D-008 を更新している。
-- [ ] **P11-02** 標準サービスのマウント — deps: P11-01, P11-11, P8-07 — agent: `impl`
+- [x] **P11-02** 標準サービスのマウント — deps: P11-01, P11-11, P8-07 — agent: `impl`（2026-12-24 完了。grpcx 標準モード（自前の同一ポートトランスポート、NativeServer）。grpc-go interop 14 ケースが両モードで通る。レビュー中）
   - 内容:
     - `grpcx.Of(app, opts...)`（`grpc.ServiceRegistrar` を実装）を用意し、`pb.RegisterXServer(grpcx.Of(app), impl)` で登録できるようにする（`grpcx.Register` は型推論できないので採らない。RPC-2）。
     - grpc-go を v1.84.1、protobuf-go を v1.36.12 に固定して go.mod に足す（D-095。NOTICE に追記）。
@@ -20,32 +20,42 @@
       - スカラー、repeated、map、ネスト、enum、oneof、well-known types（Timestamp、Duration、Empty、wrappers）に対応する。
     - `.proto` テキストをエクスポートする。
   - DoD: 生成した記述子が `protodesc` の検証を通る。.proto の golden が一致する。
-- [ ] **P11-04** コーデック — deps: P11-03, P11-12 — agent: `impl`
+- [x] **P11-04** コーデック — deps: P11-03, P11-12 — agent: `impl`（2026-12-24 完了。grpcx/internal/wire（コードファーストのコーデック）。proto.Marshal と両方向で相互運用。レビュー中。grpcx/internal/wire + レビュー指摘（エラー数の上限・配列アキュムレータ・default のマージ）を修正。再現テストを先に書いて失敗を確認）
   - 内容: struct と protobuf ワイヤ形式を相互変換する（protowire を使い、コンパイル済みのプランで処理する）。
   - DoD: `proto.Marshal` と相互運用できることをテストで確認する。fuzz テストがある。
-- [ ] **P11-05** メソッドの種類 — deps: P11-04, P11-02 — agent: `impl`
+- [x] **P11-05** メソッドの種類 — deps: P11-04, P11-02 — agent: `impl`（2026-12-24 完了。コードファーストの 4 種類のメソッド（同一ポート・専用ポート）、grpcurl で呼べる。レビュー中）
   - 内容: unary、server-stream（`iter.Seq2`）、client-stream、bidi。
   - DoD: 全種類の結合テストが通る。
-- [ ] **P11-06** DI・metadata・エラーの写像 — deps: P11-05, P11-11, P3-04 — agent: `impl`
+- [x] **P11-06** DI・metadata・エラーの写像 — deps: P11-05, P11-11, P3-04 — agent: `impl`（2026-12-24 完了。gRPC の DI・metadata・エラー写像・interceptor・ParallelDependencies。レビュー中）
   - 内容:
     - `metadata:"..."` タグ、`depends`、interceptor チェーン、deadline を ctx に反映する。
     - HTTPException と検証エラーを status に写像する（`google.rpc.BadRequest` を付ける）。
-  - DoD: 写像表のテストが通る。
-- [ ] **P11-07** reflection・health・`.proto` の配信 — deps: P11-03, P11-02 — agent: `impl`
+  - DoD: 写像表のテストが通る。ハンドラの panic・stream の途中の early return・`SolveInto` のエラーのあとでも、cleanup と `max_concurrency` の単位が戻ることをテストで確認する（D-098）。
+- [x] **P11-07** reflection・health・`.proto` の配信 — deps: P11-03, P11-02 — agent: `impl`（2026-12-24 完了。reflection（v1/v1alpha）・health・.proto 配信。grpcurl の list/describe/health/unary が両トランスポートで通る）
   - 内容: grpcurl で動くことを確認する。`/proto` のエンドポイントと CLI でのエクスポート。
   - DoD: grpcurl でのシナリオが通る。
-- [ ] **P11-08** telemetry とログの interceptor — deps: P11-06, P12-01 — agent: `impl`
+- [x] **P11-08** telemetry とログの interceptor — deps: P11-06, P12-01 — agent: `impl`（2026-12-24 完了。gRPC の telemetry（新しい rpc semconv: rpc.system.name 等）とログ。同一ポート・専用ポートの両方）
   - 内容: OTel の rpc 系セマンティック規約に従う。P12-01 の実際の `Instrumentation` と `RequestObserver` の形に合わせる（grpc.md §9.12）。
   - DoD: span と属性をテストで確認する。
-- [ ] **P11-09** 統一ハンドラのサンプル — deps: P11-06, P10-05 — agent: `impl`
+- [x] **P11-09** 統一ハンドラのサンプル — deps: P11-06, P10-05 — agent: `impl`（2026-12-24 完了。examples/unified（REST・gRPC・GraphQL で同じハンドラ）と grpc-standard・dedicated-port・code-first・errors・reflection。3 プロトコルの e2e が通る）
   - 内容: 同じハンドラを REST・gRPC・GraphQL で配信する `examples/unified`。
   - DoD: 3 つのプロトコルすべてで e2e テストが通る。
-- [ ] **P11-10** gRPC-Web（Connect は見送り。grpc.md §9.16） — deps: P11-05 — agent: `impl`
+- [~] **P11-10** gRPC-Web（Connect は見送り。grpc.md §9.16） — deps: P11-05 — agent: `impl`
   - 内容: 自前トランスポートの上に gRPC-Web（`application/grpc-web`・`grpc-web-text`）を実装する。Connect は proto3 の JSON 写像が要るので見送る（D-095）。
   - DoD: gRPC-Web のクライアント相当のテストが通る。
-- [~] **P11-11** core の橋の gRPC 向け拡張 — deps: P11-01, P10-11 — agent: `impl`（レビュー R2 必須）
+- [x] **P11-11** core の橋の gRPC 向け拡張 — deps: P11-01, P10-11 — agent: `impl`（2026-12-24 完了。レビュー R2 必須。ExtProtocol・AttachExtInputs・SolveInto・ルート外セッション・RequiresHTTP2（レビュー中））
   - 内容: grpc.md §9.7・§9.15 に従い、GraphQL（P10-11）と共有する橋に gRPC 向けの (A) ミドルウェアより前の振り分け `ExtProtocol`、(B) App に付ける `ExtInputs`、(C) `ExtSpec.Owned` と `SolveInto`、(D) 終了処理の 2 段（`EndFunction` / `End`。GraphQL の WebSocket でも使う）、(E) ルートの外のセッションを足す。公開 API は `(*App).RequiresHTTP2` だけ。
   - DoD: 橋を使う最小のテスト（core 外のパッケージが REST と同じ依存を解決し、2 段の cleanup が動く）が通る。facadegen の検査が通る。
 - [x] **P11-12** schema の補助 API — deps: P11-01, P1-02 — agent: `impl`（2026-12-24 完了。schema の補助 API（Opt・UnionN・CheckValue・CallHook・FieldDefault）。Decoder と同じエラーになることをテストで確認）
   - 内容: grpc.md §9.15 に従い、`Opt` / `UnionN` の読み書き、`CheckValue`、`CallHook`、変換済みの既定値を `schema` に足す（コーデックが使う）。
   - DoD: 各 API にテストがある。既存の schema のテストと golden が変わらない。
+- [x] **P11-13** P11-05/06 のレビュー指摘の修正 — deps: P11-06, P11-08 — agent: `impl`（2026-12-24 完了。レビュー R2。P11-05/06 のレビュー指摘を修正（wrap された status の文言、トレーラの検証と hop-by-hop の除外、報告の抑制範囲、フィールドパスの上限ほか））
+  - 内容（`docs/plan/backlog.md` の P11-05・P11-06 の項）:
+    - `errmap.go`: wrap された status エラーのメッセージは内側の status のメッセージだけを使う（`fmt.Errorf("…: %w", status.Error(…))` の wrapper の文言を出さない）。`ErrClientDisconnect` の文言。`Unknown` + `err.Error()`（RPC-5）に当たったときのログと、`ErrorHandler[error]` で隠す方法への導線（godoc・`doc.go`）。
+    - `HTTPException.Headers` のトレーラ送信: `SetTrailer` の戻り値を捨てない（検証失敗を報告）、同一ポートと専用ポートで挙動を揃える（不正な値・CRLF・不正なキー）、Trailers-Only で実際の HTTP ヘッダになる hop-by-hop・フレーミングのヘッダ（`content-length`・`transfer-encoding`・`connection`・`trailer`・`set-cookie` など）を除く。
+    - `quietContext` の抑制範囲（二重報告だけを抑え、後から起きる別のエラーの報告は落とさない）、`reportPanic` が既に `*srverr.PanicError` ならそのまま使う（`ParallelDependencies` の二重ラップ）。
+    - `fieldPath` が map のキーを無制限に status・BadRequest へ入れる件（バイト数の上限）。
+    - D-098 のテストの欠けている経路（同一ポートの `ErrAbortHandler` で単位が戻る、interceptor が成功後に panic/エラー、client-stream で `reqs` の検証エラーを返す、server-stream の `(nil, err)`・function スコープ cleanup の失敗）、検証エラーの status・BadRequest に入力値が含まれないテスト、`metadata` の重複キー・不正な base64 の `-bin`。
+    - nit: `chainUnary`/`chainStream` を Build 時に前計算（interceptor 付きの `BenchmarkGRPCUnary` も）、「`or more`」の判定、`metadata` を `foreignTagKeys` から外した影響を compat.md に記録。
+  - DoD: 各項目に回帰テスト。`go test -race -count=3 ./grpcx/...`。
+

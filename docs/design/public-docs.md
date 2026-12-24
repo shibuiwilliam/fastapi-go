@@ -1021,7 +1021,7 @@ See also: [Intentional differences – Parameters and body](../compatibility/dif
 | A30 | advanced/templates.md | A30 | examples/templates | godoc `templating`（`html/template`、`TemplateResponse`、`url_for`） | Jinja2 → `html/template` | P7-09、P7-12 | P14-11 |
 | A35 | advanced/websockets.md | A35 | examples/websockets | api.md §3（`WebSocketRoute`）、§9.1; compat §4.7 | Origin の検査が要る（cross-site WebSocket hijacking） | P9-05 | P14-11 |
 | A12 | advanced/lifespan.md | A12 | examples/events | api.md §9（`Lifespan`）、§5.2.4; compat §4.41、§4.47; D-069、D-070 | async context manager → `fastapi.Lifespan(func(...) (State, ShutdownFunc, error))`; `on_event` は非対応（deprecated） | P7-10 | P14-11 |
-| A16 | advanced/opentelemetry.md | A16 | examples/opentelemetry | api.md §2.6（`telemetry`）; P12-01 の成果 | コアは依存なしのインタフェース、OTel は `telemetry` パッケージ | P12-01 | P14-16 |
+| A16 | advanced/opentelemetry.md | A16 | examples/opentelemetry | api.md §2.6（`telemetry`）; telemetry.md（D-092・D-096・D-103。gRPC の新しい semconv、GraphQL の span）; compat §4.65 | コアは依存なしのインタフェース、OTel は `telemetry` パッケージ; 機密のクエリ値の伏せの範囲（大文字小文字を区別、`access_token`・`api_key` は伏せない）; 自動設定は既存の meter・logger provider を変えない; `Close` | P12-01 | P14-16 |
 | A33 | advanced/testing-websockets.md | A33 | examples/testing-websockets | api.md §10、§9.1 | — | P9-06 | P14-11 |
 | A32 | advanced/testing-lifespan.md | A32 | examples/testing-events | api.md §2.4、§10; D-064 | `with TestClient(app)` → `fastapitest.New` が既定で lifespan を起動 | P7-10 | P14-11 |
 | A31 | advanced/testing-dependencies.md | A31 | examples/testing-dependencies | api.md §5.1（`Override`）、§10; compat §4.47 | `app.dependency_overrides[f] = g` → `fastapi.Override[T]` | P3-10 | P14-11 |
@@ -1060,12 +1060,12 @@ GraphQL と gRPC の事実の出どころは、P10-01・P11-01 で確定する `
 | GR-05 | grpc/dependencies-metadata-errors.md | — | examples/unified | grpc.md §9（`metadata` タグ、HTTPException と検証エラーの写像） | — | P11-09 | P14-15 |
 | GR-06 | grpc/reflection-and-health.md | — | examples/unified | grpc.md §9（reflection、health、`.proto` のエクスポート）; P12-02（`fastapi-go proto`） | — | P11-09、P12-02 | P14-15 |
 | GR-07 | grpc/unified-handlers.md | — | examples/unified | api.md §1.5; grpc.md §9（統一ハンドラ） | — | P11-09 | P14-15 |
-| CL-01 | cli/index.md | fastapi-cli.md | — | P12-02 の成果（サブコマンド一覧）; architecture.md §6 | `fastapi` コマンド → `fastapi-go`（`go install` で入れる）; `pyproject.toml` の entrypoint の代わりにパッケージのパス | P12-02 | P14-16 |
-| CL-02 | cli/dev-and-run.md | — | — | P12-02、P8-11 の成果（`dev` のリロード、`run`）; api.md §2.5 | — | P12-02、P8-11 | P14-16 |
-| CL-03 | cli/export.md | — | — | P12-02 の成果（`openapi`・`proto`・`sdl`） | — | P12-02 | P14-16 |
-| CL-04 | cli/new.md | project-generation.md | — | P12-02 の成果（`new`） | テンプレートのリポジトリ → `fastapi-go new` | P12-02 | P14-16 |
-| CL-05 | cli/vet.md | — | — | P12-03 の成果（検出する誤り: タグの typo、path パラメータの不一致、制約タグの型、`pb` の欠落） | — | P12-03 | P14-16 |
-| CL-06 | editor-support.md | editor-support.md | — | P12-03 の成果; CLAUDE.md §12（gopls、`go vet`） | VS Code の FastAPI 拡張 → gopls と `fastapi-go vet` | P12-03 | P14-16 |
+| CL-01 | cli/index.md | fastapi-cli.md | examples/quickstart | cli.md §1・§2.2・§2.4（fastapi-cli の対応表。未確認の行は P14-16 で fastapi-cli の公開ドキュメントとソースで確認済み）; compat §4.66; architecture.md §6 | `fastapi` コマンド → `fastapi-go`（`go install` で入れる）; `pyproject.toml` の entrypoint の代わりにパッケージのパス | P12-02 | P14-16 |
+| CL-02 | cli/dev-and-run.md | — | — | cli.md §2・§5（`FASTAPI_GO_DEBUG`）; P8-11 の成果（`dev` のリロード）; api.md §2.5; compat §4.66 | `dev` は debug を有効にする; `run` は `FASTAPI_GO_DEBUG` を取り除く; リロードは再ビルド | P12-02、P8-11 | P14-16 |
+| CL-03 | cli/export.md | — | examples/unified | cli.md §4（隠しフラグ・マーカー・脅威モデル §4.5）; compat §4.66; D-104 | スキーマの書き出しコマンドは FastAPI に無い（スクリプトに相当） | P12-02 | P14-16 |
+| CL-04 | cli/new.md | project-generation.md | — | cli.md §3（`new`） | テンプレートのリポジトリ → `fastapi-go new` | P12-02 | P14-16 |
+| CL-05 | cli/vet.md | — | — | vet.md（検出する誤り、偽陽性を避ける方針、`pb` の規則は暫定）; cli.md §6; D-093 | 対応物は無い（FastAPI は引数名を Python が検査する） | P12-03 | P14-16 |
+| CL-06 | editor-support.md | editor-support.md | — | vet.md; CLAUDE.md §12（gopls、`go vet`）; gopls の実測（signature・references・`structtag` の診断） | VS Code の FastAPI 拡張 → gopls と `fastapi-go vet` | P12-03 | P14-16 |
 <!-- docscheck:pages:end -->
 
 ### A.5 デプロイ

@@ -1079,7 +1079,7 @@ func WithWebSocketConfig(r *http.Request, cfg WebSocketConfig) *http.Request // 
 - **イテレータ**: `IterText` / `IterBytes` / `IterJSON` は、どの code でも `*WebSocketDisconnect` で正常終了する。ctx のキャンセル、状態エラー、JSON のデコードエラーは 1 回 yield して終わる。
 - **JSON**: `SendJSON` は Python の `json.dumps(separators=(",", ":"), ensure_ascii=False)` と同じコンパクト形式（HTML をエスケープしない）。`ReceiveJSON` は `*any` に対して `jsonx.Parse`（Python `json.loads` 準拠。整数は `int64` / `*big.Int`、`1e400` は +Inf、NaN / Infinity は拒否。D-027 D3）、他の型には `encoding/json` を使う（P1-04 の schema デコードへの接続は後続タスク）。`mode` は `WebSocketModeText`（既定）/ `WebSocketModeBinary`。型違いの受信（text を期待して binary が来た）は `ErrWebSocketMessageType`（Starlette は None を返す）。
 - **エラー**: `ErrWebSocketDisconnected`（Starlette の `WebSocketDisconnected`。close 後の送信、切断受信後の受信、accept 前の受信）、`ErrWebSocketUsage`（Starlette の `RuntimeError`。accept 前の送信、二重 accept、不正な mode / close 引数）。いずれも詳細を `%w` で包むので `errors.Is` で判定する。
-- **サーバ連携**: uvicorn（P9-03）が `WithWebSocketConfig` で `WebSocketConfig` をリクエストに載せる。`AcceptConfig(cfg)` は、設定されている（ゼロ値でない）フィールドだけを上書きする（`Track` とサーバの既定ヘッダは残る）。`Track` は accept 後に呼ばれ、戻り値の関数は `Abort` で呼ばれる。サーバはこの対で接続レジストリを持ち、shutdown で各接続の `Shutdown(1012, "")` を呼ぶ。`Deflate`（`WebSocketDeflate`）は uvicorn の `ws_per_message_deflate` に当たり、不正な `Level` は `Validate` で検出する。
+- **サーバ連携**（P9-03・P9-08）: uvicorn は `--ws-max-size`・`--ws-max-queue`・`--ws-ping-interval`・`--ws-ping-timeout`・`--ws-per-message-deflate` と既定ヘッダ・接続レジストリを、`internal/wsconfig`（uvicorn は `core` を import しないので平易な型）でリクエストの context に載せる。`NewWebSocket` はこれを `WebSocketConfig` に写して使う（`MaxMessageSize`・`MaxQueue`・`PingInterval`・`PingTimeout`・`Deflate`（`ws_per_message_deflate` が真のとき既定の `&WebSocketDeflate{}`）・`Header`・`Track`）。`WithWebSocketConfig` で載せた設定があればそちらだけが使われる（サーバの設定とは合成しない。middleware やテストが丸ごと差し替える用途）。**サーバが何も載せないとき（素の `net/http`、`httptest.Server`）は `WebSocketConfig` のゼロ値**: メッセージ 16 MiB、keepalive の ping なし、permessage-deflate なし（クライアントが申し出ても交渉しない）、キュー 1、close timeout 10 秒。uvicorn の既定（20 秒の ping・timeout、圧縮あり）は `uvicorn.Run` のときだけ効く。ルートごとの上書きは `AcceptConfig`（下記）で、サーバの値の上に重ねる。`AcceptConfig(cfg)` は、設定されている（ゼロ値でない）フィールドだけを上書きする（`Track` とサーバの既定ヘッダは残る）。ゼロ値は「未設定」なので、**ルート側からサーバの ping や圧縮を切ることはできない**（`PingInterval` / `PingTimeout` に負値は `Validate` が拒否する。`MaxMessageSize` だけは負値で無制限）。`Track` は accept 後に呼ばれ、戻り値の関数は `Abort` で呼ばれる。サーバはこの対で接続レジストリを持ち、shutdown で各接続の `Shutdown(1012, "")` を呼ぶ。`Deflate`（`WebSocketDeflate`）は uvicorn の `ws_per_message_deflate` に当たり、不正な `Level` は `Validate` で検出する。
 - **Origin**: 既定は uvicorn / Starlette と同じく全 Origin を許可する。Cookie などの暗黙の認証と併用する WebSocket は、`CheckOrigin` か自前のコードで Origin を検証しないと cross-site WebSocket hijacking の対象になる。拒否は HTTP 403。
 - **net/http**: ハイジャックは `http.NewResponseController` 経由なので、`Unwrap()` だけを持つラッパー `ResponseWriter` でも動く。WebSocket ルート（P9-05）は `defer ws.Abort()` を呼ぶ。
 
@@ -1140,6 +1140,10 @@ uvicorn.Run(app, uvicorn.Config{Host: "0.0.0.0", Port: 8000, TimeoutGracefulShut
 ```
 
 examples の各 main は `newApp()`（または `tutorialNNN()`）でアプリを組み、`main` は `uvicorn.Main` を呼ぶだけにする。テストは `newApp()` を `fastapitest.New` に渡して使う（P2-13）。
+
+### 10.1 CLI `fastapi-go`（P12-02）
+
+`fastapi-go dev|run|openapi|proto|sdl|vet|new`（`cmd/fastapi-go`）。設計・fastapi-cli との対応表・エクスポートの仕組みは [`cli.md`](cli.md)。公開 API の追加は 3 つ: `(*App).Export(spec string, w io.Writer) error`（`openapi` は組み込み、`sdl`・`proto` は graphql・grpcx が足す）、`(*App).ExportKinds() []string`、`uvicorn.Exporter`。`uvicorn.Main` は隠しフラグ `--fastapi-go-export=SPEC` で `Export` を stdout に呼んで終了する。環境変数 `FASTAPI_GO_DEBUG` は `Debug` の既定値（`fastapi-go dev` が設定。`Debug(...)` オプションが優先）。
 
 ---
 

@@ -78,6 +78,14 @@
 - [x] **P8-12** サーバの適合性と負荷テスト — deps: P8-07 — agent: `test`（2026-12-24 完了。h2spec h2c 141/146・TLS 142/146（失敗は net/http 由来）、slowloris、負荷下 graceful shutdown。docs/conformance.md）
   - 内容: h2spec（任意）、slowloris の確認、graceful shutdown の負荷下テスト。
   - DoD: 結果を記録している。
-- [ ] **P8-13** uvicorn 互換性ドキュメント — deps: P8-11 — agent: `docs`
+- [x] **P8-13** uvicorn 互換性ドキュメント — deps: P8-11 — agent: `docs`（2026-12-24 完了。uvicorn 互換性（全 CLI オプションの対応表 compat.md §4.26b）とデプロイ 12 ページ（P14-13 を兼ねる））
   - 内容: CLI オプションの対応表と、非互換（`--loop`、`--http`、`--interface` などは Go には不要）を compat.md に記録する。
   - DoD: ドキュメントを公開している。
+- [x] **P8-14** graceful shutdown の本番向けの修正（P8-13 の実験で判明） — deps: P8-13 — agent: `impl`（2026-12-24 完了。レビュー R2。BackgroundTasks を graceful timeout で cancel（cause: ErrGracefulTimeout/ErrForcedExit）、PID 1 の終了コードは uvicorn に合わせて 0、Main の godoc・--help・examples/uvicorn-config。レビュー中。graceful shutdown の本番向け修正 + レビュー指摘（lifespan の停止関数を timeout で縛らない・強制終了でもタスクを取り消す・errors.Is の照合）を修正。D-107・D-108）
+  - 内容:
+    - **BackgroundTasks と `--timeout-graceful-shutdown`**: 今は BackgroundTasks を縛らず、4 秒のタスクが `--timeout-graceful-shutdown 1` でも 4 秒で終わる（2 回目の SIGINT でタスクの ctx を取り消す）。uvicorn は ASGI タスクをタイムアウトで cancel する。Go も、タイムアウトに達したらバックグラウンドタスクの ctx を取り消し、取り消しに応じて戻らないタスクを待ち続けないようにする（k8s の `terminationGracePeriodSeconds` と整合）。
+    - **PID 1 の終了コード**: PID 1 のとき（コンテナの単一プロセス）、graceful shutdown のあと再送出した SIGTERM ではプロセスが落ちず終了コード 2 になる。PID 1 では 128+シグナル番号（SIGTERM なら 143、SIGINT なら 130 ではなく uvicorn に合わせる場合は 0 か要確認。uvicorn の挙動を `.ref/uvicorn` で確認して合わせる）で `os.Exit` する。`docker run --init` との整合。
+    - `uvicorn.Main` の godoc が古い（Workers>1 と limits が未実装で Main が失敗すると書いてある）。直す。`--help` が uvicorn の文言（`*.py`・watchfiles・OpenSSL の既定）のまま。Go の実態に合わせる。
+    - `uvicorn.Run` + `Config`（graceful timeout・lame duck・`ReadHeaderTimeout`）の example を `examples/` に足し（`//docs:start` の region）、`limits-and-timeouts.md`・`graceful-shutdown.md`・`server-settings.md` が取り込む（site/docs/en/deployment/。ページは Go のコードブロックを手書きできないので region を取り込む）。
+  - DoD: 回帰テスト（プロセスレベル: タイムアウトでタスクの ctx が取り消される、PID 1 相当の終了コード（`FASTAPI_GO_TEST_PID1` のような注入点か、docker があれば実コンテナ））。docs/compat.md §4.43 を更新。
+

@@ -42,7 +42,7 @@ FastAPI Go のドキュメントの入口である。**いつ・何を読むか*
 | ストリーミング・JSONL・SSE・body limit（P5） | `reference/fastapi-core.md` §2・§6、`design/api.md` §6 | `design/architecture.md` §7 |
 | セキュリティ（P6） | `reference/fastapi-openapi-security-starlette.md` §C、`design/api.md` §2.3・§5.4 | |
 | ミドルウェア・静的ファイル・テンプレート・lifespan（P7） | `reference/fastapi-openapi-security-starlette.md` §D（Middleware、staticfiles.py、templating.py）、`reference/fastapi-core.md` §10、`design/architecture.md` §4.3、`design/api.md` §9 | |
-| uvicorn（P8） | `reference/uvicorn.md`、`design/api.md` §2.5・§10 | `design/api.md` 付録 A.7 |
+| uvicorn（P8） | `reference/uvicorn.md`、`design/api.md` §2.5・§10、全 CLI オプションの対応表は `compat.md` §4.26b | `design/api.md` 付録 A.7、`conformance.md`（h2spec・負荷）、`design/cli.md`（`fastapi-go dev`/`run`）。利用者向けの解説は公開サイトの `site/docs/en/deployment/`（P8-13・P14-13） |
 | GraphQL（P10）/ gRPC（P11） | [`design/graphql.md`](design/graphql.md) / [`design/grpc.md`](design/grpc.md)、`design/api.md` §1.5 | `design/architecture.md` §7 |
 | telemetry・CLI（P12） | `reference/fastapi-core.md` §9、`reference/fastapi-openapi-security-starlette.md` §E | `design/api.md` §2.6 |
 | 互換テスト・golden・ベンチマーク（P13 ほか） | `CLAUDE.md` §10、`compat.md`、`compat/` | `benchmarks.md`（P1-13 で作成） |
@@ -98,6 +98,7 @@ FastAPI Go のドキュメントの入口である。**いつ・何を読むか*
 | [`design/api.md`](design/api.md) | 公開 API の確定版（P0-05）。付録 A は元 §5 の本文 | §5（付録 A.1〜A.7 = §5.1〜§5.7） |
 | [`design/graphql.md`](design/graphql.md) | GraphQL の初期設計（P10-01 で確定） | §8 |
 | [`design/grpc.md`](design/grpc.md) | gRPC の初期設計（P11-01 で確定） | §9 |
+| [`design/cli.md`](design/cli.md) | CLI `fastapi-go`（dev・run・openapi・proto・sdl・vet・new）、エクスポートの仕組み、fastapi-cli との対応表（P12-02） | |
 | [`harness/orchestration.md`](harness/orchestration.md) | 体制の要約、1 タスクの進め方、運用の規則、標準パイプライン、依頼テンプレート | 冒頭（体制の要約）、§11（後半）、§15.2〜§15.4 |
 | [`harness/design.md`](harness/design.md) | 開発ハーネスの原則、構成、エージェント定義、パイプライン、CLI、フック、スキル、権限、記録、品質 | §16.1〜§16.5、§16.7〜§16.11 |
 | 本書（`README.md`） | 索引、参照実装と調査ノートの一覧 | §2（後半） |
@@ -108,5 +109,5 @@ FastAPI Go のドキュメントの入口である。**いつ・何を読むか*
 | `reference/*.md` | 参照実装の調査ノート（§2 を参照） | — |
 | `harness/README.md` | ハーネスの運用ガイド | —（PH-12 で作成予定） |
 | `benchmarks.md` | 性能の計測結果と再現手順 | —（P1-13、P13-01 で作成予定） |
-| `conformance.md` | サーバの適合性と負荷テストの結果（h2spec・slowloris・負荷下の graceful shutdown）と再現手順 | —（P8-12） |
+| `conformance.md` | サーバの適合性と負荷テストの結果（h2spec・slowloris・負荷下の graceful shutdown）と再現手順。公開サイトの `deployment/https.md`・`limits-and-timeouts.md`・`graceful-shutdown.md` が要約を載せる | —（P8-12） |
 | `plan/` | PLAN.md のフェーズ別タスク、決定ログ、リスク | —（作成済み（PH-13）。`design/doc-structure.md` §5） |
