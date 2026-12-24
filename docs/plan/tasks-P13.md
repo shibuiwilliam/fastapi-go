@@ -18,7 +18,7 @@
 - [-] **P13-05** ユーザードキュメント — deps: P13-04 — agent: `docs`（取りやめ: P14（公開ドキュメント）に統合）
   - 内容: README、`docs/` のユーザーガイド、godoc の Example 関数。
   - DoD: 公開 API のすべてに godoc がある。
-- [x] **P13-06** examples の完成 — deps: P13-04 — agent: `impl`（2026-12-25 完了）（2026-12-25 完了。106 個の example（チュートリアル・高度なガイド・how-to の各ページ）のテストが `make verify` で通る。総合サンプルは既存で満たす: `unified`（REST・GraphQL・gRPC を 1 つのハンドラ・DI・DB セッションで）、`sql-databases-sqlite`（実 DB の CRUD）、`websockets`（チャット）。ルーム・認証つきの大きなチャットと todo の例は backlog）
+- [x] **P13-06** examples の完成 — deps: P13-04 — agent: `impl`（2026-12-25 完了。106 個の example（チュートリアル・高度なガイド・how-to の各ページ）のテストが `make verify` で通る。総合サンプルは既存で満たす: `unified`（REST・GraphQL・gRPC を 1 つのハンドラ・DI・DB セッションで）、`sql-databases-sqlite`（実 DB の CRUD）、`websockets`（チャット）。ルーム・認証つきの大きなチャットと todo の例は backlog）
   - 内容: チュートリアル各ページのサンプルと、総合サンプル（todo + DB、チャット（WebSocket）、GraphQL + gRPC）。
   - DoD: 全サンプルのテストが通る。
 - [x] **P13-07** API レビューと安定化 — deps: P13-05 — agent: `design`（2026-12-24 完了。`docs/design/api-review.md`。D-109。AR-1〜AR-3 は Q-17 で暫定進行）
