@@ -27,6 +27,7 @@ on:
       - ".github/PULL_REQUEST_TEMPLATE.md"
       - "Makefile"
       - ".github/workflows/docs.yml"
+      - "scripts/docs-smoke"
   push:
     branches: [main]
     paths:
@@ -50,7 +51,17 @@ on:
       - ".github/PULL_REQUEST_TEMPLATE.md"
       - "Makefile"
       - ".github/workflows/docs.yml"
+      - "scripts/docs-smoke"
   workflow_dispatch:
+    inputs:
+      run_published:
+        description: "Run docs-smoke-published: go get and go install of the released module (only after the repository is public and tagged)"
+        type: boolean
+        default: false
+      version:
+        description: "Module version for docs-smoke-published (a tag such as v0.1.0, or latest)"
+        type: string
+        default: "latest"
 
 permissions:
   contents: read
@@ -94,6 +105,45 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: site/build/html
+
+  # The steps that the pages tell a reader to run, in a new empty module
+  # (PLAN.md P14-27). Offline: the module is this checkout through a "replace",
+  # because "go get" works only after the repository is public and tagged.
+  # The script stops every server it starts. Run it locally with "make docs-smoke".
+  docs-smoke:
+    name: docs-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.25"
+          cache: true
+      - name: Run the documented steps
+        run: ./scripts/docs-smoke
+
+  # What works only after the first release: "go get" of the published module
+  # and "go install" of the commands, as the pages write them, and the examples
+  # that have their own go.mod (they download modules). Manual only: it must fail
+  # before the repository is public and tagged. Add a "schedule" trigger to this
+  # workflow when P13-08 (v0.1.0) is done, if a weekly check is wanted.
+  docs-smoke-published:
+    name: docs-smoke (published module)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_published }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.25"
+          cache: true
+      - name: Run the documented steps, including the published module
+        env:
+          DOCS_SMOKE_NETWORK: "1"
+          DOCS_SMOKE_VERSION: ${{ inputs.version }}
+        run: ./scripts/docs-smoke
 
   deploy:
     name: deploy

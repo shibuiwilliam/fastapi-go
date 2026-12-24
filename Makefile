@@ -8,7 +8,7 @@ UVICORN_SHA   := 2a9369d442e16d565f51f70d3520dfd7cfcbc87b
 # pydantic v2.14.4 (bundles pydantic-core 2.50.5 under pydantic-core/).
 PYDANTIC_SHA  := 1642a816171707dd8c58da6fff8061a59348402c
 
-.PHONY: vet-module examples-modules help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick fuzz-short harness docs docs-serve docs-lock docs-screenshots docs-check docs-ref
+.PHONY: vet-module examples-modules help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick fuzz-short harness docs docs-serve docs-lock docs-screenshots docs-check docs-ref docs-smoke
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -118,6 +118,9 @@ docs-check: ## Check the documentation sources (docsref: the API index of refere
 
 docs-ref: ## Regenerate the API index of site/docs/en/reference/<package>.md from godoc (run after changing a doc comment or the public API)
 	go run ./tools/docsref
+
+docs-smoke: ## Run the steps of the public pages in a new empty module (Quick Start, First Steps, setup and workflow commands, examples tests); DOCS_SMOKE_NETWORK=1 adds the published-module checks (scripts/docs-smoke; needs Go, curl, make)
+	./scripts/docs-smoke
 
 docs: docs-check ## Build the site into site/build/html with MkDocs --strict, one build per language (needs uv)
 	@command -v uv >/dev/null || { echo "uv is required for 'make docs' (https://docs.astral.sh/uv/)" >&2; exit 1; }

@@ -1,0 +1,399 @@
+#!/usr/bin/env bash
+# Smoke test of the public documentation (PLAN.md P14-27): do the steps that the
+# pages tell a reader to run work in a new, empty directory?
+#
+# Offline mode (the default; needs only Go, curl and make; CI job docs-smoke):
+#   1. Quick Start (README.md, site/docs/en/quickstart.md, install.md): a new
+#      module that imports this checkout through a local "replace", then
+#      "go mod tidy", "go test", "go run", and curl against the running app.
+#   2. Tutorial "First Steps" (tutorial/first-steps.md): the same, for its main.go.
+#   3. The commands of contributing/setup.md and contributing/workflow.md:
+#      "make help", every "make <target>" that the pages name exists,
+#      "make verify-quick", "go build ./...", "make docs-check",
+#      "docsmacro readme -check". "make ref" is not run (it needs the network).
+#   4. "go test -race -count=1 ./examples/..." (every page includes an example).
+#
+# Network mode (DOCS_SMOKE_NETWORK=1, or --network; the manual job
+# docs-smoke-published): the examples that have their own go.mod (they download
+# modules), and what only works after the repository is public and tagged:
+# "go get" of the published module and "go install" of the commands, as the
+# pages write them. Do not run it before the first release: it must fail
+# then. DOCS_SMOKE_VERSION selects the version (default: latest).
+#
+# Differences from the pages, offline mode: the pages run "go get
+# github.com/shibuiwilliam/fastapi-go", which needs a public, tagged module. The
+# script runs "go mod edit -replace" to this checkout and "go mod tidy" instead
+# (no network: GOPROXY=off, GOFLAGS=-mod=mod). The page says "go run ." on port
+# 8000; the script passes --port with a free port so that it cannot collide with
+# a server on the machine.
+#
+# Every server that the script starts is stopped by the EXIT trap, and the
+# temporary directory is removed.
+#
+# Environment:
+#   DOCS_SMOKE_DIR      parent directory of the scratch area (default: mktemp)
+#   DOCS_SMOKE_SKIP_VERIFY_QUICK=1   skip "make verify-quick" (it checks the
+#                       working tree; with a dirty tree it can take minutes)
+#   DOCS_SMOKE_NETWORK=1             run the network mode (same as --network)
+#   DOCS_SMOKE_VERSION  version for the network mode (default: latest)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MODULE="github.com/shibuiwilliam/fastapi-go"
+
+NETWORK="${DOCS_SMOKE_NETWORK:-0}"
+for arg in "$@"; do
+  case "$arg" in
+    --network) NETWORK=1 ;;
+    -h|--help) sed -n '2,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "docs-smoke: unknown argument: $arg" >&2; exit 2 ;;
+  esac
+done
+
+if [[ -n "${DOCS_SMOKE_DIR:-}" ]]; then
+  mkdir -p "$DOCS_SMOKE_DIR"
+  WORK="$(mktemp -d "$DOCS_SMOKE_DIR/docs-smoke.XXXXXX")"
+else
+  WORK="$(mktemp -d)"
+fi
+
+PIDS=()
+cleanup() {
+  local rc=$?
+  trap - EXIT INT TERM
+  local pid
+  for pid in "${PIDS[@]:-}"; do
+    [[ -n "$pid" ]] || continue
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -TERM "$pid" 2>/dev/null || true
+      # Give the server a moment to shut down, then make sure.
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.2
+      done
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+    wait "$pid" 2>/dev/null || true
+  done
+  # The module cache is read-only; make it removable.
+  chmod -R u+w "$WORK" 2>/dev/null || true
+  rm -rf "$WORK"
+  if [[ $rc -ne 0 ]]; then
+    echo "docs-smoke: FAILED (exit status $rc)" >&2
+  fi
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+STEP=0
+step() { STEP=$((STEP + 1)); echo; echo "== [$STEP] $*"; }
+fail() { echo "docs-smoke: FAIL: $*" >&2; exit 1; }
+ok() { echo "ok: $*"; }
+
+# The Go environment of the offline steps: no network, no toolchain switch, an
+# own module cache (so the result does not depend on the machine's cache).
+offline_env() {
+  GOPROXY=off GOFLAGS=-mod=mod GOTOOLCHAIN=local GOMODCACHE="$WORK/modcache" GOCACHE="${GOCACHE:-$(go env GOCACHE)}" GOWORK=off "$@"
+}
+
+# free_port prints a TCP port on 127.0.0.1 that nothing listens on.
+free_port() {
+  local p i
+  for i in $(seq 1 50); do
+    p=$((20000 + RANDOM % 30000))
+    if ! (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then
+      echo "$p"
+      return 0
+    fi
+  done
+  fail "no free port found"
+}
+
+# start_server DIR LOG PORT [args...]: build DIR and start the binary on PORT in
+# the background; wait until it answers. Sets SERVER_PID. The page runs
+# "go run ."; a built binary is the same program and is easy to stop.
+SERVER_PID=""
+start_server() {
+  local dir="$1" log="$2" port="$3"
+  shift 3
+  (cd "$dir" && offline_env go build -o "$dir/app" .)
+  "$dir/app" --host 127.0.0.1 --port "$port" "$@" >"$log" 2>&1 &
+  SERVER_PID=$!
+  PIDS+=("$SERVER_PID")
+  local i
+  for i in $(seq 1 100); do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      cat "$log" >&2
+      fail "the server exited before it was ready"
+    fi
+    if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/openapi.json"; then
+      return 0
+    fi
+    sleep 0.2
+  done
+  cat "$log" >&2
+  fail "the server did not answer on port $port within 20 s"
+}
+
+# stop_server: stop SERVER_PID with SIGINT (CTRL+C, as the pages say) and check
+# that it exits by itself.
+stop_server() {
+  local pid="$SERVER_PID" i
+  kill -INT "$pid" 2>/dev/null || true
+  for i in $(seq 1 50); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.2
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    fail "the server did not stop on SIGINT within 10 s"
+  fi
+  wait "$pid" 2>/dev/null || true
+  SERVER_PID=""
+}
+
+# expect_body URL STATUS BODY: GET URL; compare the status and the exact body.
+expect_body() {
+  local url="$1" want_status="$2" want_body="$3" out status body
+  out="$(curl -s --max-time 10 -w '\n%{http_code}' "$url")"
+  status="${out##*$'\n'}"
+  body="${out%$'\n'*}"
+  [[ "$status" == "$want_status" ]] || fail "GET $url: status $status, want $want_status (body: $body)"
+  [[ "$body" == "$want_body" ]] || fail "GET $url: body $body, want $want_body"
+  ok "GET ${url#http://127.0.0.1:*} -> $status $body"
+}
+
+# expect_contains URL STATUS NEEDLE: GET URL; the status and a substring.
+expect_contains() {
+  local url="$1" want_status="$2" needle="$3" out status body
+  out="$(curl -s --max-time 10 -w '\n%{http_code}' "$url")"
+  status="${out##*$'\n'}"
+  body="${out%$'\n'*}"
+  [[ "$status" == "$want_status" ]] || fail "GET $url: status $status, want $want_status"
+  [[ "$body" == *"$needle"* ]] || fail "GET $url: the body has no $needle"
+  ok "GET ${url#http://127.0.0.1:*} -> $status (has $needle)"
+}
+
+# new_module DIR: the steps of the page before "Write the API":
+#   mkdir hello && cd hello && go mod init example.com/hello && go get <module>
+# "go get" is replaced by a local replace and "go mod tidy" (see the header).
+new_module() {
+  local dir="$1"
+  mkdir -p "$dir"
+  (
+    cd "$dir"
+    offline_env go mod init example.com/hello
+    go mod edit -replace "$MODULE=$ROOT"
+  )
+}
+
+# ---------------------------------------------------------------------------
+# 0. The tools that the pages need.
+# ---------------------------------------------------------------------------
+step "tools (contributing/setup.md: Requirements)"
+for tool in go git bash curl make; do
+  command -v "$tool" >/dev/null || fail "$tool is not installed"
+  ok "$tool: $(command -v "$tool")"
+done
+go version
+# Optional tools of the page: report, do not fail.
+for tool in golangci-lint uv docker jq goimports benchstat; do
+  if command -v "$tool" >/dev/null; then ok "optional $tool: present"; else echo "note: optional $tool: not installed (the page lists it as optional)"; fi
+done
+# Go 1.25 or later (the page, README.md and install.md).
+gover="$(go env GOVERSION)"
+gover="${gover#go}"
+major="${gover%%.*}"
+rest="${gover#*.}"
+minor="${rest%%.*}"
+if (( major < 1 || (major == 1 && minor < 25) )); then
+  fail "Go $gover is older than 1.25, which the pages require"
+fi
+ok "Go $gover satisfies 'Go 1.25 or later'"
+
+# ---------------------------------------------------------------------------
+# 1. Quick Start.
+# ---------------------------------------------------------------------------
+step "Quick Start: new module, replace, go mod tidy (install.md, quickstart.md, README.md)"
+QS="$WORK/quickstart/hello"
+new_module "$QS"
+# The page says: save the included file as main.go and main_test.go.
+cp "$ROOT/examples/quickstart/main.go" "$QS/main.go"
+cp "$ROOT/examples/quickstart/main_test.go" "$QS/main_test.go"
+# The page says to run "go mod tidy" if "go run ." reports a missing go.sum entry.
+(cd "$QS" && offline_env go mod tidy)
+ok "go mod tidy"
+grep -q "^require $MODULE " "$QS/go.mod" || grep -q "$MODULE v" "$QS/go.mod" || fail "go.mod has no requirement on $MODULE"
+ok "go.mod requires $MODULE"
+# The Quick Start imports must be exactly the module paths that install.md lists.
+grep -q "fastapi \"$MODULE\"" "$QS/main.go" || fail "main.go does not import the root package as written in install.md"
+grep -q "\"$MODULE/uvicorn\"" "$QS/main.go" || fail "main.go does not import uvicorn"
+ok "imports match install.md"
+
+step "Quick Start: go test ./... (quickstart.md: Test the API)"
+(cd "$QS" && offline_env go test -count=1 ./...)
+
+step "Quick Start: go run . --help (quickstart.md: Run it)"
+help_out="$(cd "$QS" && offline_env go run . --help 2>&1)" || fail "go run . --help failed: $help_out"
+for flag in --port --host; do
+  [[ "$help_out" == *"$flag"* ]] || fail "go run . --help does not list $flag"
+done
+ok "go run . --help lists --port and --host"
+
+step "Quick Start: run and curl (quickstart.md: Run it, README.md)"
+PORT="$(free_port)"
+LOG="$WORK/quickstart.log"
+start_server "$QS" "$LOG" "$PORT"
+BASE="http://127.0.0.1:$PORT"
+# The four requests of the page, and the bodies it lists.
+expect_body "$BASE/" 200 '{"Hello":"World"}'
+expect_body "$BASE/items/5?q=somequery" 200 '{"item_id":5,"q":"somequery"}'
+expect_body "$BASE/items/5" 200 '{"item_id":5,"q":null}'
+# The 422 body is taken from the page itself, so that the page and the app cannot drift apart.
+want422="$(grep -m1 '^{"detail":' "$ROOT/site/docs/en/quickstart.md")"
+[[ -n "$want422" ]] || fail "quickstart.md has no 422 body line"
+expect_body "$BASE/items/foo" 422 "$want422"
+# The Quick Start page and README.md also give these.
+expect_contains "$BASE/docs" 200 "swagger"
+expect_contains "$BASE/redoc" 200 "redoc"
+expect_contains "$BASE/openapi.json" 200 '"operationId":"read_root__get"'
+# The startup line that first-steps.md shows.
+grep -q "Uvicorn running on http://127.0.0.1:$PORT (Press CTRL+C to quit)" "$LOG" || { cat "$LOG" >&2; fail "the startup line of first-steps.md is not in the log"; }
+ok "the startup line matches first-steps.md"
+stop_server
+ok "the server stopped on SIGINT"
+
+# ---------------------------------------------------------------------------
+# 2. Tutorial: First Steps.
+# ---------------------------------------------------------------------------
+step "First Steps: new module, go mod tidy, run, curl (tutorial/first-steps.md)"
+FS="$WORK/firststeps/hello"
+new_module "$FS"
+cp "$ROOT/examples/first-steps/main.go" "$FS/main.go"
+(cd "$FS" && offline_env go mod tidy && offline_env go vet ./...)
+PORT="$(free_port)"
+LOG="$WORK/firststeps.log"
+start_server "$FS" "$LOG" "$PORT"
+BASE="http://127.0.0.1:$PORT"
+expect_body "$BASE/" 200 '{"message":"Hello World"}'
+expect_body "$BASE/nothing-here" 404 '{"detail":"Not Found"}'
+# 405 with the Allow header that the page shows.
+allow="$(curl -s -o /dev/null -D - -X POST --max-time 10 "$BASE/" | tr -d '\r' | awk -F': ' 'tolower($1)=="allow"{print $2}')"
+[[ "$allow" == "GET" ]] || fail "POST / : Allow is '$allow', want GET"
+ok "POST / -> 405 with Allow: GET"
+expect_contains "$BASE/docs" 200 "swagger"
+expect_contains "$BASE/redoc" 200 "redoc"
+expect_contains "$BASE/openapi.json" 200 '"operationId":"root__get"'
+stop_server
+
+# ---------------------------------------------------------------------------
+# 3. contributing/setup.md and workflow.md.
+# ---------------------------------------------------------------------------
+cd "$ROOT"
+
+step "contributing/setup.md: make help, and the make targets that the pages name"
+make --no-print-directory help >"$WORK/make-help.txt"
+[[ -s "$WORK/make-help.txt" ]] || fail "make help printed nothing"
+ok "make help ($(wc -l <"$WORK/make-help.txt" | tr -d ' ') lines)"
+missing=0
+for page in setup.md workflow.md; do
+  # Every `make <target>` in backticks or code blocks.
+  targets="$(grep -oE 'make [a-z][a-z-]*' "$ROOT/site/docs/en/contributing/$page" | awk '{print $2}' | sort -u)"
+  for t in $targets; do
+    if ! make -n --no-print-directory "$t" >/dev/null 2>&1; then
+      echo "docs-smoke: $page names 'make $t', which the Makefile does not define" >&2
+      missing=1
+    fi
+  done
+done
+[[ $missing -eq 0 ]] || fail "a page names a make target that does not exist"
+ok "every make target in setup.md and workflow.md exists"
+# The README and the contributing pages say "make ref" needs the network: do not run it.
+[[ -d "$ROOT/.ref" ]] && echo "note: .ref/ exists; make ref is not run" || echo "note: make ref is not run (it needs the network)"
+
+step "contributing/setup.md: go build ./..."
+(cd "$ROOT" && go build ./...)
+
+step "contributing/workflow.md: make verify-quick"
+if [[ "${DOCS_SMOKE_SKIP_VERIFY_QUICK:-0}" == "1" ]]; then
+  echo "skipped (DOCS_SMOKE_SKIP_VERIFY_QUICK=1)"
+else
+  make --no-print-directory verify-quick
+fi
+
+step "contributing/workflow.md: make docs-check"
+make --no-print-directory docs-check
+
+step "README.md: go run ./tools/docsmacro readme -check"
+go run ./tools/docsmacro readme -check
+
+step "cli/index.md: the fastapi-go command builds from this checkout and runs"
+GOBIN_DIR="$WORK/bin"
+mkdir -p "$GOBIN_DIR"
+(cd "$ROOT" && GOTOOLCHAIN=local go build -o "$GOBIN_DIR/fastapi-go" ./cmd/fastapi-go)
+"$GOBIN_DIR/fastapi-go" version >/dev/null || fail "fastapi-go version failed"
+"$GOBIN_DIR/fastapi-go" --help >/dev/null || fail "fastapi-go --help failed"
+ok "fastapi-go version, fastapi-go --help"
+
+# ---------------------------------------------------------------------------
+# 4. The examples that the pages include.
+# ---------------------------------------------------------------------------
+step "go test -race -count=1 ./examples/... (every page includes an example)"
+(cd "$ROOT" && GOTOOLCHAIN=local go test -race -count=1 ./examples/...)
+
+# ---------------------------------------------------------------------------
+# 5. Network mode: what works only after the first release.
+# ---------------------------------------------------------------------------
+if [[ "$NETWORK" == "1" ]]; then
+  VERSION="${DOCS_SMOKE_VERSION:-latest}"
+
+  # Examples with their own go.mod (the page examples that need a driver) download
+  # modules, so they are checked here and not offline. "make examples-modules"
+  # also lints them; this runs vet and the tests, which needs no golangci-lint.
+  step "examples with their own go.mod: go vet and go test -race (needs module downloads)"
+  for mod in "$ROOT"/examples/*/go.mod; do
+    [[ -e "$mod" ]] || continue
+    dir="$(dirname "$mod")"
+    echo "-- ${dir#"$ROOT"/}"
+    (cd "$dir" && GOTOOLCHAIN=local GOWORK=off go vet ./... && GOTOOLCHAIN=local GOWORK=off go test -race -count=1 ./...)
+  done
+
+  step "published: go get $MODULE@$VERSION in a new module (install.md, quickstart.md, README.md)"
+  PUB="$WORK/published/hello"
+  mkdir -p "$PUB"
+  (
+    cd "$PUB"
+    GOFLAGS=-mod=mod GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$WORK/pubcache" go mod init example.com/hello
+    GOFLAGS=-mod=mod GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$WORK/pubcache" go get "$MODULE@$VERSION"
+  )
+  cp "$ROOT/examples/quickstart/main.go" "$PUB/main.go"
+  cp "$ROOT/examples/quickstart/main_test.go" "$PUB/main_test.go"
+  # install.md: "If go run . later reports a missing go.sum entry, run go mod tidy".
+  (cd "$PUB" && GOFLAGS=-mod=mod GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$WORK/pubcache" go mod tidy)
+  (cd "$PUB" && GOFLAGS=-mod=mod GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$WORK/pubcache" go test -count=1 ./...)
+  PORT="$(free_port)"
+  (cd "$PUB" && GOFLAGS=-mod=mod GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$WORK/pubcache" go build -o "$PUB/app" .)
+  "$PUB/app" --host 127.0.0.1 --port "$PORT" >"$WORK/published.log" 2>&1 &
+  SERVER_PID=$!
+  PIDS+=("$SERVER_PID")
+  for _ in $(seq 1 100); do
+    curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/" && break
+    kill -0 "$SERVER_PID" 2>/dev/null || { cat "$WORK/published.log" >&2; fail "the published app exited"; }
+    sleep 0.2
+  done
+  expect_body "http://127.0.0.1:$PORT/items/5?q=somequery" 200 '{"item_id":5,"q":"somequery"}'
+  stop_server
+
+  step "published: go install the commands (cli/index.md, cli/vet.md)"
+  mkdir -p "$WORK/pubbin"
+  GOBIN="$WORK/pubbin" GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$WORK/pubcache" go install "$MODULE/cmd/fastapi-go@$VERSION"
+  "$WORK/pubbin/fastapi-go" version
+  GOBIN="$WORK/pubbin" GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$WORK/pubcache" go install "$MODULE/cmd/fastapi-go-vet@$VERSION"
+  ok "go install of fastapi-go and fastapi-go-vet"
+fi
+
+echo
+echo "docs-smoke: all $STEP steps passed"
