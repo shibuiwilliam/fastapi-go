@@ -124,13 +124,13 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 
 ## コントリビューター向け
 
-- [~] **P14-19** コントリビューター向け文書の設計 — deps: P14-01 — agent: `design`
+- [x] **P14-19** コントリビューター向け文書の設計 — deps: P14-01 — agent: `design`（2026-12-25 完了。`docs/design/contributing-docs.md`。D-117〜D-121。OQ-1〜OQ-8 は Q-18 で暫定進行。P14-34 を追加）
   - 内容: `docs/design/public-docs.md` の「contributing」の章を詳細化する。
     - 構成: 開発環境、リポジトリ構成、アーキテクチャ、テストと互換性、機能の追加、ドキュメントの書き方、リリース、AI 支援開発。
     - 内部文書との関係: `docs/design/*` は設計の正で、公開ページは要約とリンクにする。公開してよい範囲（`docs/harness/*`・`docs/plan/*` は公開する・しない・要約のみ）を決める。
     - ルート直下の公開ファイル（README、CONTRIBUTING、CODE_OF_CONDUCT、SECURITY、CHANGELOG、`.github/` のテンプレート）の内容、脆弱性の報告窓口、Issue/PR の規約、行動規範の選定。
   - DoD: 設計書がある。決定ログに記録している。
-- [ ] **P14-20** 開発環境・ワークフロー・PR — deps: P14-19, P0-04 — agent: `docs`
+- [ ] **P14-20** 開発環境・ワークフロー・PR — deps: P14-19, P0-04, P14-25 — agent: `docs`
   - 内容: `contributing/index`、`setup`（Go のバージョン、`make` のターゲット一覧、`golangci-lint`、`uv`、`make ref`）、`repository-layout`（root ファサード・`core/`・`internal/`・公開サブパッケージ。`layout.md` の要約）、`workflow`（ブランチ、Conventional Commits、PR、レビュー基準、CI）、`dependency-policy`、`coding-style`（CLAUDE.md §12 の公開版）。
   - DoD: 手順が新しい環境で動く（P14-27）。レビュー済み。
 - [ ] **P14-21** アーキテクチャ解説 — deps: P14-19, P4-07 — agent: `docs`
@@ -139,13 +139,13 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [ ] **P14-22** テスト・互換性・ベンチマークのガイド — deps: P14-19, P13-01, P13-03 — agent: `docs`
   - 内容: `contributing/testing/`: テスト先行の方針、`examples/` のテスト、`compat/`（`scenario.json`・`gen.py`・golden の作り方と更新、印 `skip`・`unordered_paths`・`known_openapi_diffs` を使う規則）、実物の FastAPI との比較（`make compat`・`make compat-ref`）、fuzz、`testing/synctest`、`-race`、ベンチマークの取り方（`make bench`）と `docs/benchmarks.md`、互換性ポリシー（CLAUDE.md §10）と非互換の記録方法。
   - DoD: 手順が実際のコマンドと一致する（レビュー）。
-- [ ] **P14-23** 機能の追加・ドキュメントの書き方・リリース — deps: P14-19, P13-07 — agent: `docs`
+- [ ] **P14-23** 機能の追加・ドキュメントの書き方・リリース — deps: P14-19, P13-07, P14-25, P14-34 — agent: `docs`
   - 内容: `contributing/adding/`: 公開 API の追加（`core/` に書く → `api.txt` → `go generate` → `facadegen -check`）、標準ミドルウェアの追加、セキュリティスキームの追加、`schema` の型の追加、struct タグの追加、決定ログ（ADR）の書き方、互換性の判断（再現するか・非互換にするか）。`contributing/writing-docs`（P14-03 の規約を参照。ページの追加手順、example の取り込み、`docscheck`）、`contributing/release`（CHANGELOG、タグ、pkg.go.dev、バージョンの方針）。
   - DoD: 手順が実際のコマンドと一致する（レビュー）。
 - [ ] **P14-24** AI 支援開発とハーネス — deps: P14-19 — agent: `docs`
   - 内容: `contributing/ai-development.md`（FastAPI の `ai-development.md` に当たる）。このプロジェクトがサブエージェント（設計・実装・テスト・レビュー・ドキュメント）で開発されていること、`CLAUDE.md`・`PLAN.md`・`docs/plan/` の役割、外部のコントリビューターが AI を使うときの期待（テスト先行、参照実装の確認、レビューの必須、生成物の責任）、ハーネスの概要（`CLAUDE.md` §15・§16 と `docs/harness/` の要約）。
   - DoD: 内部の運用規則と矛盾しない（レビュー）。
-- [ ] **P14-25** ルート直下の公開ファイルと GitHub のテンプレート — deps: P14-19, P14-04 — agent: `docs`
+- [ ] **P14-25** ルート直下の公開ファイルと GitHub のテンプレート — deps: P14-19, P14-04, P14-34 — agent: `docs`
   - 内容: `README.md`（概要、特徴、Quick Start、ドキュメントへのリンク、ステータスと互換性、ライセンス）、`CONTRIBUTING.md`（サイトの該当章へ誘導）、`CODE_OF_CONDUCT.md`、`SECURITY.md`（連絡先は書かない。報告は GitHub の private vulnerability reporting（Security Advisories）で受ける。対応方針とサポート対象のバージョンを書く）、`CHANGELOG.md`（Keep a Changelog 形式）、`.github/ISSUE_TEMPLATE/`・`PULL_REQUEST_TEMPLATE.md`（テスト・互換性・ドキュメントのチェックボックス）。`NOTICE` と `LICENSE` を確認する。
   - DoD: README の例が動く（P14-27）。レビュー済み。連絡先（メールなど）は書かない（D-075）。リポジトリの設定で private vulnerability reporting を有効にする必要がある（P14-28 で確認し、ユーザーに有効化を依頼する）。
 
@@ -168,6 +168,9 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
   - DoD: 評価と決定が決定ログにある。
 
 ## 他のフェーズへの依頼（`docs/design/public-docs.md` §8.1 から。各タスクの着手時にオーケストレータが依頼文へ入れる）
+- [ ] **P14-34** README の埋め込みと公開文書の検査（C18・C19・C20） — deps: P14-19 — agent: `impl`
+  - 内容: `docs/design/contributing-docs.md` §9.2・§10 に従い、`docsmacro readme [-check]`（README の begin/end マーカーの間に `examples/quickstart` の区間を埋め込む）、docscheck C18（README の区間が example の展開結果と一致）、C19（公開ページとルートの公開ファイルに内部 ID・設計書の記号・運用の用語がない）、C20（ページに書かれた `make <target>` が `Makefile` にある）を実装する。それぞれ正常・異常のテスト。`make docs-check` に含める。`writing-docs.md` に C19 の規則を足す。
+  - DoD: 3 つの検査と `docsmacro readme` にテストがある。現状の `site/docs/en/` で 0 エラー。
 
 公開ドキュメントが取り込む example を、機能のタスクが作る（付録 A の Depends 列が正）。
 - P4-06: `separate-openapi-schemas`。P6-06: `security-oauth2-scopes`・`authentication-error-status-code`。P7-12: `static-files`・`templates`・`using-request-directly`・`wsgi`・`custom-request-and-route`・`frontend`・`settings`。P9-06: `websockets`・`testing-websockets`。P12-01: `opentelemetry`。P11-01: gRPC の標準モードとコードファーストの example の割り当て。P5-09: `additional-status-codes`・`response-directly`。P12-05 は `impl→docs` にして `examples/testing`・`debugging`・`async-tests` を作る（文章は P14-09・P14-11）。

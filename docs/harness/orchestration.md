@@ -118,6 +118,7 @@ batch  : 数ウェーブ分をまとめて T3（バッチ回帰）─→ 失敗�
 - 修正後の再レビューは、R2 で major を直したときに、同じ reviewer に指摘箇所だけを再確認させる。それ以外は T1・T2 で足りる。
 - 1 つのウェーブに並行して走らせるタスクは、ファイル範囲が重ならないものにする（従来どおり）。
 - T3 は、コミット済みのスナップショットに対して実行する（ハーネスのガードが `git worktree` と `.ref` の symlink を拒否するので、`git archive <commit> | tar -x -C <scratchpad>/reg` で書き出し、`FASTAPI_REF=<main>/.ref/fastapi` を環境変数で渡す。終わったら削除する）。メインの作業ツリーで走っている次のウェーブの変更に影響されない。
+  - スナップショットには `.git` が無いので、`make verify` の `fmt-check`（`git ls-files` を使う）は何も検査せずに通る。T3 は `gofmt -l .` と各工程（vet、build、`go test -race ./...`、lint、`make vet-module`、`make examples-modules`、docs-check、plan lint）を個別に実行する（`.claude/skills/batch/t3-brief.md`）。
 - T3 で失敗したら、原因のタスクの担当に戻す。T3 は**回帰の検出**が目的で、新しい機能の検証は T1・T2 で済ませる。
 
 ### 15.4 依頼テンプレート

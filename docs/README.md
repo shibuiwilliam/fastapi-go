@@ -47,6 +47,7 @@ FastAPI Go のドキュメントの入口である。**いつ・何を読むか*
 | telemetry・CLI（P12） | `reference/fastapi-core.md` §9、`reference/fastapi-openapi-security-starlette.md` §E | `design/api.md` §2.6 |
 | 互換テスト・golden・ベンチマーク（P13 ほか） | `CLAUDE.md` §10、`compat.md`、`compat/` | `benchmarks.md`（P1-13 で作成） |
 | ハーネス（PH） | [`harness/design.md`](harness/design.md)、`design/doc-structure.md` §5（PLAN の分割） | `harness/orchestration.md` |
+| 公開ドキュメント（P14） | [`design/public-docs.md`](design/public-docs.md)（サイトの構成、取り込み、`docscheck`、執筆規約、付録 A のページ設計書） | [`design/contributing-docs.md`](design/contributing-docs.md)（`contributing/` の章、内部文書の公開範囲、ルートの公開ファイルと GitHub のテンプレート） |
 
 ## 2. 参照実装と調査ノート
 
@@ -105,6 +106,8 @@ FastAPI Go のドキュメントの入口である。**いつ・何を読むか*
 | [`design/doc-structure.md`](design/doc-structure.md) | 文書構造の設計、保守の規則、PLAN.md の分割仕様（PH-13） | — |
 | [`design/layout.md`](design/layout.md) | リポジトリ構成とルートパッケージの分割（ルートはファサード、実装は `core/`、エンジン部分は `internal/`）、依存の層、移行の段階（P2-18 の改訂版） | — |
 | [`design/README.md`](design/README.md) | 設計文書の目次 | — |
+| [`design/public-docs.md`](design/public-docs.md) | 公開ドキュメントサイトの設計（構成と nav、多言語、ビルドと公開、コードと出力の取り込み、`docscheck`、執筆規約、付録 A のページ設計書）（P14-01） | — |
+| [`design/contributing-docs.md`](design/contributing-docs.md) | コントリビューター向け文書の設計（`contributing/` の各ページの目次と事実の出典、内部文書の公開範囲、内部 ID を書かない規則、README・CONTRIBUTING・CODE_OF_CONDUCT・SECURITY・CHANGELOG・テンプレートの草案）（P14-19） | — |
 | [`compat.md`](compat.md) | 公式ドキュメントの互換マトリクスと、意図的な非互換の一覧 | — |
 | `reference/*.md` | 参照実装の調査ノート（§2 を参照） | — |
 | `harness/README.md` | ハーネスの運用ガイド | —（PH-12 で作成予定） |

@@ -16,11 +16,15 @@ import (
 )
 
 // newApp serves the files of dir under /static.
+//
+//docs:start static
 func newApp(dir string) *fastapi.App {
 	app := fastapi.New()
 	app.Mount("/static", staticfiles.New(staticfiles.Dir(dir)), fastapi.Name("static"))
 	return app
 }
+
+//docs:end static
 
 func main() {
 	uvicorn.Main(newApp("static"))

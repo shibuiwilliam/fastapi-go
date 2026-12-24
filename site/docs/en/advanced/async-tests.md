@@ -31,7 +31,7 @@ Go runs the tests of a package one after the other, unless a test calls `t.Paral
 
 Three rules keep parallel tests correct:
 
-- **Do not share mutable state.** Each test creates its own app, so its store, such as the counters in `newApp`, is not shared. The framework keeps no global state of its own, except explicitly protected registries, so apps do not affect each other. For a lifespan that creates shared state, see [Testing lifespan](testing-lifespan.md).
+- **Do not share mutable state.** Each test creates its own app, so its store, such as the counters in `newApp`, is not shared. The framework keeps no global state that changes behaviour, only concurrency-safe caches and registries, so apps do not affect each other. For a lifespan that creates shared state, see [Testing lifespan](testing-lifespan.md).
 - **Share a client with `WithT`.** A `fastapitest` client reports a failure with `t.Fatalf`, which must run on the goroutine of the test that owns it. To use a client made in a parent test inside a subtest, call `c.WithT(t)` in the subtest. The view shares the cookies, the transport, and the lifespan. Only the test that receives the failures changes. Forgetting `WithT` lets a subtest call the `t` of its parent, which breaks the test runner.
 - **Run with the race detector.** Run `go test -race ./...` always, and in CI. It finds the data races that parallel tests are likely to expose.
 

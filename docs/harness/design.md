@@ -146,14 +146,16 @@ Makefile             verify / verify-quick / harness
 
 | スキル | 起動するのは | 内容 |
 |---|---|---|
-| `/task <ID>` | ユーザー（`disable-model-invocation: true`） | §16.4 のパイプラインをメインセッションで実行する。最後に PLAN.md を更新してコミットする（push はしない） |
-| `/next` | ユーザー / モデル | 着手できるタスク、担当、並列化の候補を示す |
-| `/batch <ID...>` | ユーザー | 独立したタスクを `isolation: "worktree"` で並列に実行し、オーケストレータがマージする |
-| `/review-task <ID>` | ユーザー | `context: fork` + `agent: fa-reviewer` で、現在の差分を独立にレビューする（スキルに `model` は書かない） |
-| `/plan-status` | ユーザー / モデル | 進捗サマリと `plan lint` の結果 |
-| `/handoff` | ユーザー | 次のセッション向けの引き継ぎを `.harness/handoff.md` に書く（SessionStart で表示される） |
+| `/task <ID> [rehearsal]` | ユーザー（`disable-model-invocation: true`） | §16.4 のパイプライン（`orchestration.md` §15.5 のリスク区分と T2 を含む）をメインセッションで実行する。最後に PLAN.md を更新してコミットする（push はしない）。`rehearsal` は完了済みのタスクで、状態とコミットを変えずに流す |
+| `/next` | ユーザー / モデル | 着手できるタスク、担当、リスク区分、編集範囲と、範囲が重ならない並列の組を示す（読み取り専用） |
+| `/batch [--worktree] [--t3] <ID...>` | ユーザー（`disable-model-invocation: true`） | 独立したタスクを 1 ウェーブとして並列に実行し、T2 の後にタスクごとにコミットする。既定は共有の作業ツリーで編集範囲を分け（brief の `--scope` は必須）、`--worktree` で `isolation: "worktree"` に隔離してオーケストレータが取り込む。`--t3` で T3（`fa-tester`、ラベル `REG-<n>`）も行う。Claude Code 同梱の `/batch` を置き換える（PR を作らない） |
+| `/review-task <ID> [rev-range] [観点]` | ユーザー（`disable-model-invocation: true`） | `context: fork` + `agent: fa-reviewer` + `background: false` で、作業ツリーの差分（またはリビジョン範囲）を独立にレビューする。DoD はレビュアーが `plan show` で読む（スキルに `model` は書かない） |
+| `/plan-status [ID]` | ユーザー / モデル | 進捗サマリ、着手中・ブロック中のタスク、`plan lint` の結果、`.harness` の最近の実行記録（読み取り専用） |
+| `/handoff [メモ]` | ユーザー（`disable-model-invocation: true`） | 次のセッション向けの引き継ぎを `.harness/handoff.md` に書く（SessionStart が先頭 4,000 バイトを表示するので 3,500 バイト以内） |
 
 - ユーザーが `/task` を起動した場合、そのタスクについてパイプライン全体（コミットまで）の実行を依頼されたものとして扱う。
+- `/task`・`/batch` は `allowed-tools` で `git add`・`git commit` を許可し、`disallowed-tools` で `git push`・全体のステージ・`--amend`・`--no-verify` を拒否する（起動したターンの間だけ）。読み取り専用のスキルには `disallowed-tools` を付けない（同じターンの後続の作業まで拒否してしまうため）。
+- frontmatter の YAML が解析できないとスキルはフィールドなしで読み込まれ、`disable-model-invocation` が外れる。`[` で始まる `argument-hint` は引用符で囲む（D-116。配置の手順と検査は `docs/harness/skill-drafts/README.md`）。
 - 保存済みワークフロー（`.claude/workflows/*.js`。`/<name> [json]` で起動）は、`agent()` で fa-* エージェントとピン留めしたモデルを使えることを PH-08 で確認してから採用する。
 
 ### 16.9 権限（`.claude/settings.json`）

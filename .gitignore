@@ -58,3 +58,7 @@ __pycache__/
 # Documentation site: staged Markdown and built HTML, and the uv virtual environment
 site/build/
 site/.venv/
+
+# Stray build outputs
+/unified
+debug.test*

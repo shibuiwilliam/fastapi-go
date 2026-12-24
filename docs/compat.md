@@ -107,7 +107,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | 2 | `advanced/additional-status-codes.md` | P5-08 | 完了 | 001 |
 | 3 | `advanced/advanced-dependencies.md` | P3-10 | 完了 | 011・013・014（fake Session）。`max_concurrency` は逐次の再生では観測できないので core のテスト（P3-08） |
 | 4 | `advanced/advanced-python-types.md` | 未割当 | 代替 | P14-32。Go の型で代替（`examples/advanced-types`、29 リクエスト）。`TextUnmarshaler` は BeforeValidator ではなく、数値の JSON は `string_type`（slug-int を skip） |
-| 5 | `advanced/async-tests.md` | P12-05 | 未着手 | Go 版ガイドを書く |
+| 5 | `advanced/async-tests.md` | P12-05 | 完了 | Go 版ガイドを書く |
 | 6 | `advanced/behind-a-proxy.md` | P7-12, P8-09 | 未着手 | |
 | 7 | `advanced/custom-response.md` | P5-08, P5-09 | 完了 | 002〜010。`UJSONResponse`・`ORJSONResponse` は未ポート（deprecated） |
 | 8 | `advanced/dataclasses.md` | 未割当 | 代替 | dataclass の代わりに素の struct を使う（ページが説明） |

@@ -32,6 +32,8 @@ import (
 //	    process_time = time.perf_counter() - start_time
 //	    response.headers["X-Process-Time"] = str(process_time)
 //	    return response
+//
+//docs:start process-time
 func addProcessTimeHeader() fastapi.Middleware {
 	return fastapi.HTTPMiddleware(func(ctx context.Context, r *fastapi.Request, next fastapi.CallNext) (fastapi.Responder, error) {
 		start := time.Now()
@@ -44,14 +46,20 @@ func addProcessTimeHeader() fastapi.Middleware {
 	})
 }
 
+//docs:end process-time
+
 // newApp is docs_src/middleware/tutorial001.py. The Python app has no routes, so it
 // answers 404 to everything but its OpenAPI document and docs; the middleware adds
 // the header to those answers too.
+//
+//docs:start app
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	app.AddMiddleware(addProcessTimeHeader())
 	return app
 }
+
+//docs:end app
 
 // orderApp is "Multiple middleware execution order": the middleware that is added last
 // is the outermost, so it runs first on the request and last on the response.
@@ -61,6 +69,8 @@ func newApp() *fastapi.App {
 //
 // runs B, then A, then the application on the way in, and A, then B on the way out. The
 // log is what an application would write; here it is returned by the route "/".
+//
+//docs:start order
 func orderApp(log *[]string) *fastapi.App {
 	named := func(name string) fastapi.Middleware {
 		return func(next http.Handler) http.Handler {
@@ -80,6 +90,8 @@ func orderApp(log *[]string) *fastapi.App {
 	app.AddMiddleware(named("B"))
 	return app
 }
+
+//docs:end order
 
 func main() {
 	uvicorn.Main(newApp())

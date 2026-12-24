@@ -17,6 +17,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start description
 const description = `
 ChimichangApp API helps you do awesome stuff. 🚀
 
@@ -32,6 +33,8 @@ You will be able to:
 * **Read users** (_not implemented_).
 `
 
+//docs:end description
+
 type named struct {
 	Name string `json:"name"`
 }
@@ -46,6 +49,7 @@ func readItems(items ...string) func(context.Context, struct{}) (any, error) {
 	}
 }
 
+//docs:start metadata-app
 func metadataApp(license openapi.License) *fastapi.App {
 	app := fastapi.New(
 		fastapi.Title("ChimichangApp"),
@@ -64,32 +68,52 @@ func metadataApp(license openapi.License) *fastapi.App {
 	return app
 }
 
+//docs:end metadata-app
+
 // tutorial001: title, description, summary, version, terms_of_service, contact
 // and license_info with a url.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	return metadataApp(openapi.License{Name: "Apache 2.0", URL: "https://www.apache.org/licenses/LICENSE-2.0.html"})
 }
 
+//docs:end tutorial001
+
 // tutorial001_1: license_info with an identifier.
+//
+//docs:start tutorial001-1
 func tutorial001_1() *fastapi.App {
 	return metadataApp(openapi.License{Name: "Apache 2.0", Identifier: "Apache-2.0"})
 }
 
+//docs:end tutorial001-1
+
 // tutorial002: openapi_url="/api/v1/openapi.json".
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New(fastapi.OpenAPIURL("/api/v1/openapi.json"))
 	fastapi.Get(app, "/items/", readItems("Foo"), fastapi.Name("read_items"))
 	return app
 }
 
+//docs:end tutorial002
+
 // tutorial003: docs_url="/documentation", redoc_url=None ("" turns a URL off).
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	app := fastapi.New(fastapi.DocsURL("/documentation"), fastapi.RedocURL(""))
 	fastapi.Get(app, "/items/", readItems("Foo"), fastapi.Name("read_items"))
 	return app
 }
 
+//docs:end tutorial003
+
 // tutorial004: openapi_tags.
+//
+//docs:start tutorial004
 func tutorial004() *fastapi.App {
 	app := fastapi.New(fastapi.OpenAPITags(
 		openapi.Tag{
@@ -109,6 +133,8 @@ func tutorial004() *fastapi.App {
 	fastapi.Get(app, "/items/", readItems("wand", "flying broom"), fastapi.Name("get_items"), fastapi.Tags("items"))
 	return app
 }
+
+//docs:end tutorial004
 
 var tutorials = map[string]func() *fastapi.App{
 	"001": tutorial001, "001_1": tutorial001_1, "002": tutorial002, "003": tutorial003, "004": tutorial004,

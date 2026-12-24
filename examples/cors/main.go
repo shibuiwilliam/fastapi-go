@@ -46,6 +46,8 @@ func hello(context.Context, struct{}) (any, error) {
 // With credentials (cookies, authorization headers) the origins, methods and headers
 // should be listed; "*" for the methods and headers is accepted here because the
 // middleware then answers with what the request asked for, and the origin is always listed.
+//
+//docs:start cors
 func newApp() *fastapi.App {
 	app := fastapi.New()
 	app.AddMiddleware(middleware.CORS(
@@ -62,6 +64,8 @@ func newApp() *fastapi.App {
 	fastapi.Get(app, "/", hello, fastapi.Name("main"))
 	return app
 }
+
+//docs:end cors
 
 func main() {
 	uvicorn.Main(newApp())
