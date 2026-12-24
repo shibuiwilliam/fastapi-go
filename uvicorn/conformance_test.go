@@ -2,6 +2,7 @@ package uvicorn
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -32,6 +33,8 @@ func skipShort(t *testing.T) {
 type confHealthy struct {
 	n, failed atomic.Int64
 	maxNS     atomic.Int64
+	firstErr  atomic.Value // the first failure, for the report
+	noPort    atomic.Int64 // attempts that the test machine could not make (see run)
 }
 
 func (h *confHealthy) run(url string, stop <-chan struct{}, wg *sync.WaitGroup) {
@@ -47,42 +50,128 @@ func (h *confHealthy) run(url string, stop <-chan struct{}, wg *sync.WaitGroup) 
 			}
 			begin := time.Now()
 			resp, err := c.Get(url)
+			if errors.Is(err, syscall.EADDRNOTAVAIL) {
+				// No ephemeral port is free on this machine (TIME_WAIT sockets of
+				// the earlier requests and tests): the request never left, so it
+				// says nothing about the server. Back off and try again.
+				h.noPort.Add(1)
+				time.Sleep(50 * time.Millisecond)
+				continue
+			}
 			ok := err == nil
+			cause := err
 			if ok {
 				b, rerr := io.ReadAll(resp.Body)
 				resp.Body.Close()
 				ok = rerr == nil && resp.StatusCode == 200 && string(b) == "hello"
+				if !ok {
+					cause = fmt.Errorf("status %d, body %q, read error %v", resp.StatusCode, b, rerr)
+				}
 			}
 			h.n.Add(1)
 			if !ok {
 				h.failed.Add(1)
+				h.firstErr.CompareAndSwap(nil, cause.Error())
 			}
 			if d := time.Since(begin).Nanoseconds(); d > h.maxNS.Load() {
 				h.maxNS.Store(d)
 			}
-			time.Sleep(2 * time.Millisecond)
+			time.Sleep(10 * time.Millisecond)
 		}
 	}()
 }
 
+// confDialNoTimeWait dials with SO_LINGER 0, so that closing the connection
+// sends a reset and leaves no TIME_WAIT socket behind. A client that opens a new
+// connection for each of about a thousand requests a second uses up the
+// ephemeral ports (16384 on macOS, held for 30 s after the close) within
+// seconds, and the next dial fails with "can't assign requested address"; that is
+// the test machine running out of ports, not the server refusing anyone.
+func confDialNoTimeWait(ctx context.Context, network, addr string) (net.Conn, error) {
+	var d net.Dialer
+	c, err := d.DialContext(ctx, network, addr)
+	if err == nil {
+		if tc, ok := c.(*net.TCPConn); ok {
+			tc.SetLinger(0)
+		}
+	}
+	return c, err
+}
+
 func (h *confHealthy) max() time.Duration { return time.Duration(h.maxNS.Load()) }
 
-// confDialAll opens n connections to addr with a bounded fan-out.
-func confDialAll(t *testing.T, addr string, n int) []net.Conn {
+// countingListener counts the connections that the server has accepted.
+type countingListener struct {
+	net.Listener
+	n *atomic.Int64
+}
+
+func (l countingListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err == nil {
+		l.n.Add(1)
+	}
+	return c, err
+}
+
+// confServer is a running server that counts what it has accepted, so that a
+// test can open connections no faster than the server takes them.
+type confServer struct {
+	*running
+	accepted atomic.Int64
+}
+
+func startConf(t *testing.T, h http.Handler, cfg Config) *confServer {
 	t.Helper()
+	s := &confServer{}
+	s.running = startRunWith(t, h, cfg, func(ln net.Listener) net.Listener {
+		return countingListener{ln, &s.accepted}
+	})
+	return s
+}
+
+// confMaxPending is how many connections may be connected and not yet accepted.
+// It is far below the accept queue (somaxconn: 128 on macOS).
+const confMaxPending = 32
+
+// confDialAll opens n connections to the server with a bounded fan-out, and no
+// more than confMaxPending ahead of its accept loop.
+//
+// A connection that the kernel completes while its accept queue is full is not
+// kept: connect succeeds on the client, the server never sees the connection and
+// the client's first write gets a reset (macOS: "broken pipe"). A burst of
+// hundreds of dials from the test overflows the queue whenever the accept loop
+// is descheduled for a moment (under -race, for instance), so the test paces
+// itself the way a client population would not have to.
+//
+// accepted counts the server's accepts (nil: no pacing, for a few connections).
+func confDialAll(t *testing.T, addr string, accepted *atomic.Int64, n int) []net.Conn {
+	t.Helper()
+	var base int64
+	if accepted != nil {
+		base = accepted.Load()
+	}
+	taken := func() int64 { // connections of this call that the server has accepted
+		if accepted == nil {
+			return int64(n)
+		}
+		return accepted.Load() - base
+	}
 	conns := make([]net.Conn, n)
 	var wg sync.WaitGroup
 	var failed atomic.Int64
 	sem := make(chan struct{}, 16)
 	for i := range conns {
+		// Wait for the server to take the connections that are still queued.
+		for deadline := time.Now().Add(5 * time.Second); int64(i)-taken() >= confMaxPending && time.Now().Before(deadline); {
+			time.Sleep(time.Millisecond)
+		}
 		wg.Add(1)
 		sem <- struct{}{}
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			// The listener's backlog is the kernel's somaxconn (128 on macOS) for a
-			// listener that the test made; ride out a full accept queue the way a
-			// client's SYN retransmission would.
+			// Ride out a full accept queue the way a client's SYN retransmission would.
 			var c net.Conn
 			var err error
 			for range 200 {
@@ -102,12 +191,21 @@ func confDialAll(t *testing.T, addr string, n int) []net.Conn {
 	t.Cleanup(func() {
 		for _, c := range conns {
 			if c != nil {
+				if tc, ok := c.(*net.TCPConn); ok {
+					tc.SetLinger(0) // a reset leaves no TIME_WAIT socket (see confDialNoTimeWait)
+				}
 				c.Close()
 			}
 		}
 	})
 	if f := failed.Load(); f > 0 {
 		t.Fatalf("%d of %d connections could not be opened", f, n)
+	}
+	// Every connection must be in the server's hands before the test goes on.
+	for deadline := time.Now().Add(5 * time.Second); taken() < int64(n); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the server accepted %d of %d connections", taken(), n)
+		}
 	}
 	return conns
 }
@@ -156,8 +254,8 @@ func TestConformanceSlowlorisFlood(t *testing.T) {
 		slow    = 300
 		timeout = 400 * time.Millisecond
 	)
-	r := startRun(t, plainHandler(), Config{ReadHeaderTimeout: timeout})
-	conns := confDialAll(t, r.addr, slow)
+	r := startConf(t, plainHandler(), Config{ReadHeaderTimeout: timeout})
+	conns := confDialAll(t, r.addr, &r.accepted, slow)
 	start := time.Now()
 
 	stopDrip := make(chan struct{})
@@ -204,7 +302,7 @@ func TestConformanceSlowlorisFlood(t *testing.T) {
 		t.Errorf("the slowest slow connection lived %v, want about %v", m, timeout)
 	}
 	if healthy.failed.Load() != 0 || healthy.n.Load() < 20 {
-		t.Errorf("healthy requests: %d, failed %d", healthy.n.Load(), healthy.failed.Load())
+		t.Errorf("healthy requests: %d, failed %d; first failure: %v", healthy.n.Load(), healthy.failed.Load(), healthy.firstErr.Load())
 	}
 	// A server whose accept loop or goroutines were starved by the flood would
 	// answer in seconds.
@@ -222,8 +320,8 @@ func TestConformanceSlowlorisFlood(t *testing.T) {
 // ReadHeaderTimeout (it is a header timeout) and must not block other clients.
 func TestConformanceSlowBodyDoesNotBlockOthers(t *testing.T) {
 	skipShort(t)
-	r := startRun(t, plainHandler(), Config{ReadHeaderTimeout: 200 * time.Millisecond})
-	conns := confDialAll(t, r.addr, 100)
+	r := startConf(t, plainHandler(), Config{ReadHeaderTimeout: 200 * time.Millisecond})
+	conns := confDialAll(t, r.addr, &r.accepted, 100)
 	for _, c := range conns {
 		c.Write([]byte("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nab"))
 	}
@@ -243,8 +341,8 @@ func TestConformanceHeldConnections(t *testing.T) {
 	skipShort(t)
 	const held = 500
 	t.Run("idle connections are released by ReadHeaderTimeout", func(t *testing.T) {
-		r := startRun(t, plainHandler(), Config{ReadHeaderTimeout: 500 * time.Millisecond})
-		conns := confDialAll(t, r.addr, held)
+		r := startConf(t, plainHandler(), Config{ReadHeaderTimeout: 500 * time.Millisecond})
+		conns := confDialAll(t, r.addr, &r.accepted, held)
 		start := time.Now()
 		var healthy confHealthy
 		stop := make(chan struct{})
@@ -259,14 +357,14 @@ func TestConformanceHeldConnections(t *testing.T) {
 			t.Errorf("%d of %d idle connections were not released", open, held)
 		}
 		if healthy.failed.Load() != 0 || healthy.n.Load() < 10 {
-			t.Errorf("healthy requests: %d, failed %d", healthy.n.Load(), healthy.failed.Load())
+			t.Errorf("healthy requests: %d, failed %d; first failure: %v", healthy.n.Load(), healthy.failed.Load(), healthy.firstErr.Load())
 		}
 		t.Logf("%d idle connections released after at most %v; %d healthy requests, slowest %v",
 			held, confMax(took), healthy.n.Load(), healthy.max())
 	})
 	t.Run("held connections do not starve other clients", func(t *testing.T) {
-		r := startRun(t, plainHandler(), Config{ReadHeaderTimeout: -1})
-		conns := confDialAll(t, r.addr, held)
+		r := startConf(t, plainHandler(), Config{ReadHeaderTimeout: -1})
+		conns := confDialAll(t, r.addr, &r.accepted, held)
 		var healthy confHealthy
 		stop := make(chan struct{})
 		var wg sync.WaitGroup
@@ -277,7 +375,7 @@ func TestConformanceHeldConnections(t *testing.T) {
 		close(stop)
 		wg.Wait()
 		if healthy.failed.Load() != 0 || healthy.n.Load() < 50 {
-			t.Errorf("healthy requests: %d, failed %d", healthy.n.Load(), healthy.failed.Load())
+			t.Errorf("healthy requests: %d, failed %d; first failure: %v", healthy.n.Load(), healthy.failed.Load(), healthy.firstErr.Load())
 		}
 		if healthy.max() > time.Second {
 			t.Errorf("slowest healthy request took %v with %d connections held", healthy.max(), held)
@@ -291,7 +389,8 @@ func TestConformanceHeldConnections(t *testing.T) {
 		if _, body := readResp(t, bufio.NewReader(c), "GET"); body != "hello" {
 			t.Errorf("held connection body %q", body)
 		}
-		t.Logf("%d held connections; %d healthy requests, 0 failed, slowest %v", held, healthy.n.Load(), healthy.max())
+		t.Logf("%d held connections; %d healthy requests, 0 failed, slowest %v (%d attempts without a free local port)",
+			held, healthy.n.Load(), healthy.max(), healthy.noPort.Load())
 	})
 }
 
@@ -311,10 +410,10 @@ func TestConformanceLimitConcurrencyWithHeldConnections(t *testing.T) {
 		}
 		fmt.Fprint(w, "hello")
 	})
-	r := startRun(t, h, Config{LimitConcurrency: limit, ReadHeaderTimeout: -1})
+	r := startConf(t, h, Config{LimitConcurrency: limit, ReadHeaderTimeout: -1})
 
-	idle := confDialAll(t, r.addr, 200)
-	half := confDialAll(t, r.addr, 100)
+	idle := confDialAll(t, r.addr, &r.accepted, 200)
+	half := confDialAll(t, r.addr, &r.accepted, 100)
 	for _, c := range half {
 		c.Write([]byte("GET / HTTP/1.1\r\nHost: x\r\n")) // header block never ends
 	}
@@ -367,7 +466,7 @@ func TestConformanceTLSHandshakeStall(t *testing.T) {
 	cfg := pki.config()
 	cfg.ReadHeaderTimeout = 300 * time.Millisecond
 	r := startTLS(t, plainHandler(), cfg)
-	conns := confDialAll(t, r.addr, 50)
+	conns := confDialAll(t, r.addr, nil, 50)
 	start := time.Now()
 	took, open := confClosedWithin(conns, start, 5*time.Second)
 	if open > 0 {

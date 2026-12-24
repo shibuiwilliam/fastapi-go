@@ -365,6 +365,12 @@ func TestSupervisorRollingRestartLosesNoRequest(t *testing.T) {
 		total    atomic.Int64
 		first    atomic.Value
 	)
+	// The load must stop on every path out of the test, a failed wait included: workers that
+	// keep receiving requests would hold the graceful shutdown of the supervisor open, and
+	// the cleanup that stops it would hang until the test binary times out.
+	var stopOnce sync.Once
+	stopLoad := func() { stopOnce.Do(func() { close(stop) }) }
+	t.Cleanup(stopLoad)
 	for range 4 {
 		wg.Go(func() {
 			for {
@@ -395,7 +401,7 @@ func TestSupervisorRollingRestartLosesNoRequest(t *testing.T) {
 		}
 		return true
 	}, s.logs)
-	close(stop)
+	stopLoad()
 	wg.Wait()
 	if n := failures.Load(); n != 0 {
 		t.Errorf("%d of %d requests failed during the restart; first: %v", n, total.Load(), first.Load())

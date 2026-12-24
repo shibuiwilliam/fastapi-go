@@ -133,6 +133,13 @@ type running struct {
 // injectable signal channel and a captured log, and waits until it is serving.
 func startRun(t *testing.T, h http.Handler, cfg Config) *running {
 	t.Helper()
+	return startRunWith(t, h, cfg, nil)
+}
+
+// startRunWith is startRun with the listener that Run serves wrapped by wrap
+// (nil: not wrapped). The address stays that of the real listener.
+func startRunWith(t *testing.T, h http.Handler, cfg Config, wrap func(net.Listener) net.Listener) *running {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -146,6 +153,9 @@ func startRun(t *testing.T, h http.Handler, cfg Config) *running {
 	}
 	r.url = "http://" + r.addr
 	cfg.Listener = ln
+	if wrap != nil {
+		cfg.Listener = wrap(ln)
+	}
 	cfg.Signals = r.sigs
 	cfg.LogWriter = r.logs
 	if cfg.AccessLogWriter == nil {
