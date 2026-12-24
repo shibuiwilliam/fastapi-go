@@ -48,6 +48,7 @@ Package grpcx serves gRPC from a fastapi App: services that protoc generated (th
 | `grpcx.Description` | `func Description(text string) Option` | Description sets the comment of the service or the method in the generated .proto (and so in what reflection-based tools show). |
 | `grpcx.ErrorHandler` | `func ErrorHandler[E error](s *Server, h func(ctx context.Context, err E) error)` | ErrorHandler registers h for the errors of type E that a method of the server returns (the gRPC counterpart of fastapi.ExceptionHandler). |
 | `grpcx.FileOption` | `func FileOption(name, value string) ServiceOption` | FileOption sets a string option of the generated .proto file, such as go_package. |
+| `grpcx.GRPCWeb` | `func GRPCWeb(on bool) ServerOption` | GRPCWeb chooses whether the App's own port also serves gRPC-Web (the default is true): the protocol that browsers speak (application/grpc-web, application/grpc-web+proto, application/grpc-web-text and application/grpc-web-text+proto), for unary and server-streaming methods, over HTTP/1.1 and HTTP/2. |
 | `grpcx.Health` | `func Health(on bool) ServerOption` | Health registers the grpc.health.v1.Health service. |
 | `grpcx.Logger` | `func Logger(l *slog.Logger) ServerOption` | Logger writes one record per call to l (log/slog): the message "gRPC call", and the attributes service, method, code (the name of the status code), duration and peer (the address of the client). |
 | `grpcx.MaxRecvMsgSize` | `func MaxRecvMsgSize(n int) ServerOption` | MaxRecvMsgSize limits the size of a received message, after decompression (grpc-go: grpc.MaxRecvMsgSize). |
@@ -63,5 +64,6 @@ Package grpcx serves gRPC from a fastapi App: services that protoc generated (th
 | `grpcx.StreamInterceptors` | `func StreamInterceptors(ints ...grpc.StreamServerInterceptor) ServerOption` | StreamInterceptors is UnaryInterceptors for the streaming methods (grpc-go: grpc.ChainStreamInterceptor). |
 | `grpcx.Unary` | `func Unary[In, Out any](svc *Service, method string, h func(ctx context.Context, in In) (Out, error), opts ...MethodOption)` | Unary registers a unary method: one request message, one response message. |
 | `grpcx.UnaryInterceptors` | `func UnaryInterceptors(ints ...grpc.UnaryServerInterceptor) ServerOption` | UnaryInterceptors adds interceptors for the unary methods of every service of the server, of both modes and both transports (grpc-go: grpc.ChainUnaryInterceptor). |
+| `grpcx.WebMiddleware` | `func WebMiddleware(mws ...fastapi.Middleware) ServerOption` | WebMiddleware applies HTTP middleware to the gRPC-Web requests of the server, and to them only (FastAPI has no counterpart; compare App.AddMiddleware). |
 
 <!-- docsref:end -->

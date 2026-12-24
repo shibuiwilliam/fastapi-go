@@ -228,7 +228,7 @@
 | F2 | `workflow.md` | flowchart LR | §4.4 | Issue → fork・branch → tests first → `make verify` → PR → CI → review → squash merge |
 | F3 | `architecture/index.md` | flowchart LR | `architecture.md` §4.1 | Python の層（uvicorn、ASGI、Starlette、Pydantic、FastAPI）→ Go のパッケージ（`uvicorn/`、`net/http`、`core`・`internal/routing`・`middleware/`ほか、`schema/`、`core`・`openapi/`・`security/`・`fastapitest/`） |
 | F4 | `architecture/request-flow.md` | flowchart TB | `architecture.md` §4.3 | `uvicorn.Server` → ServerError → ExceptionTelemetry → AppBodyLimit → user middleware → Exception → ExitStack → Router → Route の入れ子 |
-| F5 | `architecture/request-flow.md` | sequenceDiagram | `architecture.md` §4.3 | Route の中: body の読み取り → 依存の解決 → ハンドラ → シリアライズ → function スコープの cleanup → 送信 → request スコープの cleanup → BackgroundTasks |
+| F5 | `architecture/request-flow.md` | sequenceDiagram | `architecture.md` §4.3 | Route の中: body の読み取り → 依存の解決 → ハンドラ → シリアライズ → function スコープの cleanup → 送信 → BackgroundTasks → request スコープの cleanup（`api.md` §5.2.3。タスクが無いときは送信の後） |
 | F6 | `architecture/build.md` | flowchart LR | `CLAUDE.md` §3 の 3、`api.md` §5.2.1・§8.3 | 登録（ルート・プロバイダ・オプション）→ `Build()` のきっかけ（初回のリクエスト、`uvicorn.Run`、TestClient、OpenAPI の出力）→ 生成物（ルートテーブル、依存グラフ、コーデック、OpenAPI）→ 配信。エラーは集めて 1 つの `error` |
 | F7 | `architecture/dependency-injection.md` | flowchart TB | `api.md` §5.2〜§5.2.3 | 例の DAG（ハンドラ ← A ← B、A ← C）と、解決の順・cleanup の逆順を注記 |
 | F8 | `architecture/schema-and-validation.md` | flowchart LR | D-112 (b)、`api.md` §2.2 | JSON の body → 単一パスのデコード（成功で完了）→ 受理できなければツリーの経路 → 422 の `detail`（どちらの経路でも 422 は同じ） |
@@ -431,7 +431,7 @@
 - 目次:
   - `## Middleware stack { #middleware-stack }` — 図 F4。各層の役割を 1 行ずつ（ServerError は最外層で panic を回収して 500、debug 時はトレースバックのページ。ExceptionTelemetry は telemetry 有効時だけ。AppBodyLimit は app の `max_body_size`。user middleware は後から足したものほど外側（FastAPI と同じ）。Exception は `HTTPException`・検証エラー・登録した例外ハンドラ。ExitStack は UploadFile の close など）。
   - `## Routing { #routing }` — FULL 一致 → PARTIAL（405）→ redirect_slashes（307）→ frontend → 404 の順。405 の `Allow`、307 は FastAPI と厳密に一致させる項目であること。
-  - `## Inside a route { #inside-a-route }` — 図 F5。function スコープの cleanup は送信前、request スコープの cleanup は送信後、BackgroundTasks はその後。
+  - `## Inside a route { #inside-a-route }` — 図 F5。function スコープの cleanup は送信前、BackgroundTasks は送信後、request スコープの cleanup はその後（最後のタスクの後。`api.md` §5.2.3）。
   - `## Errors { #errors }` — ハンドラの `error` がどこで応答になるか、panic の扱い、422 の `detail` を作る位置。
   - `## Mounted handlers { #mounted-handlers }` — `http.Handler` のマウントと、例外ハンドラへの接続（`api.md` §9.4 の要点）。
 - 図: F4、F5。

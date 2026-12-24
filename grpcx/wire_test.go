@@ -228,10 +228,13 @@ func TestWireMethodAndProtocol(t *testing.T) {
 			t.Errorf("%d %q", resp.StatusCode, body)
 		}
 	})
-	t.Run("application/grpc-web is not gRPC yet", func(t *testing.T) {
-		r := wirePost(t, c, base, emptyCall, nil, "Content-Type", "application/grpc-web")
-		if r.StatusCode != 404 {
-			t.Errorf("%d", r.StatusCode)
+	t.Run("a content type that only starts like gRPC is REST", func(t *testing.T) {
+		// application/grpc-web is gRPC-Web (web_test.go); these are neither
+		for _, ct := range []string{"application/grpc-websocket", "application/grpc-webtext", "application/grpcweb"} {
+			r := wirePost(t, c, base, emptyCall, nil, "Content-Type", ct)
+			if r.StatusCode != 404 {
+				t.Errorf("%s: %d", ct, r.StatusCode)
+			}
 		}
 	})
 	t.Run("an unsupported content-subtype", func(t *testing.T) {

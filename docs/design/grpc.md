@@ -26,7 +26,7 @@
 | 統一ハンドラ | 同じ `func(ctx, In) (Out, error)` を `fastapi.Get` / `grpcx.Unary` / `graphql.Query` に渡せる。注入型は GraphQL と同じく `HTTPConnection`・`SecurityScopes` だけを許し、`*Request`・`*Response`・`*WebSocket`・`*BackgroundTasks` は Build エラー | §9.4、§9.13、RPC-4 |
 | reflection・health・`.proto` | `grpcx.Reflection(true)`（App ごとの記述子の解決器を使う）、`grpcx.Health(true)`（`grpc/health`）、`grpcx.ProtoURL("/proto")` と `(*Server).ProtoFiles()`（CLI 用） | §9.11 |
 | telemetry・ログ | 振り分けを `Instrumentation.Wrap`（P12-01）の内側に置き、telemetry のサーバの span が gRPC も覆う（Content-Type で rpc の規約に切り替える）。grpcx は `RequestObserver` の operation span（dependencies・endpoint・serialization）と検証失敗・例外を報告する。利用者の interceptor は grpc-go の型をそのまま受ける | §9.12 |
-| gRPC-Web / Connect（P11-10） | gRPC-Web（バイナリとテキスト、unary と server-stream）は自前トランスポートの上で安く作れるので実装する。Connect は proto3 JSON 写像が要るので見送る | §9.16 |
+| gRPC-Web / Connect（P11-10） | gRPC-Web（バイナリとテキスト、unary と server-stream）を実装した（同一ポートだけ。`GRPCWeb(false)` で切れる）。Connect は proto3 JSON 写像が要るので見送った | §9.16 |
 | タスク | core の橋の gRPC 向けの拡張（P11-11 案。P10-11 の後）と schema の補助 API（P11-12 案）を足し、P11-02・P11-04〜P11-08・P11-10 の deps と内容を直す | §9.15 |
 
 ### 9.1 前提と根拠
@@ -69,7 +69,7 @@
 | DI に渡す接続 | 本物の `*http.Request` | メタデータと peer から合成した `*http.Request`（§9.10） |
 | grpc-go の `ServerOption`（keepalive、`StatsHandler`、認証情報など） | 使えない（HTTP/2 の設定は uvicorn） | 使える |
 | 性能 | net/http の HTTP/2 | grpc-go のネイティブ（unary で約 1.3〜2.4 倍速い。§9.1.2） |
-| gRPC-Web（P11-10） | 配信できる | 配信しない |
+| gRPC-Web（P11-10） | 配信する（既定。`GRPCWeb(false)` で止める。HTTP/1.1 と HTTP/2 の両方。§9.16） | 配信しない |
 
 どちらでも、メソッドの実行（デコード、検証、DI、ハンドラ、エラーの写像、interceptor、ログ、operation span）は**同じコード**（§9.7 の「呼び出し器」）が行う。トランスポートが違うのは、フレームの読み書き、ヘッダとトレーラ、圧縮、deadline の取り出しだけである。
 
@@ -664,8 +664,9 @@ google.rpc.Code の HTTP 写像（`google/rpc/code.proto`、AIP-193）の逆を�
 
 #### 9.9.1 振り分け（`MatchRequest`）
 
-- `Content-Type` が `application/grpc`、または `application/grpc+` か `application/grpc;` で始まる（grpc-go の `grpcutil.ContentSubtype`）。`SamePort(false)` なら常に偽。gRPC-Web（P11-10）を有効にしたら `application/grpc-web*` も。
+- `Content-Type` が `application/grpc`、または `application/grpc+` か `application/grpc;` で始まる（grpc-go の `grpcutil.ContentSubtype`）。`SamePort(false)` なら常に偽。
 - 一致したリクエストのうち: POST でなければ 405（`Allow: POST`、本文 `invalid gRPC request method "GET"`）、HTTP/2 でなければ 505（`gRPC requires HTTP/2`）、`ResponseWriter` が `http.Flusher`（`Unwrap` を辿ってもよい）でなければ 500（`gRPC requires a ResponseWriter supporting http.Flusher`）。いずれも grpc-go と同じ平文。サブタイプが `proto` 以外（`+json` など）は status `Unimplemented`（M6 は proto だけ）。
+- gRPC-Web（P11-10）: `application/grpc-web`・`application/grpc-web+proto`・`application/grpc-web-text`・`application/grpc-web-text+proto` を振り分ける（`GRPCWeb(true)` が既定。`-text` の後は `+`・`;`・終端のみ、大文字小文字は区別しない。`SamePort(false)` では効かない）。`application/grpc-websocket` などは gRPC-Web ではなく、振り分けずに REST 側へ流れて 404 になる。`GRPCWeb(false)` なら gRPC-Web の content type も REST 側へ流れて 404。一致したリクエストの POST 以外の 405 と、`proto` 以外の `Unimplemented` は gRPC と同じ。HTTP/1.1 でも配信するので、505 の判定は gRPC-Web には掛けない。`http.Flusher` でない `ResponseWriter`（ラッパの裏の HTTP/1.1 など）でも 500 にせず、その場合は応答の終わりにまとめて書き出す。
 
 #### 9.9.2 メソッドの解決
 
@@ -886,7 +887,9 @@ func main() {
 
 **followup（M6 の後）**: `grpcx.ServeNative`（専用ポートだけのデプロイの lifespan とシグナル）、health と uvicorn の lame duck の連携、`SourceCodeInfo`（reflection でコメント）、`unsafe` の offset によるコーデックの高速化（P13-02）、JSON コーデック（`application/grpc+json` と Connect）、`APIRouter` に属するサービス（ルータのプロバイダ）。
 
-### 9.16 gRPC-Web / Connect の評価（P11-10）
+### 9.16 gRPC-Web / Connect（P11-10）
+
+結論: gRPC-Web は実装した（同一ポートだけ。既定で有効）。Connect は見送った。下の表は設計時の評価で、実装結果は表の後の箇条書きに書く。
 
 | | gRPC-Web | Connect |
 |---|---|---|
@@ -896,9 +899,17 @@ func main() {
 | 実装の費用（自前トランスポートの上） | 小さい: Content-Type の判定、トレーラのフレーム化、`-text` の base64、HTTP/1.1 の許可、CORS | 大きい: JSON の符号化に proto3 JSON 写像（lowerCamel の名前、int64 の文字列化、enum の名前、Timestamp の RFC 3339、bytes の base64 など）をコードファーストの型に実装する必要がある。バイナリだけなら小さいが、JSON が無い Connect の価値は低い |
 | 既存の手段との重なり | ブラウザから gRPC のサービスを呼ぶ唯一の標準 | ブラウザ・curl から JSON で呼ぶ用途は REST が既に満たす |
 
-**推奨**: gRPC-Web を実装する（バイナリとテキスト、unary と server-stream。同一ポートだけ）。Connect は見送る（JSON 写像の後で再評価）。
+**決定（P11-10 で実装）**: gRPC-Web を実装する（バイナリとテキスト、unary と server-stream。同一ポートだけ）。Connect は見送る（JSON 写像の後で再評価）。Connect の見送りの理由は、表の「実装の費用」と「既存の手段との重なり」の行である。
 
-- CORS: gRPC-Web の本番の POST はミドルウェアを通らない（§9.2.2）ので、`grpcx.WebMiddleware(mws ...fastapi.Middleware)`（`ServerOption`）で gRPC-Web のリクエストにだけ HTTP のミドルウェア（`middleware.CORS(...)`）を掛ける。preflight（OPTIONS、Content-Type なし）は REST 側に流れるので、App の CORS が答える。ドキュメントに「許可ヘッダ `x-grpc-web`・`x-user-agent`・`grpc-timeout`、公開ヘッダ `grpc-status`・`grpc-message`・`grpc-status-details-bin`」の設定例を置く。
+- **振り分けと有効化**: `grpcx.GRPCWeb(on bool)`（既定 true）で切る。content type と振り分けは §9.9.1。同一ポートの gRPC は既にミドルウェアより前で捌くので、ブラウザの POST のために切らない（RPC-6）。
+- **応答の形**: HTTP ステータスは常に 200。状態は常に本文末尾のトレーラフレーム（フラグ `0x80`、`name: value` の行。`grpc-status`、`grpc-message`（パーセントエンコード）、`grpc-status-details-bin`、末尾メタデータ（キーはソート））。メッセージを 1 つも送らなくても同じで、Trailers-Only のヘッダ形式は使わない。応答の `Content-Type` は要求のもの。telemetry が状態を読めるよう、`Grpc-Status` を HTTP トレーラ（`http.TrailerPrefix`）にも写す（ブラウザは無視する）。
+- **テキスト版（`-text`）**: 応答は、flush ごとに保留分をパディング付きで書き切る base64 の断片の連結（最後のトレーラの断片もパディング付き）。クライアントは全体を 1 回の `atob` ではなく断片ごとに復号する。リクエストの base64 は、パディング付きの断片の連結と CR / LF を受け付け、復号できた分を先に返す。不正または途中で切れた base64 は `Internal`。
+- **HTTP/1.1 と HTTP/2（h2c）**: 両方で配信する。HTTP/1.1 では client-stream と bidi のメソッドは `Unimplemented`（HTTP/2 では拒否しない。gRPC-Web のブラウザのクライアントはクライアントストリームを送れないので、実質は 1 メッセージのリクエストだけ。HTTP/2 での動作は専用のテストを持たない）。HTTP/1.1 では全二重を使わない。応答を書き始めると net/http が未読の本文を捨てるため。
+- **読み取り期限（HTTP/1.1）**: `grpc-timeout`（とリクエストの ctx の期限の早いほう）を接続の読み取り期限にも設定し、本文を途中で止めるクライアントを `DeadlineExceeded` で切る。期限は `http.Server.ReadTimeout` を超えて延ばさない（`ReadTimeout` で頭打ち。`internal/transport/call.go` の `Accept`）。
+- **メタデータの除外（全トランスポート共通）**: 入力のメタデータから hop-by-hop ヘッダ（`Connection` に列挙されたものを含む）を落とす。出力のメタデータからは hop-by-hop と `content-length` を落とす。プレーンな gRPC の応答でも、これらの名前は無視される。
+- **ミドルウェア**: gRPC-Web も gRPC と同じく App のミドルウェアより前で答える（認証を含む。§9.2.2）。`grpcx.WebMiddleware(mws ...fastapi.Middleware)`（`ServerOption`）は gRPC-Web のリクエストにだけ掛かり、先頭が最も外側になる。nil は panic。その中の panic は grpcx では回復しない。
+- **CORS**: 本番の POST は App のミドルウェアを通らないので、`WebMiddleware` に `middleware.CORS(...)` を渡す。preflight（OPTIONS、Content-Type なし）は REST 側に流れるので、App の CORS が答える。そのため App と `WebMiddleware` の両方に CORS を設定する。設定例は `grpcx/options.go` の `WebMiddleware` の godoc にある（許可ヘッダ `content-type`・`x-grpc-web`・`x-user-agent`・`grpc-timeout`、公開ヘッダ `grpc-status`・`grpc-message`・`grpc-status-details-bin`）。
+- **検証**: テスト内の gRPC-Web クライアント（4 つの content type × HTTP/1.1・h2c）で、unary・server-stream、エラー（NotFound・Unimplemented・DeadlineExceeded・panic・メッセージ上限）、メタデータ、コードファーストの検証エラー、CORS、gRPC と REST の同居、`GRPCWeb(false)`、`SamePort(false)`、`WebMiddleware` の範囲、server-stream の flush を確かめる。base64 の読み取りには `FuzzBase64Reader` を置く。
 
 ### 9.17 互換性・grpc-go との差（`docs/compat.md` への記録案）
 
@@ -950,6 +961,7 @@ ID は graphql.md §8 の G-1〜G-5 と区別するため `RPC-` にした。
 | RPC-3 | 依存: grpc-go を v1.84.1 に固定する（v1.85 以降は `go 1.26` 必須。今は telemetry 経由で v1.83.1 が間接依存）、`genproto/googleapis/rpc` を許可する、grpcx をルートと同じモジュールに置く | この形 | §9.1.1 |
 | RPC-4 | gRPC での注入型の規則（api.md §1.5 の暫定「HTTP 固有の注入型は Build エラー」を改め、GraphQL の G-1 と同じく `HTTPConnection`・`SecurityScopes` を許し、`*Request`・`*Response`・`*WebSocket`・`*BackgroundTasks` を禁じる）。App / ルータの `Dependencies(...)` は継承しない | この形 | §9.4、§9.13 |
 | RPC-5 | 未処理のエラーは `Unknown` + `err.Error()`（grpc-go と同じく詳細を送る。REST の 500 は詳細を隠す） | grpc-go に合わせる（隠すのは `ErrorHandler[error]`） | §9.8.1 |
+| RPC-6 | gRPC-Web の既定（`GRPCWeb(on bool)`）を true にする。同じポートの gRPC は既にミドルウェアより前で捌くので、ブラウザの POST のために切らない（`GRPCWeb(false)` で切れる）。P11-10 で実装済み | 既定 true のまま（実装済み） | §9.16、§9.2.1 |
 
 ---
 

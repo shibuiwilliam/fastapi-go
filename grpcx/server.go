@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/grpcx/internal/transport"
 )
 
 // Server is the gRPC server of an App (see Of). It is a grpc.ServiceRegistrar, and provides
@@ -43,6 +44,19 @@ type Server struct {
 	// table is what the transport looks methods up in. It is replaced, never changed, by every
 	// compilation of the App.
 	table atomic.Pointer[callTable]
+
+	// webHandler is serveCall behind the WebMiddleware of the config.
+	webHandler http.Handler
+}
+
+func newServer(app *fastapi.App, cfg serverConfig) *Server {
+	s := &Server{app: app, cfg: cfg}
+	h := http.Handler(http.HandlerFunc(s.serveCall))
+	for i := len(cfg.webMW) - 1; i >= 0; i-- { // the first is the outermost
+		h = cfg.webMW[i](h)
+	}
+	s.webHandler = h
+	return s
 }
 
 var _ grpc.ServiceRegistrar = (*Server)(nil)
@@ -80,7 +94,7 @@ func Of(app *fastapi.App, opts ...ServerOption) *Server {
 		for _, o := range opts {
 			o.applyServer(&cfg)
 		}
-		return &Server{app: app, cfg: cfg}
+		return newServer(app, cfg)
 	})
 	if !mine && len(opts) > 0 {
 		panic("grpcx: Of: the App has a gRPC server already; options can only be given the first time")
@@ -220,12 +234,16 @@ func (t *callTable) unimplemented(path string) *status.Status {
 }
 
 // match reports whether r is a gRPC request this server answers: the Content-Type is
-// application/grpc, with an optional "+subtype" or ";parameters".
+// application/grpc, with an optional "+subtype" or ";parameters", or one of gRPC-Web
+// (application/grpc-web and grpc-web-text, unless GRPCWeb(false)).
 func (s *Server) match(r *http.Request) bool {
 	if !s.cfg.samePort {
 		return false
 	}
 	ct := r.Header.Get("Content-Type")
+	if s.cfg.web && transport.IsWebContentType(ct) {
+		return true
+	}
 	const base = "application/grpc"
 	if len(ct) < len(base) || !strings.EqualFold(ct[:len(base)], base) {
 		return false

@@ -140,7 +140,7 @@ uvicorn.Server   接続追跡 / limit_concurrency / proxy headers / default head
            body 読み取り → 依存解決（function / request スコープのクリーンアップスタック）
            → ハンドラ実行 → シリアライズ（response model / JSONL / SSE / Responder 素通し）
            → function スコープのクリーンアップ（送信前）→ レスポンス送信
-           → request スコープのクリーンアップ（送信後）→ BackgroundTasks
+           → BackgroundTasks → request スコープのクリーンアップ（送信後。タスクがあるときは最後のタスクの後。api.md §5.2.3）
 ```
 
 ---

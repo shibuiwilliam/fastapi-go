@@ -13,9 +13,19 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/grpcx/internal/transport"
 )
 
-// serveHTTP answers one gRPC request on the same port (docs/design/grpc.md §9.9). The App calls
-// it in front of its middleware stack, so it handles its own panics and errors.
+// serveHTTP answers one gRPC or gRPC-Web request on the same port (docs/design/grpc.md §9.9,
+// §9.16). The App calls it in front of its middleware stack, so it handles its own panics and
+// errors. A gRPC-Web request goes through the WebMiddleware of the server first.
 func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
+	if len(s.cfg.webMW) > 0 && transport.IsWebContentType(r.Header.Get("Content-Type")) {
+		s.webHandler.ServeHTTP(w, r)
+		return
+	}
+	s.serveCall(w, r)
+}
+
+// serveCall is serveHTTP without the web middleware.
+func (s *Server) serveCall(w http.ResponseWriter, r *http.Request) {
 	call := transport.Accept(w, r, transport.Config{MaxRecvMsgSize: s.cfg.maxRecv, MaxSendMsgSize: s.cfg.maxSend})
 	if call == nil {
 		return // refused; the response is written
@@ -42,6 +52,14 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		// not a method of the server: there is no wrapper, so it is logged here
 		start := time.Now()
 		st := t.unimplemented(call.Method())
+		call.Finish(st)
+		s.logCall(call.Context(), call.Method(), start, st.Code(), nil)
+	case m.stream != nil && m.stream.ClientStreams && r.ProtoMajor < 2:
+		// gRPC-Web over HTTP/1.1: the response can not be written while the request is read
+		// (net/http discards the rest of the body at the first write), so a method that reads
+		// a stream could not work.
+		start := time.Now()
+		st := status.New(codes.Unimplemented, "gRPC-Web over HTTP/1.1 serves only unary and server-streaming methods")
 		call.Finish(st)
 		s.logCall(call.Context(), call.Method(), start, st.Code(), nil)
 	case m.unary != nil:

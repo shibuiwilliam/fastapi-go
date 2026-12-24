@@ -25,6 +25,43 @@ func IsReserved(k string) bool {
 	return false
 }
 
+// isHopByHop reports whether k (lower case) is a header that belongs to one HTTP connection
+// (RFC 9110 section 7.6.1). It is not metadata of a call, and a response header that names one
+// would change the framing of an HTTP/1.1 response.
+func isHopByHop(k string) bool {
+	switch k {
+	case "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection",
+		"trailer", "transfer-encoding", "upgrade":
+		return true
+	}
+	return false
+}
+
+// droppedOnTheWire reports whether the application may not send k (lower case) as response
+// metadata: what gRPC reserves, what the status writes itself, and the headers of HTTP
+// framing and of the connection.
+func droppedOnTheWire(k string) bool {
+	return IsReserved(k) || k == "grpc-status-details-bin" || k == "content-length" || isHopByHop(k)
+}
+
+// connectionTokens are the header names that the Connection header of r lists: they are
+// hop-by-hop for this request too (RFC 9110 section 7.6.1), so a header that a proxy in front
+// listed there (Connection: x-user) is not passed on as metadata.
+func connectionTokens(r *http.Request) map[string]bool {
+	var m map[string]bool
+	for _, v := range r.Header["Connection"] {
+		for _, tok := range strings.Split(v, ",") {
+			if tok = strings.ToLower(strings.TrimSpace(tok)); tok != "" {
+				if m == nil {
+					m = map[string]bool{}
+				}
+				m[tok] = true
+			}
+		}
+	}
+	return m
+}
+
 // MetadataFromRequest returns the incoming metadata of r, the way grpc-go's ServeHTTP builds it:
 // the headers with lower-case keys except the reserved ones, plus content-type, :authority (the
 // Host) and user-agent. "-bin" values are decoded from base64; a value that is not is an error.
@@ -34,9 +71,10 @@ func MetadataFromRequest(r *http.Request) (metadata.MD, error) {
 	if r.Host != "" {
 		md[":authority"] = []string{r.Host}
 	}
+	hop := connectionTokens(r)
 	for k, vv := range r.Header {
 		k = strings.ToLower(k)
-		if IsReserved(k) && k != "user-agent" {
+		if (IsReserved(k) && k != "user-agent") || isHopByHop(k) || hop[k] {
 			continue
 		}
 		bin := strings.HasSuffix(k, binSuffix)
@@ -55,11 +93,11 @@ func MetadataFromRequest(r *http.Request) (metadata.MD, error) {
 }
 
 // AddMetadata adds md to h as headers, with prefix before every key (http.TrailerPrefix sends
-// them as trailers that were not declared). Reserved keys are dropped, "-bin" values are
-// encoded as base64.
+// them as trailers that were not declared). Reserved keys and the headers of HTTP framing and
+// of the connection are dropped, "-bin" values are encoded as base64.
 func AddMetadata(h http.Header, md metadata.MD, prefix string) {
 	for k, vv := range md {
-		if IsReserved(k) || k == "grpc-status-details-bin" {
+		if droppedOnTheWire(k) {
 			continue
 		}
 		bin := strings.HasSuffix(k, binSuffix)

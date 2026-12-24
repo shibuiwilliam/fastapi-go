@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"google.golang.org/grpc"
+
+	fastapi "github.com/shibuiwilliam/fastapi-go"
 )
 
 // Defaults of the message size limits: the same as grpc-go's server.
@@ -17,6 +19,8 @@ const (
 // serverConfig is what the ServerOptions of Of set.
 type serverConfig struct {
 	samePort bool
+	web      bool
+	webMW    []fastapi.Middleware
 	maxRecv  int
 	maxSend  int
 
@@ -37,7 +41,7 @@ type serverConfig struct {
 }
 
 func defaultServerConfig() serverConfig {
-	return serverConfig{samePort: true, maxRecv: defaultMaxRecvMsgSize, maxSend: defaultMaxSendMsgSize, ext: &serverExt{}}
+	return serverConfig{samePort: true, web: true, maxRecv: defaultMaxRecvMsgSize, maxSend: defaultMaxSendMsgSize, ext: &serverExt{}}
 }
 
 // ServerOption configures the Server of an App (the options of Of). It is a closed set: the
@@ -75,6 +79,47 @@ func MaxSendMsgSize(n int) ServerOption {
 // the services are served only by Server.NativeServer; the App then does not require HTTP/2.
 func SamePort(on bool) ServerOption {
 	return serverOption(func(c *serverConfig) { c.samePort = on })
+}
+
+// GRPCWeb chooses whether the App's own port also serves gRPC-Web (the default is true): the
+// protocol that browsers speak (application/grpc-web, application/grpc-web+proto,
+// application/grpc-web-text and application/grpc-web-text+proto), for unary and server-streaming
+// methods, over HTTP/1.1 and HTTP/2. It has the same services, limits, interceptors and
+// dependencies as gRPC, and the same warning: the middleware of the App does not apply to it
+// (see Of and WebMiddleware). With false a gRPC-Web request is an ordinary HTTP request, which
+// the REST side answers (404 unless a route takes it). It has no effect with SamePort(false).
+// FastAPI has no counterpart.
+func GRPCWeb(on bool) ServerOption {
+	return serverOption(func(c *serverConfig) { c.web = on })
+}
+
+// WebMiddleware applies HTTP middleware to the gRPC-Web requests of the server, and to them
+// only (FastAPI has no counterpart; compare App.AddMiddleware). gRPC-Web requests are answered
+// before the middleware of the App, as gRPC ones are, so the CORS middleware of the App does
+// not see the POST of a browser; give it here. The preflight request (OPTIONS, with no
+// Content-Type) is not a gRPC-Web request: the middleware of the App answers it, so configure
+// middleware.CORS in both places:
+//
+//	cors := middleware.CORS(
+//		middleware.CORSAllowOrigins("https://app.example.org"),
+//		middleware.CORSAllowMethods("POST"),
+//		middleware.CORSAllowHeaders("content-type", "x-grpc-web", "x-user-agent", "grpc-timeout"),
+//		middleware.CORSExposeHeaders("grpc-status", "grpc-message", "grpc-status-details-bin"),
+//	)
+//	app.AddMiddleware(cors)
+//	grpcx.Of(app, grpcx.WebMiddleware(cors))
+//
+// The first middleware given is the outermost, and calling WebMiddleware again adds inner ones.
+// A middleware may answer instead of calling next (an authentication that refuses the call is
+// an HTTP response, not a gRPC status). A middleware that panics is not recovered by grpcx.
+// It panics for a nil middleware.
+func WebMiddleware(mws ...fastapi.Middleware) ServerOption {
+	for _, m := range mws {
+		if m == nil {
+			panic("grpcx: WebMiddleware: nil middleware")
+		}
+	}
+	return serverOption(func(c *serverConfig) { c.webMW = append(c.webMW, mws...) })
 }
 
 // Reflection registers the server reflection service (grpc.reflection.v1 and v1alpha), which

@@ -605,10 +605,11 @@ mkdocs-macros（Jinja、Python）ではなく、**Go の前処理（stdlib の�
 | `docsmacro langs` | 有効な言語のコードを 1 行ずつ出す（Makefile のループ用） |
 | `docsmacro show <path> [region[...]]` | 断片を行番号付きで出す（`hl` を決めるため） |
 | `docsmacro stamp <site/docs/ja/...md>` | 英語版の現在の `source_hash` を front matter に書く（§2.6） |
-| `docsmacro readme [-check]` | （P14-25 で採るなら）`site/docs/en/index.md` から `README.md` を生成する。FastAPI の `generate-readme` と同じ考え方で、`<!-- only-site -->…<!-- /only-site -->` を除き、ディレクティブを展開する。`-check` は差分があれば失敗（C18） |
+| `docsmacro readme [-check]` | `README.md` の `<!-- docsmacro:begin {* … *} -->` と `<!-- docsmacro:end -->` の間を、ディレクティブの展開結果で置き換える。区間の外は 1 バイトも変えない。`-check` は書かずに差分があれば終了コード 1（C18）。展開は `stage` と同じコード（`tools/internal/docsfmt`）を使う（`contributing-docs.md` §9.2・§10。D-119） |
 
 - 展開に失敗したら（ファイルが無い、区間が無いなど）staging を失敗させ、`docscheck` と同じ文言を出す。
 - 出力は決定的にする（同じ入力から同じバイト列）。
+- README の方式（`contributing-docs.md` §9.2 の案 A）: README は GitHub と pkg.go.dev の読者向けに手で書く。Go のコードだけを `examples/quickstart` から `docsmacro readme` のマーカー区間に埋め込む。`site/docs/en/index.md` からは生成しない（`index.md` から変換する案は採らない。admonition・`{ #id }`・相対リンクの変換規則が増えるため）。
 
 ### 4.7 スパイクで確認したこと
 
@@ -624,7 +625,7 @@ mkdocs-macros（Jinja、Python）ではなく、**Go の前処理（stdlib の�
 
 ### 5.1 入力・出力・終了コード
 
-- 入力（すべてリポジトリ内。`.ref/` と Python は使わない）: `site/mkdocs.yml`（`site_url`・`repo_url`・`plugins`・`nav`）、`site/docs/**`、`site/i18n/**`、`site/snippets/**`、`site/docscheck/*`、`docs/compat.md` §3、本書の付録 A、`examples/**`、`compat/cases/**`・`compat/testdata/golden/**`、`tools/facadegen/api.txt`、公開サブパッケージの Go ソース（`go/parser`）、`go.mod`。
+- 入力（すべてリポジトリ内。`.ref/` と Python は使わない）: `site/mkdocs.yml`（`site_url`・`repo_url`・`plugins`・`nav`）、`site/docs/**`、`site/i18n/**`、`site/snippets/**`、`site/docscheck/*`、`docs/compat.md` §3、本書の付録 A、`examples/**`、`compat/cases/**`・`compat/testdata/golden/**`、`tools/facadegen/api.txt`、公開サブパッケージの Go ソース（`go/parser`）、`go.mod`、`Makefile`、ルートの `README.md`・`CONTRIBUTING.md`・`SECURITY.md`・`CODE_OF_CONDUCT.md`・`CHANGELOG.md`（C18〜C20）。
 - 使い方: `go run ./tools/docscheck [-root .] [-release] [-strict] [-lang en,ja] [-json] [page ...]`。
   - `page`（`site/docs/en/` からの相対パス）を渡すと、そのページに関する指摘だけを出す（リポジトリ全体の検査は行い、出力を絞る）。執筆の DoD（§6.9）で使う。
   - `-release`: 公開前の検査（P14-28）。stub のページ、状態が「未着手」のマトリクスの行をエラーにする。
@@ -653,7 +654,9 @@ mkdocs-macros（Jinja、Python）ではなく、**Go の前処理（stdlib の�
 | C15 | i18n | §2.6 の表 | §2.6 | `i18n: ja/tutorial/body.md has no English source` / `i18n: ja/tutorial/body.md: includes differ from the English page at line 12 (expected {* examples/body/main.go region[item] *})` / `i18n: ja/tutorial/body.md is outdated (source_hash 1a2b3c4d5e6f != 0f1e2d3c4b5a); update it and run "go run ./tools/docsmacro stamp"` |
 | C16 | stub | `stub: true` のページ | info（`-release` で error） | `stub: tutorial/body.md is still a stub` |
 | C17 | config | `site_url`・`repo_url` が go.mod の module パスと一致、`plugins` が `search` だけ、基本設定にパスの設定（`docs_dir`・`site_dir`・`custom_dir`）と `INHERIT` がない | error | `config: site_url must be https://<owner>.github.io/fastapi-go/ (go.mod: github.com/<owner>/fastapi-go)` / `config: plugin "macros" is not allowed (only search; public-docs.md §3.8)` |
-| C18 | readme | （P14-25 で README を生成にしたとき）`README.md` が `docsmacro readme` の出力と一致 | error | `readme: README.md is out of date with site/docs/en/index.md; run "go run ./tools/docsmacro readme"` |
+| C18 | readme | `README.md` の `<!-- docsmacro:begin {* … *} -->` と `<!-- docsmacro:end -->` の間が、ディレクティブの展開結果と一致する。ディレクティブの文法と取り込みのルートは §4.1 と同じ（C01 の検査をそのまま適用）。begin と end の対応、入れ子の禁止（`contributing-docs.md` §10） | error | `readme: README.md:42: the block differs from {* examples/quickstart/main.go region[app] *}; run "go run ./tools/docsmacro readme"` |
+| C19 | internal-ids | 公開ページとルートの公開ファイルに、内部の ID（`D-xxx`・`Pnn-nn`・`PH-nn`・`Q-nn`・`R-nn`）、設計書の判断の記号（`L-5`・`G-4`・`U-1` など）、運用の用語（`T1`〜`T3`・`R0`〜`R2` の語）を書かない。対象は `site/docs/**`（`reference/` の生成領域と HTML コメントを除く）、`README.md`、`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`CHANGELOG.md` の `releases` 区間。コードブロックとインラインコードの外で検出する（`contributing-docs.md` §2.3・§10） | error（`T`・`R` の語は warning） | `internal-ids: contributing/release.md:31: internal ID "Q-17" in a public page; describe the decision instead (contributing-docs.md section 2.3)` |
+| C20 | make-targets | 対象は `site/docs/**`、`README.md`、`CONTRIBUTING.md`。`sh` ブロックの行頭の `make <target>` と、インラインコードの `make <target>` の `<target>` が、`Makefile` の規則（`^[a-z][a-z-]*:`）として存在する（`contributing-docs.md` §10） | error | `make: contributing/setup.md:58: "make docs-build" is not a Makefile target (did you mean "docs"?)` |
 
 - 解析の方針: Markdown の完全な構文解析はしない。フェンス（``` と ~~~、4 バッククォート）の内外を区別する行単位の走査と、リンク・画像・見出し・ディレクティブ・admonition の開始と終了（`///`）の正規表現で足りる範囲に限る（FastAPI の `doc_parsing_utils.py` と同じ粒度）。
 - 付録 A の表の読み方: `<!-- docscheck:pages:begin -->` と `<!-- docscheck:pages:end -->` で囲んだ表をすべて読む（§A.0）。compat.md §3 は「### 3.1 tutorial」「### 3.2 advanced」「### 3.3 how-to」の表の `No` とパスの列を読み、`T`・`A`・`H` と 2 桁の番号で ID にする。
@@ -1163,39 +1166,39 @@ FastAPI の `reference/` の他のページ（`status.md`・`uploadfile.md`・`d
 | AB-09 | release-notes.md | release-notes.md | — | `CHANGELOG.md`（区間の取り込み。§4.5） | — | P14-25 | P14-18 |
 <!-- docscheck:pages:end -->
 
-### A.10 コントリビューター（P14-19 が詳細化する初期案）
+### A.10 コントリビューター（P14-19 で詳細化。`Facts`・`Depends` は `contributing-docs.md` §3.5）
 
 <!-- docscheck:pages:begin -->
 | ID | Path | FastAPI | Examples | Facts | Differences | Depends | Task |
 |---|---|---|---|---|---|---|---|
-| CT-01 | contributing/index.md | contributing.md | — | CLAUDE.md §13〜§15（要約）; PLAN.md（リンク）; 本書 §7 | — | P14-19 | P14-20 |
-| CT-02 | contributing/setup.md | — | — | CLAUDE.md §11（make のターゲット）、§12（Go の版）; Makefile; `.golangci.yml` | — | P14-19、P0-04 | P14-20 |
-| CT-03 | contributing/repository-layout.md | — | — | layout.md §0、§2.4、§3; architecture.md §4.2 | — | P14-19 | P14-20 |
-| CT-04 | contributing/workflow.md | — | — | CLAUDE.md §11、§12; `.github/workflows/ci.yml` | — | P14-19 | P14-20 |
-| CT-05 | contributing/dependency-policy.md | — | — | CLAUDE.md §12（依存ポリシー）; `.golangci.yml`（depguard） | — | P14-19 | P14-20 |
-| CT-06 | contributing/coding-style.md | — | — | CLAUDE.md §12 | — | P14-19 | P14-20 |
-| CT-07 | contributing/architecture/index.md | — | — | CLAUDE.md §3; architecture.md §4.1 | — | P14-19 | P14-21 |
-| CT-08 | contributing/architecture/request-flow.md | — | — | architecture.md §4.3; api.md §6 | — | P14-19 | P14-21 |
-| CT-09 | contributing/architecture/build.md | — | — | CLAUDE.md §3 の 3; api.md §3、§5.2.1 | — | P14-19 | P14-21 |
-| CT-10 | contributing/architecture/dependency-injection.md | — | — | api.md §5〜§5.4 | — | P14-19 | P14-21 |
-| CT-11 | contributing/architecture/schema-and-validation.md | — | — | api.md §2.2、§4; reference/pydantic.md（リンク）; union.md | — | P14-19 | P14-21 |
-| CT-12 | contributing/architecture/openapi.md | — | — | api.md §8.3、§8.4; compat §4.13、§4.33; D-067 | — | P14-19、P4-07 | P14-21 |
-| CT-13 | contributing/architecture/concurrency.md | — | — | architecture.md §7; CLAUDE.md §7 | — | P14-19 | P14-21 |
-| CT-14 | contributing/testing/index.md | — | — | CLAUDE.md §10、§11、§12（テスト） | — | P14-19 | P14-22 |
-| CT-15 | contributing/testing/compat.md | — | — | CLAUDE.md §10; compat §1、§4.46; `compat/`（`scenario.json`・`gen.py`・`skip`・`unordered_paths`・`known_openapi_diffs`）; Makefile（`compat`・`compat-ref`） | — | P14-19、P13-01 | P14-22 |
-| CT-16 | contributing/testing/fuzz-race-synctest.md | — | — | CLAUDE.md §12（fuzz、`testing/synctest`、`-race`） | — | P14-19、P13-03 | P14-22 |
-| CT-17 | contributing/testing/benchmarks.md | — | — | `docs/benchmarks.md`; Makefile（`bench`・`bench-median`）; `tools/bench/README.md` | — | P14-19、P13-01 | P14-22 |
-| CT-18 | contributing/adding/index.md | — | — | — | — | P14-19 | P14-23 |
-| CT-19 | contributing/adding/public-api.md | — | — | layout.md §2.4; CLAUDE.md §14; D-061 | — | P14-19、P13-07 | P14-23 |
-| CT-20 | contributing/adding/middleware.md | — | — | api.md §9; godoc `middleware` | — | P14-19 | P14-23 |
-| CT-21 | contributing/adding/security-scheme.md | — | — | api.md §2.3、§5.4; D-065 | — | P14-19 | P14-23 |
-| CT-22 | contributing/adding/schema-type.md | — | — | api.md §2.2; reference/pydantic.md §0.3（リンク） | — | P14-19 | P14-23 |
-| CT-23 | contributing/adding/struct-tag.md | — | — | api.md §4; compat §4.8 | — | P14-19 | P14-23 |
-| CT-24 | contributing/adding/decisions.md | — | — | CLAUDE.md §10、§13、§14; docs/plan/decisions.md（リンク） | — | P14-19 | P14-23 |
-| CT-25 | contributing/writing-docs.md | — | — | 本書 §4〜§6 | — | P14-01 | P14-03 |
+| CT-01 | contributing/index.md | contributing.md | — | contributing-docs.md §4.1; CLAUDE.md §13〜§15（要約）; `CONTRIBUTING.md`・`CODE_OF_CONDUCT.md`・`SECURITY.md`（P14-25）; PLAN.md・docs/plan/decisions.md（リンクだけ）; `LICENSE` | — | P14-19、P14-25 | P14-20 |
+| CT-02 | contributing/setup.md | — | — | contributing-docs.md §4.2; CLAUDE.md §2、§11、§12; `Makefile`; `go.mod`; `.github/workflows/ci.yml`・`docs.yml`; `.golangci.yml`; `site/.python-version`・`compat/python/.python-version`; docs/release.md §3 | — | P14-19、P0-04 | P14-20 |
+| CT-03 | contributing/repository-layout.md | — | — | contributing-docs.md §4.3; layout.md §0、§2.4、§3.2〜§3.6; architecture.md §4.2; `.golangci.yml`（depguard） | — | P14-19 | P14-20 |
+| CT-04 | contributing/workflow.md | — | — | contributing-docs.md §4.4、§9.9、§9.10; CLAUDE.md §11、§12; `.github/workflows/*.yml`; `.github/PULL_REQUEST_TEMPLATE.md`（P14-25） | — | P14-19、P14-25、P0-04 | P14-20 |
+| CT-05 | contributing/dependency-policy.md | — | — | contributing-docs.md §4.5; CLAUDE.md §12（依存ポリシー）; `.golangci.yml`（depguard）; `go.mod`; `cmd/fastapi-go-vet/go.mod`; `examples/*/go.mod`; D-079、D-092、D-093、D-095、D-102 | — | P14-19 | P14-20 |
+| CT-06 | contributing/coding-style.md | — | — | contributing-docs.md §4.6; CLAUDE.md §3、§12; api.md §14; layout.md §4.3 | — | P14-19 | P14-20 |
+| CT-07 | contributing/architecture/index.md | — | — | contributing-docs.md §5.1; CLAUDE.md §3; architecture.md §1、§4.1、§6 | — | P14-19 | P14-21 |
+| CT-08 | contributing/architecture/request-flow.md | — | — | contributing-docs.md §5.2; architecture.md §4.3; api.md §6、§7、§9.4 | — | P14-19 | P14-21 |
+| CT-09 | contributing/architecture/build.md | — | — | contributing-docs.md §5.3; CLAUDE.md §3 の 3・7; api.md §3、§5.2.1、§8.3; architecture.md §7 の 9 | — | P14-19 | P14-21 |
+| CT-10 | contributing/architecture/dependency-injection.md | — | — | contributing-docs.md §5.4; api.md §5〜§5.4; architecture.md §7 の 2〜4; D-076 | — | P14-19 | P14-21 |
+| CT-11 | contributing/architecture/schema-and-validation.md | — | — | contributing-docs.md §5.5; api.md §2.2、§4、§15.2; reference/pydantic.md（リンク）; schema-naming.md; union.md; D-112 | — | P14-19 | P14-21 |
+| CT-12 | contributing/architecture/openapi.md | — | — | contributing-docs.md §5.6; api.md §8.3、§8.4; CLAUDE.md §10; compat §4.13; D-067 | — | P14-19、P4-07 | P14-21 |
+| CT-13 | contributing/architecture/concurrency.md | — | — | contributing-docs.md §5.7; architecture.md §7; CLAUDE.md §7; api.md §5.2.6; D-107、D-108、D-112 | — | P14-19 | P14-21 |
+| CT-14 | contributing/testing/index.md | — | — | contributing-docs.md §6.1; CLAUDE.md §10、§11、§12（テスト）; orchestration.md §15.5（階層の名前は出さない）; `Makefile`; `.github/workflows/ci.yml`; docs/conformance.md | — | P14-19 | P14-22 |
+| CT-15 | contributing/testing/compat.md | — | — | contributing-docs.md §6.2; CLAUDE.md §10; compat §1、§2、§4.46; `compat/doc.go`・`compat/golden/doc.go`・`entry.go`・`case.go`（`scenario.json` の書式と印）・`compat/python/gen.py`・`check_ref_tests.py`; Makefile（`compat`・`compat-ref`）; `ci.yml`（compat ジョブ） | — | P14-19、P13-01 | P14-22 |
+| CT-16 | contributing/testing/fuzz-race-synctest.md | — | — | contributing-docs.md §6.3; CLAUDE.md §12; `scripts/fuzz-short`; `ci.yml`（fuzz ジョブ）; `internal/racecheck`; D-113 | — | P14-19、P13-03 | P14-22 |
+| CT-17 | contributing/testing/benchmarks.md | — | — | contributing-docs.md §6.4; docs/benchmarks.md §2、§5、§6、§10; Makefile（`bench`・`bench-quick`・`bench-median`・`bench-compare`）; `tools/bench/README.md`; D-110 | — | P14-19、P13-01 | P14-22 |
+| CT-18 | contributing/adding/index.md | — | — | contributing-docs.md §7.1 | — | P14-19 | P14-23 |
+| CT-19 | contributing/adding/public-api.md | — | — | contributing-docs.md §7.2; layout.md §2.4、§3.5、§3.6; api.md §14、§15; CLAUDE.md §14; Makefile（`generate`・`facade-check`・`docs-ref`）; D-061、D-114 | — | P14-19、P13-07 | P14-23 |
+| CT-20 | contributing/adding/middleware.md | — | — | contributing-docs.md §7.3; api.md §9; godoc `middleware`; architecture.md §4.3 | — | P14-19 | P14-23 |
+| CT-21 | contributing/adding/security-scheme.md | — | — | contributing-docs.md §7.4; api.md §2.3、§5.4; CLAUDE.md §10; D-065 | — | P14-19 | P14-23 |
+| CT-22 | contributing/adding/schema-type.md | — | — | contributing-docs.md §7.5; api.md §2.2; reference/pydantic.md §0.3（リンク）; schema-naming.md | — | P14-19 | P14-23 |
+| CT-23 | contributing/adding/struct-tag.md | — | — | contributing-docs.md §7.6; api.md §4; compat §4.8; vet.md; D-093 | — | P14-19 | P14-23 |
+| CT-24 | contributing/adding/decisions.md | — | — | contributing-docs.md §7.7、§2.5; CLAUDE.md §10、§13、§14; docs/plan/decisions.md（リンク） | — | P14-19 | P14-23 |
+| CT-25 | contributing/writing-docs.md | — | — | 本書 §4〜§6; contributing-docs.md §7.8; D-114 | — | P14-01（追記は P14-23、P14-34） | P14-03 |
 | CT-26 | contributing/translations.md | translations.md | — | 本書 §2 | — | P14-28 | P14-29 |
-| CT-27 | contributing/release.md | — | — | 本書 §3.6; P14-25（CHANGELOG）; P13-08 | — | P14-19 | P14-23 |
-| CT-28 | contributing/ai-development.md | ai-development.md | — | CLAUDE.md §15、§16; docs/harness/*（リンク）; FastAPI のページ（エージェントに FastAPI アプリを書かせる話）とは目的が違う（§1.4） | — | P14-19 | P14-24 |
+| CT-27 | contributing/release.md | — | — | contributing-docs.md §7.9; docs/release.md; api.md §15; `CHANGELOG.md`; 本書 §3.6 | — | P14-19、P14-25 | P14-23 |
+| CT-28 | contributing/ai-development.md | ai-development.md | — | contributing-docs.md §8; CLAUDE.md §11、§13、§15、§16; orchestration.md §15.2、§15.3、§15.5; harness/design.md §16.1、§16.3、§16.7、§16.9; `.claude/agents/*.md`、`.claude/settings.json` | — | P14-19 | P14-24 |
 <!-- docscheck:pages:end -->
 
 ### A.11 網羅の確認

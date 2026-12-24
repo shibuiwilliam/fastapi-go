@@ -93,4 +93,18 @@
 // HTTP/2 because the App says it requires it (App.RequiresHTTP2). For more speed, or to use
 // grpc-go's own features (keepalive, StatsHandler, credentials), Server.NativeServer returns a
 // *grpc.Server that serves the same services on a port of its own.
+//
+// # gRPC-Web
+//
+// The same port also serves gRPC-Web, the protocol of browsers (application/grpc-web,
+// application/grpc-web+proto, application/grpc-web-text and application/grpc-web-text+proto),
+// for unary and server-streaming methods, over HTTP/1.1 and HTTP/2 (GRPCWeb turns it off).
+// It uses the same frames as gRPC; the status and the trailing metadata are a last frame of the
+// body (flag 0x80, "name: value" lines) because a browser can not read HTTP trailers, and the
+// text variants are base64 (a streamed response is a sequence of padded pieces, one for every
+// flushed message). Over HTTP/1.1 only unary and server-streaming methods are served (the others
+// answer Unimplemented). Like gRPC it is answered in front of the middleware of the App, so
+// a browser client needs the CORS headers on its POST: give the middleware.CORS to WebMiddleware
+// as well as to the App (the preflight request is an ordinary HTTP request, which the App
+// answers). Connect is not served.
 package grpcx

@@ -42,6 +42,13 @@ type Call struct {
 	rc  *http.ResponseController
 	cfg Config
 
+	// body is what Recv reads: the request body, decoded from base64 for gRPC-Web text.
+	body io.Reader
+	// web is set for a gRPC-Web call (web.go).
+	web *webState
+	// readDeadlineSet: Accept set a read deadline on an HTTP/1.1 connection.
+	readDeadlineSet bool
+
 	ctx    context.Context
 	cancel context.CancelFunc
 	stop   func() bool // stops the closer that wakes up a blocked read
@@ -77,30 +84,43 @@ type Call struct {
 // can not be served as gRPC after all is answered here (a Trailers-Only status) and Accept
 // returns nil; otherwise the caller must Finish the Call and Close it.
 func Accept(w http.ResponseWriter, r *http.Request, cfg Config) *Call {
+	ct := r.Header.Get("Content-Type")
+	web := IsWebContentType(ct)
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, fmt.Sprintf("invalid gRPC request method %q", r.Method), http.StatusMethodNotAllowed)
 		return nil
 	}
-	if r.ProtoMajor != 2 {
+	// gRPC-Web is served over HTTP/1.1 too, and does not need a response that flushes.
+	if !web && r.ProtoMajor != 2 {
 		http.Error(w, "gRPC requires HTTP/2", http.StatusHTTPVersionNotSupported)
 		return nil
 	}
-	if !canFlush(w) {
+	if !web && !canFlush(w) {
 		http.Error(w, "gRPC requires a ResponseWriter supporting http.Flusher", http.StatusInternalServerError)
 		return nil
 	}
 	c := &Call{
 		w:           w,
 		r:           r,
+		body:        r.Body,
 		rc:          http.NewResponseController(w),
 		cfg:         cfg,
 		method:      r.URL.Path,
-		contentType: r.Header.Get("Content-Type"),
+		contentType: ct,
 	}
-	// A client may send and receive at the same time on one HTTP/2 stream. It is the default for
-	// HTTP/2 and an error for HTTP/1 (not supported here anyway).
-	_ = c.rc.EnableFullDuplex()
+	if web {
+		c.web = &webState{text: isWebText(ct)}
+		if c.web.text {
+			c.body = newBase64Reader(r.Body)
+		}
+	}
+	// A client may send and receive at the same time on one HTTP/2 stream (the default of
+	// HTTP/2). Over HTTP/1.1 (gRPC-Web only) the request is read before the first write, and
+	// net/http then discards what is left of the body.
+	if r.ProtoMajor >= 2 {
+		_ = c.rc.EnableFullDuplex()
+	}
 
 	refuse := func(st *status.Status, accept bool) *Call {
 		if accept {
@@ -110,7 +130,11 @@ func Accept(w http.ResponseWriter, r *http.Request, cfg Config) *Call {
 		return nil
 	}
 
-	if sub := contentSubtype(c.contentType); sub != "" && sub != "proto" {
+	sub := contentSubtype(c.contentType)
+	if web {
+		sub = webSubtype(c.contentType)
+	}
+	if sub != "" && sub != "proto" {
 		return refuse(status.Newf(codes.Unimplemented, "grpc: unsupported content-subtype %q (only proto is served)", sub), false)
 	}
 	ctx := r.Context()
@@ -138,6 +162,24 @@ func Accept(w http.ResponseWriter, r *http.Request, cfg Config) *Call {
 		return refuse(status.Newf(codes.Unimplemented, "grpc: Decompressor is not installed for grpc-encoding %q", enc), true)
 	}
 
+	if c.web != nil && r.ProtoMajor < 2 {
+		// Over HTTP/1.1 closing the body does not wake a Read that waits (the connection is
+		// not multiplexed), so the deadline of the call is also the read deadline of the
+		// connection. It is not put back: net/http clears it when the next request starts, and
+		// the discarding of the unread body after the handler needs it (it must not wait for a
+		// client that stalled).
+		if dl, ok := ctx.Deadline(); ok {
+			// The deadline is the client's choice: it must not extend the ReadTimeout of the
+			// server, which it replaces on the connection. (ReadHeaderTimeout is about the
+			// headers, which are read.)
+			if srv, _ := r.Context().Value(http.ServerContextKey).(*http.Server); srv != nil && srv.ReadTimeout > 0 {
+				dl = earlier(dl, time.Now().Add(srv.ReadTimeout))
+			}
+			if c.rc.SetReadDeadline(dl) == nil {
+				c.readDeadlineSet = true
+			}
+		}
+	}
 	ctx = metadata.NewIncomingContext(ctx, md)
 	ctx = peer.NewContext(ctx, peerOf(r))
 	ctx = grpc.NewContextWithServerTransportStream(ctx, c)
@@ -145,8 +187,22 @@ func Accept(w http.ResponseWriter, r *http.Request, cfg Config) *Call {
 	// The request body does not look at the context: a handler that waits in Recv would sleep
 	// through its deadline. Closing the body wakes it up (the HTTP/2 server allows it from
 	// another goroutine). The closer ends with the call (Close).
-	c.stop = context.AfterFunc(ctx, func() { _ = r.Body.Close() })
+	//
+	// Not over HTTP/1.1 with a deadline: there the read deadline above wakes the Read, and
+	// net/http's Body.Close of a request waits to discard what is left of the body, which
+	// would hold the body's lock and the handler with it until the client sends more.
+	if !c.readDeadlineSet {
+		c.stop = context.AfterFunc(ctx, func() { _ = r.Body.Close() })
+	}
 	return c
+}
+
+// earlier returns the earlier of two times.
+func earlier(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
 }
 
 // canFlush reports whether w can flush, the way http.ResponseController looks for it: w itself
@@ -244,7 +300,7 @@ func (c *Call) Recv(m any) error {
 	if !raw && !ok {
 		return status.Errorf(codes.Internal, "grpc: failed to unmarshal the received message: message is %T, want proto.Message", m)
 	}
-	compressed, payload, err := ReadFrame(c.r.Body, &c.hdr, c.rbuf, c.cfg.MaxRecvMsgSize)
+	compressed, payload, err := ReadFrame(c.body, &c.hdr, c.rbuf, c.cfg.MaxRecvMsgSize)
 	if cap(payload) > cap(c.rbuf) {
 		c.rbuf = payload[:0]
 	}
@@ -337,11 +393,11 @@ func (c *Call) Send(m any) error {
 	c.writeHeaderLocked()
 	c.bodySent = true
 	defer c.armWriteDeadline()()
-	if _, err := c.w.Write(buf); err != nil {
+	if err := c.write(buf); err != nil {
 		return c.sendError(err)
 	}
 	if c.flushEach {
-		if err := c.rc.Flush(); err != nil {
+		if err := c.flush(); err != nil {
 			return c.sendError(err)
 		}
 	}
@@ -393,10 +449,13 @@ func (c *Call) writeHeaderLocked() {
 	c.headerSent = true
 	h := c.w.Header()
 	h.Set("Content-Type", c.contentType)
-	// Declare the trailers that Finish will set (net/http sends them after the body).
-	h.Add("Trailer", "Grpc-Status")
-	h.Add("Trailer", "Grpc-Message")
-	h.Add("Trailer", "Grpc-Status-Details-Bin")
+	if c.web == nil {
+		// Declare the trailers that Finish will set (net/http sends them after the body). A
+		// gRPC-Web response has its trailers in the body.
+		h.Add("Trailer", "Grpc-Status")
+		h.Add("Trailer", "Grpc-Message")
+		h.Add("Trailer", "Grpc-Status-Details-Bin")
+	}
 	if c.recvEnc != "" {
 		h.Set("Grpc-Encoding", c.recvEnc)
 	}
@@ -443,7 +502,7 @@ func (c *Call) SendHeader(md metadata.MD) error {
 	}
 	c.writeHeaderLocked()
 	defer c.armWriteDeadline()()
-	if err := c.rc.Flush(); err != nil {
+	if err := c.flush(); err != nil {
 		return c.sendError(err)
 	}
 	return nil
@@ -482,6 +541,12 @@ func (c *Call) Finish(st *status.Status) {
 	trailersOnly := !c.headerSent && !c.bodySent && c.header.Len() == 0
 	c.mu.Unlock()
 
+	if c.web != nil { // the status is the last frame of the body, even when nothing came before
+		c.writeHeaderLocked()
+		c.writeWebTrailers(st)
+		return
+	}
+
 	if trailersOnly {
 		c.writeTrailersOnly(st)
 		return
@@ -496,6 +561,11 @@ func (c *Call) Finish(st *status.Status) {
 
 // writeTrailersOnly answers with the status in the headers and no body.
 func (c *Call) writeTrailersOnly(st *status.Status) {
+	if c.web != nil {
+		c.writeHeaderLocked()
+		c.writeWebTrailers(st)
+		return
+	}
 	h := c.w.Header()
 	h.Set("Content-Type", c.contentType)
 	c.setStatus(h, st)
@@ -572,7 +642,7 @@ func (c *Call) RecvSingle(m any) error {
 	}
 	// The next read has to be the end. A message after the first is not read in full.
 	var scratch struct{ b [1]byte }
-	if _, err := io.ReadFull(c.r.Body, scratch.b[:]); err == io.EOF {
+	if _, err := io.ReadFull(c.body, scratch.b[:]); err == io.EOF {
 		return nil
 	} else if err != nil {
 		return c.recvError(err)
