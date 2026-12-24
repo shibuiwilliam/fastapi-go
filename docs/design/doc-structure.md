@@ -43,7 +43,7 @@
 | `docs/design/api.md` | 公開 API の正（P0-05）。付録 A は元 §5 の本文 | 公開 API・タグ・DI・レスポンス・例外を扱うとき | design（変更は決定ログとともに） |
 | `docs/design/architecture.md` | 元 §1・§4・§6・§7 | 層・構成・goroutine を扱うとき | design |
 | `docs/design/graphql.md`、`grpc.md` | 元 §8・§9（初期設計） | P10、P11 | design |
-| `docs/design/schema-naming.md` ほか（予定） | 個別の設計 | 該当タスク | design |
+| `docs/design/schema-naming.md`、`union.md` ほか | 個別の設計 | 該当タスク | design |
 | `docs/reference/*.md` | 参照実装の調査ノート | 該当機能の設計・実装の前（該当節だけ） | design |
 | `docs/compat.md` | 互換マトリクスと、意図的な非互換の記録 | 互換性の判断、test、docs | docs（事実はオーケストレータが渡す） |
 | `docs/harness/orchestration.md` | 元の冒頭（体制の要約）・§11 後半・§15.2〜§15.4 | オーケストレータがタスクを回すとき、サブエージェントが工程を確かめたいとき | オーケストレータ、design |

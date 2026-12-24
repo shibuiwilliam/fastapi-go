@@ -89,7 +89,7 @@
 - [x] **P1-13** 基盤のベンチマーク — deps: P1-04, P1-10 — agent: `test`（2026-12-23 完了。ベースラインは HEAD f7964e1 のスナップショットで計測（負荷の高い環境）。静かな環境で再計測が必要。FastAPI との比較数値は未取得（P13-01））
   - 内容: schema のデコードと検証、およびルーティングのベンチマークを用意し、ベースラインを `docs/benchmarks.md` に記録する。
   - DoD: `make bench` で計測でき、ベースラインが記録されている。
-- [ ] **P1-14** 名前付き型・generics・埋め込み struct の schema 命名規則の決定 — deps: P1-07 — agent: `design`
+- [x] **P1-14** 名前付き型・generics・埋め込み struct の schema 命名規則の決定 — deps: P1-07 — agent: `design`（2026-12-24 完了。D-091。`docs/design/schema-naming.md`、確認テスト 8 本。表示の差は P1-23）
   - 内容: Go の型名（パッケージ名、型引数、無名 struct）から OpenAPI の component 名への写像規則を決め、衝突を解決する。
   - DoD: 規則を `docs/design/schema-naming.md` に記録し、テストで確認する。
 - [x] **P1-15** スライス/マップの要素への制約タグ（`items_` プレフィックス） — deps: P1-05, P2-05 — agent: `impl`（2026-12-24 完了。レビュー済み。major（Punycode の計算量・Set の要素型）を修正済み）
@@ -125,4 +125,11 @@
     - `EmailStr`: `format: email`、`value_error` の文言（email-validator）。依存を足さず、検証を自前で書くなら決定ログに範囲を記録する。
     - `HttpUrl`/`AnyUrl`: スキーム検査、正規化（末尾の `/`、ホストの小文字化）、`url_too_long`（`max_length` が `url.URL` にかかったときの誤ったエラー型 `too_long` の修正を含む）。
   - DoD: `compat/cases/{body-nested-models,path-operation-configuration,extra-data-types,extra-models,response-model,query-param-models}` の skip / blocked が外れ、golden が一致する。
-
+- [x] **P1-23** schema 命名の表示差の修正（F1〜F4） — deps: P1-14 — agent: `impl`（2026-12-24 完了。F1〜F4・F6（pydantic 流の型引数表示、Body_ の PkgPath）。golden に差なし）
+  - 内容（`docs/design/schema-naming.md` §7・付録 A.4 に従う）:
+    - F1: 型引数の表示を pydantic に合わせる（`Opt[T]` → `Union[T, NoneType]`、`Set[T]` → `set[T]`、`Date`/`TimeOfDay`/`Email`/`HTTPURL`/`AnyURL` → `date`/`time`/`EmailStr`/`HttpUrl`/`AnyUrl`、ネストした `NoneType` を 1 つにまとめる）。
+    - F2: 関数内の型を型引数にしたとき、reflect の `·N` 接尾辞を Title と ShortName から除く（QualifiedName には残す）。
+    - F3: 無名 struct などの型リテラルを型引数にしたとき Title と ShortName では `struct` と表示し、`splitTypeArgs` は引用符の中を数えない。
+    - F4: 合成する `Body_` モデルに `PkgPath "fastapi._compat.v2"` を与える（`core/openapi_gen.go`）。
+    - F6: api.md §4.4、compat.md 4.25、`schema/jsonschema_namer.go` のコメントから暫定の記述を外し schema-naming.md を指す。
+  - DoD: schema-naming.md の付録 A の実測値が Go のテストで一致する。`compat/` の openapi golden に差が出ない。

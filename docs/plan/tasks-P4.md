@@ -41,6 +41,6 @@
 - [x] **P4-07** OpenAPI golden の一括比較 — deps: P4-02, P3-10, P2-15 — agent: `test`（2026-12-24 完了。271 ケースの /openapi.json が実物の FastAPI とバイト一致（sha256）。既知の差は 0。横断ケース 54）
   - 内容: P2・P3 の全チュートリアルについて、FastAPI が生成した openapi.json とバイト単位（キー順を含む）で一致することを CI で検証する。
   - DoD: CI で全ケースが通る。
-- [ ] **P4-08** generate-clients 互換の確認 — deps: P4-07 — agent: `test`
+- [x] **P4-08** generate-clients 互換の確認 — deps: P4-07 — agent: `test`（2026-12-24 完了。examples/generate-clients（tutorial001〜004）と golden 3 件が実物の FastAPI と一致。openapi-ts・OpenAPI Generator は手動確認）
   - 内容: openapi-generator など代表的なクライアント生成ツールに通し、unique id 関数をカスタマイズした例を用意する。
   - DoD: advanced/generate-clients 相当のサンプルがある。

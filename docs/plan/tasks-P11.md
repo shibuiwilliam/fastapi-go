@@ -2,42 +2,50 @@
 
 索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
 
-- [ ] **P11-01** gRPC の設計を確定する — deps: P3-10, P0-05 — agent: `design`
+- [x] **P11-01** gRPC の設計を確定する — deps: P3-10, P0-05 — agent: `design`（2026-12-24 完了。D-095。`docs/design/grpc.md` §9.0〜§9.19。RPC-1〜RPC-5 は Q-16 で暫定進行）
   - 内容: `docs/design/grpc.md` に標準モード、コードファースト、同一ポートと専用ポートの選択、status への写像表を書く。
   - DoD: 設計を確定し、決定ログ D-008 を更新している。
-- [ ] **P11-02** 標準サービスのマウント — deps: P11-01, P8-07 — agent: `impl`
+- [ ] **P11-02** 標準サービスのマウント — deps: P11-01, P11-11, P8-07 — agent: `impl`
   - 内容:
-    - `grpcx.Register(app, pb.RegisterXServer, impl)` を用意する。
+    - `grpcx.Of(app, opts...)`（`grpc.ServiceRegistrar` を実装）を用意し、`pb.RegisterXServer(grpcx.Of(app), impl)` で登録できるようにする（`grpcx.Register` は型推論できないので採らない。RPC-2）。
+    - grpc-go を v1.84.1、protobuf-go を v1.36.12 に固定して go.mod に足す（D-095。NOTICE に追記）。
+    - deadline の扱い（P11-06 から移す）。同一ポートは net/http の上の自前トランスポート、専用ポートは `NativeServer`。
     - Content-Type で振り分け、専用ポートでの配信も選べるようにする。
     - h2c を自動で有効にする。
-  - DoD: grpc-go のクライアントで結合テストが通る。
-- [ ] **P11-03** コードファーストの記述子生成 — deps: P11-01, P1-02 — agent: `impl`
+  - DoD: grpc-go のクライアントで結合テストが通る。grpc-go の interop 14 ケースを移植して通す。
+- [x] **P11-03** コードファーストの記述子生成 — deps: P11-01, P1-02 — agent: `impl`（2026-12-24 完了。grpcx/internal/protogen（pb タグ・記述子・.proto 出力）。protoc 29.3 との等価性を確認）
   - 内容:
     - Go の struct から FileDescriptorProto を作る。
       - `pb` タグは必須とする。
       - スカラー、repeated、map、ネスト、enum、oneof、well-known types（Timestamp、Duration、Empty、wrappers）に対応する。
     - `.proto` テキストをエクスポートする。
   - DoD: 生成した記述子が `protodesc` の検証を通る。.proto の golden が一致する。
-- [ ] **P11-04** コーデック — deps: P11-03 — agent: `impl`
+- [ ] **P11-04** コーデック — deps: P11-03, P11-12 — agent: `impl`
   - 内容: struct と protobuf ワイヤ形式を相互変換する（protowire を使い、コンパイル済みのプランで処理する）。
   - DoD: `proto.Marshal` と相互運用できることをテストで確認する。fuzz テストがある。
-- [ ] **P11-05** メソッドの種類 — deps: P11-04 — agent: `impl`
+- [ ] **P11-05** メソッドの種類 — deps: P11-04, P11-02 — agent: `impl`
   - 内容: unary、server-stream（`iter.Seq2`）、client-stream、bidi。
   - DoD: 全種類の結合テストが通る。
-- [ ] **P11-06** DI・metadata・エラーの写像 — deps: P11-05, P3-04 — agent: `impl`
+- [ ] **P11-06** DI・metadata・エラーの写像 — deps: P11-05, P11-11, P3-04 — agent: `impl`
   - 内容:
     - `metadata:"..."` タグ、`depends`、interceptor チェーン、deadline を ctx に反映する。
     - HTTPException と検証エラーを status に写像する（`google.rpc.BadRequest` を付ける）。
   - DoD: 写像表のテストが通る。
-- [ ] **P11-07** reflection・health・`.proto` の配信 — deps: P11-03 — agent: `impl`
+- [ ] **P11-07** reflection・health・`.proto` の配信 — deps: P11-03, P11-02 — agent: `impl`
   - 内容: grpcurl で動くことを確認する。`/proto` のエンドポイントと CLI でのエクスポート。
   - DoD: grpcurl でのシナリオが通る。
 - [ ] **P11-08** telemetry とログの interceptor — deps: P11-06, P12-01 — agent: `impl`
-  - 内容: OTel の rpc 系セマンティック規約に従う。
+  - 内容: OTel の rpc 系セマンティック規約に従う。P12-01 の実際の `Instrumentation` と `RequestObserver` の形に合わせる（grpc.md §9.12）。
   - DoD: span と属性をテストで確認する。
 - [ ] **P11-09** 統一ハンドラのサンプル — deps: P11-06, P10-05 — agent: `impl`
   - 内容: 同じハンドラを REST・gRPC・GraphQL で配信する `examples/unified`。
   - DoD: 3 つのプロトコルすべてで e2e テストが通る。
-- [ ] **P11-10** gRPC-Web / Connect（ストレッチ目標） — deps: P11-05 — agent: `design`
-  - 内容: ブラウザ向けの gRPC-Web と Connect プロトコルに対応するかを検討し、必要なら実装する。
-  - DoD: 判断を決定ログに記録している。
+- [ ] **P11-10** gRPC-Web（Connect は見送り。grpc.md §9.16） — deps: P11-05 — agent: `impl`
+  - 内容: 自前トランスポートの上に gRPC-Web（`application/grpc-web`・`grpc-web-text`）を実装する。Connect は proto3 の JSON 写像が要るので見送る（D-095）。
+  - DoD: gRPC-Web のクライアント相当のテストが通る。
+- [~] **P11-11** core の橋の gRPC 向け拡張 — deps: P11-01, P10-11 — agent: `impl`（レビュー R2 必須）
+  - 内容: grpc.md §9.7・§9.15 に従い、GraphQL（P10-11）と共有する橋に gRPC 向けの (A) ミドルウェアより前の振り分け `ExtProtocol`、(B) App に付ける `ExtInputs`、(C) `ExtSpec.Owned` と `SolveInto`、(D) 終了処理の 2 段（`EndFunction` / `End`。GraphQL の WebSocket でも使う）、(E) ルートの外のセッションを足す。公開 API は `(*App).RequiresHTTP2` だけ。
+  - DoD: 橋を使う最小のテスト（core 外のパッケージが REST と同じ依存を解決し、2 段の cleanup が動く）が通る。facadegen の検査が通る。
+- [x] **P11-12** schema の補助 API — deps: P11-01, P1-02 — agent: `impl`（2026-12-24 完了。schema の補助 API（Opt・UnionN・CheckValue・CallHook・FieldDefault）。Decoder と同じエラーになることをテストで確認）
+  - 内容: grpc.md §9.15 に従い、`Opt` / `UnionN` の読み書き、`CheckValue`、`CallHook`、変換済みの既定値を `schema` に足す（コーデックが使う）。
+  - DoD: 各 API にテストがある。既存の schema のテストと golden が変わらない。

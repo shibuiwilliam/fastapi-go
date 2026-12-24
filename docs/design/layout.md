@@ -26,7 +26,7 @@
 6. **ファサードは `tools/facadegen` が公開 API の一覧 `api.txt` から生成する**（doc コメントは実装側から写す）。`go test ./tools/facadegen` と `make verify` が次の 4 点を検査する（§2.4）。
    - 生成物がルートと一致すること。
    - ルートの Go ファイルが 5 個だけであること。
-   - `core/...` の公開識別子が「ルートに出すもの（一覧にある）」か「層間用（`//fastapi:internal`）」のどちらかに分類されていること。
+   - `core/...` の公開識別子が「ルートに出すもの（一覧にある）」か「層間用（`//fastapi:internal`）」のどちらかに分類されていること（`core` 自体の印は `export.go` / `export_*.go` のみ許す。§2.4、G-4）。
    - 公開面のスナップショット `surface.txt` が最新であること。
 7. **移行は 7 段階**（S0〜S6）。S1（全実装を `core/` へ移してファサードを生成）でユーザー指示は満たされる。各段階は独立にコミットでき、`git revert` で戻せる。S1 以降は、他のエージェントが Go のコードを触っていない排他の時間帯に実行する（§5・§6）。
 
@@ -200,7 +200,7 @@ App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIR
 - 検査（`go test ./tools/facadegen`。`go run ./tools/facadegen -check` は同じ検査をテストなしで行い、`make verify` と `scripts/verify-quick` から呼ぶ。§5.5）:
   1. **生成物の一致**: 生成結果がルートの生成ファイルとバイト単位で一致する。
   2. **ルートのファイルの制限**: ルートの `*.go` が `doc.go` と一覧の生成ファイル 4 個だけである（`_test.go` も不可）。手書きのファイルを足すとテストが落ちる。
-  3. **公開識別子の分類**: 公開の実装パッケージ（`core`、`core/datastructures`、`core/responses`、`core/exceptions`、`core/di`）の公開トップレベル識別子は、`api.txt` にあるか、`//fastapi:internal` が付いているかのどちらか**ちょうど一方**である。`core` には `//fastapi:internal` を 1 つも置かない（`core` はルート以外から import されないので、層間用の識別子が要らない）。
+  3. **公開識別子の分類**: 公開の実装パッケージ（`core`、`core/datastructures`、`core/responses`、`core/exceptions`、`core/di`）の公開トップレベル識別子は、`api.txt` にあるか、`//fastapi:internal` が付いているかのどちらか**ちょうど一方**である。`core` に `//fastapi:internal` を置いてよいのは、ファイル名が `export.go` または `export_*.go`（`export_ext.go` など）のときだけである（G-4。拡張パッケージ `graphql/`・`grpcx/` が REST と同じ DI のエンジンを使うための橋。§3.4・§4.2）。それ以外のファイルに置くと違反になる（`exporter.go` のようにファイル名が似ているだけのものも不可）。
   4. **公開面のスナップショット**: 上の 5 パッケージの公開面（公開のトップレベル宣言、公開型の公開フィールドと公開メソッドのシグネチャ、`//fastapi:internal` の印）を `surface.txt` に書き出したものと一致する。ルートが再公開する型にメソッドやフィールドを足すと、それが利用者向けの API の追加として差分に現れる（レビューで見落とさないため）。
 - 公開 API を足す手順: 実装パッケージに doc 付きで書く → `api.txt` に 1 行足す → `go generate ./...`（ルートの生成ファイルと `surface.txt` が更新される）→ 3 つを一緒にコミットする。api.md・`examples/` の更新は従来どおり（CLAUDE.md §14）。
 
@@ -302,7 +302,8 @@ App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIR
 | `schema/`、`openapi/` | 下（L0） | `core/...` が import する（`schema.Opt`、`openapi.Contact` など）。`schema` / `openapi` は `core/...` もルートも import しない（独立に使える公開パッケージのまま） |
 | `security/`、`middleware/`、`staticfiles/`、`templating/` | 上（ルートの利用者） | ルート `fastapi` だけを import する（シグネチャに `fastapi.Responder` などが現れ、利用者もその名前で読む）。`core/...` の import は depguard で禁止する |
 | `fastapitest/`、`uvicorn/`、`settings/` | 横（独立） | 今どおりルートを import しない（`fastapitest` と `uvicorn` は `internal/srverr` などの橋渡しの部品だけを使う）。`core/...` の import は depguard で禁止する |
-| `graphql/`、`grpcx/`、`telemetry/`、`cmd/fastapi-go/` | 上 | REST と同じ DI・検証のエンジンを使うため、`core/di`・`internal/params`・`internal/depgraph` を直接 import してよい（同じモジュールなので `internal` も使える）。depguard の禁止の対象外 |
+| `graphql/`、`grpcx/` | 上 | REST と同じ DI・検証のエンジンを **core の橋**（`core/export_ext.go` の `ExtInputs` / `ExtSession` など。`//fastapi:internal`）で使う（G-4。graphql.md §8.5.2、grpc.md §9.2.3）。`core` と `core/...` は直接 import しない。例外は橋を使うファイルだけで、`bridge.go` と `bridge_*.go`（各パッケージとその下の `internal/…` のどこにあってもよい）に限って `core`（`core/...` は不可）を import してよく、使えるのは `export*.go` で `//fastapi:internal` が付いた識別子だけである。これは depguard（`.golangci.yml` の `graphql`・`graphql-bridge`・`grpcx`・`grpcx-bridge` の規則。deny が allow に勝つ）と `core` のテスト `TestExtensionsUseOnlyTheBridge`（識別子まで検査する）で保証する。`internal/params`・`internal/depgraph`・`internal/reflectx` などの `internal/…` は import してよい（同じモジュールなので使える） |
+| `telemetry/`、`cmd/fastapi-go/` | 上 | `core/di`・`internal/params`・`internal/depgraph` を直接 import してよい（同じモジュールなので `internal` も使える）。depguard の禁止の対象外 |
 | `internal/routing` と `internal/dispatch` | 下 / 同じ層 | `internal/routing` はパスのコンパイル・convertor・マッチの部品で、フレームワークの型に依存しない。`internal/dispatch` は App レベルの意味論で、`conninfo`・`core/responses` に依存する。名前の衝突はない |
 
 - 将来の制約: `core` は `staticfiles`（ルートを import する）を import できない。P7-08（`app.Frontend()`）で共有したい部分は `internal/` に切り出すか、`staticfiles` 側に関数を置く。P4-02（OpenAPI の生成器）は、`core` が組み立てたルートの記述を受け取る `internal/openapigen` に置くか `core` に置くかを P4-02 で決める（`openapigen` は `core` を import しない）。
@@ -380,7 +381,7 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
 | 案 | ルートの公開識別子 | import できる公開パッケージにある、層間用の公開識別子 | `internal/` にある層間用の公開識別子 |
 |---|---:|---:|---:|
 | 初版（実装をすべて `internal/`） | 205 | 0 | 約 140 |
-| **推奨（L-1 + L-5 = API を持つ層だけ `core/`、エンジンは `internal/`）** | 205 | **約 14**（`core/datastructures` 5、`core/responses` 5、`core/di` 4。`core` と `core/exceptions` は 0） | 約 125（`params` 49、`conninfo` 35、`depgraph` 約 20、`dispatch` 20） |
+| **推奨（L-1 + L-5 = API を持つ層だけ `core/`、エンジンは `internal/`）** | 205 | **約 14**（`core/datastructures` 5、`core/responses` 5、`core/di` 4。`core/exceptions` は 0。`core` は P10-11 の拡張の橋 7 個だけ。ルートは再公開しない） | 約 125（`params` 49、`conninfo` 35、`depgraph` 約 20、`dispatch` 20） |
 | すべて `core/...`（L-5 で「公開」を選んだ場合） | 205 | 約 140 | 0 |
 
 - **実測（P2-22〜P2-24 後）**: 公開化した識別子の数は `internal/conninfo` 48、`internal/params` 約 68、`internal/depgraph` 約 44 である（上の見積は 35・49・約 20 で、3 つとも上回った）。
@@ -389,6 +390,7 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
   - `core/datastructures`: `HeaderItems`、`QueryItems`、`FormItems`（複製しない読み取り用）、`HeadersFromRequest`（Host と Transfer-Encoding を含めて作る。現在の `headersFromHTTP`）、`NewURLPath`。`URL` の内部の文字列は `URL.String()` で足り、分割は `urlx.Split(u.String())` で足りるのでアクセサは要らない。
   - `core/responses`: `Outgoing`（受け渡し用の struct。フィールド 6 個）、`WriteOut`、`RunBackground`、`MediaTypeHeader`、`Tasks`。
   - `core/di`: `SpecOf` と `DependencySpec`（`Dependency` の型・scopes・use_cache・scope）、`ProvideSettings` と `ProvideConfig`（`ProvideOption` を適用した結果）。
+  - `core`（P10-11、G-4）: `export_ext.go` の拡張の橋。`ExtEntry`・`ExtSpec`・`ExtInputs`・`NewExtInputs`・`WithExtInputs`・`ExtSession`（とそのメソッド `Solve`・`EndFunction`・`End`・`Finish`）・`NewExtSession` の 7 個。ルート `fastapi` は再公開しない。実装は `ext_*.go`（印は付けない）。これは検査 3 の「`core` には印を置かない」の唯一の例外で、ファイル名が `export.go` / `export_*.go` のものに限る。橋を使ってよいのは `graphql/`・`grpcx/` の `bridge*.go` だけである（§3.4）。gRPC の追加（P11-11）も `export_ext.go` に足す。
 
 ### 4.3 godoc の質の規則（`core/...` のページ）
 

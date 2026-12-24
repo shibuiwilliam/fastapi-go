@@ -32,10 +32,10 @@
     - `WebSocketRequestValidationError`: 1008 で close し、reason は JSON で 123 バイト以内に収める。
     - `WebSocketException` を扱う。
   - DoD: advanced/websockets が一致する。
-- [ ] **P9-06** TestClient の `WebSocketConnect` — deps: P9-05, P2-13 — agent: `impl`
+- [x] **P9-06** TestClient の `WebSocketConnect` — deps: P9-05, P2-13 — agent: `impl`（2026-12-24 完了。fastapitest.WebSocketConnect（インメモリ）。レビュー済み（approve））
   - 内容: in-memory の接続で動かす。send / receive の各メソッド、denial response の検査、close を用意する。
   - DoD: testing-websockets が一致する。
-- [ ] **P9-07** Autobahn TestSuite — deps: P9-02 — agent: `test`
+- [x] **P9-07** Autobahn TestSuite — deps: P9-02 — agent: `test`（2026-12-24 完了。Autobahn fuzzingclient 517 ケース: 507 OK / 7 NON-STRICT / 3 INFORMATIONAL、失敗なし。docs/conformance-websocket.md）
   - 内容: docker で動かす CI ジョブを追加する（任意実行）。
   - DoD: fuzzingclient のレポートで全項目が OK（または non-strict）になる。
 - [ ] **P9-08** WebSocket と uvicorn 設定の連携 — deps: P9-03, P8-01 — agent: `impl`

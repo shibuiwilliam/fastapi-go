@@ -55,7 +55,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [x] **P14-31** ドキュメント用の example（quickstart・learn） — deps: P14-02 — agent: `impl`（2026-12-24 完了。サイトの雛形（203 の stub）・docsmacro・docscheck C01〜C17。make docs は en/ja で --strict が通る。C18 と readme は P14-25）
   - 内容: `examples/quickstart`・`examples/learn-go-types`・`examples/learn-concurrency`（P14-04・P14-05 が取り込む。テスト付き。`//docs:start`・`//docs:end` マーカー）。
   - DoD: テストが通る。docsmacro の取り込みで展開できる。
-- [ ] **P14-32** 担当のないページの example と golden — deps: P14-02, P4-07, P3-10 — agent: `test`
+- [x] **P14-32** 担当のないページの example と golden — deps: P14-02, P4-07, P3-10 — agent: `test`（2026-12-24 完了。7 ページ分の example と実物 FastAPI の golden。tutorial007（YAML）は stdlib に YAML が無いため非対応）
   - 内容: schema-extra-example、additional-responses、openapi-callbacks、openapi-webhooks、path-operation-advanced-configuration、advanced-python-types（Go の型）、testing-database の example（`examples/`）と、実物の FastAPI との golden（`compat/` の方式）。`docs/design/public-docs.md` 付録 A の Depends 列で他のタスクが example を持つページは対象外。
   - DoD: golden が一致する（差は理由付きで記録）。
 - [x] **P14-03** 用語集と執筆ガイドの清書 — deps: P14-01, P14-30 — agent: `docs`（2026-12-24 完了。最初の英語バッチ（用語集・執筆規約・index・features・install・quickstart・learn）。docscheck が通る。事実確認はレビュー（R0 だが初回のため））
@@ -88,13 +88,13 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 
 ## 利用者向け: 高度なガイド・How-to・デプロイ
 
-- [ ] **P14-10** 高度なガイド 1: レスポンスと OpenAPI — deps: P14-03, P5-09, P4-07 — agent: `docs`
+- [x] **P14-10** 高度なガイド 1: レスポンスと OpenAPI — deps: P14-03, P5-09, P4-07 — agent: `docs`（2026-12-24 完了。高度なガイド 1（17 ページ）。事実確認レビューの major（strict-content-type の差異）ほかを修正）
   - 内容: additional-responses、additional-status-codes、custom-response、response-directly、response-headers、response-cookies、response-change-status-code、json-base64-bytes、stream-data、strict-content-type、path-operation-advanced-configuration、openapi-callbacks、openapi-webhooks、generate-clients、dataclasses（struct）、advanced-python-types（Go の型）。
   - DoD: P14-06 と同じ。
-- [ ] **P14-11** 高度なガイド 2: アプリケーションの高度な機能 — deps: P14-03, P7-12, P9-06, P6-06, P3-10 — agent: `docs`
+- [x] **P14-11** 高度なガイド 2: アプリケーションの高度な機能 — deps: P14-03, P7-12, P9-06, P6-06, P3-10 — agent: `docs`（2026-12-24 完了。高度なガイド 2（17 ページ + async-tests は stub）。事実確認レビューの major 6 件ほかを修正。async-tests は examples/async-tests（P12-05）待ち）
   - 内容: advanced-dependencies、security/（http-basic-auth、oauth2-scopes）、middleware（高度）、lifespan、settings、sub-applications、behind-a-proxy、templates、websockets、using-request-directly、request-body-limits、wsgi（`http.Handler` のマウント）、testing-dependencies、testing-lifespan、testing-websockets、async-tests。（opentelemetry は P14-16。）
   - DoD: P14-06 と同じ。
-- [ ] **P14-12** How-to — deps: P14-03, P4-07, P3-10 — agent: `docs`
+- [x] **P14-12** How-to — deps: P14-03, P4-07, P3-10 — agent: `docs`（2026-12-24 完了。How-to 12 ページ。事実確認レビューで major 3 件を修正（graphql の実装状況・OPEN_APIURL・エスケープ表記））
   - 内容: authentication-error-status-code、conditional-openapi、configure-swagger-ui、custom-docs-ui-assets、custom-request-and-route、extending-openapi、general、graphql（`graphql/` へ誘導）、migrate（FastAPI からの移行は `migration/` へ）、separate-openapi-schemas、testing-database。
   - DoD: P14-06 と同じ。
 - [ ] **P14-13** デプロイ — deps: P14-03, P8-13, P8-11 — agent: `docs`

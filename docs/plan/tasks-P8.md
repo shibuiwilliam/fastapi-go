@@ -69,13 +69,13 @@
     - 死んだ子は再起動する。子が終了コード 3 を返したら supervisor を停止する。
     - SIGHUP でローリング再起動、TTIN / TTOU でワーカー数を増減する。
   - DoD: プロセスレベルの結合テストが通る。
-- [ ] **P8-11** リロード（開発用） — deps: P8-10 — agent: `impl`
+- [x] **P8-11** リロード（開発用） — deps: P8-10 — agent: `impl`（2026-12-24 完了。uvicorn リロード（Reload・ReloadTarget・GoBuild）。レビュー済み（approve）、minor 修正済み）
   - 内容:
     - ファイル監視: stdlib のポーリング、include / exclude の glob、delay。
     - 変更を検知したら再ビルドし、listener を保持したまま子プロセスを再起動する。
     - `fastapi-go dev` から使う。
   - DoD: ファイルを変更すると再起動し、その間も接続が拒否されない。
-- [ ] **P8-12** サーバの適合性と負荷テスト — deps: P8-07 — agent: `test`
+- [x] **P8-12** サーバの適合性と負荷テスト — deps: P8-07 — agent: `test`（2026-12-24 完了。h2spec h2c 141/146・TLS 142/146（失敗は net/http 由来）、slowloris、負荷下 graceful shutdown。docs/conformance.md）
   - 内容: h2spec（任意）、slowloris の確認、graceful shutdown の負荷下テスト。
   - DoD: 結果を記録している。
 - [ ] **P8-13** uvicorn 互換性ドキュメント — deps: P8-11 — agent: `docs`

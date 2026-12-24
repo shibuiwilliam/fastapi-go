@@ -122,7 +122,7 @@ uvicorn.Server → ServerError（最外層）→ ExceptionTelemetry → AppBodyL
 
 ## 9. gRPC の設計（`grpcx/`）
 
-grpc-go と protobuf-go を使い、REST と同じポートで配信する（D-008）。コードファーストではフィールド番号を `pb:"N"` で明示必須にする。全文は [`docs/design/grpc.md`](docs/design/grpc.md)。
+grpc-go（v1.84.1 に固定）と protobuf-go を使い、REST と同じポート（net/http の上の自前トランスポート）でも専用ポート（ネイティブ）でも配信する（D-008、D-095）。標準モードは `pb.RegisterXServer(grpcx.Of(app), impl)`。コードファーストではフィールド番号を `pb:"N"` で明示必須にする。全文は [`docs/design/grpc.md`](docs/design/grpc.md)。
 
 ## 10. 互換性ポリシー
 
@@ -208,9 +208,10 @@ make docs-lock     # site/uv.lock の更新
 |---|---|
 | コア（ルートパッケージ、`core`、`core/*`、`schema`、`openapi`、`security`、`middleware`、`staticfiles`、`templating`、`fastapitest`、`settings`、`uvicorn`、`internal/*`） | **標準ライブラリのみ**（`golang.org/x/*` も原則使わない）。depguard の `core` 規則で検査する |
 | `graphql/` | `github.com/vektah/gqlparser/v2` |
-| `grpcx/` | `google.golang.org/grpc`、`google.golang.org/protobuf` |
+| `grpcx/` | `google.golang.org/grpc`（v1.84.1 に固定。D-095）、`google.golang.org/protobuf`、`google.golang.org/genproto/googleapis/rpc` |
 | `telemetry/` | `go.opentelemetry.io/otel` 系 |
 | `cmd/fastapi-go` | 必要最小限（ファイル監視はまず stdlib のポーリングで実装する） |
+| `cmd/fastapi-go-vet`（別モジュール。D-093） | `golang.org/x/tools`（go/analysis）。ルートの go.mod には足さない |
 | `tools/harness`（開発ハーネス）、`tools/facadegen`（ファサードの生成）、`tools/docsmacro`・`tools/docscheck`・`tools/internal/docsfmt`（公開ドキュメント） | **標準ライブラリのみ**。`site/` の Python（mkdocs==1.6.1・mkdocs-material==9.8.2）は開発専用（uv。公開から 14 日以上経った版に固定。D-079） |
 | `examples/` | 個別の `go.mod` を持ってよい（JWT ライブラリや DB ドライバなど） |
 

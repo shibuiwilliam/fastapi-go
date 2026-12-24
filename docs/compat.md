@@ -103,23 +103,23 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 
 | No | ページ | 対応タスク | 状態 | 備考 |
 |---|---|---|---|---|
-| 1 | `advanced/additional-responses.md` | P4-02（推定） | 未着手 | `responses` のマージ |
+| 1 | `advanced/additional-responses.md` | P4-02（推定） | 完了 | P14-32。001〜004（実物の FastAPI の golden と一致） |
 | 2 | `advanced/additional-status-codes.md` | P5-08 | 完了 | 001 |
 | 3 | `advanced/advanced-dependencies.md` | P3-10 | 完了 | 011・013・014（fake Session）。`max_concurrency` は逐次の再生では観測できないので core のテスト（P3-08） |
-| 4 | `advanced/advanced-python-types.md` | 未割当 | 未着手 | Python 固有の型ヒントの話題。対応方針は要判断 |
+| 4 | `advanced/advanced-python-types.md` | 未割当 | 代替 | P14-32。Go の型で代替（`examples/advanced-types`、29 リクエスト）。`TextUnmarshaler` は BeforeValidator ではなく、数値の JSON は `string_type`（slug-int を skip） |
 | 5 | `advanced/async-tests.md` | P12-05 | 未着手 | Go 版ガイドを書く |
 | 6 | `advanced/behind-a-proxy.md` | P7-12, P8-09 | 未着手 | |
 | 7 | `advanced/custom-response.md` | P5-08, P5-09 | 完了 | 002〜010。`UJSONResponse`・`ORJSONResponse` は未ポート（deprecated） |
-| 8 | `advanced/dataclasses.md` | 未割当 | 未着手 | 対応方針は要判断 |
-| 9 | `advanced/generate-clients.md` | P4-08 | 未着手 | |
-| 10 | `advanced/index.md` | — | 未着手 | 目次 |
-| 11 | `advanced/json-base64-bytes.md` | P5-10, P5-09 | 未着手 | |
+| 8 | `advanced/dataclasses.md` | 未割当 | 代替 | dataclass の代わりに素の struct を使う（ページが説明） |
+| 9 | `advanced/generate-clients.md` | P4-08 | 完了 | P4-08。001〜003 の golden が一致。004 は `RemoveTagPrefix`（JS 版に従う） |
+| 10 | `advanced/index.md` | — | 完了 | 目次 |
+| 11 | `advanced/json-base64-bytes.md` | P5-10, P5-09 | 完了 | P5-10。example のテストと golden |
 | 12 | `advanced/lifespan.md` | P7-10 | 完了 | events 001〜003（22 リクエスト）。`on_event` は lifespan に置き換え。`events/github` はネットワークが要るので無し |
 | 13 | `advanced/middleware.md` | P7-01 | 完了 | advanced-middleware 001（HTTPSRedirect）・002（TrustedHost）・003（GZip）（30 リクエスト）。gzip の本文は展開して比較 |
-| 14 | `advanced/openapi-callbacks.md` | P4-02（推定） | 未着手 | `callbacks` の OpenAPI 出力 |
-| 15 | `advanced/openapi-webhooks.md` | P4-02（推定） | 未着手 | `webhooks` の OpenAPI 出力 |
-| 16 | `advanced/opentelemetry.md` | P12-01 | 未着手 | |
-| 17 | `advanced/path-operation-advanced-configuration.md` | P2-04（推定） | 未着手 | `openapi_extra` など |
+| 14 | `advanced/openapi-callbacks.md` | P4-02（推定） | 完了 | P14-32。golden が一致（callbacks はサーブされず 404） |
+| 15 | `advanced/openapi-webhooks.md` | P4-02（推定） | 完了 | P14-32。golden が一致（operationId も byte 一致） |
+| 16 | `advanced/opentelemetry.md` | P12-01 | 完了 | `telemetry` パッケージと `examples/opentelemetry`（in-memory exporter で検証）。差異は §4.65 |
+| 17 | `advanced/path-operation-advanced-configuration.md` | P2-04（推定） | 完了 | P14-32。001〜006。007（YAML の body）は標準ライブラリに YAML が無いため非対応 |
 | 18 | `advanced/request-body-limits.md` | P5-02, P5-09 | 完了 | 001・002（36 リクエスト）。413・400 の境界を比較。100 MiB+1 は未検証（メモリ）。`SafeLimits()` は Go の拡張（§4.50） |
 | 19 | `advanced/response-change-status-code.md` | P5-08, P5-09 | 完了 | 001 |
 | 20 | `advanced/response-cookies.md` | P5-08, P5-09 | 完了 | 001・002。`Set-Cookie` の属性を Starlette と比較 |
@@ -145,17 +145,17 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 | No | ページ | 対応タスク | 状態 | 備考 |
 |---|---|---|---|---|
 | 1 | `how-to/authentication-error-status-code.md` | P6-06 | 完了 | 001（22 リクエスト）。403 に `WWW-Authenticate` なし |
-| 2 | `how-to/conditional-openapi.md` | P4-05 | 未着手 | |
-| 3 | `how-to/configure-swagger-ui.md` | P4-04 | 未着手 | |
-| 4 | `how-to/custom-docs-ui-assets.md` | P4-04 | 未着手 | |
+| 2 | `how-to/conditional-openapi.md` | P4-05 | 完了 | example のテスト（golden なし） |
+| 3 | `how-to/configure-swagger-ui.md` | P4-04 | 完了 | example のテスト（golden なし） |
+| 4 | `how-to/custom-docs-ui-assets.md` | P4-04 | 完了 | example のテスト（golden なし） |
 | 5 | `how-to/custom-request-and-route.md` | P7-12 | 代替 | 001〜003（27 リクエスト）。ルートクラスは HTTP ミドルウェア（001・003）か例外ハンドラ（002）で代替。002 の text/plain の本文は Python が 500・Go が 422（1 リクエスト skip） |
-| 6 | `how-to/extending-openapi.md` | P4-05 | 未着手 | |
-| 7 | `how-to/general.md` | P7-12 | 未着手 | |
-| 8 | `how-to/graphql.md` | P10-01〜P10-10（推定） | 未着手 | GraphQL 全体に対応する |
-| 9 | `how-to/index.md` | — | 未着手 | 目次 |
-| 10 | `how-to/migrate-from-pydantic-v1-to-pydantic-v2.md` | 未割当 | 未着手 | CLAUDE.md §1 の非目標（Pydantic v1 互換）に該当する。対応の要否は要判断 |
-| 11 | `how-to/separate-openapi-schemas.md` | P4-06 | 未着手 | |
-| 12 | `how-to/testing-database.md` | 未割当 | 未着手 | P12-06（SQL データベースのガイド）と関連する可能性がある。要確認 |
+| 6 | `how-to/extending-openapi.md` | P4-05 | 完了 | example のテスト（golden なし） |
+| 7 | `how-to/general.md` | P7-12 | 代替 | リンク集 |
+| 8 | `how-to/graphql.md` | P10-01〜P10-10（推定） | 代替 | `graphql/` へ誘導する短いページ（実装は P10。FastAPI の例は Strawberry なので別実装） |
+| 9 | `how-to/index.md` | — | 完了 | 目次 |
+| 10 | `how-to/migrate-from-pydantic-v1-to-pydantic-v2.md` | 未割当 | 非対応（理由付き） | CLAUDE.md §1 の非目標（Pydantic v1 互換）。Go に移行対象が無い理由をページに書いた |
+| 11 | `how-to/separate-openapi-schemas.md` | P4-06 | 完了 | 001・002 の golden が一致。`SplitItem` で `-Input`/`-Output` の分離を示す |
+| 12 | `how-to/testing-database.md` | 未割当 | 完了 | P14-32。001・002 の golden（`Override` とインメモリ DB） |
 
 ## 4. 意図的な非互換
 
@@ -404,12 +404,12 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **`[]byte`**: pydantic は `{type: string, format: binary}`。FastAPI は `{type: string, contentMediaType: application/octet-stream}` に上書きする。`schema` は pydantic の形が既定で、`WithFastAPIBytes()` で FastAPI の形。`contentEncoding: base64` は出さない（Go のモデルでは選べない）。
 - **固定長整数の範囲**: 既定ではスキーマに出さない（pydantic の `int` に範囲は無い）。`WithIntegerRanges()` で `minimum` / `maximum` を足す。デコーダは範囲外を拒否する（D-027 D1）。
 - **固定長配列 `[N]T`**: pydantic の位置指定タプル（`prefixItems` + `minItems` / `maxItems`）。N が 1024 超、または N × 要素のノード数が 4096 超（入れ子）のときは `items` + `minItems` / `maxItems` に落とす（Go のみの逸脱。巨大な出力を防ぐ）。
-- **`$defs` の名前**: 暫定の Go 風（`DefaultNamer`。P1-14 で確定）。型名をそのまま使い、ジェネリクスの型引数は Python 風に表示する（`string`→`str`、`[]T`→`list[T]`、`*T`→`Union[T, NoneType]`、`time.Time`→`datetime`）。pydantic の module 修飾名とは異なる。型の import パスは同名の型の区別に使い、pydantic と違って**型引数の import パスも修飾する**（`Page[a.Item]` と `Page[b.Item]` は登録順に依存せず固定の名前。pydantic は出会った順に `__1` / `__2`）。同名・同パス（関数内の型）は pydantic と同じく出会った順に番号を振る。
+- **`$defs` の名前**: pydantic の `get_defs_ref` と remapping の移植（規則の全体は [`design/schema-naming.md`](design/schema-naming.md)。P1-14 で確定）。名前の素は `DefaultNamer`: 型名そのまま（パッケージは付けない）、ジェネリクスの型引数は Python 風に表示する（`string`→`str`、`[]T`→`list[T]`、`*T` / `Opt[T]`→`Union[T, NoneType]`、`Set[T]`→`set[T]`、`time.Time`→`datetime`、`Date`→`date`、`TimeOfDay`→`time`、`Email`→`EmailStr`、`HTTPURL`→`HttpUrl`、`AnyURL`→`AnyUrl`、無名 struct→`struct`。関数内の型の `·N` は除く。P1-23）。修飾名は pydantic の module ではなく Go の import path（`main` パッケージは `main__Item`。pydantic は `__main____Item`）。pydantic と違って**型引数の import パスも修飾する**（`Page[a.Item]` と `Page[b.Item]` は登録順に依存せず固定の名前。pydantic は出会った順に `__1` / `__2`）。同名・同パス（関数内の型。reflect は宣言した関数を返さない）は pydantic と同じく出会った順に番号を振る。複数 body の `Body_<id>` は FastAPI と同じ module `fastapi._compat.v2` を持つ（unique id が重複して衝突したときの `fastapi___compat__v2__Body_x__1`）。差の一覧は schema-naming.md §6（D1〜D4）。
 - **再帰する名前付きのスライス / 配列 / マップ**（`type Tree map[string]Tree`）: `$defs` の定義と `$ref` にする（pydantic の再帰型エイリアスと byte 一致）。再帰しない名前付きの非 struct 型はインライン。常に定義になるのは名前付き struct と Enum 型だけ。
 - **description**: モデルの description は空フィールドの `description` タグから。Go のドキュメントコメントは実行時に読めないので、pydantic の docstring 由来の description は出ない。Enum 型にも description は付かない。
 - **既定値**: `Opt[T]` と必須でない `*T` は pydantic と同じく `default: null`（FastAPI の出力段階が null を除去する。P4）。float フィールドの `default` タグは書かれた文字列で int / float を区別する（`default:"1"` は `1`、`"1.0"` は `1.0`）。整数フィールドの `ge:"1.0"` のような小数形の境界は書かれたまま（`minimum: 1.0`）出す。検証側は整数に正規化する。
 - **両モードで使う再帰モデル**: 自己参照の名前が違うので `-Input` / `-Output` に分かれる（pydantic も同じ）。
-- **`$ref` の書き換え**: 定義名を変えるとき、`$ref` の値だけを置き換える（pydantic は ref と等しい任意の文字列を置き換える。ref の文字列がデータとして含まれる場合だけ差が出る）。
+- **`$ref` の書き換え**: 定義名を変えるとき、pydantic の `remap_json_schema` と同じく `$ref` の値と、それと等しい任意の文字列（判別子の `mapping` の値など）を置き換える（実装は `remapRefs`）。
 - **フック**: `JSONSchemaer` / `JSONSchemaExtender` の panic は error にする（pydantic は伝播する）。フックが返す値の入れ子は 128 段まで。
 - **FastAPI 固有の後処理**は P4: 数値キーワードの float 化、`\f` での description の切り詰め、パラメータ / body の title、None の除去、Schema モデルのキー順、`UploadFile` の `format: binary`。date / time / decimal の Kind は無く何も出力しない（Union は P1-21）。`include_in_schema=false` のモデルフィールドは未対応。
 
@@ -419,7 +419,18 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **値の検査**: `Config.Validate` が `--port`・`--fd` などの範囲を検査し、終了コード 2 にする（実物の uvicorn は検査しない）。float オプションの `nan` / `inf`、`int` の範囲を超える整数、ASCII 以外の Unicode の数字は拒否する（click / Python は受理する）。整数・小数は Python 風（`1_000`、` 5 `、`+5`、`.5`、`1e2`）を受理し、`0x10` は拒否。
 - **環境変数**: `WEB_CONCURRENCY=""` は未設定扱い（Python の `int("")` は例外）。`--env-file` は設定済みの変数を上書きしない（空でも。python-dotenv の `override=False`）。`--env-file` 内の `UVICORN_*` はオプションの解析に効かない（uvicorn は先に解析するため）。`--env-file` の方言は python-dotenv（`settings` の Starlette 方言とは別実装）。
 - **受理して無視するフラグ**: `--loop`、`--http`、`--app-dir`、`--factory`、`--reset-contextvars`（Python 固有）。`--interface wsgi` は拒否。
-- **未実装のオプション**は起動時にエラー（黙って無視しない）: `--reload`、`--workers` が 1 超（`--http2`・`--ssl-*`・`--timeout-lame-duck`・`--limit-*` は P8-07・P8-04・P8-06 で実装済み）。実物の uvicorn は `--reload --workers 2` で reloader を起動するが、Go では `--reload` のみで未実装を報告する。
+- **未実装のオプション**: なし（`--reload` は P8-11、`--workers` は P8-10、`--http2`・`--ssl-*`・`--timeout-lame-duck`・`--limit-*` は P8-07・P8-04・P8-06 で実装済み）。`--reload --workers 2` は uvicorn と同じく reloader になり、`"workers" flag is ignored when reloading is enabled.` を警告する。
+
+### 4.26a uvicorn のリロード（P8-11。参照: `.ref/uvicorn/uvicorn/supervisors/basereload.py`・`statreload.py`・`watchfilesreload.py`、`config.py:resolve_reload_patterns`）
+- **再ビルドする**: コンパイル言語なので、変更を見つけたら `go build -o <tmp>/app-N .`（`ReloadTarget.Build` で差し替え）で作り直したバイナリを子にする（uvicorn は同じ Python コードを再 import するだけ）。ビルド中は古い子が配信を続け、ビルドが失敗したら古い子を残してコンパイラの出力をログに出す（uvicorn には無い）。unix のみ（Windows は `--reload` で `*ConfigError`）。`Config.Listener` とは併用できない（`--workers` と同じ）。
+- **監視はポーリングのみ**: watchfiles（OS の通知）は使わない。ログの名前は uvicorn の StatReload と同じ（`using StatReload`）。ただし StatReload と違い、**追加・削除したファイルも変更**として扱う（watchfiles と同じ）。ポーリング間隔は `--reload-delay`（0.25 秒。最小 10ms）。変更が止まるまで（変更が無かったポーリングが 1 回あるまで）待ってから再起動する（watchfiles の debounce 相当）。大きなツリーでは毎回歩くので、`--reload-dir` で絞ること。
+- **フィルタの既定値が Go 用**: include は `*.go` `go.mod` `go.sum` `go.work`（uvicorn は `*.py`）、exclude は `.*` `*_test.go` `.sw.*` `~*`（uvicorn は `.*` `.py[cod]` `.sw.*` `~*`）。テストファイルの変更では再起動しない（`--reload-include '*_test.go'` で戻せる）。隠しディレクトリ（`.git` など）と `node_modules` は歩かない（uvicorn / watchfiles は歩く）。
+- **`--reload-exclude` のディレクトリ**は cwd からの相対でも効く（uvicorn は相対パスのまま絶対パスの `parents` と比べるので効かない）。`Path.match` の細部は `path.Match` で再現する（`[!seq]` は `[^seq]` に読み替える。`\` はエスケープになる。`**` は `*` と同じ。glob は `**` の再帰をしない）。
+- **子が終了しても自動では再起動しない**（uvicorn と同じ）。終了コードをログに出して次の変更を待つ。待つ間もソケットは親が持つので、接続は拒否されずバックログに積まれる。
+- **SIGHUP** は変更なしで再ビルド・再起動する（uvicorn の reloader にこの処理は無い。`--workers` の SIGHUP との対称）。
+- **graceful shutdown の `freshGrace`**（`--workers` と `--reload` の子の入れ替えで、バックログに積まれた要求を落とさないための Go の追加。uvicorn には無い）: 停止はまずリスナーを閉じ、その後に、受け付け済みでまだ最初のリクエストを読み終えていない接続（net/http の `StateNew`。リクエストヘッダが全部届くまで）を**最大 250ms** 待つ。`StateNew` のまま何も送らない（またはヘッダを途中までしか送らない）接続が 1 本あると、停止が最大 250ms 遅れる。`--timeout-graceful-shutdown 0`（待たない指定）でも、この待ちは行う（強制終了、または 2 回目の SIGINT でだけ中断する）。通常の接続（リクエスト済み・キープアライブ待ち・閉じた接続）は待たない。
+- **ビルドの出力先は `os.TempDir()`**（`fastapi-go-reload-*` ディレクトリ。終了時に消す）。`/tmp` が `noexec` のマウントだと子を起動できないので、`TMPDIR` で実行できるディレクトリに変える。
+- **worker の中で `uvicorn.Reload` を呼ぶと `*ConfigError`**（reloader や supervisor が起動したプロセスから reloader を起動すると、再ビルドと再起動が連鎖するため。uvicorn に相当する状況は無い）。`Reload` は `Config.Reload` を自動で true にする（`ReloadDirs` だけ指定しても "will not reload" の警告は出ない。`Workers > 1` なら "workers flag is ignored" を出す）。
 
 ### 4.27 リクエストのパイプライン（P2-08。参照: `.ref/fastapi/fastapi/routing.py`）
 - **204 / 304 / 205**: 204 と 304 はレスポンスクラスの `Content-Type`（JSON なら `application/json`）を出し、`Content-Length` は付けない（FastAPI の実際の挙動）。205 は本文を空にして `Content-Length: 0`（FastAPI は捨てた本文の元のサイズを `Content-Length` に残す）。
@@ -683,3 +694,16 @@ JSONL・SSE の `itemSchema`、`response_model=None`、`Response` の直接返�
 
 ### 4.64 マウントした StaticFiles のエラー応答（P7-13）
 Starlette の `StaticFiles` は `HTTPException` を投げ、app の例外ハンドラが応答を書く。Go でも `fastapi.RaiseHTTPException(w, r, exc)` で同じにした（D-090）: App の中では panic して例外層が答える（status ハンドラ → `ExceptionHandler[*HTTPException]` → 既定の JSON `{"detail": ...}`。405 には `Allow: GET, HEAD`。外側のミドルウェアのヘッダが付く。マウントしたサブ App は自分のハンドラが先に答える）。`staticfiles.Handler` を App の外で単体の `http.Handler` として使うと Starlette の既定の text/plain。HTML モードの `404.html` と WebSocket アップグレードの 403 は Starlette と同じく通常の応答。**意図的な差**: `staticfiles.Handler`・`Frontend` は空のセグメントを含むパス（`GET /static//sample.txt`）を 404 にする（Starlette は正規化して配信する。`//` を許すとキャッシュやアクセス規則を迂回する別 URL ができるため。1 URL 1 ファイル）。
+
+### 4.65 OpenTelemetry（P12-01。参照: `.ref/fastapi/fastapi/telemetry/_asgi.py`・`_api.py`・`_runtime.py`）
+
+コアには `Instrumentation` インタフェースだけを置き（`fastapi.Telemetry(inst)`）、OTel の実装は `telemetry` パッケージにある。span 名・属性名・`fastapi.*` の operation span・メトリクス名と単位とバケット・ログイベント名・`FASTAPI_OTEL_AUTO_CONFIGURE`・`OTEL_SDK_DISABLED`・クエリの機密値の伏せ（`REDACTED`）は FastAPI に合わせた。意図的な差異:
+
+- server span は**ハンドラが戻った時点**で終わる（FastAPI は ASGI の最後の body メッセージ）。dependencies の span には body の読み取りが含まれる（Go の binder がソルバの中で body を読むため）。
+- `code.function.name` は Go の関数シンボル、`error.type` は `pkgpath.TypeName`、`exception.stacktrace` は Go のスタック。
+- Go の OTel SDK は、既存の provider にメトリクスの reader やログの processor を足せない。自動設定は、グローバルの meter・logger provider が未設定のときだけ SDK の provider を作り、設定済みなら警告を出して触らない（TracerProvider には span processor を足せる）。自動設定のレジストリと flush はプロセス全体で、FastAPI の `atexit` の代わりに `Close` を呼ぶ（`Startup`・`Shutdown` は `App.Startup`・`App.Shutdown` に従う）。
+- 既定の propagator は、グローバルの propagator に fields が無いときの TraceContext + Baggage。`OTEL_PROPAGATORS` は読まない。
+- WebSocket のハンドシェイクを拒否した（検証失敗・accept 前の close）span に `http.response.status_code=403` が付く（FastAPI は `http.response.start` からだけ状態を読むので付かない）。
+- 機密のクエリキーの集合は FastAPI と同じで大文字小文字を区別する（`X-Amz-Signature` など。`access_token` や `api_key` は伏せない）。
+- `GetTelemetryData` の `TelemetryData` は同期的な processor（ログの record と同じ goroutine）からだけ読む。別 goroutine からの読み取りは同期されない（FastAPI と同じ注意）。
+
