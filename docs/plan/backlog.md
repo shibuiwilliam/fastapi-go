@@ -98,3 +98,4 @@
 - `NOTICE` の「Planned: pydantic / pydantic-core」に版・commit・ライセンスが無い。`.ref/pydantic` で確認して埋める（P14-28 の前）。
 - `core/` の公開識別子の doc コメントに内部の ID（例: `core/app_router.go` の "decision D-013"）が残っていないかを調べる（pkg.go.dev に出る）。
 - `.github/` のラベル `bug`・`compatibility`・`enhancement`・`documentation`・`needs-triage`、private vulnerability reporting、Discussions の有効化（P14-28 でユーザーに依頼）。
+- P13-06: ルーム・認証・ブロードキャストを持つ大きなチャット（WebSocket）と、todo + 実 DB（SQLite の別モジュール）の総合サンプルを `examples/` に足す（任意。いまは `websockets`・`sql-databases-sqlite`・`unified` で代用）。
