@@ -118,7 +118,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [x] **P14-17** リファレンス — deps: P14-03, P13-07 — agent: `docs`（2026-12-25 完了）
   - 内容: `reference/`（FastAPI の `reference/` に当たる）。pkg.go.dev と godoc の Example への導線、パッケージ別の概要（`fastapi`・`schema`・`openapi`・`security`・`middleware`・`staticfiles`・`templating`・`fastapitest`・`settings`・`uvicorn`・`graphql`・`grpcx`・`telemetry`）、**struct タグの一覧表**（`query`・`path`・`header`・`cookie`・`form`・`body` ほか、制約タグ、`depends`、`default`、`alias`、`example` など）、オプション一覧、FastAPI の名前 → FastAPI Go の名前の対応表、エラー型・エラー JSON の一覧。
   - DoD: 公開 API のすべての名前が対応表と godoc に載る（`tools/facadegen/api.txt` と公開サブパッケージの公開識別子から機械検査する。docscheck C14）。レビュー済み。
-- [x] **P14-18** 互換性・移行・About — deps: P14-03, P13-04, P13-01 — agent: `docs`（2026-12-25 完了）（2026-12-25 完了。compatibility 4・migration 4・about 7・release-notes。事実確認は P14-26）
+- [x] **P14-18** 互換性・移行・About — deps: P14-03, P13-04, P13-01 — agent: `docs`（2026-12-25 完了。compatibility 4・migration 4・about 7・release-notes。事実確認は P14-26）
   - 内容: `compatibility/`（公開版の互換マトリクス（`{* @matrix *}` で `docs/compat.md` §3 から生成）と意図的な非互換。`docs/compat.md` を元に、利用者向けに再編。**正は `docs/compat.md`**）、`migration/`（FastAPI から FastAPI Go への移行ガイド: コードの対応、型・タグ・DI・エラー・非同期の考え方の違い、落とし穴）、`about/`（alternatives、history-design-future、benchmarks（`docs/benchmarks.md` の公開版）、FAQ、help、release-notes の書式）。
   - DoD: 互換マトリクスの全 99 行に対応ページ（または「対応しない」と理由）がある（docscheck）。ベンチマークの数値は `docs/benchmarks.md` と一致する。レビュー済み。
 
@@ -151,10 +151,10 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 
 ## 品質・公開
 
-- [ ] **P14-26** 全ページの横断レビュー — deps: P14-04〜P14-25 — agent: `main`
+- [x] **P14-26** 全ページの横断レビュー — deps: P14-04〜P14-25 — agent: `main`（2026-12-25 完了。独立レビュー 3 本（contributing: approve、about/compat/migration/ルートの公開ファイル・deployment/cli/reference/graphql/grpc/how-to: request_changes）の major 2（413 の形式、gRPC-Web の記述）・minor・nit を全件修正。`stub: true` の残りは translations.md（P14-29）のみ）
   - 内容: オーケストレータが独立した `fa-reviewer`（Sonnet）を複数立てて分担させる（`agent: main`）。全ページを、最終の公開 API・godoc・`docs/compat.md`・`examples/` と照合する。API 名・シグネチャ・既定値・出力が一致するか、用語集の統一、ページ間の重複と矛盾、リンク、互換マトリクスの全行の網羅、「FastAPI との違い」欄の抜け、セキュリティ上の記述（秘密の扱い、比較、既定の制限）。初学者として Quick Start から通読して詰まる箇所を挙げる。
   - DoD: blocker・major が 0 になるまで修正（`docs`）→ 再レビューを回している。
-- [x] **P14-27** サンプルと手順の実行検証 — deps: P14-04, P14-20, P14-25 — agent: `test`（2026-12-25 完了）（2026-12-25 完了。`scripts/docs-smoke`（13 手順。ローカルの replace で Quick Start・First Steps・setup の手順・examples を検証）、`make docs-smoke`、`docs.yml` の `docs-smoke`・`docs-smoke-published`（手動のみ）。不具合 0。公開後に `docs-smoke-published` を実行する）
+- [x] **P14-27** サンプルと手順の実行検証 — deps: P14-04, P14-20, P14-25 — agent: `test`（2026-12-25 完了。`scripts/docs-smoke`（13 手順。ローカルの replace で Quick Start・First Steps・setup の手順・examples を検証）、`make docs-smoke`、`docs.yml` の `docs-smoke`・`docs-smoke-published`（手動のみ）。不具合 0。公開後に `docs-smoke-published` を実行する）
   - 内容: 新しい空のディレクトリで Quick Start・README・`contributing/setup` の手順を実行して動作を確認する（`go mod init`・`go get`・`go run`・`curl`・`make` のターゲット）。`docs-smoke` の CI ジョブとして自動化する（ネットワークが要る部分は分ける）。全ページが取り込む `examples/` のテストが通ることを確認する。
   - DoD: CI で動く。失敗したら docs か実装の不具合として報告する。
 - [ ] **P14-28** サイトの公開 — deps: P14-26, P14-27 — agent: `main`
