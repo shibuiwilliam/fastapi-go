@@ -110,11 +110,13 @@ func New() *fastapi.App {
 	}, fastapi.Name("create_many"))
 
 	// POST /pet: pet: Annotated[Union[Cat, Dog], Body(discriminator="pet_type")].
+	//docs:start discriminator
 	fastapi.Post(app, "/pet", func(ctx context.Context, in struct {
 		Pet fastapi.Union2[Cat, Dog] `body:"" discriminator:"pet_type"`
 	}) (any, error) {
 		return map[string]any{"t": kindOf(in.Pet.Value())}, nil
 	}, fastapi.Name("create_pet"))
+	//docs:end discriminator
 
 	// POST /pets: pets: list[Annotated[Union[Cat, Dog], Field(discriminator="pet_type")]]
 	// (a union that is in a list takes its discriminator from the members: the
@@ -146,6 +148,8 @@ func New() *fastapi.App {
 
 // Cat2 and Dog2 mark the discriminator on the members, so that a union that is the
 // element of a list, or a response model, is discriminated without a tag on a field.
+//
+//docs:start member-mark
 type (
 	Cat2 struct {
 		PetType string `json:"pet_type" enum:"cat" discriminator:""`
@@ -156,6 +160,8 @@ type (
 		Barks   float64 `json:"barks"`
 	}
 )
+
+//docs:end member-mark
 
 func kindOf2(v any) string {
 	switch v.(type) {

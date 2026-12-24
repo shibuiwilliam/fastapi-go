@@ -8,7 +8,7 @@ UVICORN_SHA   := 2a9369d442e16d565f51f70d3520dfd7cfcbc87b
 # pydantic v2.14.4 (bundles pydantic-core 2.50.5 under pydantic-core/).
 PYDANTIC_SHA  := 1642a816171707dd8c58da6fff8061a59348402c
 
-.PHONY: vet-module examples-modules help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick fuzz-short harness docs docs-serve docs-lock docs-screenshots docs-check
+.PHONY: vet-module examples-modules help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick fuzz-short harness docs docs-serve docs-lock docs-screenshots docs-check docs-ref
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -112,8 +112,12 @@ harness: ## Build the harness CLI into .harness/bin/harness
 # development and CI, not for verify.
 DOCS_LANG ?= en
 
-docs-check: ## Check the documentation sources (docscheck: includes, links, nav, pages, compatibility matrix; Go only)
+docs-check: ## Check the documentation sources (docsref: the API index of reference/ is current; docscheck: includes, links, nav, pages, compatibility matrix; Go only)
+	go run ./tools/docsref -check
 	go run ./tools/docscheck
+
+docs-ref: ## Regenerate the API index of site/docs/en/reference/<package>.md from godoc (run after changing a doc comment or the public API)
+	go run ./tools/docsref
 
 docs: docs-check ## Build the site into site/build/html with MkDocs --strict, one build per language (needs uv)
 	@command -v uv >/dev/null || { echo "uv is required for 'make docs' (https://docs.astral.sh/uv/)" >&2; exit 1; }

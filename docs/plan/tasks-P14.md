@@ -115,7 +115,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 
 ## 利用者向け: リファレンス・互換性・移行・About
 
-- [ ] **P14-17** リファレンス — deps: P14-03, P13-07 — agent: `docs`
+- [x] **P14-17** リファレンス — deps: P14-03, P13-07 — agent: `docs`（2026-12-25 完了）
   - 内容: `reference/`（FastAPI の `reference/` に当たる）。pkg.go.dev と godoc の Example への導線、パッケージ別の概要（`fastapi`・`schema`・`openapi`・`security`・`middleware`・`staticfiles`・`templating`・`fastapitest`・`settings`・`uvicorn`・`graphql`・`grpcx`・`telemetry`）、**struct タグの一覧表**（`query`・`path`・`header`・`cookie`・`form`・`body` ほか、制約タグ、`depends`、`default`、`alias`、`example` など）、オプション一覧、FastAPI の名前 → FastAPI Go の名前の対応表、エラー型・エラー JSON の一覧。
   - DoD: 公開 API のすべての名前が対応表と godoc に載る（`tools/facadegen/api.txt` と公開サブパッケージの公開識別子から機械検査する。docscheck C14）。レビュー済み。
 - [ ] **P14-18** 互換性・移行・About — deps: P14-03, P13-04, P13-01 — agent: `docs`

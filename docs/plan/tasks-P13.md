@@ -46,7 +46,7 @@
 - [x] **P13-13** 設計文書とサイトの追従 — deps: P13-10, P13-11 — agent: `impl`（2026-12-24 完了。`docs/design` は design の確認）
   - 内容: `docs/design/api.md` に命名規則 R-1〜R-12 と互換性方針の節を足す（api-review.md §2・§5）。新しい名前に直す: `architecture.md` §7（`ParallelDependencies()`/`Concurrent()` は bool を取る）、`docs/compat.md` の「`telemetry=` に当たるオプションが無い」（今は `fastapi.Telemetry`）、cli.md の vet のインストール、`site/docs` の古い名前（約 7 ページ）。
   - DoD: 古い名前の grep が 0。docscheck が通る。
-- [ ] **P13-14** リリース準備 — deps: P13-12, P13-13 — agent: `main`
+- [x] **P13-14** リリース準備 — deps: P13-12, P13-13 — agent: `main`（2026-12-25 完了）
   - 内容: `cmd/fastapi-go-vet/go.mod` の `replace` を外す手順（ルートの版を require してから `cmd/fastapi-go-vet/vX.Y.Z` のタグ。開発中は `go.work`）、CHANGELOG の雛形、タグの順序（ルート → vet）。`go install …@vX` が通ることの確認。
   - DoD: 手順が `docs/` にあり、P13-08 が従える。
 

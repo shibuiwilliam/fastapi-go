@@ -313,6 +313,26 @@ func comparisonText(p *pageFile, l docsfmt.Line) bool {
 	return l.H2 == differencesID || l.InFastAPI || strings.HasPrefix(p.Rel, "migration/") || p.Rel == "learn/python-to-go.md"
 }
 
+// generatedLines returns the line numbers inside the generated region of a
+// reference page (the API index that tools/docsref writes from godoc). The
+// wording of godoc is not subject to the glossary and phrase checks of the
+// prose; the page's own text outside the region is.
+func generatedLines(p *pageFile) map[int]bool {
+	lines := make([]string, len(p.Doc.Lines))
+	for i, l := range p.Doc.Lines {
+		lines[i] = l.Text
+	}
+	start, end, err := docsfmt.FindRefRegion(lines)
+	if err != nil || start < 0 {
+		return nil
+	}
+	gen := make(map[int]bool, end-start)
+	for i := start; i <= end; i++ {
+		gen[i+1] = true
+	}
+	return gen
+}
+
 // checkGlossary is C10.
 func (c *checker) checkGlossary() {
 	terms := c.glossaryTerms()
@@ -324,8 +344,9 @@ func (c *checker) checkGlossary() {
 			continue // the table itself lists the avoided words
 		}
 		p := c.pages["en"][rel]
+		gen := generatedLines(p)
 		for _, l := range p.Doc.Lines {
-			if l.Kind != docsfmt.LineText {
+			if l.Kind != docsfmt.LineText || gen[l.N] {
 				continue
 			}
 			comparison := comparisonText(p, l)
@@ -388,6 +409,7 @@ func isEmoji(r rune) bool {
 func (c *checker) checkStyle() {
 	phrases := c.loadStyle()
 	for _, p := range c.allPages() {
+		gen := generatedLines(p)
 		for _, l := range p.Doc.Lines {
 			if l.Kind != docsfmt.LineText {
 				continue
@@ -401,7 +423,7 @@ func (c *checker) checkStyle() {
 					break
 				}
 			}
-			if p.Lang != "en" {
+			if p.Lang != "en" || gen[l.N] {
 				continue
 			}
 			text := prose(l.Text)

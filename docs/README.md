@@ -110,4 +110,5 @@ FastAPI Go のドキュメントの入口である。**いつ・何を読むか*
 | `harness/README.md` | ハーネスの運用ガイド | —（PH-12 で作成予定） |
 | `benchmarks.md` | 性能の計測結果と再現手順 | —（P1-13、P13-01 で作成予定） |
 | `conformance.md` | サーバの適合性と負荷テストの結果（h2spec・slowloris・負荷下の graceful shutdown）と再現手順。公開サイトの `deployment/https.md`・`limits-and-timeouts.md`・`graceful-shutdown.md` が要約を載せる | —（P8-12） |
+| `release.md` | リリース手順（モジュールとタグの対応、タグの順序＝ルート → `cmd/fastapi-go-vet`、`replace` を外す手順、公開後の `go install` の確認、失敗したとき）。`CHANGELOG.md` は利用者向けの変更履歴 | —（P13-14） |
 | `plan/` | PLAN.md のフェーズ別タスク、決定ログ、リスク | —（作成済み（PH-13）。`design/doc-structure.md` §5） |

@@ -102,6 +102,8 @@ func TestC10Glossary(t *testing.T) {
 		{"decorator in a fastapi block", "/// fastapi\nA decorator.\n///\n", ""},
 		{"golang stays banned in comparisons", "## Differences from FastAPI { #differences-from-fastapi }\n\nWrite golang.\n", idxPath + ":7: error: [C10] glossary: avoid \"golang\"; use \"Go\""},
 		{"word boundary", "A decorators page and decoratorX.", ""},
+		{"generated index is not checked", "<!-- docsref:start -->\nAdd a decorator, golang.\n<!-- docsref:end -->\n", ""},
+		{"text after the generated index is checked", "<!-- docsref:start -->\nx\n<!-- docsref:end -->\nWe love golang.\n", idxPath + ":8: error: [C10] glossary: avoid \"golang\"; use \"Go\""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -135,6 +137,9 @@ func TestC11Style(t *testing.T) {
 		{"old admonition", "!!! note\n    text\n", idxPath + ":5: error: [C11] style: use \"/// note\" blocks, not \"!!! note\""},
 		{"emoji", "Great \U0001F680 job.", idxPath + ":5: error: [C11] style: do not use emoji (U+1F680)"},
 		{"code fence is not prose", "```text\nsimply\n```\n", ""},
+		{"generated index keeps the phrases of godoc", "<!-- docsref:start -->\nSimply e.g. this.\n<!-- docsref:end -->\n", ""},
+		{"generated index still has no emoji", "<!-- docsref:start -->\nGreat \U0001F680.\n<!-- docsref:end -->\n", idxPath + ":6: error: [C11] style: do not use emoji (U+1F680)"},
+		{"text after the generated index is checked", "<!-- docsref:start -->\nx\n<!-- docsref:end -->\nSimply run.\n", idxPath + ":8: warning: [C11] style: avoid \"simply\" (state the step)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

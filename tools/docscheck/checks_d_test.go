@@ -46,6 +46,20 @@ func TestC14SubPackages(t *testing.T) {
 	expect(t, check(t, files, false, "C14"), "site/docs/en/reference/schema.md: error: [C14] reference: reference/schema.md does not exist; the identifiers of package schema are not documented")
 }
 
+func TestC14AcceptsTheGeneratedIndex(t *testing.T) {
+	t.Parallel()
+	index := "# schema Package\n\n<!-- docsref:start -->\n## Types { #types }\n\n| Identifier | Declaration | Description |\n| --- | --- | --- |\n" +
+		"| `schema.Opt` | `type Opt[T any] struct` | Opt is optional. |\n| `schema.Opt.Hidden` | `func (o Opt[T]) Hidden()` | |\n" +
+		"| `schema.Union2` | `func Union2()` | |\n\n## Constants { #constants }\n\n| Identifier | Declaration | Description |\n| --- | --- | --- |\n| `schema.Version` | `const Version = 1` | |\n\n<!-- docsref:end -->\n"
+	files := with(baseFiles(), map[string]string{
+		"schema/schema.go":                 "package schema\n\ntype Opt[T any] struct{}\n\nfunc Union2() {}\n\nfunc (o Opt[T]) Hidden() {}\n\nconst Version = 1\n",
+		"site/docs/en/reference/schema.md": index,
+		"site/docs/en/about/glossary.md":   baseGlossary,
+		"site/mkdocs.yml":                  strings.Replace(baseMkdocs, "    - reference/fastapi.md\n", "    - reference/fastapi.md\n    - reference/schema.md\n", 1),
+	})
+	expect(t, check(t, files, false, "C14"))
+}
+
 func TestC14PackageThatDoesNotExistIsSkipped(t *testing.T) {
 	t.Parallel()
 	expect(t, check(t, baseFiles(), false, "C14"))
