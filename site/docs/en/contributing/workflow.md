@@ -118,13 +118,15 @@ A pull request runs the workflows below.
 | `ci.yml` | `fuzz (short)` | Weekly, and by hand | Runs `make fuzz-short`. It uploads the inputs of a failing target, so that you can commit them as regression tests. |
 | `ci.yml` | `compat (manual)` | By hand | Runs `make compat` with uv, then fails if the golden files in `compat/testdata` changed. |
 | [`docs.yml`](https://github.com/shibuiwilliam/fastapi-go/blob/main/.github/workflows/docs.yml) | `build` | Pull requests and pushes to `main` that change the site, the examples, the compatibility data, or the files the site includes | Runs `make docs`: the documentation checks, then the MkDocs build in strict mode. |
+| `docs.yml` | `docs-smoke` | The same triggers as `build` | Runs `scripts/docs-smoke` (`make docs-smoke`): the steps of the public pages, in a new empty module that imports this checkout. |
+| `docs.yml` | `docs-smoke-published` | By hand only, with the `run_published` input | Runs the same script with `DOCS_SMOKE_NETWORK=1`, which also checks `go get` and `go install` of the published module. It works only after the repository is public and tagged. |
 | [`autobahn.yml`](https://github.com/shibuiwilliam/fastapi-go/blob/main/.github/workflows/autobahn.yml) | `autobahn` | Weekly, and by hand | Runs the Autobahn TestSuite against the WebSocket server. |
 
 CI does not run `make examples-modules`, so run `make verify` yourself when you change an example that has its own `go.mod`. The workflow files are the final source for what each job does.
 
 ## Merging { #merging }
 
-A maintainer merges a pull request after CI is green and the review is done. The merge is a squash: all commits of the pull request become one commit on `main`, and the title of the pull request becomes its message. Write the title in the Conventional Commits form.
+A maintainer merges a pull request after CI is green and the review is done. The maintainers squash-merge pull requests: all commits of the pull request become one commit on `main`, and the title of the pull request becomes the commit message. Write the title in the Conventional Commits form.
 
 ## Where the rules live { #where-the-rules-live }
 

@@ -28,7 +28,7 @@ The process lives in files in the repository. You can read all of them.
 | File or directory | What it holds | Who edits it |
 |---|---|---|
 | [`CLAUDE.md`](https://github.com/shibuiwilliam/fastapi-go/blob/main/CLAUDE.md) (Japanese) | The goals, design principles, compatibility policy, coding rules, and the way agents work. Claude Code reads it automatically. | The maintainer |
-| [`PLAN.md`](https://github.com/shibuiwilliam/fastapi-go/blob/main/PLAN.md) (Japanese) and `docs/plan/` | The roadmap, the task list, and the decision log. | The maintainer's main session only |
+| [`PLAN.md`](https://github.com/shibuiwilliam/fastapi-go/blob/main/PLAN.md) (Japanese) and `docs/plan/` | The roadmap and the decision log. Read the decision log to see why a design choice was made. | The maintainer's main session only |
 | `docs/design/` | Design documents for the API, the layout, and the architecture. | The maintainer, and design agents |
 | `docs/harness/` | How the agents are organized and how the checks work. | The maintainer |
 | `.claude/` | Agent definitions, slash-command skills, and `settings.json` with permissions and hooks. | The maintainer |
@@ -74,7 +74,7 @@ You can use any tool you like, including AI tools. The same rules apply to every
 2. **Write the tests first, and check them against the reference.** Derive the expected values from the source and tests in `.ref/`. A model's memory often reflects an older version of FastAPI. See [Development Setup](setup.md) for `make ref`, and [Testing](testing/index.md).
 3. **Run `make verify` before you open the pull request.** See [Development Workflow](workflow.md).
 4. **Write issues, descriptions, and replies in your own words.** Do not paste generated text. Keep it short and factual.
-5. **Do not send more than a reviewer can read.** A large number of pull requests or comments made with little effort costs the reviewers more than it costs you. Automated bulk contributions can be closed, and the account blocked.
+5. **Do not send more than a reviewer can read.** A large number of pull requests or comments made with little effort costs the reviewers more than it costs you. Automated, unreviewed bulk pull requests may be closed.
 6. **Do not bring in copied code.** Do not copy code from the reference implementations or from other projects. A model can reproduce code that it learned, so check the result. The project ports behavior, not code. See [Coding Style](coding-style.md).
 7. **Do not let a tool edit the plan or the agent setup.** Leave `PLAN.md`, `docs/plan/`, and `.claude/` alone in your pull request. Describe design choices and compatibility differences in the pull request instead. See [Recording Decisions](adding/decisions.md).
 8. **Answer the AI item in the [pull request template](https://github.com/shibuiwilliam/fastapi-go/blob/main/.github/PULL_REQUEST_TEMPLATE.md).** You confirm that you reviewed every change and can explain it. Telling the reviewers which tool you used is optional.

@@ -43,7 +43,7 @@ A scenario lists the requests to send. This one is shortened from `compat/cases/
 ```json
 {
   "source": "first_steps/tutorial001",
-  "description": "First Steps: one GET route without a response model",
+  "description": "First Steps: one GET endpoint without a response model",
   "requests": [
     {"name": "root", "method": "GET", "path": "/"},
     {"name": "not-found", "method": "GET", "path": "/nope"},

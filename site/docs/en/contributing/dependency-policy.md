@@ -33,10 +33,10 @@ The reasons are practical:
 
 The linter `depguard`, which `make lint` runs, checks every import against the rules in [`.golangci.yml`](https://github.com/shibuiwilliam/fastapi-go/blob/main/.golangci.yml). The rule named `core` allows the standard library and this module only, and it covers every package that has no rule of its own. The rules for `graphql`, `grpcx`, `telemetry`, and `cmd` list their allowed packages. The rule `facade-only` also keeps `security`, `middleware`, and the other packages that sit on top of the root package from importing `core/...`.
 
-You can also check by hand that the core pulls in nothing else. This prints the packages that the root package needs. Each one belongs to the standard library or to this module, and none comes from another module:
+You can also check by hand that the core pulls in nothing else. The command below prints the packages that the root package needs and that are not part of the standard library. Every line that it prints is a package of this module, and no line names another module:
 
 ```sh
-go list -deps .
+go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' .
 ```
 
 ## Pinned versions { #pinned-versions }

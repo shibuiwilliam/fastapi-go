@@ -84,7 +84,7 @@ The arrows show the main dependencies only. For example, `core` imports `interna
 The linter enforces the rules in `.golangci.yml` with the depguard plugin:
 
 - **`core` rule.** The core packages import the standard library and this module only. This covers the root, `core`, `core/...`, `schema`, `openapi`, `internal/...`, and the other packages without a rule of their own.
-- **`facade-only` rule.** `security`, `middleware`, `staticfiles`, `templating`, `fastapitest`, `settings`, `uvicorn`, and `compat` import the root package, and never `core/...`. `facade-only-examples` says the same for `examples/`, which may use other dependencies.
+- **`facade-only` rule.** The rule forbids `core/...` in `security`, `middleware`, `staticfiles`, `templating`, `fastapitest`, `settings`, `uvicorn`, and `compat`, and allows only the standard library and this module. `security`, `middleware`, `staticfiles`, `templating`, and `compat` sit on top of the app: they import the root package (`fastapi`), because its names appear in their signatures. `fastapitest`, `uvicorn`, and `settings` stand beside it: their non-test files do not import the root package at all. `facade-only-examples` forbids `core/...` in `examples/` too, but does not restrict the other dependencies of an example.
 - **`graphql` and `grpcx` rules.** These packages use the root package, `internal/...`, and their own dependencies. Only the files `bridge.go` and `bridge_*.go` may import `core`, and they use only the names that `core` marks with `//fastapi:internal` in its `export*.go` files. A test in `core`, `TestExtensionsUseOnlyTheBridge`, checks that.
 - **`telemetry` and `cmd` rules.** They allow the dependencies listed in [Dependency Policy](dependency-policy.md).
 

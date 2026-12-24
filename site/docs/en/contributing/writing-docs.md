@@ -4,11 +4,11 @@ This page explains how to write and check a page of the documentation. It covers
 
 ## Before you start { #before-you-start }
 
-Read the [design of the documentation site](https://github.com/shibuiwilliam/fastapi-go/blob/main/docs/design/public-docs.md) (Japanese). Appendix A of that document has one row per page. A page must have a row before you write it.
+Read the [design of the documentation site](https://github.com/shibuiwilliam/fastapi-go/blob/main/docs/design/public-docs.md) (Japanese). Appendix A of that document has one row per page. A page has a row there before anyone writes it.
 
 ## Add a page { #add-a-page }
 
-1. Add a row to appendix A of the design document. Fill in the ID, the path, the FastAPI page, the examples, and the facts.
+1. Open an issue first, and ask a maintainer. A pull request does not edit the design documents, so the maintainer adds the row of the page to appendix A of the design document, with the path, the FastAPI page, the examples, and the facts. Start to write after the row exists.
 2. Add the page to the `nav` in `site/mkdocs.yml`.
 3. Create the file under `site/docs/en/`. Start it with a stub front matter, which marks the page as unfinished:
 

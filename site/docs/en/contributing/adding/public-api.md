@@ -44,7 +44,7 @@ These steps are for a new name in the root package.
 
 1. Write the code in the implementation package, with a doc comment. The first sentence starts with the name. Name the FastAPI counterpart in the comment, or say that FastAPI has none. A reader may see this comment on the root package page, so do not rely on the text around it.
 
-2. Add the name to `tools/facadegen/api.txt`. The file has one `[file.go]` section for each generated root file, and under it one line per package: the directory, then the names.
+2. Add the name to `tools/facadegen/api.txt`. The file has one `[file.go]` section for each generated root file. Under it come lines that start with a package directory, followed by the names. A package usually has several lines in a section, and the lines of one package follow each other.
 
     ```text
     [di.go]

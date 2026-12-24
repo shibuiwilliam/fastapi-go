@@ -15,6 +15,7 @@ You need the first four tools to build, test, and lint the code. The others are 
 | uv | Optional | `make compat`, `make compat-ref`, `make docs`, `make docs-serve`, `make docs-lock`, `make docs-screenshots`, `make bench-compare` | CI uses 0.13.13 for the documentation build. |
 | Python | Optional | The same targets as uv | uv downloads it when needed: 3.12 for the site (`site/.python-version`) and 3.13 for the compatibility generator (`compat/python/.python-version`). |
 | jq | Optional | `make bench-compare` | The repository sets no minimum. |
+| curl | Optional | `make docs-smoke` | The repository sets no minimum. |
 | docker | Optional | `make autobahn` | The repository sets no minimum. |
 | goimports | Optional | `make fmt` runs it when it is installed | The repository sets no minimum. |
 | benchstat | Optional | Comparing two benchmark runs | Without it, use `make bench-median`. |
@@ -147,6 +148,7 @@ The first run of `make vet-module` and `make examples-modules` downloads Go modu
 | Target | What it does |
 |---|---|
 | `make docs-check` | Checks the documentation sources. It needs only Go. |
+| `make docs-smoke` | Runs the steps that the public pages tell a reader to run, in a new empty module: the Quick Start, First Steps, and the commands of the setup and workflow pages. It needs Go, curl, and make. `DOCS_SMOKE_NETWORK=1` adds the checks of the published module. |
 | `make docs` | Builds the site into `site/build/html` with MkDocs, once for each language. It needs uv. |
 | `make docs-serve` | Serves the site on `127.0.0.1:8008` with live reload. Use `DOCS_LANG=ja` for another language. It needs uv. |
 | `make docs-lock` | Re-resolves `site/uv.lock`. It needs uv. |

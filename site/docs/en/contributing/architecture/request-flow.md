@@ -4,7 +4,7 @@ This page follows one request from the server to the handler and back. It shows 
 
 ## Middleware stack { #middleware-stack }
 
-`uvicorn.Server` accepts the connection, tracks it, applies the concurrency limit and the proxy headers, adds the default headers, and writes the access log. It then calls `App.ServeHTTP`, which runs a stack of layers. Each layer wraps the next one, and the outermost layer comes first:
+`uvicorn.Server` accepts the connection, tracks it, applies the concurrency limit and the proxy headers, adds the default headers, and writes the access log. It then calls `App.ServeHTTP`, which runs a stack of layers. Each layer wraps the next one, and the outermost layer comes first. The diagram is simplified, and it follows the order of FastAPI. When you enable telemetry or attach gRPC to the app, the build adds layers outside of ServerError, and the table lists them. The ExitStack box of the diagram is not a layer of this implementation, as the table explains:
 
 ```mermaid
 flowchart TB
@@ -20,12 +20,14 @@ flowchart TB
 
 | Layer | What it does |
 |---|---|
-| ServerError | The outermost layer. It recovers a panic and answers with a 500. With `Debug(true)`, it answers with a traceback page instead. |
+| Instrumentation | The server span and the metrics of telemetry. It is the outermost layer, and it is in the stack only when telemetry is enabled. It is outside of ServerError so that it sees the status that ServerError wrote. |
+| Protocols | Serves the requests of an attached protocol, which is gRPC. It is in the stack only when you attach one. |
+| ServerError | The outermost layer of a plain app. It recovers a panic and answers with a 500. With `Debug(true)`, it answers with a traceback page instead. |
 | ExceptionTelemetry | The telemetry layer for exceptions. It is in the stack only when telemetry is enabled. |
 | AppBodyLimit | Applies the body size limit of the app. A route can set its own limit, which the route applies later. |
 | user middleware | The layers that you add with `AddMiddleware`. A layer that you add later is outer, as in FastAPI. |
 | Exception | Turns `HTTPException`, validation errors, and the errors that a registered exception handler matches into responses. |
-| ExitStack | Closes what the request holds, such as the uploaded form files. |
+| ExitStack | A place in the order that has no layer of its own. FastAPI has a middleware here, but this implementation does not add one. The uploaded form files are closed by `Request.Close`. The route closes them after the request-scope cleanup. After a failure, the Exception layer closes them once it has answered. |
 | Router | Finds the route. See [Routing](#routing). |
 | Route | Reads the body, solves the dependencies, runs the handler, and writes the response. See [Inside a route](#inside-a-route). |
 

@@ -61,7 +61,7 @@ The GraphQL executor resolves the sibling fields of a query in parallel, with a 
 - Do not share request state between requests. State that belongs to a request lives in the request and its context.
 - Share a cache only through `sync.Map` or `atomic` values.
 - Run the tests with `-race`. CI requires it.
-- Test timers with `testing/synctest`, and check for leaked goroutines with the leak helper of the repository. See [Fuzzing, race detection, and synctest](../testing/fuzz-race-synctest.md).
+- Test timers with `testing/synctest`, and check for leaked goroutines with the leak helper of the package that you change. There is no shared one; each package has its own. See [Fuzzing, race detection, and synctest](../testing/fuzz-race-synctest.md).
 
 ## Where the rules live { #where-the-rules-live }
 

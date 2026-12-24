@@ -80,7 +80,7 @@ genproto (a dependency of grpc-go: google.golang.org/genproto/googleapis/rpc)
                status and errdetails of grpc-go use)
   License    : Apache License 2.0
   Copyright  : Copyright 2026 Google LLC (as shown in each file)
-  Used in    : It was added to the allow list of grpcx (the BadRequest of errdetails is used for
+  Used in    : It was used by the grpcx package (the BadRequest of errdetails is used for
                validation errors).
 
 ----------------------------------------------------------------------
@@ -112,6 +112,20 @@ graphql-js (a reference for behavior and format. No code is copied verbatim)
                the error messages (to be used by the executor in later work)
 
 ----------------------------------------------------------------------
-Planned (the version, the commit, and the license will be added after the reference is fetched)
-  - pydantic / pydantic-core
-  - If an asset is ported verbatim, its source and license are recorded here.
+Pydantic and pydantic-core (a reference for behavior and wording. No code is copied verbatim)
+  Repository : https://github.com/pydantic/pydantic (pydantic-core is in the same repository)
+  Version    : 2.14.4 (commit 1642a81), pydantic-core 2.50.5
+  License    : MIT License
+  Copyright  : Copyright (c) 2017 to present Pydantic Services Inc. and individual contributors.
+  Scope      : the error types and messages of validation, the coercion rules, and the naming and
+               shape of the generated JSON Schema (the schema package)
+
+----------------------------------------------------------------------
+OpenTelemetry Go (a dependency of the telemetry package)
+  Repository : https://github.com/open-telemetry/opentelemetry-go
+  Version    : see go.mod
+  License    : Apache License 2.0
+  Copyright  : Copyright The OpenTelemetry Authors
+
+----------------------------------------------------------------------
+If an asset is ported verbatim, its source and license are recorded here.

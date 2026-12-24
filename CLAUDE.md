@@ -129,7 +129,7 @@ grpc-go（v1.84.1 に固定）と protobuf-go を使い、REST と同じポー�
 - **観測可能な挙動の正は FastAPI の実際の動作**（ソースとテスト）とする。
 - 次の項目は**厳密に一致**させる。
   - 422 の `detail` 配列（`type`、`loc`、`msg`、`input`、`ctx`）
-  - 404 / 405 / 413 の JSON 形式
+  - 404 / 405 の JSON 形式、413 の形式（Content-Length が上限を超えるときは plain text の `Content Too Large`、読み取り中に超えるときは JSON。参照実装どおり。`docs/compat.md` §4.41）
   - `Allow` ヘッダ
   - redirect_slashes の 307
   - 各 Security クラスのステータスと `WWW-Authenticate` ヘッダ
