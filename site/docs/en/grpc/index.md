@@ -95,7 +95,7 @@ You can also serve gRPC on a port of its own, with grpc-go's server. [Serving gR
 * [Unified Handlers](unified-handlers.md): one handler for REST, gRPC, and GraphQL.
 
 /// note
-gRPC-Web, which lets a browser call a service, is planned and not implemented yet. A request with `Content-Type: application/grpc-web` is not served as gRPC.
+gRPC-Web, which lets a browser call a service, is served on the same port, over HTTP/1.1 and HTTP/2, for unary and server-streaming methods. Client-streaming and bidirectional methods answer `Unimplemented` over HTTP/1.1. It is on by default and `grpcx.GRPCWeb(false)` turns it off. The browser needs CORS, which you set on the app for the preflight request and on `grpcx.WebMiddleware` for the call. A request with another content type, such as `application/grpc-websocket`, is not served as gRPC.
 ///
 
 ## Differences from grpc-go { #differences-from-grpc-go }

@@ -27,7 +27,33 @@ fastapi "github.com/shibuiwilliam/fastapi-go"
 
 ## Dependencies { #dependencies }
 
-The core packages use only the Go standard library. The extension packages (`graphql`, `grpcx`, and `telemetry`) are not available yet. When they are, they add their own dependencies.
+The core packages use only the Go standard library. This covers the root package, `uvicorn`, `fastapitest`, `security`, `middleware`, `schema`, and `openapi`. A program that imports only these needs nothing but the module itself.
+
+The extension packages are in the same module. You do not install them separately. They have their own dependencies, and Go takes in a dependency only when your program imports the package that needs it:
+
+| Import path | What it adds |
+|---|---|
+| `github.com/shibuiwilliam/fastapi-go/graphql` | A GraphQL parser, `github.com/vektah/gqlparser/v2`. |
+| `github.com/shibuiwilliam/fastapi-go/grpcx` | `google.golang.org/grpc` and `google.golang.org/protobuf`. |
+| `github.com/shibuiwilliam/fastapi-go/telemetry` | The OpenTelemetry packages under `go.opentelemetry.io/otel`. |
+
+After you add an import, run `go mod tidy` to record what the package needs. These packages are on the experimental track, so their API can change in a minor version. See [GraphQL](graphql/index.md), [gRPC](grpc/index.md), and [OpenTelemetry](advanced/opentelemetry.md).
+
+## The command-line tools { #the-command-line-tools }
+
+Two programs are optional. Your app does not need either of them to run.
+
+- `fastapi-go` runs the app for development, writes the OpenAPI document, and creates projects. It is part of the module.
+- `fastapi-go-vet` checks struct tags. It is a separate module, because it depends on `golang.org/x/tools`, and it has its own version tag.
+
+Install them with `go install`, and pin a version:
+
+```sh
+go install github.com/shibuiwilliam/fastapi-go/cmd/fastapi-go@vX.Y.Z
+go install github.com/shibuiwilliam/fastapi-go/cmd/fastapi-go-vet@vX.Y.Z
+```
+
+Like `go get`, these commands work after the repository is public and tagged. The `fastapi-go` command needs the Go toolchain on the machine, because it runs `go build`. `fastapi-go vet` runs `fastapi-go-vet`, so install both if you want it. See [FastAPI Go CLI](cli/index.md) and [Checking Your Code with vet](cli/vet.md).
 
 ## Check the installation { #check-the-installation }
 

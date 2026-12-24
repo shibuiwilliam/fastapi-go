@@ -87,7 +87,7 @@ The test client calls the app inside the test process, without a network.
 
 - **Routes are registered with functions.** `fastapi.Get(app, "/", readRoot)` takes the place of a decorator.
 - **Handlers have one signature.** A handler is `func(ctx context.Context, in In) (Out, error)`. Its input is a struct, not a list of function parameters.
-- **The server is a function call.** `uvicorn.Main(app)` takes the place of `uvicorn main:app`. It accepts uvicorn's command-line options and `UVICORN_*` variables, except `--reload`, which is not available yet.
+- **The server is a function call.** `uvicorn.Main(app)` takes the place of `uvicorn main:app`. It accepts uvicorn's command-line options and `UVICORN_*` variables, including `--reload` (Unix only; it rebuilds with `go build` and restarts the program, see [Dev and Run](cli/dev-and-run.md)).
 - **The Go tools run the app and the tests.** `go run` and `go test` take the place of the `uvicorn` command and `pytest`.
 
 See also: [Compatibility differences](compatibility/differences.md).

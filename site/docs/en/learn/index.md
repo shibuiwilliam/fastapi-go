@@ -2,7 +2,7 @@
 
 This section teaches the Go that FastAPI Go uses. If you know FastAPI, most of the ideas carry over. The Go-specific parts are explained here.
 
-Start with [Installation](../install.md) and the [Quick Start](../quickstart.md).
+Start with [Installation](../install.md) and the [Quick Start](../quickstart.md). To run the app while you edit it, see [Dev and Run](../cli/dev-and-run.md).
 
 ## Pages { #pages }
 

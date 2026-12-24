@@ -5,7 +5,7 @@ These pages answer one question each, such as how to turn the docs off or how to
 ## The recipes { #the-recipes }
 
 - [General](general.md): pointers to the pages that answer common questions.
-- [GraphQL](graphql.md): where GraphQL stands. It is planned and not implemented yet.
+- [GraphQL](graphql.md): how to use the built-in `graphql` package instead of an external library.
 - [Custom Request and Route Behavior](custom-request-and-route.md): change how a route reads the request or answers, with a middleware or an exception handler.
 - [Conditional OpenAPI from Settings and Env Vars](conditional-openapi.md): turn the document and the docs off with a setting.
 - [Extending OpenAPI](extending-openapi.md): change the generated document.

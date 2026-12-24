@@ -53,7 +53,7 @@ Start with [First Steps](first-steps.md). When you have finished the tutorial, t
 {* @fastapi *}
 
 * **Installing.** FastAPI is installed with `pip install "fastapi[standard]"`, and its server is a separate package. FastAPI Go is one module that you add with `go get`. The `uvicorn` package is part of it, so you install no extras and no server.
-* **Running.** `fastapi dev` becomes `go run`. Reloading on every change is planned as `fastapi-go dev` and is not available yet.
+* **Running.** `fastapi dev` becomes `go run`. `fastapi-go dev` rebuilds and restarts the program on every change (see [Dev and Run](../cli/dev-and-run.md)).
 * **The code.** The examples are Go programs in `examples/`, and each page uses one directory. FastAPI's `tutorial001.py` to `tutorialNNN.py` files become functions in that program.
 
 See also: [Compatibility differences](../compatibility/differences.md), [Learn](../learn/index.md).

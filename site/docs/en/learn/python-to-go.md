@@ -1,6 +1,6 @@
 # Python to Go Cheat Sheet
 
-Use this table to find the Go counterpart of a FastAPI, Starlette, Pydantic, or uvicorn name. The table is a guide, not a port. The other pages of this section explain the details.
+Use this table to find the Go counterpart of a FastAPI, Starlette, Pydantic, or uvicorn name. The table is a guide, not a port. The other pages of this section explain the details. The [CLI](../cli/index.md) pages cover the `fastapi-go` commands.
 
 | FastAPI / Python | FastAPI Go |
 |---|---|
@@ -23,7 +23,11 @@ Use this table to find the Go counterpart of a FastAPI, Starlette, Pydantic, or 
 | `lifespan` context manager | `fastapi.Lifespan`. |
 | `TestClient` | `fastapitest.New(t, app)`. |
 | `uvicorn main:app --port 80` | `uvicorn.Main(app)`, then `go run . --port 8001`. |
-| `fastapi dev` and `uvicorn --reload` | Planned as `fastapi-go dev`. Not available yet. |
+| `fastapi dev` and `uvicorn --reload` | `fastapi-go dev`, which rebuilds and restarts the program when a Go file changes. Or `--reload` on a program that calls `uvicorn.Main`. |
+| `fastapi run` | `fastapi-go run`. |
+| `fastapi new` | `fastapi-go new`. |
+| Strawberry GraphQL, mounted as a router | `graphql.NewRouter`. See [GraphQL](../graphql/index.md). |
+| OpenTelemetry instrumentation for FastAPI | The `telemetry` package and the `fastapi.Telemetry` option. See [OpenTelemetry](../advanced/opentelemetry.md). |
 | `WSGIMiddleware` | Mount any `http.Handler` with `app.Mount`. |
 
 ## Differences from FastAPI { #differences-from-fastapi }
