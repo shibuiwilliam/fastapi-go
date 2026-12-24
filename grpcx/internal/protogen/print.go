@@ -45,7 +45,7 @@ func printFile(fd *descriptorpb.FileDescriptorProto, comments map[string]string)
 	}
 	for _, e := range fd.EnumType {
 		p.blank()
-		p.enum(0, e)
+		p.enum(0, e, p.qualify(e.GetName()))
 	}
 	return p.b.String()
 }
@@ -153,7 +153,7 @@ func (p *printer) message(indent int, m *descriptorpb.DescriptorProto, parent st
 		key = m.GetName()
 	}
 	p.comment(indent, key)
-	if len(m.Field) == 0 && len(m.NestedType) == 0 {
+	if len(m.Field) == 0 && len(m.NestedType) == 0 && len(m.EnumType) == 0 {
 		p.line(indent, "message "+m.GetName()+" {}")
 		return
 	}
@@ -197,6 +197,13 @@ func (p *printer) message(indent int, m *descriptorpb.DescriptorProto, parent st
 		}
 		first = false
 		p.message(indent+1, n, key)
+	}
+	for _, e := range m.EnumType {
+		if !first {
+			p.b.WriteByte('\n')
+		}
+		first = false
+		p.enum(indent+1, e, key+"."+e.GetName())
 	}
 	p.line(indent, "}")
 }
@@ -247,8 +254,8 @@ func (p *printer) scalarType(f *descriptorpb.FieldDescriptorProto) string {
 	return strings.ToLower(strings.TrimPrefix(f.GetType().String(), "TYPE_"))
 }
 
-func (p *printer) enum(indent int, e *descriptorpb.EnumDescriptorProto) {
-	p.comment(indent, p.qualify(e.GetName()))
+func (p *printer) enum(indent int, e *descriptorpb.EnumDescriptorProto, key string) {
+	p.comment(indent, key)
 	p.line(indent, "enum "+e.GetName()+" {")
 	for _, v := range e.Value {
 		p.line(indent+1, v.GetName()+" = "+strconv.Itoa(int(v.GetNumber()))+";")

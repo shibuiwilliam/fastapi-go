@@ -46,6 +46,9 @@ type option struct {
 	kind    optKind
 	metavar string // overrides the metavar of the kind
 	help    string
+	// goHelp replaces help in this package's --help where uvicorn's text names the Python
+	// implementation (*.py, watchfiles, OpenSSL). The test compares help with uvicorn's.
+	goHelp  string
 	def     string // shown as "[default: ...]"; empty when uvicorn shows none
 	choices []string
 	multi   bool
@@ -127,6 +130,9 @@ var optionTable = []*option{
 		help: "Set glob patterns to include while watching for files. Includes '*.py' " +
 			"by default; these defaults can be overridden with `--reload-exclude`. " +
 			"This option has no effect unless watchfiles is installed.",
+		goHelp: "Set glob patterns to include while watching for files. Includes '*.go', " +
+			"'go.mod', 'go.sum' and 'go.work' by default; these defaults can be overridden " +
+			"with `--reload-exclude`.",
 		apply: func(c *Config, v optValue) error {
 			c.ReloadIncludes = append(c.ReloadIncludes, v.s)
 			return nil
@@ -136,6 +142,9 @@ var optionTable = []*option{
 			"'.*, .py[cod], .sw.*, ~*' by default; these defaults can be overridden " +
 			"with `--reload-include`. This option has no effect unless watchfiles is " +
 			"installed.",
+		goHelp: "Set glob patterns to exclude while watching for files. Includes " +
+			"'.*', '*_test.go', '.sw.*' and '~*' by default; these defaults can be overridden " +
+			"with `--reload-include`.",
 		apply: func(c *Config, v optValue) error {
 			c.ReloadExcludes = append(c.ReloadExcludes, v.s)
 			return nil
@@ -286,8 +295,9 @@ var optionTable = []*option{
 	{flag: "--ssl-ca-certs", param: "ssl_ca_certs", kind: kText, help: "CA certificates file",
 		apply: set(func(c *Config) *string { return &c.SSLCACerts }, str)},
 	{flag: "--ssl-ciphers", param: "ssl_ciphers", kind: kText,
-		help:  "Ciphers to use (see stdlib ssl module's). Defaults to OpenSSL's safe defaults.",
-		apply: set(func(c *Config) *string { return &c.SSLCiphers }, str)},
+		help:   "Ciphers to use (see stdlib ssl module's). Defaults to OpenSSL's safe defaults.",
+		goHelp: "Ciphers to use, as an OpenSSL cipher list. Defaults to the safe defaults of Go's crypto/tls.",
+		apply:  set(func(c *Config) *string { return &c.SSLCiphers }, str)},
 	{flag: "--header", param: "headers", kind: kHeader, multi: true,
 		help: "Specify custom default HTTP response headers as a Name:Value pair",
 		apply: func(c *Config, v optValue) error {

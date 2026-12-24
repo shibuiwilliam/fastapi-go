@@ -33,16 +33,6 @@ const (
 	maxInt32 = 1<<31 - 1
 )
 
-// inspect formats a value for an error message. graphql-js uses its own inspect;
-// here the value is shown as compact JSON (docs/design/graphql.md 8.9).
-func inspect(v any) string {
-	b, err := jsonx.Marshal(v)
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(b)
-}
-
 // normalize converts the number types that a Go caller may put in a variables map
 // to the ones the JSON parser makes.
 func normalize(v any) any {
@@ -95,7 +85,7 @@ func printPath(path []any) string {
 		case int:
 			b.WriteString("[" + strconv.Itoa(v) + "]")
 		default:
-			b.WriteString("." + fmt.Sprint(v))
+			b.WriteString("." + clip(fmt.Sprint(v)))
 		}
 	}
 	return b.String()
@@ -188,15 +178,20 @@ func (e *Engine) coerceInput(v any, t *tref, path []any, onErr inputErr) (any, b
 			}
 			out.Set(f.alias, cv)
 		}
+		var names []string
 		for _, k := range keys {
-			if ti.inByName[k] == nil {
-				names := make([]string, 0, len(ti.inFields))
+			if ti.inByName[k] != nil {
+				continue
+			}
+			if names == nil {
+				names = make([]string, 0, len(ti.inFields))
 				for _, f := range ti.inFields {
 					names = append(names, f.name)
 				}
-				onErr(path, v, fmt.Sprintf("Field %q is not defined by type %q.", k, ti.name)+didYouMean("", core.SuggestionList(k, names)))
-				good = false
 			}
+			ck := clip(k)
+			onErr(path, v, fmt.Sprintf("Field %q is not defined by type %q.", ck, ti.name)+didYouMean("", core.SuggestionList(ck, names)))
+			good = false
 		}
 		return out, good
 	case model.KindEnum:
@@ -207,7 +202,8 @@ func (e *Engine) coerceInput(v any, t *tref, path []any, onErr inputErr) (any, b
 		}
 		ev := ti.enumByName[s]
 		if ev == nil {
-			onErr(path, v, fmt.Sprintf("Value %q does not exist in %q enum.", s, ti.name)+didYouMean("the enum value", core.SuggestionList(s, ti.enumNames)))
+			cs := clip(s)
+			onErr(path, v, fmt.Sprintf("Value %q does not exist in %q enum.", cs, ti.name)+didYouMean("the enum value", core.SuggestionList(cs, ti.enumNames)))
 			return nil, false
 		}
 		return ev.Value, true
@@ -657,17 +653,11 @@ func (e *Engine) translateLoc(fi *fieldInfo, loc []any) {
 	}
 	t := a.typ
 	for i := 2; i < len(loc); i++ {
-		for t != nil && t.elem != nil {
-			if _, isIdx := loc[i].(int); isIdx {
-				t = t.elem
-				break
-			}
-			return
-		}
-		if t == nil {
-			return
-		}
 		if t.elem != nil {
+			if _, isIndex := loc[i].(int); !isIndex {
+				return
+			}
+			t = t.elem
 			continue
 		}
 		if t.ti.kind != model.KindInputObject {

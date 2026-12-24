@@ -37,6 +37,10 @@ const (
 	// _FrontendRoute), served as a low-priority route. path is the frontend path,
 	// where "/" is the whole site. See frontend.go.
 	routeFrontend
+	// routeExtApp is not a route: it stands for the App itself as the owner of the
+	// ExtInputs that an extension attached with AttachExtInputs, so that their entries are
+	// compiled and named like those of a route (ext_protocol.go). It is never in a router.
+	routeExtApp
 )
 
 func (k routeKind) String() string {
@@ -55,6 +59,8 @@ func (k routeKind) String() string {
 		return "host"
 	case routeFrontend:
 		return "frontend"
+	case routeExtApp:
+		return "app"
 	}
 	return "unknown"
 }
@@ -161,6 +167,8 @@ func (e *routeEntry) label() string {
 		return "Host " + e.path
 	case routeFrontend:
 		return "Frontend " + e.path
+	case routeExtApp:
+		return "the App"
 	}
 	return strings.Join(e.methods, ",") + " " + e.path
 }

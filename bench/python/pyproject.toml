@@ -1,0 +1,19 @@
+[project]
+name = "fastapi-go-bench-python"
+version = "0.0.0"
+description = "FastAPI + uvicorn reference server for the FastAPI Go load comparison (development only)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.168.4",
+    "starlette==1.10.0",
+    "pydantic==2.14.4",
+    # The server under test. `uvicorn[standard]` brings uvloop and httptools,
+    # which is what a production deployment uses; pin all three so the baseline
+    # is not the slow pure-Python fallback.
+    "uvicorn==0.58.0",
+    "uvloop==0.24.0",
+    "httptools==0.9.0",
+]
+
+[tool.uv]
+package = false

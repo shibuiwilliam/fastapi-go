@@ -20,6 +20,7 @@ import (
 // first:
 //
 //	instrumentation   server span and metrics (Instrumentation.Wrap; only with Telemetry)
+//	protocols         requests of the attached ExtProtocols (gRPC); only with one (ext_protocol.go)
 //	server error      panic recovery, 500 handler, traceback page in debug mode
 //	exception telemetry  reports the errors that no handler answered (only with Telemetry)
 //	body limit        max_body_size of the app            (bodylimit.go)
@@ -71,6 +72,11 @@ func (a *App) assemble(middlewares []Middleware) (http.Handler, error) {
 		h = layer(h)
 	}
 	h = a.serverErrorLayer()(h)
+	if layer := a.protocolLayer(); layer != nil {
+		// The requests of an attached protocol (gRPC) are served here, before the
+		// server-error layer and the middleware, and inside the telemetry wrapper.
+		h = layer(h)
+	}
 	if a.cfg.instr != nil {
 		// Outside everything (FastAPI: NativeTelemetry in FastAPI.__call__), so that the
 		// span sees the status that the server-error layer wrote.

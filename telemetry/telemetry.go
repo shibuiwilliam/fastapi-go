@@ -41,6 +41,10 @@ const (
 //   - a server span named "{METHOD} {http.route}" ("WS {route}" for a WebSocket), with
 //     operation spans below it for resolving the dependencies, the endpoint, the
 //     serialization and each background task;
+//   - for a schema mounted with graphql.Mount, an internal span for each GraphQL operation
+//     ("{graphql.operation.type} {graphql.operation.name}") below the endpoint span, with
+//     the steps of the compilation of a document that was not cached and, with
+//     graphql.TraceFields, a span for each resolver (see [GraphQLDocument]);
 //   - the metrics http.server.request.duration and http.server.active_requests (HTTP only);
 //   - logs for validation failures (a warning with the error count) and for unhandled
 //     errors (an error with the exception).
@@ -65,6 +69,7 @@ type config struct {
 	propagator     propagation.TextMapPropagator
 
 	tracing, metrics, logs, operationSpans bool
+	graphQLDocument                        bool
 	autoConfigure, autoConfigureSet        bool
 	exclude                                func(*http.Request) bool
 }
@@ -114,6 +119,15 @@ func Logs(enabled bool) Option { return func(c *config) { c.logs = enabled } }
 // OperationSpans enables or disables the spans of the dependencies, the endpoint, the
 // serialization and the background tasks (FastAPI: operation_spans). The default is true.
 func OperationSpans(enabled bool) Option { return func(c *config) { c.operationSpans = enabled } }
+
+// GraphQLDocument adds the text of the query to the span of a GraphQL operation as the
+// attribute graphql.document (default false). The document is the query as the client
+// wrote it, so it can hold sensitive values (literals in the query, and an operation name
+// that identifies a person) and is long; the semantic conventions say to export it only when
+// it can be redacted reliably, which a library cannot do for you. The variables of a request
+// are never exported, whatever this option says. A document with variables
+// ("query ($id: ID!) { user(id: $id) }") has none of their values.
+func GraphQLDocument(enabled bool) Option { return func(c *config) { c.graphQLDocument = enabled } }
 
 // AutoConfigure enables or disables adding OTLP exporters from the OTEL_* environment
 // variables when the App starts (FastAPI: auto_configure). Without this option it is

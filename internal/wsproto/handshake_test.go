@@ -325,3 +325,74 @@ func TestHasControl(t *testing.T) {
 		}
 	}
 }
+
+// net/http cancels the context of a request when a read of its connection fails, also
+// after Hijack when the reader of the hijacked connection is the one that net/http
+// made. The Conn of Upgrade must not read through it: a client that goes away must be
+// reported by ReadMessage as a lost transport, not as the cancellation of the context of
+// the handshake request (which a handler that passes that context to ReadMessage
+// would see instead, half of the time).
+func TestUpgradeLostTransportDoesNotCancelTheRequest(t *testing.T) {
+	t.Parallel()
+	type result struct {
+		err    error
+		ctxErr error
+	}
+	got := make(chan result, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := Upgrade(w, r, Options{})
+		if err != nil {
+			got <- result{err: err}
+			return
+		}
+		defer c.CloseNow()
+		_, _, err = c.ReadMessage(r.Context())
+		got <- result{err: err, ctxErr: r.Context().Err()}
+	}))
+	defer srv.Close()
+	nc, _, resp := handshake(t, srv, http.MethodGet, goodHeaders())
+	if resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	nc.Close() // no close frame: the transport is lost
+	select {
+	case res := <-got:
+		var ce *CloseError
+		if !errors.As(res.err, &ce) || ce.Code != CloseAbnormal {
+			t.Errorf("ReadMessage error = %v, want a CloseError with 1006", res.err)
+		}
+		if res.ctxErr != nil {
+			t.Errorf("the request context was cancelled by the read of the hijacked connection: %v", res.ctxErr)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("timeout")
+	}
+}
+
+// A client may send its first frame in the same write as the handshake request: the
+// bytes that net/http already read are not lost when the connection is detached from it.
+func TestUpgradeKeepsBytesReadAheadWithTheHandshake(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(echoHandler(func(*http.Request) Options { return Options{} }))
+	defer srv.Close()
+	nc, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	req := "GET /ws HTTP/1.1\r\nHost: example.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n" +
+		"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + goodKey + "\r\n\r\n"
+	// A masked text frame "hi" with a zero mask, right behind the request.
+	_ = nc.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := nc.Write(append([]byte(req), 0x81, 0x82, 0, 0, 0, 0, 'h', 'i')); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(nc)
+	if _, err := http.ReadResponse(br, &http.Request{Method: http.MethodGet}); err != nil {
+		t.Fatal(err)
+	}
+	f := readRaw(t, br)
+	if f.op != OpText || string(f.payload) != "hi" {
+		t.Fatalf("echo = %+v", f)
+	}
+}

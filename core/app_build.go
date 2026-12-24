@@ -135,7 +135,9 @@ func (a *App) compile(middlewares []Middleware, checks []func() error) (b *built
 			b.err = joinBuildErrors([]error{fmt.Errorf("fastapi: build panicked: %v\n%s", v, debug.Stack())})
 		}
 	}()
-	errs := a.cfg.validate()
+	// The protocols come first: they may attach what the checks below compile.
+	errs := a.buildProtocols()
+	errs = append(errs, a.cfg.validate()...)
 	if a.docs != nil && a.docs.err != nil {
 		errs = append(errs, a.docs.err)
 	}

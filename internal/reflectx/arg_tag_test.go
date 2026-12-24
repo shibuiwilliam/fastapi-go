@@ -1,6 +1,7 @@
 package reflectx
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -95,4 +96,83 @@ func TestArgTagOnEmbeddedStructIsAnArgument(t *testing.T) {
 // Page is embedded by TestArgTagOnEmbeddedStructIsAnArgument.
 type Page struct {
 	Skip int `query:"skip"`
+}
+
+// The pb tag (docs/design/grpc.md §9.4, P11-11) is an argument tag like arg: a field with it
+// (other than pb:"-") and no source tag is a field of the gRPC request message, so a
+// constraint tag on it is not an error, and the plan lists it in ArgFields.
+func TestPBTagIsAnArgument(t *testing.T) {
+	t.Parallel()
+	type in struct {
+		ID    int    `pb:"1" ge:"1"`
+		Name  string `pb:"2" max_length:"10"`
+		Both  int    `arg:"b" pb:"3" ge:"0"`
+		Skip  int    `pb:"-"`
+		Query string `query:"q" pb:"4"`
+	}
+	p, err := BuildPlan(reflect.TypeFor[in](), Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	if len(p.Fields) != 1 || p.Fields[0].GoName != "Query" {
+		t.Errorf("Fields = %+v, want only Query (it has a source tag)", p.Fields)
+	}
+	var got []string
+	for _, a := range p.ArgFields {
+		got = append(got, a.GoName+"|"+a.Name+"|"+a.PB)
+	}
+	if want := "ID||1;Name||2;Both|b|3"; strings.Join(got, ";") != want {
+		t.Errorf("ArgFields = %v, want %s", got, want)
+	}
+}
+
+func TestPBTagDoesNotHideOtherMistakes(t *testing.T) {
+	t.Parallel()
+	type dash struct {
+		N int `pb:"-" ge:"1"`
+	}
+	if _, err := BuildPlan(reflect.TypeFor[dash](), Options{}); err == nil || !strings.Contains(err.Error(), `"ge"`) {
+		t.Errorf("pb:\"-\" must not hide the no-source error: %v", err)
+	}
+	type unexported struct {
+		n int `pb:"1" ge:"1"`
+	}
+	p, err := BuildPlan(reflect.TypeFor[unexported](), Options{})
+	if err != nil || len(p.ArgFields) != 0 {
+		t.Errorf("unexported: plan %+v, err %v", p, err)
+	}
+	// An embedded struct with pb is one field of the message, not flattened.
+	type emb struct {
+		Page `pb:"1"`
+	}
+	p, err = BuildPlan(reflect.TypeFor[emb](), Options{})
+	if err != nil || len(p.Fields) != 0 || len(p.ArgFields) != 1 || p.ArgFields[0].PB != "1" {
+		t.Errorf("embedded: plan %+v, err %v", p, err)
+	}
+}
+
+// The metadata tag (docs/design/grpc.md §9.4, P11-06) is an argument tag too: a gRPC field that
+// is read from the metadata of the call. Constraint tags are not an error on it, and the plan
+// lists it in ArgFields with HasMD.
+func TestMetadataTagIsAnArgument(t *testing.T) {
+	t.Parallel()
+	type in struct {
+		Age  int    `metadata:"x-age" ge:"18"`
+		Name string `metadata:"x-name" default:"anon"`
+		Hdr  string `header:"x-h" metadata:"x-ignored"` // a source tag wins: it is a header parameter
+	}
+	p, err := BuildPlan(reflect.TypeFor[in](), Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	if len(p.Fields) != 1 || p.Fields[0].GoName != "Hdr" {
+		t.Errorf("Fields = %+v, want only Hdr", p.Fields)
+	}
+	var got []string
+	for _, a := range p.ArgFields {
+		got = append(got, a.GoName+"|"+a.MD+"|"+fmt.Sprint(a.HasMD, a.HasPB))
+	}
+	if want := "Age|x-age|true false;Name|x-name|true false"; strings.Join(got, ";") != want {
+		t.Errorf("ArgFields = %v, want %s", got, want)
+	}
 }

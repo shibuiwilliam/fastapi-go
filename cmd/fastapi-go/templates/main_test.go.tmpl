@@ -1,0 +1,22 @@
+package main
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/shibuiwilliam/fastapi-go/fastapitest"
+)
+
+func TestRoot(t *testing.T) {
+	fastapitest.New(t, newApp()).Get("/").
+		AssertStatus(http.StatusOK).
+		AssertJSON(`{"message":"Hello World"}`)
+}
+
+func TestReadItem(t *testing.T) {
+	c := fastapitest.New(t, newApp())
+	c.Get("/items/5?q=somequery").
+		AssertStatus(http.StatusOK).
+		AssertJSON(`{"item_id":5,"q":"somequery"}`)
+	c.Get("/items/foo").AssertStatus(http.StatusUnprocessableEntity)
+}

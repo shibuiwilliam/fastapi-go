@@ -1,0 +1,20 @@
+# name	kind	method	path	body	expected status
+# kind bench: load-tested by scripts/bench-compare; kind check: only compared by the verify step.
+# Fields are separated by TAB; an empty body is written "-". A body is sent as application/json.
+hello	bench	GET	/	-	200
+validate	bench	GET	/items/42?q=foobar&limit=20	-	200
+nested	bench	POST	/orders	{"customer":{"name":"Alice Example","email":"alice@example.com","address":{"street":"1 Main Street","city":"Springfield","zip":"12345"},"tags":["vip","newsletter"]},"items":[{"sku":"A-100","quantity":2,"price":19.99},{"sku":"B-200","quantity":1,"price":5.5},{"sku":"C-300","quantity":10,"price":0.75},{"sku":"D-400","quantity":3,"price":120.0},{"sku":"E-500","quantity":1,"price":42.42}],"note":"leave at the door"}	201
+di	bench	GET	/di?tenant=acme	-	200
+jsonl	bench	GET	/jsonl	-	200
+static	bench	GET	/static/blob.txt	-	200
+hello-404	check	GET	/nope	-	404
+hello-405	check	POST	/	-	405
+validate-default-limit	check	GET	/items/7?q=abc	-	200
+validate-422	check	GET	/items/0?q=ab&limit=101	-	422
+validate-422-type	check	GET	/items/x	-	422
+nested-422	check	POST	/orders	{"customer":{"name":"","email":"x","address":{"street":"1 Main","city":"S","zip":"1234"}},"items":[{"sku":"A","quantity":0,"price":-1}]}	422
+nested-422-json	check	POST	/orders	{	422
+nested-no-note	check	POST	/orders	{"customer":{"name":"Alice Example","email":"alice@example.com","address":{"street":"1 Main Street","city":"Springfield","zip":"12345"},"tags":["vip","newsletter"]},"items":[{"sku":"A-100","quantity":2,"price":19.99},{"sku":"B-200","quantity":1,"price":5.5},{"sku":"C-300","quantity":10,"price":0.75},{"sku":"D-400","quantity":3,"price":120.0},{"sku":"E-500","quantity":1,"price":42.42}]}	201
+di-default	check	GET	/di	-	200
+di-422	check	GET	/di?tenant=0123456789012345678901	-	422
+static-404	check	GET	/static/missing.txt	-	404

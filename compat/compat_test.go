@@ -180,6 +180,11 @@ func TestNoOrphanGolden(t *testing.T) {
 	}
 }
 
+// multiPortPages are pages that two or more examples replay on purpose: they are
+// different Go ports of one FastAPI page (sql-databases: the in-memory example
+// and the database/sql one) checked against the same golden.
+var multiPortPages = map[string]bool{"sql-databases": true}
+
 var runPageRE = regexp.MustCompile(`golden\.RunPage\(\s*t,\s*"\.\./\.\./compat",\s*"([^"]+)"`)
 
 // TestEveryCaseIsReplayed checks that every case is replayed by some test: a
@@ -199,7 +204,7 @@ func TestEveryCaseIsReplayed(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range runPageRE.FindAllSubmatch(b, -1) {
-			if prev, dup := pages[string(m[1])]; dup {
+			if prev, dup := pages[string(m[1])]; dup && !multiPortPages[string(m[1])] {
 				t.Errorf("page %q is replayed by both %s and %s", m[1], prev, f)
 			}
 			pages[string(m[1])] = f

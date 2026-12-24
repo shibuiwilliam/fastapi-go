@@ -89,16 +89,16 @@ func (r *reported) count() int {
 func run(t testing.TB, e *exec.Engine, query, variables string) string {
 	t.Helper()
 	ctx, _ := quiet()
-	return runCtx(t, ctx, e, exec.Request{Query: query, Variables: vars(t, variables)})
+	return runCtx(ctx, t, e, exec.Request{Query: query, Variables: vars(t, variables)})
 }
 
 func runOp(t testing.TB, e *exec.Engine, query, op, variables string) string {
 	t.Helper()
 	ctx, _ := quiet()
-	return runCtx(t, ctx, e, exec.Request{Query: query, OperationName: op, Variables: vars(t, variables)})
+	return runCtx(ctx, t, e, exec.Request{Query: query, OperationName: op, Variables: vars(t, variables)})
 }
 
-func runCtx(t testing.TB, ctx context.Context, e *exec.Engine, req exec.Request) string {
+func runCtx(ctx context.Context, t testing.TB, e *exec.Engine, req exec.Request) string {
 	t.Helper()
 	return string(e.Execute(ctx, req).JSON())
 }

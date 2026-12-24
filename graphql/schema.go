@@ -27,10 +27,26 @@ type Schema struct {
 	// regErrs are the registration problems that the graphql layer found (the
 	// input structs of the resolvers); Build reports them with the builder's.
 	regErrs []error
+	// resolvers are the registered resolvers in registration order: what the DI
+	// bridge hands to the dependency engine (bridge.go).
+	resolvers []regResolver
 
 	once  sync.Once
 	built *model.Schema
 	err   error
+}
+
+// regResolver is a registered resolver and its label ("Query.item").
+type regResolver struct {
+	label string
+	impl  *resolverImpl
+}
+
+// registered returns the resolvers registered so far.
+func (s *Schema) registered() []regResolver {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]regResolver(nil), s.resolvers...)
 }
 
 // NewSchema returns an empty schema (Strawberry: strawberry.Schema; graphql-js:

@@ -1,0 +1,8 @@
+module {{.Module}}
+
+go 1.25
+{{if .Version}}
+require github.com/shibuiwilliam/fastapi-go {{.Version}}
+{{end}}{{if .Replace}}
+replace github.com/shibuiwilliam/fastapi-go => {{printf "%q" .Replace}}
+{{end}}

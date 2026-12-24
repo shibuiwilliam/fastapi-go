@@ -118,6 +118,9 @@ type solver struct {
 	// run (run), and skipRoot says that the root's own arguments are the caller's.
 	sess     *ExtSession
 	skipRoot bool
+	// into, when valid, is the input struct that the root binds into instead of a new one
+	// (ExtSession.SolveInto).
+	into reflect.Value
 }
 
 // cacheCell is the cache entry of one key.
@@ -231,7 +234,12 @@ func (s *solver) solveInput(n *depgraph.Node) (in reflect.Value, ok bool, err er
 	if s.skipRoot && n.Kind == depgraph.NodeRoot {
 		o.SkipArgs = true
 	}
-	res := params.BindInputWith(s.req, n.Dep, s.body, o)
+	var res params.BindResult
+	if s.into.IsValid() && n.Kind == depgraph.NodeRoot {
+		res = params.BindInputInto(s.req, n.Dep, s.body, o, s.into)
+	} else {
+		res = params.BindInputWith(s.req, n.Dep, s.body, o)
+	}
 	s.errs = append(s.errs, res.Errs...)
 	if len(s.errs) != mark {
 		return res.In, false, nil

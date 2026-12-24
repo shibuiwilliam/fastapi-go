@@ -1,0 +1,169 @@
+[
+  {
+    "name": "query",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "46"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "data": {
+          "user": {
+            "name": "Patrick",
+            "age": 100
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "query-one-field",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "36"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "data": {
+          "user": {
+            "name": "Patrick"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "operation-name",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "36"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "data": {
+          "user": {
+            "name": "Patrick"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "typename",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "31"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "data": {
+          "__typename": "Query"
+        }
+      }
+    }
+  },
+  {
+    "name": "get-query",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "36"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "data": {
+          "user": {
+            "name": "Patrick"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "validation-error",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "117"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "data": null,
+        "errors": [
+          {
+            "message": "Cannot query field 'nope' on type 'Query'.",
+            "locations": [
+              {
+                "line": 1,
+                "column": 3
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "syntax-error",
+    "status": 200,
+    "headers": {
+      "content-length": [
+        "116"
+      ],
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "body": {
+      "type": "json",
+      "value": {
+        "data": null,
+        "errors": [
+          {
+            "message": "Syntax Error: Expected Name, found <EOF>.",
+            "locations": [
+              {
+                "line": 1,
+                "column": 8
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+]

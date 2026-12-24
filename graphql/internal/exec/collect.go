@@ -46,7 +46,19 @@ type collectKey struct {
 	typ    *typeInfo
 }
 
-type collectMemo struct{ m sync.Map }
+// collectMemo holds what is computed from the document and shared: the collected
+// groups, and whether a selection set runs a resolver.
+type collectMemo struct {
+	m     sync.Map // collectKey -> *collected
+	async sync.Map // asyncKey -> bool
+}
+
+// asyncKey identifies a selection set of the AST (by its first selection, which no
+// other set holds) on an object type.
+type asyncKey struct {
+	first ast.Selection
+	typ   *typeInfo
+}
 
 func newCollectMemo() *collectMemo { return &collectMemo{} }
 
@@ -97,15 +109,27 @@ func (x *execution) collect(ot *typeInfo, sets []ast.SelectionSet) *collected {
 		if g.fi != nil && g.fi.res != nil {
 			out.hasRes = true
 			g.async = true
+		} else if g.fi != nil && g.fi.native != nil {
+			out.hasRes = true // an introspection field reads its parent through a pointer
 		}
 		// A resolver anywhere under the field: look at the sub-selection on every
-		// object type the field can return.
+		// object type the field can return. This is a question about the AST nodes
+		// (asyncSet, memoized by node and type), not a collection of the groups of
+		// the sub-selection: collecting them here would visit every node once for
+		// each path that reaches it, which is exponential for a fragment that is
+		// spread twice in a chain, or for an abstract type that has the field itself.
 		if g.fi != nil && !g.typename {
 			if nt := g.fi.typ.named(); nt.composite() {
-				for _, pt := range possibleObjects(nt) {
-					if x.collectFor(g, pt).anyAsync {
-						g.subAsync = true
-						break
+			sub:
+				for _, f := range g.fields {
+					if len(f.SelectionSet) == 0 {
+						continue
+					}
+					for _, pt := range possibleObjects(nt) {
+						if x.asyncSet(f.SelectionSet, pt) {
+							g.subAsync = true
+							break sub
+						}
 					}
 				}
 			}
@@ -119,6 +143,60 @@ func (x *execution) collect(ot *typeInfo, sets []ast.SelectionSet) *collected {
 		}
 	}
 	return out
+}
+
+// asyncSet reports whether the execution of set on the object type ot runs a
+// resolver anywhere: in a field of the set (with the fragments that apply to ot and
+// the directives applied), or in the sub-selection of such a field on any object
+// type that the field can return. It is computed once for each (set, type).
+func (x *execution) asyncSet(set ast.SelectionSet, ot *typeInfo) bool {
+	if len(set) == 0 {
+		return false
+	}
+	k := asyncKey{set[0], ot}
+	if v, ok := x.memo.async.Load(k); ok {
+		return v.(bool)
+	}
+	r := x.computeAsync(set, ot)
+	x.memo.async.Store(k, r)
+	return r
+}
+
+func (x *execution) computeAsync(set ast.SelectionSet, ot *typeInfo) bool {
+	for _, sel := range set {
+		switch s := sel.(type) {
+		case *ast.Field:
+			if !x.included(s.Directives) {
+				continue
+			}
+			fi := ot.fields[s.Name]
+			if fi == nil { // __typename, an introspection field
+				continue
+			}
+			if fi.res != nil {
+				return true
+			}
+			if nt := fi.typ.named(); nt.composite() {
+				for _, pt := range possibleObjects(nt) {
+					if x.asyncSet(s.SelectionSet, pt) {
+						return true
+					}
+				}
+			}
+		case *ast.InlineFragment:
+			if x.included(s.Directives) && x.typeMatches(ot, s.TypeCondition) && x.asyncSet(s.SelectionSet, ot) {
+				return true
+			}
+		case *ast.FragmentSpread:
+			if !x.included(s.Directives) {
+				continue
+			}
+			if f := x.doc.frags[s.Name]; f != nil && x.typeMatches(ot, f.TypeCondition) && x.asyncSet(f.SelectionSet, ot) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func possibleObjects(t *typeInfo) []*typeInfo {
@@ -171,18 +249,20 @@ func (c *collector) add(set ast.SelectionSet) {
 }
 
 // matches is graphql-js doesFragmentConditionMatch.
-func (c *collector) matches(cond string) bool {
+func (c *collector) matches(cond string) bool { return c.x.typeMatches(c.ot, cond) }
+
+func (x *execution) typeMatches(ot *typeInfo, cond string) bool {
 	if cond == "" {
 		return true
 	}
-	ct := c.x.eng.types[cond]
+	ct := x.eng.types[cond]
 	if ct == nil {
 		return false
 	}
-	if ct == c.ot {
+	if ct == ot {
 		return true
 	}
-	return ct.abstract() && ct.possibleSet[c.ot]
+	return ct.abstract() && ct.possibleSet[ot]
 }
 
 // included is shouldIncludeNode: @skip(if:) and @include(if:).

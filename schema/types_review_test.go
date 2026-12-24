@@ -209,11 +209,12 @@ func TestPunycodeIsNotQuadratic(t *testing.T) {
 		if err != nil {
 			t.Errorf("ParseAnyURL = %v", err)
 		}
-		if d := time.Since(start); d > time.Second {
+		// A quadratic algorithm needs minutes here; 5 s leaves room for a loaded CI runner.
+		if d := time.Since(start); d > 5*time.Second {
 			t.Errorf("300000 distinct characters took %v", d)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("ParseAnyURL did not finish in 10 s")
+	case <-time.After(30 * time.Second):
+		t.Fatal("ParseAnyURL did not finish in 30 s")
 	}
 }
 

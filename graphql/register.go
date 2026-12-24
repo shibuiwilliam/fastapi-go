@@ -44,6 +44,9 @@ type resolverImpl struct {
 	// needsSolve is false for a resolver that only has arguments: the executor
 	// binds them without the dependency solver.
 	needsSolve bool
+	// invalid: the analysis of the input found errors (Build reports them), so the
+	// resolver is not handed to the dependency engine, which would report them again.
+	invalid bool
 
 	// prep is the compiled argument binding (Prepare, bind.go).
 	prep    sync.Once
@@ -69,6 +72,7 @@ func (s *Schema) registerRoot(op model.Op, name string, impl *resolverImpl, opts
 	s.update(func(b *model.Builder) {
 		b.Root(op, name, impl.out, impl.argSpecs(), m)
 		s.regErrs = append(s.regErrs, errs...)
+		s.resolvers = append(s.resolvers, regResolver{label, impl})
 	})
 }
 
@@ -82,6 +86,7 @@ func (s *Schema) registerResolver(api, name string, impl *resolverImpl, opts []F
 	s.update(func(b *model.Builder) {
 		b.Resolver(impl.src, name, impl.out, impl.argSpecs(), m)
 		s.regErrs = append(s.regErrs, errs...)
+		s.resolvers = append(s.resolvers, regResolver{label, impl})
 	})
 }
 
@@ -103,6 +108,7 @@ func (s *Schema) prepare(label string, impl *resolverImpl, opts []FieldOption) (
 	impl.args, impl.deps, impl.injects = spec.args, spec.deps, spec.injects
 	impl.dependencies = fieldDependencies(opts)
 	impl.needsSolve = spec.needsSolve() || len(impl.dependencies) > 0
+	impl.invalid = len(errs) > 0
 
 	m := fieldMeta(opts)
 	m.Impl = impl

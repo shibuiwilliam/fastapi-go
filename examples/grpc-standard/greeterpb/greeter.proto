@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package greeter.v1;
+
+option go_package = "github.com/shibuiwilliam/fastapi-go/examples/grpc-standard/greeterpb";
+
+// The Greeter service of the gRPC "hello world", with a streaming method.
+service Greeter {
+  // SayHello greets one person.
+  rpc SayHello(HelloRequest) returns (HelloReply);
+  // SayHelloMany greets a person several times, as a stream.
+  rpc SayHelloMany(HelloManyRequest) returns (stream HelloReply);
+}
+
+message HelloRequest {
+  string name = 1;
+}
+
+message HelloManyRequest {
+  string name = 1;
+  int32 count = 2;
+}
+
+message HelloReply {
+  string message = 1;
+}

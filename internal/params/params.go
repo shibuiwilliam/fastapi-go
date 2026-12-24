@@ -229,11 +229,12 @@ type Dependant struct {
 	// HasResolve and HasCleanup: the struct (as a pointer) implements ResolveHook
 	// and CleanupHook.
 	HasResolve, HasCleanup bool
-	// ArgFields are the fields with an arg tag and no source tag: the arguments of a
-	// GraphQL resolver or a gRPC method, which the extension binds itself (docs/design/
-	// graphql.md §8.2.6). They are not parameters: the binder never touches them, and
-	// they are not in the OpenAPI input. Where an argument has no meaning (a REST route,
-	// a provider, a struct dependency) the caller rejects them with ArgFieldsError.
+	// ArgFields are the fields with an arg or pb tag and no source tag: the arguments of a
+	// GraphQL resolver or the fields of a gRPC request message, which the extension binds
+	// itself (docs/design/graphql.md §8.2.6, grpc.md §9.4). They are not parameters: the
+	// binder never touches them, and they are not in the OpenAPI input. Where an argument
+	// has no meaning (a REST route, a provider, a struct dependency) the caller rejects
+	// them with ArgFieldsError.
 	ArgFields []reflectx.ArgField
 
 	// The request binder's compiled form (bind.go), built once by prepare.
@@ -395,10 +396,53 @@ func analyzeInput(t reflect.Type) (*Dependant, error) {
 	return a.d, nil
 }
 
+// Without returns the analysis of the same type without the parameters (path, query, header,
+// cookie, body, form and file) of the top-level fields for which drop returns true: the
+// binder does not bind them and nobody checks them (docs/design/grpc.md §9.2.3: the fields
+// that the gRPC caller owns). The injections and sub-dependencies are kept, and so is d
+// itself, when nothing is dropped; d is not changed. The parameters are shared with d, so d
+// is prepared first (see Prepare) and the error of that is returned.
+func (d *Dependant) Without(drop func(reflect.StructField) bool) (*Dependant, error) {
+	if err := d.Prepare(); err != nil {
+		return nil, err
+	}
+	filter := func(list []*Param) []*Param {
+		var out []*Param
+		cut := false
+		for _, p := range list {
+			if len(p.index) > 0 && drop(d.Typ.Field(p.index[0])) {
+				cut = true
+				continue
+			}
+			out = append(out, p)
+		}
+		if !cut {
+			return list
+		}
+		return out
+	}
+	nd := &Dependant{
+		Typ: d.Typ, Injects: d.Injects, Deps: d.Deps,
+		HasResolve: d.HasResolve, HasCleanup: d.HasCleanup, ArgFields: d.ArgFields,
+	}
+	nd.Path, nd.Query, nd.Header = filter(d.Path), filter(d.Query), filter(d.Header)
+	nd.Cookie, nd.Body = filter(d.Cookie), filter(d.Body)
+	if len(nd.Path) == len(d.Path) && len(nd.Query) == len(d.Query) && len(nd.Header) == len(d.Header) &&
+		len(nd.Cookie) == len(d.Cookie) && len(nd.Body) == len(d.Body) {
+		return d, nil
+	}
+	// The parameters were prepared with d; only what depends on the whole list is made again.
+	nd.prep.Do(func() {
+		nd.media = BodyMediaOf(nd.Body)
+		nd.embed = ShouldEmbedBody(nd.Body)
+	})
+	return nd, nil
+}
+
 // ArgFieldsError reports the argument fields (ArgFields) as definition errors, one per
 // field, or returns nil if there are none. A REST route, a provider's input and a struct
-// dependency call it: the arg tag is read by the GraphQL and gRPC extensions only, so a
-// field that has it and no source tag would stay at its zero value. An extension's own
+// dependency call it: the arg, pb and metadata tags are read by the GraphQL and gRPC extensions only,
+// so a field that has one and no source tag would stay at its zero value. An extension's own
 // input struct does not call it.
 func (d *Dependant) ArgFieldsError() error {
 	if len(d.ArgFields) == 0 {
@@ -407,10 +451,21 @@ func (d *Dependant) ArgFieldsError() error {
 	label := TypeLabel(d.Typ)
 	errs := make([]error, 0, len(d.ArgFields))
 	for _, f := range d.ArgFields {
+		var tags, which string
+		switch {
+		case f.HasMD:
+			tags, which = fmt.Sprintf("metadata:%q", f.MD), "the metadata tag is"
+		case f.HasArg && f.HasPB:
+			tags, which = fmt.Sprintf("arg:%q pb:%q", f.Name, f.PB), "the arg and pb tags are"
+		case f.HasPB:
+			tags, which = fmt.Sprintf("pb:%q", f.PB), "the pb tag is"
+		default:
+			tags, which = fmt.Sprintf("arg:%q", f.Name), "the arg tag is"
+		}
 		errs = append(errs, fmt.Errorf(
-			"%s.%s (arg:%q): the arg tag is only valid in GraphQL and gRPC inputs, a REST handler, provider or dependency never sets it; "+
+			"%s.%s (%s): %s only valid in GraphQL and gRPC inputs, a REST handler, provider or dependency never sets it; "+
 				"add a source tag (path, query, header, cookie, body, form or file) next to it to share the field with REST, or remove the field from this input",
-			label, f.GoName, f.Name))
+			label, f.GoName, tags, which))
 	}
 	return errors.Join(errs...)
 }

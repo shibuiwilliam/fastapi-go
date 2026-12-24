@@ -19,9 +19,14 @@ import (
 //
 // Every option of uvicorn's command line is accepted (--help lists them); see
 // Config for what each one maps to and docs/compat.md for the Python-only
-// options that are accepted and ignored. An option whose behaviour is not
-// implemented yet (Workers > 1, limits) makes Main fail
-// instead of being ignored.
+// options that are accepted and ignored (--loop, --http, --interface, ...). All
+// the options that matter to a Go server are implemented: --workers, --reload,
+// the limits, the timeouts, TLS, HTTP/2 and the WebSocket options.
+//
+// The hidden flag --fastapi-go-export=KIND (not in --help) makes Main write an export of h
+// to stdout instead of serving, and exit: the command "fastapi-go openapi|proto|sdl" runs the
+// program like that. h must be an Exporter (*fastapi.App is). It takes no other flag
+// into account and starts nothing (no lifespan).
 //
 // Exit codes: 0 after a graceful shutdown (also --help and --version), 2 for a
 // usage error (click's code), 3 for a startup failure, 1 for any other error.
@@ -32,12 +37,35 @@ import (
 // re-raised: uvicorn turns it into a KeyboardInterrupt that run() swallows, and
 // the exit status is 0. Where signals cannot be raised (Windows) the exit code
 // is 143.
+//
+// As the process with PID 1 (a container's only process, without docker run --init
+// or tini) the signal is not raised and the exit status is 0, because the kernel does
+// not deliver a signal that has the default action to PID 1. uvicorn does the same
+// (its raise_signal returns), so "docker stop" shows 0 after a graceful shutdown
+// (with an init process in front it shows 143). The Go runtime would otherwise end
+// such a process with status 2.
 func Main(h http.Handler) {
 	code, sig := runMainSignal(h, os.Args[1:], os.Stdout, os.Stderr)
+	code, sig = mainExit(code, sig, isPID1())
 	if sig != nil {
 		raiseSignal(sig)
 	}
 	os.Exit(code)
+}
+
+// isPID1 says whether this process is the init process of its PID namespace (the only
+// process of a container). It is a variable so that tests can pose as PID 1.
+var isPID1 = func() bool { return os.Getpid() == 1 }
+
+// mainExit decides how Main ends from what runMainSignal returned: the exit code and
+// the signal to raise (nil: none). PID 1 never raises: the kernel drops a signal that
+// has the default action there, so the process would continue as if nothing happened
+// (and the Go runtime, which handles the signal itself, would exit with 2).
+func mainExit(code int, sig os.Signal, pid1 bool) (int, os.Signal) {
+	if sig != nil && pid1 {
+		return 0, nil
+	}
+	return code, sig
 }
 
 // progName is the name of the program in usage messages.
@@ -56,6 +84,9 @@ func runMain(h http.Handler, args []string, stdout, stderr io.Writer) int {
 
 // runMainSignal is runMain that also returns the signal to re-raise (nil: none).
 func runMainSignal(h http.Handler, args []string, stdout, stderr io.Writer) (int, os.Signal) {
+	if spec, ok := takeExportFlag(args); ok {
+		return runExport(h, spec, stdout, stderr), nil
+	}
 	cfg, err := parseFlags(args, os.Getenv)
 	if err == nil {
 		err = cfg.Validate()

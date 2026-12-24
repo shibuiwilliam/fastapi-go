@@ -1445,6 +1445,12 @@ func TestExtSessionEndIsTrackedByShutdown(t *testing.T) {
 			t.Errorf("Shutdown = %v", err)
 		}
 	})
+	// D-108: the first Shutdown gave the stuck cleanup up, so the second one does not
+	// wait for it. The cleanup still finishes on its own once the gate is open.
+	deadline := time.Now().Add(5 * time.Second)
+	for log.all() != "closed" && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
 	if log.all() != "closed" {
 		t.Errorf("log = %s", log.all())
 	}
@@ -1483,5 +1489,66 @@ func BenchmarkExtSession(b *testing.B) {
 		if rec.Code != 200 {
 			b.Fatal(rec.Code)
 		}
+	}
+}
+
+type (
+	exParA struct{}
+	exParB struct{}
+)
+
+// ExtEntry.Parallel resolves the independent dependencies of the entry concurrently, as the
+// ParallelDependencies option does for a route; without it they run in order (P11-06).
+func TestExtEntryParallel(t *testing.T) {
+	t.Parallel()
+	for _, parallel := range []bool{false, true} {
+		t.Run(fmt.Sprint("parallel=", parallel), func(t *testing.T) {
+			t.Parallel()
+			var running, peak atomic.Int32
+			work := func() {
+				n := running.Add(1)
+				for {
+					p := peak.Load()
+					if n <= p || peak.CompareAndSwap(p, n) {
+						break
+					}
+				}
+				time.Sleep(40 * time.Millisecond)
+				running.Add(-1)
+			}
+			app := core.New()
+			core.Provide(app, func(context.Context, struct{}) (exParA, error) { work(); return exParA{}, nil })
+			core.Provide(app, func(context.Context, struct{}) (exParB, error) { work(); return exParB{}, nil })
+			type in struct {
+				A exParA `depends:""`
+				B exParB `depends:""`
+			}
+			x := core.NewExtInputs(core.ExtSpec{Prepare: func() ([]core.ExtEntry, error) {
+				return []core.ExtEntry{{Label: "par", In: reflect.TypeFor[in](), Parallel: parallel}}, nil
+			}})
+			core.Get(app, "/p", func(ctx context.Context, r exReqIn) (string, error) {
+				s, err := core.NewExtSession(ctx, r.Req, x, false)
+				if err != nil {
+					return "", err
+				}
+				_, errs, err := s.Solve(ctx, 0, nil)
+				if err != nil || len(errs) != 0 {
+					return "", fmt.Errorf("%v %v", errs, err)
+				}
+				return "ok", s.Finish(nil)
+			}, core.Name("p"), core.WithExtInputs(x))
+			rec := httptest.NewRecorder()
+			app.ServeHTTP(rec, httptest.NewRequest("GET", "/p", nil))
+			if rec.Code != 200 {
+				t.Fatalf("= %d %s", rec.Code, rec.Body)
+			}
+			want := int32(1)
+			if parallel {
+				want = 2
+			}
+			if peak.Load() != want {
+				t.Errorf("peak = %d, want %d", peak.Load(), want)
+			}
+		})
 	}
 }

@@ -32,6 +32,8 @@ func (t *Instrumentation) Wrap(next http.Handler) http.Handler {
 type instruments struct {
 	duration metric.Float64Histogram
 	active   metric.Int64UpDownCounter
+	// rpcDuration is rpc.server.call.duration, the metric of the gRPC calls (rpc.go).
+	rpcDuration metric.Float64Histogram
 }
 
 // durationBuckets are the fixed bucket boundaries of http.server.request.duration, in
@@ -48,7 +50,11 @@ func newInstruments(m metric.Meter) *instruments {
 	a, _ := m.Int64UpDownCounter("http.server.active_requests",
 		metric.WithUnit("{request}"),
 		metric.WithDescription("Number of active HTTP server requests."))
-	return &instruments{duration: d, active: a}
+	r, _ := m.Float64Histogram("rpc.server.call.duration",
+		metric.WithUnit("s"),
+		metric.WithDescription("Measures the duration of an incoming Remote Procedure Call (RPC)."),
+		metric.WithExplicitBucketBoundaries(durationBuckets...))
+	return &instruments{duration: d, active: a, rpcDuration: r}
 }
 
 // sensitiveQueryParameters are the query parameters whose values are replaced in
@@ -71,6 +77,10 @@ func (t *Instrumentation) serve(w http.ResponseWriter, r *http.Request, next htt
 	if t.cfg.exclude != nil && t.cfg.exclude(r) {
 		// Nothing is recorded, and an App mounted below must not record either.
 		next.ServeHTTP(w, fastapi.ObserveRequest(r, noopObserver{}))
+		return
+	}
+	if isGRPCRequest(r) {
+		t.serveRPC(w, r, next)
 		return
 	}
 	isWS := isWebSocketUpgrade(r)

@@ -185,7 +185,7 @@ func TestBoundaryChecker(t *testing.T) {
 func TestBridgeIdentifiers(t *testing.T) {
 	t.Parallel()
 	ids := bridgeIdentifiers(t)
-	for _, want := range []string{"ExtEntry", "ExtSpec", "ExtInputs", "NewExtInputs", "WithExtInputs", "ExtSession", "NewExtSession"} {
+	for _, want := range []string{"ExtEntry", "ExtSpec", "ExtInputs", "NewExtInputs", "WithExtInputs", "ExtSession", "NewExtSession", "ExtProtocol", "UseExtProtocol", "AttachExtInputs"} {
 		if !ids[want] {
 			t.Errorf("%s is not marked //fastapi:internal in core/export*.go", want)
 		}

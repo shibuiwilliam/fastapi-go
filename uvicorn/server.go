@@ -9,10 +9,37 @@ import (
 	"sync/atomic"
 )
 
+// ErrGracefulTimeout is the cause (context.Cause) of the contexts that the graceful shutdown
+// cancels when Config.TimeoutGracefulShutdown has run out: the context of the background work
+// (see Lifespan) and the contexts of the requests that are still running (uvicorn: the ASGI
+// tasks are cancelled, "timeout graceful shutdown exceeded"). The BackgroundTasks of
+// *fastapi.App see it as the cause of their contexts.
+var ErrGracefulTimeout = errors.New("uvicorn: graceful shutdown timeout exceeded")
+
+// ErrForcedExit is the cause (context.Cause) of the same contexts when the shutdown is
+// forced (the second SIGINT, or Server.ForceExit) before the timeout, and of the context of
+// Lifespan.Shutdown when the exit is forced while it runs.
+var ErrForcedExit = errors.New("uvicorn: shutdown forced")
+
 // Lifespan is implemented by handlers with startup and shutdown hooks (ASGI
 // lifespan). *fastapi.App implements it. With Config.Lifespan "auto" (the
 // default) and "on", Startup runs before the listener accepts connections and
 // Shutdown runs after in-flight requests have finished.
+//
+// The context of Shutdown ends only on a forced exit (the second SIGINT or ForceExit), with
+// the cause ErrForcedExit: the graceful timeout does not bound the lifespan shutdown (uvicorn:
+// lifespan.shutdown runs after the tasks were cancelled, and a Shutdown that closes a pool may
+// take longer than what is left of the timeout). A Lifespan therefore needs no care with its
+// context. The error that Shutdown returns because the context ended (ErrForcedExit, wrapped or
+// not) is logged as an aborted shutdown, not as a failed one.
+//
+// A handler that also has WaitBackground(ctx context.Context) error (*fastapi.App does) has
+// its background work bounded by the timeout: before Shutdown the server calls WaitBackground
+// with a context that ends at the graceful timeout, counted from the start of the shutdown
+// (cause ErrGracefulTimeout), or on a forced exit (cause ErrForcedExit), also when the forced
+// exit skips Shutdown. WaitBackground waits for the work, cancels it when ctx ends (with
+// context.Cause(ctx) as the cause) and returns that cause, wrapped or not, or ctx.Err(); the
+// server logs it as the end of the budget, not as a failure.
 type Lifespan interface {
 	Startup(ctx context.Context) error
 	Shutdown(ctx context.Context) error

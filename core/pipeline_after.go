@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
@@ -82,20 +83,38 @@ func logUnhandled(r *http.Request, msg string, err error, stack []byte) {
 
 func isDisconnect(err error) bool { return errors.Is(err, responses.ErrClientDisconnect) }
 
+// cancelGrace is how long wait still waits for the tasks to return once it has cancelled
+// them. A task that honours its context returns within moments (and its request-scoped
+// cleanups run in the same goroutine); for one that has not returned after the grace, wait
+// stops waiting and reports it (see taskRegistry.wait).
+const cancelGrace = time.Second
+
 // taskRegistry tracks the goroutines that run background tasks, so that Shutdown
 // waits for them (api.md §6) and tests can wait for one request's tasks. Its zero
 // value is ready to use.
 type taskRegistry struct {
 	mu      sync.Mutex
-	n       int
-	waiters []chan struct{}
+	n       int // the goroutines that run: live ones and the ones that were given up
+	z       int // those of n that a wait gave up on (see waitFor)
+	gen     uint64
+	waiters []taskWaiter
 	// base is the context the tasks derive from; it is cancelled when a Shutdown
 	// gives up waiting.
 	base   context.Context
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 	// slots bounds the tasks that run at once (BackgroundWorkers); nil means no limit.
 	// It is set by New and never changed.
 	slots chan struct{}
+	// grace is how long wait waits for the cancelled tasks to return; 0 is cancelGrace
+	// (tests shorten it).
+	grace time.Duration
+}
+
+// taskWaiter is a goroutine blocked in waitFor. live says that it does not count the tasks
+// that an earlier wait gave up on.
+type taskWaiter struct {
+	c    chan struct{}
+	live bool
 }
 
 // setLimit bounds the number of goroutines that run at once to n (n <= 0: no limit).
@@ -108,13 +127,14 @@ func (t *taskRegistry) setLimit(n int) {
 // baseCtx returns the context shared by the running tasks.
 func (t *taskRegistry) baseCtx() context.Context {
 	if t.base == nil {
-		t.base, t.cancel = context.WithCancel(context.Background())
+		t.base, t.cancel = context.WithCancelCause(context.Background())
 	}
 	return t.base
 }
 
 // spawn runs fn on a tracked goroutine. Its context keeps the values of the request
-// but not its cancellation, and ends when the registry is shut down. limited says that
+// but not its cancellation, and ends when the registry is shut down (with the cause
+// of the context that Shutdown was given). limited says that
 // fn is a list of background tasks, which BackgroundWorkers bounds; the cleanups of a
 // request that has no tasks are never held back (a cleanup releases what other requests
 // wait for, such as a pooled connection, so queueing it behind slow tasks could
@@ -122,16 +142,17 @@ func (t *taskRegistry) baseCtx() context.Context {
 func (t *taskRegistry) spawn(req context.Context, limited bool, fn func(ctx context.Context)) {
 	t.mu.Lock()
 	t.n++
+	gen := t.gen
 	base := t.baseCtx()
 	t.mu.Unlock()
 
-	ctx, cancel := context.WithCancel(context.WithoutCancel(req))
-	stop := context.AfterFunc(base, cancel)
+	ctx, cancel := context.WithCancelCause(context.WithoutCancel(req))
+	stop := context.AfterFunc(base, func() { cancel(context.Cause(base)) })
 	go func() {
 		defer func() {
 			stop()
-			cancel()
-			t.done()
+			cancel(nil)
+			t.done(gen)
 		}()
 		if limited && t.slots != nil {
 			// BackgroundWorkers: wait for a free worker. When the registry is shut
@@ -147,44 +168,106 @@ func (t *taskRegistry) spawn(req context.Context, limited bool, fn func(ctx cont
 	}()
 }
 
-func (t *taskRegistry) done() {
+func (t *taskRegistry) done(gen uint64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.n--
-	if t.n == 0 {
-		for _, c := range t.waiters {
-			close(c)
-		}
-		t.waiters = nil
+	if gen != t.gen {
+		t.z-- // it had been given up
 	}
+	t.notify()
 }
 
-// wait blocks until no task is running or ctx is done. When ctx ends first the
-// running tasks are cancelled and ctx.Err() is returned; the registry can be used
+// idle says whether a waiter has nothing left to wait for. mu is held.
+func (t *taskRegistry) idle(live bool) bool {
+	if live {
+		return t.n-t.z == 0
+	}
+	return t.n == 0
+}
+
+// notify wakes the waiters that have nothing left to wait for. mu is held.
+func (t *taskRegistry) notify() {
+	kept := t.waiters[:0]
+	for _, w := range t.waiters {
+		if t.idle(w.live) {
+			close(w.c)
+		} else {
+			kept = append(kept, w)
+		}
+	}
+	t.waiters = kept
+}
+
+// wait blocks until no task is running or ctx is done (see waitFor). It counts every task,
+// also the ones that an earlier wait gave up on.
+func (t *taskRegistry) wait(ctx context.Context) error { return t.waitFor(ctx, false) }
+
+// waitLive is wait that does not count the tasks that an earlier wait gave up on: the wait of
+// Shutdown, which the server calls after its own bounded wait, with a context that only a
+// forced exit ends.
+func (t *taskRegistry) waitLive(ctx context.Context) error { return t.waitFor(ctx, true) }
+
+// waitFor blocks until no task is running or ctx is done. When ctx ends first the
+// running tasks are cancelled, with context.Cause(ctx) as the cause of their
+// contexts, and waitFor gives them a short grace to return (they run their cleanups
+// then). Tasks that still run after it are not waited for any longer, and that is logged:
+// the wait is bounded by ctx plus the grace, never by a task. They stay goroutines of the
+// process. They are given up: waitLive does not count them, while wait still does, so a later
+// wait that is given a longer ctx still sees them. waitFor returns
+// context.Cause(ctx) (ctx.Err() when it has no other cause); the registry can be used
 // again afterwards.
-func (t *taskRegistry) wait(ctx context.Context) error {
+func (t *taskRegistry) waitFor(ctx context.Context, live bool) error {
 	t.mu.Lock()
-	if t.n == 0 {
+	if t.idle(live) {
 		t.mu.Unlock()
 		return nil
 	}
 	c := make(chan struct{})
-	t.waiters = append(t.waiters, c)
+	t.waiters = append(t.waiters, taskWaiter{c, live})
 	t.mu.Unlock()
 	select {
 	case <-c:
 		return nil
 	case <-ctx.Done():
+	}
+	cause := context.Cause(ctx)
+	t.mu.Lock()
+	if t.cancel != nil {
+		t.cancel(cause)
+		t.base, t.cancel = nil, nil
+	}
+	t.mu.Unlock()
+
+	grace := t.grace
+	if grace <= 0 {
+		grace = cancelGrace
+	}
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	select {
+	case <-c:
+	case <-timer.C:
 		t.mu.Lock()
-		if t.cancel != nil {
-			t.cancel()
-			t.base, t.cancel = nil, nil
+		n := t.n - t.z
+		if n > 0 {
+			t.gen++ // what runs now is given up
+			t.z = t.n
+			t.notify()
 		}
 		t.mu.Unlock()
-		return ctx.Err()
+		if n > 0 {
+			slog.Error("fastapi: background task(s) did not return after the cancellation, not waiting for them",
+				"tasks", n, "cause", cause.Error(), "grace", grace.String())
+		}
 	}
+	return cause
 }
 
 // waitBackground waits for the running background tasks of all requests (see
 // taskRegistry.wait). Shutdown calls it; fastapitest calls it after every request.
 func (a *App) waitBackground(ctx context.Context) error { return a.tasks.wait(ctx) }
+
+// waitBackgroundLive is waitBackground for Shutdown: it does not wait for the tasks that an
+// earlier wait gave up on.
+func (a *App) waitBackgroundLive(ctx context.Context) error { return a.tasks.waitLive(ctx) }

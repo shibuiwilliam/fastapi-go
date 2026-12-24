@@ -9,8 +9,13 @@ import (
 
 // helpText renders --help the way click does for uvicorn: "Usage:", then the
 // option table with the help text of each option wrapped to the width of an
-// 80 column terminal. The text of every option is uvicorn's own.
-func helpText(prog string) string {
+// 80 column terminal. The text of every option is uvicorn's own, except where it
+// describes the Python implementation (option.goHelp).
+func helpText(prog string) string { return renderHelp(prog, false) }
+
+// renderHelp is helpText; uvicornText selects uvicorn's own wording for the options whose
+// text names the Python implementation (the test compares it with uvicorn's real --help).
+func renderHelp(prog string, uvicornText bool) string {
 	const (
 		indent     = 2
 		colMax     = 30
@@ -21,7 +26,7 @@ func helpText(prog string) string {
 	rows := make([]row, 0, len(optionTable))
 	firstWidth := 0
 	for _, o := range optionTable {
-		r := row{first: o.helpLabel(), second: o.helpBody()}
+		r := row{first: o.helpLabel(), second: o.helpBody(uvicornText)}
 		rows = append(rows, r)
 		if n := utf8.RuneCountInString(r.first); n > firstWidth {
 			firstWidth = n
@@ -87,7 +92,11 @@ func (o *option) helpLabel() string {
 }
 
 // helpBody is the right column: the help text and click's "[default: ...; x>=0]".
-func (o *option) helpBody() string {
+func (o *option) helpBody(uvicornText bool) string {
+	help := o.help
+	if o.goHelp != "" && !uvicornText {
+		help = o.goHelp
+	}
 	var extra []string
 	if o.def != "" {
 		extra = append(extra, "default: "+o.def)
@@ -96,9 +105,9 @@ func (o *option) helpBody() string {
 		extra = append(extra, "x>=0")
 	}
 	if len(extra) == 0 {
-		return o.help
+		return help
 	}
-	return o.help + "  [" + strings.Join(extra, "; ") + "]"
+	return help + "  [" + strings.Join(extra, "; ") + "]"
 }
 
 // pyWrap is Python's textwrap.wrap(text, width, replace_whitespace=False) as

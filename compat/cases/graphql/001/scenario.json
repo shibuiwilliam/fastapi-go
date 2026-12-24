@@ -1,0 +1,15 @@
+{
+  "source": "graphql_/tutorial001",
+  "description": "How-to GraphQL: Strawberry's GraphQLRouter included at /graphql (docs/design/graphql.md 8.9)",
+  "requests": [
+    {"name": "query", "method": "POST", "path": "/graphql", "json": {"query": "{ user { name, age } }"}},
+    {"name": "query-one-field", "method": "POST", "path": "/graphql", "json": {"query": "{ user { name } }"}},
+    {"name": "operation-name", "method": "POST", "path": "/graphql", "json": {"query": "query A { user { age } } query B { user { name } }", "operationName": "B"}},
+    {"name": "typename", "method": "POST", "path": "/graphql", "json": {"query": "{ __typename }"}},
+    {"name": "get-query", "method": "GET", "path": "/graphql?query=%7B%20user%20%7B%20name%20%7D%20%7D"},
+    {"name": "validation-error", "method": "POST", "path": "/graphql", "json": {"query": "{ nope }"},
+     "skip": "docs/design/graphql.md 8.9 differences 2 and 3: Strawberry answers data:null before errors with graphql-core's wording and no extensions.code; this server answers errors only, with graphql-js wording and extensions.code (GRAPHQL_VALIDATION_FAILED)"},
+    {"name": "syntax-error", "method": "POST", "path": "/graphql", "json": {"query": "{ user "},
+     "skip": "docs/design/graphql.md 8.9 differences 2 and 3: Strawberry answers data:null before errors with graphql-core's wording and no extensions.code; this server answers errors only, with graphql-js wording and extensions.code (GRAPHQL_PARSE_FAILED)"}
+  ]
+}

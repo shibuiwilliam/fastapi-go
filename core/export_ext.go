@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"sync"
+	"sync/atomic"
 
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
@@ -54,6 +55,10 @@ type ExtEntry struct {
 	// Dependencies are the Dependencies(...) entries of this input struct alone, resolved
 	// before its own fields (the route's own Dependencies are not used).
 	Dependencies []di.Dependency
+	// Parallel resolves the independent sibling dependencies of this input struct
+	// concurrently (the ParallelDependencies option of a route: api.md §5.2.6). Without it
+	// the edges of the input struct are resolved in order.
+	Parallel bool
 }
 
 // ExtSpec says how the entries of an ExtInputs are produced and checked. The providers of the
@@ -75,6 +80,15 @@ type ExtSpec struct {
 	// not route parameters, and the graph reads no body. The parameters of the providers
 	// the entry depends on are bound as usual.
 	RootArgs bool
+	// Owned says which top-level fields of an entry's input struct the caller fills in itself
+	// (gRPC: the fields of the request message, with a pb tag, and the ones read from the
+	// metadata): the binder neither binds nor checks the path, query, header, cookie, body,
+	// form and file parameters of such a field, whatever its source tag says, and Check sees
+	// the graph without them. It is called once per top-level field, at Build. The injected
+	// values and the depends / security fields of an owned field are still resolved. Nil
+	// owns nothing. RootArgs and Owned are independent; GraphQL's RootArgs is the case where
+	// every path, query, body, form and file parameter is the caller's.
+	Owned func(f reflect.StructField) bool
 	// Check reports the extension's own definition errors in the compiled graph of an
 	// entry (GraphQL: injections and source tags that a provider may not have). It is
 	// called once for every route that has the ExtInputs; an error that comes back with
@@ -91,12 +105,17 @@ type ExtSpec struct {
 //fastapi:internal
 type ExtInputs struct {
 	spec ExtSpec
+	// app is the App that AttachExtInputs attached it to; nil for ExtInputs that only
+	// routes have.
+	app atomic.Pointer[App]
 	// once guards prepare (ext_inputs.go): entries, deps and errs are what it made.
 	once    sync.Once
 	entries []ExtEntry
 	// deps[i] is the analysis of entries[i].In, nil if that failed (errs says why).
 	deps []*params.Dependant
 	errs []error
+	// exports are what AddExport added (export_cli.go).
+	exports []exportFn
 }
 
 // NewExtInputs returns the ExtInputs of spec. It panics if spec.Prepare is nil.
@@ -176,8 +195,13 @@ type ExtSession struct {
 
 // NewExtSession starts solving the entries of x for one operation of conn. conn is the
 // *Request or *WebSocket of the route that is serving: the route must have x attached
-// ([WithExtInputs]) and the App must be built (a request being served is enough). ctx is
-// the operation's context; the cleanups get its values without its cancellation.
+// ([WithExtInputs]) and the App must be built (a request being served is enough). Or x is
+// attached to the App ([AttachExtInputs]) and conn is any request, also one that no route
+// serves (a protocol of [ExtProtocol]): then the session needs own, and a *Request whose
+// context has no connection information of the App (a request made from the metadata of a
+// dedicated port) is replaced in the session by a copy that has it (the caller's request is
+// not changed); the App is built if it was not. ctx is the operation's context; the cleanups
+// get its values without its cancellation.
 //
 // With own the caller ends the session (EndFunction, End or Finish). Without own the
 // session is registered with the request and its cleanups run as the route's own
@@ -219,6 +243,28 @@ func (s *ExtSession) Solve(ctx context.Context, i int, bindArgs func(in reflect.
 	return s.solve(ctx, i, bindArgs)
 }
 
+// SolveInto is Solve for an input struct that the caller made and filled in: in is a
+// pointer to the entry's input struct (a gRPC request message that the caller decoded
+// before its own interceptors ran) and the fields of it that the engine does not own
+// (ExtSpec.Owned) keep their values. The engine sets the depends / security fields, the
+// header and cookie parameters that are not owned, and the injected values. inputErrs are
+// the caller's validation errors of the input (the message), and they come last: the order
+// of errs is that of Solve, the dependencies first (the deepest first), then the entry's own
+// header and cookie parameters, then inputErrs. A dependency runs when its own subtree has no
+// validation error, whatever inputErrs say, as in a route. The rules of Solve apply to the
+// rest (concurrency, the context, a failing dependency is the error err, a session that has
+// ended). It returns an error if in is not a non-nil pointer to the entry's type.
+//
+// A Solve that returns an error leaves the cleanups of what ran with the session: the caller
+// ends it all the same.
+//
+// It is for the framework's own packages and is not part of the public API.
+//
+//fastapi:internal
+func (s *ExtSession) SolveInto(ctx context.Context, i int, in reflect.Value, inputErrs []schema.ErrorDetail) (errs []schema.ErrorDetail, err error) {
+	return s.solveInto(ctx, i, in, inputErrs)
+}
+
 // EndFunction runs the function scoped cleanups of the session (last resolved first) with
 // err, which is the error in flight, nil for success. It returns the error that a cleanup
 // left in place of err, nil if none did. It is for an owned session, before the result is
@@ -256,7 +302,7 @@ func (s *ExtSession) End(err error) { s.end(err) }
 func (s *ExtSession) Finish(err error) error { return s.finish(err) }
 
 // errExtNotAttached is returned by NewExtSession for a route without the ExtInputs.
-var errExtNotAttached = errors.New("fastapi: NewExtSession: the ExtInputs are not attached to the route that serves this connection (register the route with WithExtInputs)")
+var errExtNotAttached = errors.New("fastapi: NewExtSession: the ExtInputs are not attached to the route that serves this connection (register the route with WithExtInputs) nor to an App (AttachExtInputs)")
 
 func extErrorf(format string, args ...any) error {
 	return fmt.Errorf("fastapi: NewExtSession: "+format, args...)

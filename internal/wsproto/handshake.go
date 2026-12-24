@@ -1,11 +1,14 @@
 package wsproto
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha1" //nolint:gosec // mandated by RFC 6455 section 4.2.2
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -115,7 +118,21 @@ func Upgrade(w http.ResponseWriter, r *http.Request, opts Options) (*Conn, error
 	}
 	_ = nc.SetDeadline(time.Time{})
 	opts.Extension = ext
-	return NewConn(nc, brw.Reader, RoleServer, opts), nil
+	return NewConn(nc, detachReader(nc, brw.Reader), RoleServer, opts), nil
+}
+
+// detachReader returns a reader of the hijacked connection that does not read through
+// the reader that net/http made. net/http cancels the context of the request when a
+// read through its reader fails (the peer is gone, or the connection was closed), which
+// would end a handler's ReadMessage with the cancellation of the handshake request in
+// place of the close error. The bytes that the reader already holds (a client may send
+// frames right behind the handshake) are read first.
+func detachReader(nc net.Conn, br *bufio.Reader) *bufio.Reader {
+	buffered, _ := br.Peek(br.Buffered())
+	if len(buffered) == 0 {
+		return bufio.NewReader(nc)
+	}
+	return bufio.NewReader(io.MultiReader(bytes.NewReader(bytes.Clone(buffered)), nc))
 }
 
 func writeTimeoutOf(opts Options) time.Duration {

@@ -107,7 +107,15 @@ func BindInput(req Request, dep *Dependant, o BindOptions) (BindResult, error) {
 // every dependant (FastAPI passes the same body to every solve_dependencies). The
 // dependant must have been prepared.
 func BindInputWith(req Request, dep *Dependant, body *RequestBody, o BindOptions) BindResult {
-	in := reflect.New(dep.Typ).Elem()
+	return BindInputInto(req, dep, body, o, reflect.New(dep.Typ).Elem())
+}
+
+// BindInputInto is BindInputWith that binds into in, an addressable struct value of the
+// dependant's type that the caller made and filled in (a gRPC request message), instead of
+// a new zero one. What the binder does not set keeps its value, and the result's In is in.
+// It is a function of its own, not an option, so that BindInputWith does not let its
+// options escape (the hot path keeps them on the stack).
+func BindInputInto(req Request, dep *Dependant, body *RequestBody, o BindOptions, in reflect.Value) BindResult {
 	b := binder{req: req, root: in}
 	if !o.SkipArgs {
 		b.bindText(dep.Path, mdPath)

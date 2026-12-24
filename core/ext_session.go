@@ -113,14 +113,40 @@ func newExtSession(ctx context.Context, conn HTTPConnection, x *ExtInputs, own b
 	default:
 		return nil, extErrorf("the connection must be a *Request or a *WebSocket, got %T", conn)
 	}
-	var it *dispatchItem
+	var plan *extPlan
 	if ci := conninfo.Of(s.hr); ci != nil {
-		it, _ = ci.Route.(*dispatchItem)
+		if it, _ := ci.Route.(*dispatchItem); it != nil && it.ext != nil && it.ext.x == x {
+			plan = it.ext
+		}
 	}
-	if it == nil || it.ext == nil || it.ext.x != x {
-		return nil, errExtNotAttached
+	if plan == nil {
+		// Not the route that has x: x may belong to the App (AttachExtInputs), and the
+		// request may be one that no route serves.
+		app := x.app.Load()
+		if app == nil {
+			return nil, errExtNotAttached
+		}
+		if plan = app.extPlanOf(x); plan == nil {
+			return nil, errExtNotAttached
+		}
+		if conninfo.Of(s.hr) == nil {
+			c, ok := conn.(*Request)
+			if !ok {
+				return nil, extErrorf("a connection without the connection information of the App must be a *Request, got %T", conn)
+			}
+			b := app.built.Load()
+			if b == nil {
+				b = app.build()
+			}
+			if b.err != nil {
+				return nil, extErrorf("the App failed to build: %v", b.err)
+			}
+			nc := NewRequest(app.withConn(c.Request, b))
+			s.hr, s.req, s.conn = nc.Request, nc, nc
+			s.inj.Request = nc
+		}
 	}
-	s.plan = it.ext
+	s.plan = plan
 	s.eg = s.plan.graphsFor()
 	s.life = s.plan.app.lifespan.deps.Load()
 	s.pc = newParCache(s.eg.slots)
@@ -142,6 +168,28 @@ func (s *ExtSession) label(i int) string {
 
 // solve is Solve.
 func (s *ExtSession) solve(ctx context.Context, i int, bindArgs func(in reflect.Value) []schema.ErrorDetail) (reflect.Value, []schema.ErrorDetail, error) {
+	return s.solveEntry(ctx, i, reflect.Value{}, bindArgs, nil)
+}
+
+// solveInto is SolveInto.
+func (s *ExtSession) solveInto(ctx context.Context, i int, in reflect.Value, inputErrs []schema.ErrorDetail) ([]schema.ErrorDetail, error) {
+	if i < 0 || i >= len(s.eg.g) {
+		return nil, fmt.Errorf("fastapi: ExtSession.SolveInto: entry %d does not exist (the ExtInputs have %d)", i, len(s.eg.g))
+	}
+	if want := s.plan.x.entries[i].In; !in.IsValid() || in.Kind() != reflect.Pointer || in.IsNil() || in.Type().Elem() != want {
+		got := "an invalid value"
+		if in.IsValid() {
+			got = in.Type().String()
+		}
+		return nil, fmt.Errorf("fastapi: ExtSession.SolveInto: %s needs a non-nil pointer to %s, got %s", s.label(i), want, got)
+	}
+	_, errs, err := s.solveEntry(ctx, i, in.Elem(), nil, inputErrs)
+	return errs, err
+}
+
+// solveEntry is Solve and SolveInto: into, when valid, is the caller's input struct (see
+// params.BindOptions.Into), and inputErrs come after the errors of the engine and bindArgs.
+func (s *ExtSession) solveEntry(ctx context.Context, i int, into reflect.Value, bindArgs func(in reflect.Value) []schema.ErrorDetail, inputErrs []schema.ErrorDetail) (reflect.Value, []schema.ErrorDetail, error) {
 	if i < 0 || i >= len(s.eg.g) {
 		return reflect.Value{}, nil, fmt.Errorf("fastapi: ExtSession.Solve: entry %d does not exist (the ExtInputs have %d)", i, len(s.eg.g))
 	}
@@ -159,7 +207,7 @@ func (s *ExtSession) solve(ctx context.Context, i int, bindArgs func(in reflect.
 	}
 	sv := solver{
 		ctx: ctx, req: s.req, conn: s.conn, opts: g.BindOptions(), inj: s.inj,
-		life: s.life, gen: s.eg.gen, pc: s.pc, sess: s, skipRoot: g.RootArgs,
+		life: s.life, gen: s.eg.gen, pc: s.pc, sess: s, skipRoot: g.RootArgs, into: into,
 	}
 	if n := s.eg.edges[i]; n > 0 {
 		sv.stack = make([]reflect.Value, 0, n)
@@ -177,8 +225,11 @@ func (s *ExtSession) solve(ctx context.Context, i int, bindArgs func(in reflect.
 		return reflect.Value{}, nil, errExtSolveAfterEnd
 	}
 	errs := sv.errs
-	if in.IsValid() && bindArgs != nil {
-		errs = append(errs, bindArgs(in)...)
+	if in.IsValid() {
+		if bindArgs != nil {
+			errs = append(errs, bindArgs(in)...)
+		}
+		errs = append(errs, inputErrs...)
 	}
 	return in, errs, nil
 }

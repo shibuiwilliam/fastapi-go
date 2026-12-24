@@ -1,6 +1,8 @@
 package exec
 
 import (
+	"sync"
+
 	"github.com/shibuiwilliam/fastapi-go/graphql/internal/model"
 )
 
@@ -17,8 +19,8 @@ type ResolveInfo struct {
 	OperationType string // "query", "mutation" or "subscription"
 
 	selected func() []string
+	once     sync.Once
 	names    []string
-	done     bool
 }
 
 // SelectedFields returns the names of the fields that are selected directly under
@@ -28,12 +30,11 @@ func (i *ResolveInfo) SelectedFields() []string {
 	if i == nil {
 		return nil
 	}
-	if !i.done {
-		i.done = true
+	i.once.Do(func() {
 		if i.selected != nil {
 			i.names = i.selected()
 		}
-	}
+	})
 	return append([]string(nil), i.names...)
 }
 
@@ -62,18 +63,25 @@ type Config struct {
 // Limits are the limits on a query (docs/design/graphql.md 8.4.11). A value of 0
 // is unlimited; the default of a Mount is unlimited too, as in graphql-js and
 // Strawberry.
+//
+// The executor starts a goroutine for each element of a list whose elements have
+// resolvers (so that a DataLoader sees all the keys before it sends a batch), so
+// the size of such a list is the number of goroutines. MaxComplexity, with a
+// ListSizeArg on the list fields, is what bounds the sizes that a client can ask
+// for; without it, bound the lists in the resolvers.
 type Limits struct {
 	MaxTokens     int
 	MaxDepth      int
 	MaxComplexity int
-	// DefaultListSize multiplies the children of a list field that has no
-	// ListSizeArg. 0 means 1.
+	// DefaultListSize multiplies the children of a list field when the size is not
+	// known: the field has no ListSizeArg, or the argument is not given and has no
+	// integer default. 0 means 1.
 	DefaultListSize int
 }
 
 // SafeLimits returns the limits of graphql.SafeLimits().
 func SafeLimits() Limits {
-	return Limits{MaxTokens: 15000, MaxDepth: 12, MaxComplexity: 5000}
+	return Limits{MaxTokens: 15000, MaxDepth: 12, MaxComplexity: 5000, DefaultListSize: 10}
 }
 
 // Request is one GraphQL request.
@@ -100,6 +108,13 @@ type Response struct {
 	// OperationType is "query", "mutation" or "subscription"; empty when no
 	// operation was selected.
 	OperationType string
+	// OperationName is the name of the operation that was selected; empty for an
+	// anonymous one and when none was selected.
+	OperationName string
+
+	// told: the tracer was told about the errors as the errors of a field (Failed), so
+	// it is not told again that the request failed.
+	told bool
 }
 
 // AppendJSON appends the response object: errors, data, extensions (the order of

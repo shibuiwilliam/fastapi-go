@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"reflect"
-	"slices"
 	"sort"
 	"strconv"
 
@@ -86,9 +85,9 @@ func (x *execution) complete(ctx context.Context, t *tref, g *fieldGroup, rv ref
 	ti := t.ti
 	switch ti.kind {
 	case model.KindScalar, model.KindEnum:
-		leaf, err := x.leaf(ti, rv)
-		if err != nil {
-			x.failField(ctx, out, g, p, &Error{Message: err.Error(), Extensions: map[string]any{"code": CodeInternal}})
+		leaf, msg := x.leaf(ti, rv)
+		if msg != "" {
+			x.failField(ctx, out, g, p, &Error{Message: msg, Extensions: map[string]any{"code": CodeInternal}})
 			return
 		}
 		out.kind = leafN
@@ -162,16 +161,14 @@ func (x *execution) completeObject(ctx context.Context, ot *typeInfo, g *fieldGr
 
 func (x *execution) completeList(ctx context.Context, t *tref, g *fieldGroup, rv reflect.Value, p *path, out *node) {
 	var n int
-	var at func(i int) reflect.Value
+	var keys []reflect.Value // the elements of a set, in order; nil for a slice or an array
 	switch rv.Kind() {
 	case reflect.Slice, reflect.Array:
 		n = rv.Len()
-		at = rv.Index
 	case reflect.Map: // schema.Set[T]
-		keys := rv.MapKeys()
+		keys = rv.MapKeys()
 		sortValues(keys)
 		n = len(keys)
-		at = func(i int) reflect.Value { return keys[i] }
 	default:
 		x.failField(ctx, out, g, p, &Error{Message: fmt.Sprintf("Expected Iterable, but did not find one for field %s.", g.fi.coord), Extensions: map[string]any{"code": CodeInternal}})
 		return
@@ -179,23 +176,20 @@ func (x *execution) completeList(ctx context.Context, t *tref, g *fieldGroup, rv
 	out.kind = listN
 	out.kids = make([]node, n)
 	elem := t.elem
-	if g.subAsync && n > 1 && elem.named().composite() {
-		j := x.sched.newJoin()
-		for i := 0; i < n-1; i++ {
-			i := i
-			j.fork()
-			go func() {
-				defer j.childDone()
-				ep := p.index(i)
-				defer x.recoverElem(ctx, g, ep, &out.kids[i])
-				x.complete(ctx, elem, g, at(i), ep, &out.kids[i])
-			}()
+	switch {
+	case g.subAsync && n > 1 && elem.named().composite():
+		at := rv.Index // (a method value allocates, so it is made only when the elements run in parallel)
+		if keys != nil {
+			at = func(i int) reflect.Value { return keys[i] }
 		}
-		x.complete(ctx, elem, g, at(n-1), p.index(n-1), &out.kids[n-1])
-		j.wait()
-	} else {
+		x.completeElements(ctx, elem, g, n, at, p, out)
+	case keys != nil:
 		for i := 0; i < n; i++ {
-			x.complete(ctx, elem, g, at(i), p.index(i), &out.kids[i])
+			x.completeElem(ctx, elem, g, keys[i], p.index(i), &out.kids[i])
+		}
+	default:
+		for i := 0; i < n; i++ {
+			x.completeElem(ctx, elem, g, rv.Index(i), p.index(i), &out.kids[i])
 		}
 	}
 	if elem.nonNull {
@@ -206,6 +200,36 @@ func (x *execution) completeList(ctx context.Context, t *tref, g *fieldGroup, rv
 			}
 		}
 	}
+}
+
+// completeElements completes the elements of a list in parallel: one goroutine for
+// each element but the last, which this goroutine completes. It returns after all of
+// them have ended (the wait is deferred, so a panic here does not leave them behind).
+//
+// There is one goroutine for each element: a list of a million items whose items
+// have resolvers makes a million of them. The size of the lists is bounded by the
+// complexity limit and by what the resolver returns; see Limits.MaxComplexity. (The
+// elements are not run in chunks because the elements of a chunk would not have
+// asked their loaders for a key yet when the first one waits, which would make the
+// batches of a DataLoader small.)
+func (x *execution) completeElements(ctx context.Context, elem *tref, g *fieldGroup, n int, at func(int) reflect.Value, p *path, out *node) {
+	j := x.sched.newJoin()
+	defer j.wait()
+	for i := 0; i < n-1; i++ {
+		i := i
+		j.fork()
+		go func() {
+			defer j.childDone()
+			x.completeElem(ctx, elem, g, at(i), p.index(i), &out.kids[i])
+		}()
+	}
+	x.completeElem(ctx, elem, g, at(n-1), p.index(n-1), &out.kids[n-1])
+}
+
+// completeElem is complete with the panic of the element turned into its error.
+func (x *execution) completeElem(ctx context.Context, t *tref, g *fieldGroup, rv reflect.Value, p *path, out *node) {
+	defer x.recoverElem(ctx, g, p, out)
+	x.complete(ctx, t, g, rv, p, out)
 }
 
 func (x *execution) recoverElem(ctx context.Context, g *fieldGroup, ep *path, out *node) {
@@ -231,68 +255,83 @@ func sortValues(vs []reflect.Value) {
 }
 
 // leaf writes a scalar or an enum value as JSON.
-func (x *execution) leaf(ti *typeInfo, rv reflect.Value) ([]byte, error) {
+func (x *execution) leaf(ti *typeInfo, rv reflect.Value) ([]byte, string) {
+	b, err := x.leafBytes(ti, rv)
+	if err != "" {
+		return nil, err
+	}
+	return b, ""
+}
+
+// leafBytes writes the value; the message is the error, which is not an error value because it is
+// the text of a GraphQL error (graphql-js wording, capitalised).
+func (x *execution) leafBytes(ti *typeInfo, rv reflect.Value) ([]byte, string) {
 	if ti.kind == model.KindEnum {
 		cv, ok := enumCanon(rv)
 		if ok {
 			if name, found := ti.enumOf[cv]; found {
-				return appendQuoted(nil, name), nil
+				return appendQuoted(nil, name), ""
 			}
 		}
-		return nil, fmt.Errorf("Enum %q cannot represent value: %s", ti.name, inspect(cv))
+		return nil, fmt.Sprintf("Enum %q cannot represent value: %s", ti.name, inspect(cv))
 	}
 	if ti.builtin {
 		switch ti.name {
 		case "Boolean":
 			if rv.Kind() == reflect.Bool {
-				return strconv.AppendBool(nil, rv.Bool()), nil
+				return strconv.AppendBool(nil, rv.Bool()), ""
 			}
 		case "Int":
 			switch rv.Kind() {
 			case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 				n := rv.Int()
 				if n < minInt32 || n > maxInt32 {
-					return nil, fmt.Errorf("Int cannot represent non 32-bit signed integer value: %d", n)
+					return nil, fmt.Sprintf("Int cannot represent non 32-bit signed integer value: %d", n)
 				}
-				return strconv.AppendInt(nil, n, 10), nil
+				return strconv.AppendInt(nil, n, 10), ""
 			case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 				n := rv.Uint()
 				if n > maxInt32 {
-					return nil, fmt.Errorf("Int cannot represent non 32-bit signed integer value: %d", n)
+					return nil, fmt.Sprintf("Int cannot represent non 32-bit signed integer value: %d", n)
 				}
-				return strconv.AppendUint(nil, n, 10), nil
+				return strconv.AppendUint(nil, n, 10), ""
 			}
 		case "Float":
 			switch rv.Kind() {
 			case reflect.Float32, reflect.Float64:
 				f := rv.Float()
 				if math.IsNaN(f) || math.IsInf(f, 0) {
-					return nil, fmt.Errorf("Float cannot represent non numeric value: %s", formatNonFinite(f))
+					return nil, fmt.Sprintf("Float cannot represent non numeric value: %s", formatNonFinite(f))
 				}
-				return schema.AppendJSON(nil, rv.Interface())
+				b, err := schema.AppendJSON(nil, rv.Interface())
+				return jsonOrMsg(b, err, "Float")
 			}
 		case "String", "ID":
 			if rv.Kind() == reflect.String {
-				return appendQuoted(nil, rv.String()), nil
+				return appendQuoted(nil, rv.String()), ""
 			}
 		}
-		return nil, fmt.Errorf("%s cannot represent value: %s", ti.name, inspect(safeInterface(rv)))
+		return nil, fmt.Sprintf("%s cannot represent value: %s", ti.name, inspect(safeInterface(rv)))
 	}
 	if !rv.CanInterface() {
-		return nil, fmt.Errorf("%s cannot represent an unexported value", ti.name)
+		return nil, fmt.Sprintf("%s cannot represent an unexported value", ti.name)
 	}
 	if ti.isJSON {
 		b, err := schema.AppendJSONable(nil, rv.Interface())
 		if err != nil {
-			return nil, fmt.Errorf("JSON cannot represent value: %v", err)
+			return nil, fmt.Sprintf("JSON cannot represent value: %v", err)
 		}
-		return b, nil
+		return b, ""
 	}
 	b, err := schema.AppendJSON(nil, rv.Interface())
+	return jsonOrMsg(b, err, ti.name)
+}
+
+func jsonOrMsg(b []byte, err error, name string) ([]byte, string) {
 	if err != nil {
-		return nil, fmt.Errorf("%s cannot represent value: %v", ti.name, err)
+		return nil, fmt.Sprintf("%s cannot represent value: %v", name, err)
 	}
-	return b, nil
+	return b, ""
 }
 
 func formatNonFinite(f float64) string {
@@ -327,5 +366,3 @@ func enumCanon(rv reflect.Value) (any, bool) {
 	}
 	return nil, false
 }
-
-var _ = slices.Contains[[]int]

@@ -114,29 +114,44 @@ func (a *App) lifespanNodes() (nodes []*depgraph.Node, gen uint64, err error) {
 		// The input structs of an extension (WithExtInputs) may need lifespan
 		// dependencies that no route of the App does.
 		if x := extOf(rr); x != nil {
-			x.prepare()
-			for i := range x.entries {
-				if x.deps[i] == nil {
-					continue // a definition error that Build reports
-				}
-				g, probs := depgraph.CompileGraph(a.extDepRoute(rr, x, i, nil))
-				if len(probs) > 0 {
-					pg := &planGraph{probs: probs}
-					return nil, gen, pg.problemsError(x.entries[i].Label + " (" + rr.entry.label() + ")")
-				}
-				if g == nil {
-					continue
-				}
-				for _, n := range g.Nodes {
-					if n.Scope == di.ScopeLifespan && !seen[n.Key] {
-						seen[n.Key] = true
-						nodes = append(nodes, n)
-					}
-				}
+			if err := a.extLifespanNodes(rr, x, seen, &nodes); err != nil {
+				return nil, gen, err
 			}
 		}
 	}
+	// So may the ones that belong to the App (AttachExtInputs).
+	for _, at := range a.attachedExts() {
+		if err := a.extLifespanNodes(at.rr, at.x, seen, &nodes); err != nil {
+			return nil, gen, err
+		}
+	}
 	return nodes, gen, nil
+}
+
+// extLifespanNodes adds the lifespan-scoped dependencies of the entries of x, as route rr (or
+// the App, for ExtInputs that were attached to it) serves them, to nodes.
+func (a *App) extLifespanNodes(rr *resolvedRoute, x *ExtInputs, seen map[depgraph.NodeKey]bool, nodes *[]*depgraph.Node) error {
+	x.prepare()
+	for i := range x.entries {
+		if x.deps[i] == nil {
+			continue // a definition error that Build reports
+		}
+		g, probs := depgraph.CompileGraph(a.extDepRoute(rr, x, i, nil))
+		if len(probs) > 0 {
+			pg := &planGraph{probs: probs}
+			return pg.problemsError(x.entries[i].Label + " (" + rr.entry.label() + ")")
+		}
+		if g == nil {
+			continue
+		}
+		for _, n := range g.Nodes {
+			if n.Scope == di.ScopeLifespan && !seen[n.Key] {
+				seen[n.Key] = true
+				*nodes = append(*nodes, n)
+			}
+		}
+	}
+	return nil
 }
 
 // depRun is the startup of one lifespan dependency.

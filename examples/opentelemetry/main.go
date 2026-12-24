@@ -38,33 +38,46 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start item
 type item struct {
 	ItemID int `json:"item_id"`
 }
+
+//docs:end item
 
 // readItem is
 //
 //	@app.get("/items/{item_id}")
 //	async def read_item(item_id: int):
 //	    return {"item_id": item_id}
+//
+//docs:start read-item
 func readItem(_ context.Context, in struct {
 	ItemID int `path:"item_id"`
 }) (item, error) {
 	return item{in.ItemID}, nil
 }
 
+//docs:end read-item
+
 // tutorial001 is the App of the first page: telemetry is on by default for the global
 // providers, so nothing but the Telemetry option is needed (FastAPI needs not even that).
 //
 //	app = FastAPI()
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New(fastapi.Telemetry(telemetry.New()))
 	fastapi.Get(app, "/items/{item_id}", readItem, fastapi.Name("read_item"))
 	return app
 }
 
+//docs:end tutorial001
+
 // consoleExporter prints every span to out (the ConsoleSpanExporter of the OpenTelemetry
 // Python SDK).
+//
+//docs:start console-exporter
 type consoleExporter struct {
 	mu  sync.Mutex
 	out io.Writer
@@ -84,6 +97,8 @@ func (e *consoleExporter) ExportSpans(_ context.Context, spans []sdktrace.ReadOn
 
 func (e *consoleExporter) Shutdown(context.Context) error { return nil }
 
+//docs:end console-exporter
+
 // spanOut is where tutorial002 prints the spans; the tests replace it.
 var spanOut io.Writer = os.Stdout
 
@@ -93,6 +108,8 @@ var spanOut io.Writer = os.Stdout
 //	tracer_provider = TracerProvider()
 //	tracer_provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))
 //	app = FastAPI(telemetry={"tracer_provider": tracer_provider})
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	tp := sdktrace.NewTracerProvider(sdktrace.WithBatcher(&consoleExporter{out: spanOut}))
 	app := fastapi.New(
@@ -107,20 +124,28 @@ func tutorial002() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial002
+
 // tutorial003 records the HTTP request span only: no spans for the dependencies, the
 // endpoint, the serialization and the background tasks.
 //
 //	app = FastAPI(telemetry={"operation_spans": False})
+//
+//docs:start tutorial003
 func tutorial003() *fastapi.App {
 	app := fastapi.New(fastapi.Telemetry(telemetry.New(telemetry.OperationSpans(false))))
 	fastapi.Get(app, "/items/{item_id}", readItem, fastapi.Name("read_item"))
 	return app
 }
 
+//docs:end tutorial003
+
 // healthApp is the example of the "Choose what to record" section: metrics only, and
 // no telemetry for the health checks.
 //
 //	app = FastAPI(telemetry={"tracing": False, "exclude": lambda scope: scope["path"] == "/health"})
+//
+//docs:start health
 func healthApp() *fastapi.App {
 	app := fastapi.New(fastapi.Telemetry(telemetry.New(
 		telemetry.Tracing(false),
@@ -131,8 +156,13 @@ func healthApp() *fastapi.App {
 	return app
 }
 
+//docs:end health
+
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002, "003": tutorial003}
 
+//docs:start main
 func main() {
 	uvicorn.Main(tutorial001())
 }
+
+//docs:end main

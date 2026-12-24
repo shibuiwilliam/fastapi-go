@@ -234,11 +234,11 @@ func (e *FieldError) Unwrap() error { return e.Err }
 type Plan struct {
 	Type   reflect.Type
 	Fields []Field
-	// ArgFields are the exported fields that have an arg tag (other than arg:"-") and no
-	// source tag: the arguments of a GraphQL resolver or a gRPC method (docs/design/
-	// graphql.md §8.2.6). REST never sets them and they are not in Fields; a constraint
-	// tag on them is not an error here. The caller rejects them where an argument has no
-	// meaning (a REST route, a provider).
+	// ArgFields are the exported fields that have an arg or a pb tag (other than "-") and
+	// no source tag: the arguments of a GraphQL resolver or the fields of a gRPC request
+	// message (docs/design/graphql.md §8.2.6, grpc.md §9.4). REST never sets them and they
+	// are not in Fields; a constraint tag on them is not an error here. The caller rejects
+	// them where an argument has no meaning (a REST route, a provider).
 	ArgFields []ArgField
 }
 
@@ -249,8 +249,16 @@ type ArgField struct {
 	GoName string
 	// Index is the field's index path from the input struct.
 	Index []int
-	// Name is the value of the arg tag, verbatim.
-	Name string
+	// Name is the value of the arg tag, verbatim; HasArg says that the tag is there.
+	Name   string
+	HasArg bool
+	// PB is the value of the pb tag, verbatim; HasPB says that the tag is there.
+	PB    string
+	HasPB bool
+	// MD is the value of the metadata tag, verbatim; HasMD says that the tag is there (a gRPC
+	// field that is read from the metadata of the call; docs/design/grpc.md §9.4).
+	MD    string
+	HasMD bool
 }
 
 type planResult struct {
@@ -460,7 +468,7 @@ func (b *builder) input(t reflect.Type, prefix []int) {
 			continue
 		}
 		arg, isArg := argTagOf(sf)
-		if ft.FirstConstraintTag != "" && sf.IsExported() && !isArg {
+		if ft.FirstConstraintTag != "" && sf.IsExported() && !isArg.any() {
 			b.fail(b.root, sf.Name, fmt.Errorf(
 				"tag %q on a field with no source tag has no effect; add one of path, query, header, cookie, body, form, file, depends or security (did you forget `query:\"...\"`?)",
 				ft.FirstConstraintTag))
@@ -475,9 +483,9 @@ func (b *builder) input(t reflect.Type, prefix []int) {
 			}
 			continue
 		}
-		if isArg && sf.IsExported() {
+		if isArg.any() && sf.IsExported() {
 			// An argument of GraphQL / gRPC: one field, even if it is an embedded struct.
-			b.args = append(b.args, ArgField{GoName: sf.Name, Index: idx, Name: arg})
+			b.args = append(b.args, ArgField{GoName: sf.Name, Index: idx, Name: arg.arg, HasArg: isArg.arg, PB: arg.pb, HasPB: isArg.pb, MD: arg.md, HasMD: isArg.md})
 			continue
 		}
 		if sf.Anonymous {
@@ -492,12 +500,31 @@ func (b *builder) input(t reflect.Type, prefix []int) {
 	}
 }
 
-// argTagOf returns the value of sf's arg tag and whether the field is an argument: it has
-// the tag with a value other than "-" (arg:"-" keeps a REST-only field out of the
-// arguments and says nothing else; the empty tag is reported by the extension).
-func argTagOf(sf reflect.StructField) (string, bool) {
-	v, ok := sf.Tag.Lookup("arg")
-	return v, ok && v != "-"
+// argTags are the values of the argument tags of a field, and which of them are there.
+type argTags struct{ arg, pb, md string }
+
+// argPresence says which argument tags a field has.
+type argPresence struct{ arg, pb, md bool }
+
+func (p argPresence) any() bool { return p.arg || p.pb || p.md }
+
+// argTagOf returns the values of sf's arg, pb and metadata tags and which of them make the
+// field an argument: a tag with a value other than "-" (arg:"-" and pb:"-" keep a REST-only
+// field out of the arguments and say nothing else; the empty tag is reported by the extension;
+// the metadata tag has no "-").
+func argTagOf(sf reflect.StructField) (argTags, argPresence) {
+	var v argTags
+	var p argPresence
+	if t, ok := sf.Tag.Lookup("arg"); ok && t != "-" {
+		v.arg, p.arg = t, true
+	}
+	if t, ok := sf.Tag.Lookup("pb"); ok && t != "-" {
+		v.pb, p.pb = t, true
+	}
+	if t, ok := sf.Tag.Lookup("metadata"); ok {
+		v.md, p.md = t, true
+	}
+	return v, p
 }
 
 // model collects the members of t and returns its model configuration: the

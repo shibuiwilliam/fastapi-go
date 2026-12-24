@@ -88,6 +88,7 @@ linters:
           list-mode: strict
           files:
             - "**/graphql/**"
+            - "!**/examples/**"
             - "!**/graphql/bridge.go"
             - "!**/graphql/bridge_*.go"
             - "!**/graphql/**/bridge.go"
@@ -132,6 +133,7 @@ linters:
           list-mode: strict
           files:
             - "**/grpcx/**"
+            - "!**/examples/**"
             - "!**/grpcx/bridge.go"
             - "!**/grpcx/bridge_*.go"
             - "!**/grpcx/**/bridge.go"
@@ -141,6 +143,7 @@ linters:
             - github.com/shibuiwilliam/fastapi-go
             - google.golang.org/grpc
             - google.golang.org/protobuf
+            - google.golang.org/genproto/googleapis/rpc
           deny:
             - pkg: github.com/shibuiwilliam/fastapi-go/core
               desc: "import github.com/shibuiwilliam/fastapi-go (package fastapi); only bridge.go / bridge_*.go may import core (the extension bridge, docs/design/layout.md section 2.4)"
@@ -156,6 +159,7 @@ linters:
             - github.com/shibuiwilliam/fastapi-go
             - google.golang.org/grpc
             - google.golang.org/protobuf
+            - google.golang.org/genproto/googleapis/rpc
           deny:
             - pkg: github.com/shibuiwilliam/fastapi-go/core
               desc: "test files of the bridge are not bridge files: they use the root package (import github.com/shibuiwilliam/fastapi-go); the core identifiers of the bridge are checked in the bridge files"
@@ -172,6 +176,7 @@ linters:
             - github.com/shibuiwilliam/fastapi-go
             - google.golang.org/grpc
             - google.golang.org/protobuf
+            - google.golang.org/genproto/googleapis/rpc
           deny:
             - pkg: github.com/shibuiwilliam/fastapi-go/core/
               desc: "the bridge files import package core only, not core/... (use the root package for those types)"

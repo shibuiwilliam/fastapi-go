@@ -1,0 +1,325 @@
+#!/usr/bin/env bash
+# Load comparison of FastAPI Go against FastAPI + uvicorn (development only).
+# Method, scenarios and results: docs/benchmarks.md section 10, bench/README.md.
+#
+#   scripts/bench-compare verify          both servers answer bench/scenarios.tsv the same
+#   scripts/bench-compare run             verify, then measure (writes JSON and a Markdown report)
+#   scripts/bench-compare report DIR      Markdown tables from the JSON files in DIR
+#   scripts/bench-compare inproc          the framework alone: one request through the ASGI app / App.ServeHTTP, no server, no socket
+#   scripts/bench-compare ceiling         what the setup itself can do: loadgen against a trivial server (tools/bench/ceiling)
+#   scripts/bench-compare profile [NAME]  CPU profile of the Go server under load (scenario NAME, default hello)
+#
+# For every configuration and scenario the script starts a server, waits for
+# it, runs a warm-up, measures each concurrency RUNS times, samples the
+# resident memory, and stops the server. Both servers run on the same machine,
+# one after the other, with the same load generator (tools/bench/loadgen).
+#
+# Environment (defaults in brackets):
+#   CONNS ["64 256"]      concurrent connections, one measurement series each
+#   DURATION [30s]        measured time per run   WARMUP [3s]  warm-up, not recorded
+#   RUNS [3]              runs per series; the report shows the median
+#   CONFIGS ["1p np"]     1p = one process on one core (uvicorn --workers 1, GOMAXPROCS=1);
+#                         np = all cores (uvicorn --workers CORES, GOMAXPROCS unset)
+#   CORES [number of CPUs] workers of the np configuration for uvicorn
+#   SCENARIOS [all "bench" lines of bench/scenarios.tsv]  e.g. "hello jsonl"
+#   PORT [39000]          base port; the Go server uses PORT, FastAPI PORT+1
+#   OUT [.harness/bench/<timestamp>]  results directory
+#
+# Run it on a quiet machine. The load generator runs on the same machine and
+# competes with the server for cores; the load average of each run is recorded
+# in its JSON file (load1) so a noisy result can be recognised.
+set -euo pipefail
+
+cmd="${1:-run}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+conns_list="${CONNS:-64 256}"
+duration="${DURATION:-30s}"
+warmup="${WARMUP:-3s}"
+runs="${RUNS:-3}"
+configs="${CONFIGS:-1p np}"
+base_port="${PORT:-39000}"
+out="${OUT:-$root/.harness/bench/$(date +%Y%m%d-%H%M%S)}"
+venv="$root/.harness/bench/venv"
+
+ncpu() { getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu; }
+cores="${CORES:-$(ncpu)}"
+
+die() { echo "bench-compare: $*" >&2; exit 1; }
+log() { echo "== $*" >&2; }
+
+load1() { # the 1-minute load average
+	if [[ -r /proc/loadavg ]]; then cut -d' ' -f1 /proc/loadavg; else uptime | sed 's/.*load averages*: *//' | tr -d ',' | awk '{print $1}'; fi
+}
+
+# ---- scenarios -------------------------------------------------------------
+scenario_lines() { # name method path body status of every "bench" scenario that was asked for
+	awk -F'\t' '$0 !~ /^#/ && NF == 6 && $2 == "bench" { print $1 "\t" $3 "\t" $4 "\t" $5 "\t" $6 }' bench/scenarios.tsv |
+		while IFS=$'\t' read -r name method path body status; do
+			if [[ -z "${SCENARIOS:-}" || " ${SCENARIOS} " == *" $name "* ]]; then
+				printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$method" "$path" "$body" "$status"
+			fi
+		done
+}
+
+# ---- build -----------------------------------------------------------------
+prepare() {
+	command -v uv >/dev/null || die "uv is required for the FastAPI side (https://docs.astral.sh/uv/)"
+	command -v jq >/dev/null || die "jq is required"
+	mkdir -p "$out/bin" "$out/static"
+	go build -o "$out/bin/bench-go" ./bench/go
+	go build -o "$out/bin/loadgen" ./tools/bench/loadgen
+	go build -o "$out/bin/verify" ./tools/bench/verify
+	go build -o "$out/bin/ceiling" ./tools/bench/ceiling
+	# 100 KB, deterministic, so both servers serve the same bytes.
+	yes 'fastapi-go bench static file: abcdefghijklmnopqrstuvwxyz 0123456789' 2>/dev/null | head -c 102400 >"$out/static/blob.txt" || true
+	[[ "$(wc -c <"$out/static/blob.txt" | tr -d ' ')" == 102400 ]] || die "could not create the static file"
+	UV_PROJECT_ENVIRONMENT="$venv" uv sync --frozen --project bench/python >&2
+}
+
+# ---- servers ---------------------------------------------------------------
+pid=""
+tree() { # tree PID: PID and all its descendants
+	local p="$1" c
+	echo "$p"
+	for c in $(pgrep -P "$p" 2>/dev/null || true); do tree "$c"; done
+}
+rss_kb() { # total resident set size of the server process tree, in KB
+	local total=0 p r
+	for p in $(tree "$1"); do
+		r="$(ps -o rss= -p "$p" 2>/dev/null | tr -d ' ' || true)"
+		total=$((total + ${r:-0}))
+	done
+	echo "$total"
+}
+# The server is started under /usr/bin/time so that its CPU time (user + system,
+# including the worker processes that uvicorn waits for) is known when it exits.
+# ps(1) is no use for this on macOS: its TIME column lags behind.
+scenario_name="adhoc" # names the time file of the server started next
+timed() { # timed FILE COMMAND...: run COMMAND, writing "USER_SEC SYS_SEC" to FILE when it ends
+	local f="$1"
+	shift
+	if [[ "$(uname)" == Darwin ]]; then
+		exec /usr/bin/time -l -o "$f" "$@"
+	else
+		exec /usr/bin/time -f "%U user %S sys" -o "$f" "$@"
+	fi
+}
+server_cpu_sec() { # server_cpu_sec FILE: user + system seconds from a file written by timed()
+	awk '/user/ && /sys/ { for (i = 1; i <= NF; i++) { if ($i == "user") u = $(i - 1); if ($i == "sys") s = $(i - 1) } }
+		END { if (u == "" ) print "0"; else printf "%.2f", u + s }' "$1" 2>/dev/null || echo 0
+}
+stop_server() {
+	[[ -n "$pid" ]] || return 0
+	local all child
+	all="$(tree "$pid")"
+	# Stop the server itself and let /usr/bin/time exit by itself, so that it writes its report.
+	for child in $(pgrep -P "$pid" 2>/dev/null || true); do kill "$child" 2>/dev/null || true; done
+	for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+	# shellcheck disable=SC2086
+	kill -9 $all 2>/dev/null || true
+	wait "$pid" 2>/dev/null || true
+	pid=""
+}
+trap stop_server EXIT
+
+wait_up() { # wait_up URL
+	for _ in $(seq 120); do
+		curl -fsS -o /dev/null "$1" 2>/dev/null && return 0
+		kill -0 "$pid" 2>/dev/null || die "the server exited before it came up"
+		sleep 0.5
+	done
+	die "the server did not come up at $1"
+}
+
+start_go() { # start_go CONFIG PORT [extra env...]
+	local config="$1" port="$2"
+	shift 2
+	local gmp=""
+	[[ "$config" == 1p ]] && gmp=1
+	(
+		export BENCH_STATIC_DIR="$out/static"
+		[[ -n "$gmp" ]] && export GOMAXPROCS="$gmp"
+		[[ $# -gt 0 ]] && export "$@"
+		timed "$out/time.go.$config.$scenario_name.txt" "$out/bin/bench-go" --port "$port" --log-level warning --no-access-log
+	) &
+	pid=$!
+	wait_up "http://127.0.0.1:$port/"
+}
+
+start_py() { # start_py CONFIG PORT
+	local config="$1" port="$2" workers=1
+	[[ "$config" == np ]] && workers="$cores"
+	(
+		export BENCH_STATIC_DIR="$out/static"
+		timed "$out/time.py.$config.$scenario_name.txt" "$venv/bin/python" -m uvicorn app:app --app-dir bench/python --host 127.0.0.1 --port "$port" \
+			--workers "$workers" --log-level warning --no-access-log
+	) &
+	pid=$!
+	wait_up "http://127.0.0.1:$port/"
+	[[ "$workers" -gt 1 ]] && sleep 5 # let the other workers come up; the warm-up reaches them
+	return 0
+}
+
+# ---- commands --------------------------------------------------------------
+do_verify() {
+	log "verify: FastAPI (a) and FastAPI Go (b) answer bench/scenarios.tsv"
+	start_py 1p "$((base_port + 1))"
+	local py_pid="$pid"
+	pid=""
+	start_go 1p "$base_port"
+	local go_pid="$pid" rc=0
+	"$out/bin/verify" -a "http://127.0.0.1:$((base_port + 1))" -b "http://127.0.0.1:$base_port" -scenarios bench/scenarios.tsv | tee "$out/verify.txt" || rc=$?
+	pid="$py_pid"
+	stop_server
+	pid="$go_pid"
+	stop_server
+	return "$rc"
+}
+
+write_env() {
+	{
+		echo "date: $(date -u +%FT%TZ)"
+		echo "commit: $(git rev-parse --short HEAD 2>/dev/null || echo unknown)$(git diff --quiet 2>/dev/null || echo ' (+ uncommitted changes)')"
+		echo "uname: $(uname -srm)"
+		echo "cpu: $(sysctl -n machdep.cpu.brand_string 2>/dev/null || grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^ //' || echo unknown)"
+		echo "cpus: $(ncpu)"
+		echo "go: $(go version)"
+		"$venv/bin/python" -c 'import sys, fastapi, uvicorn, starlette, pydantic, uvloop, httptools; print("python:", sys.version.split()[0], "fastapi", fastapi.__version__, "starlette", starlette.__version__, "pydantic", pydantic.VERSION, "uvicorn", uvicorn.__version__, "uvloop", uvloop.__version__, "httptools", httptools.__version__)'
+		echo "settings: conns=[$conns_list] duration=$duration warmup=$warmup runs=$runs configs=[$configs] uvicorn_workers_np=$cores"
+		echo "load average at start: $(load1)"
+	} >"$out/env.txt"
+}
+
+# measure IMPL CONFIG PORT: every scenario, every concurrency, RUNS times
+measure_one() { # measure_one IMPL CONFIG PORT NAME METHOD PATH BODY STATUS
+	local impl="$1" config="$2" port="$3" name="$4" method="$5" path="$6" body="$7" status="$8"
+	local idle conns run f rss peak l1
+	[[ "$body" == "-" ]] && body=""
+	scenario_name="$name"
+	"start_$impl" "$config" "$port"
+	idle="$(rss_kb "$pid")"
+	for conns in $conns_list; do
+		for run in $(seq "$runs"); do
+			f="$out/$impl.$config.$name.c$conns.r$run.json"
+			log "$impl $config $name conns=$conns run=$run/$runs (load1=$(load1))"
+			l1="$(load1)"
+			"$out/bin/loadgen" -name "$impl/$config/$name" -url "http://127.0.0.1:$port$path" -method "$method" \
+				-body "$body" -status "$status" -c "$conns" -d "$duration" -warmup "$warmup" |
+				jq -c --arg impl "$impl" --arg config "$config" --arg scenario "$name" --argjson run "$run" \
+					--argjson rss "$(rss_kb "$pid")" --argjson idle "$idle" --argjson load1 "${l1:-0}" \
+					'. + {impl: $impl, config: $config, scenario: $scenario, run: $run, rss_kb: $rss, rss_idle_kb: $idle, load1: $load1}' >"$f"
+			# RSS was sampled while the load generator's connections were closing; keep the peak.
+			rss="$(rss_kb "$pid")"
+			peak="$(jq -r '.rss_kb' "$f")"
+			((rss > peak)) && jq -c --argjson rss "$rss" '.rss_kb = $rss' "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+			jq -r '"   rps=\(.rps|floor) p50=\(.p50_ms)ms p99=\(.p99_ms)ms errors=\(.errors) bad=\(.non_expected_status) rss=\(.rss_kb/1024|floor)MB"' "$f" >&2
+		done
+	done
+	stop_server
+	# CPU time of the whole server life (start-up, health checks, warm-ups, runs) per request.
+	local warm_s="${warmup%s}"
+	jq -n -c --arg impl "$impl" --arg config "$config" --arg scenario "$name" \
+		--argjson cpu "$(server_cpu_sec "$out/time.$impl.$config.$name.txt")" \
+		--argjson requests "$(jq -s --argjson w "$warm_s" 'map(.rps * (.seconds + $w)) | add' "$out"/"$impl.$config.$name".c*.json)" \
+		'{kind: "cpu", impl: $impl, config: $config, scenario: $scenario, cpu_sec: $cpu, requests_est: $requests}' >"$out/cpu.$impl.$config.$name.json"
+}
+
+do_run() {
+	prepare
+	write_env
+	do_verify || die "the servers do not answer the same; fix the difference before measuring (see $out/verify.txt)"
+	log "ceiling of the setup (before)"
+	do_ceiling
+	local config
+	for config in $configs; do
+		while IFS=$'\t' read -r name method path body status; do
+			measure_one py "$config" "$((base_port + 1))" "$name" "$method" "$path" "$body" "$status"
+			measure_one go "$config" "$base_port" "$name" "$method" "$path" "$body" "$status"
+		done < <(scenario_lines)
+	done
+	log "ceiling of the setup (after)"
+	do_ceiling
+	echo "load average at end: $(load1)" >>"$out/env.txt"
+	go run ./tools/bench/benchreport "$out" | tee "$out/report.md"
+	log "results: $out"
+}
+
+# The ceiling of the setup: a server that does nothing but write a fixed response.
+# A server that reaches about this rate is limited by the load generator, the
+# loopback and the machine load, not by itself.
+do_ceiling() {
+	local port="$((base_port + 3))" conns run f
+	scenario_name="ceiling"
+	(timed "$out/time.ceiling.txt" "$out/bin/ceiling" -addr "127.0.0.1:$port") &
+	pid=$!
+	wait_up "http://127.0.0.1:$port/"
+	for conns in $conns_list; do
+		for run in $(seq "$runs"); do
+			f="$out/ceiling.c$conns.r$run.json"
+			"$out/bin/loadgen" -name "ceiling" -url "http://127.0.0.1:$port/" -c "$conns" -d "$duration" -warmup "$warmup" |
+				jq -c --argjson load1 "$(load1)" '. + {load1: $load1}' >"$f"
+			jq -r '"ceiling conns=\(.connections) run='"$run"' rps=\(.rps|floor) p50=\(.p50_ms)ms p99=\(.p99_ms)ms"' "$f" | tee -a "$out/ceiling.txt" >&2
+		done
+	done
+	stop_server
+}
+
+# The cost of a request inside the framework, without the server and the network:
+# bench/python/inproc.py calls the ASGI app directly, `go test -bench Scenarios`
+# calls App.ServeHTTP. IN_ITERATIONS and IN_REPEATS (default 2000 and 5) size the Python run.
+do_inproc() {
+	log "FastAPI (ASGI app called directly): microseconds per request"
+	(cd bench/python && BENCH_STATIC_DIR="$out/static" "$venv/bin/python" inproc.py "${IN_ITERATIONS:-2000}" "${IN_REPEATS:-5}") | tee "$out/inproc-py.jsonl"
+	log "FastAPI Go (App.ServeHTTP): median of 5 runs"
+	go test ./bench/go -run '^$' -bench Scenarios -benchmem -count=5 | tee "$out/inproc-go.txt" | go run ./tools/bench/benchmedian | tee "$out/inproc-go.md"
+}
+
+do_profile() {
+	local name="${1:-hello}" line method path body status
+	SCENARIOS="$name"
+	line="$(scenario_lines)"
+	[[ -n "$line" ]] || die "no bench scenario named $name"
+	IFS=$'\t' read -r name method path body status <<<"$line"
+	[[ "$body" == "-" ]] && body=""
+	prepare
+	local port="$base_port" paddr="127.0.0.1:$((base_port + 2))" config="${CONFIGS:-np}"; config="${config%% *}"
+	config="${config:-np}"
+	start_go "$config" "$port" "BENCH_PPROF_ADDR=$paddr"
+	local secs="${PROFILE_SECONDS:-20}"
+	log "profiling the Go server ($config) on scenario $name for ${secs}s"
+	"$out/bin/loadgen" -name "profile/$name" -url "http://127.0.0.1:$port$path" -method "$method" -body "$body" \
+		-status "$status" -c "${PROFILE_CONNS:-64}" -d "$((secs + 4))s" -warmup 2s >"$out/profile-$name-load.json" &
+	local lg=$!
+	sleep 4
+	curl -fsS -o "$out/cpu-$name.pprof" "http://$paddr/debug/pprof/profile?seconds=$secs"
+	curl -fsS -o "$out/allocs-$name.pprof" "http://$paddr/debug/pprof/allocs"
+	wait "$lg" || true
+	stop_server
+	go tool pprof -top -nodecount=25 "$out/bin/bench-go" "$out/cpu-$name.pprof" 2>/dev/null | tee "$out/cpu-$name.top.txt"
+	go tool pprof -sample_index=alloc_objects -top -nodecount=15 "$out/bin/bench-go" "$out/allocs-$name.pprof" 2>/dev/null | tee "$out/allocs-$name.top.txt"
+	log "profiles: $out"
+}
+
+case "$cmd" in
+verify)
+	prepare
+	do_verify
+	;;
+run) do_run ;;
+report)
+	[[ -n "${2:-}" ]] || die "usage: $0 report DIR"
+	go run ./tools/bench/benchreport "$2"
+	;;
+ceiling)
+	prepare
+	do_ceiling
+	;;
+inproc)
+	prepare
+	do_inproc
+	;;
+profile) do_profile "${2:-hello}" ;;
+*) die "usage: $0 verify|run|report DIR|ceiling|inproc|profile [scenario]" ;;
+esac

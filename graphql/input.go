@@ -304,10 +304,17 @@ func hasConstraints(c *reflectx.Constraints) bool {
 }
 
 func (a *inAnalyzer) addArg(sf reflect.StructField, idx []int, ft reflectx.FieldTags, f reflectx.Field, name string, src reflectx.Source) {
+	required := ft.Meta.Required && (f.Ptr || f.IsOpt)
+	if src == reflectx.SourceFile && sf.Type.Kind() == reflect.Pointer && isUploadType(sf.Type) && !ft.Source.Optional {
+		// A file parameter is required unless the tag says `optional` (D-049; REST: the
+		// pointer is the only way to write UploadFile). The schema type stays Upload,
+		// like any "pointer + required" argument (docs/design/graphql.md 8.3.3).
+		required = true
+	}
 	b := argBinding{
 		spec: model.ArgSpec{
 			Name: name, Type: sf.Type, Default: ft.Meta.Default,
-			Required: ft.Meta.Required && (f.Ptr || f.IsOpt),
+			Required: required,
 		},
 		index: idx, source: src, goName: sf.Name,
 	}

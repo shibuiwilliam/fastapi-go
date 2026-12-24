@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/shibuiwilliam/fastapi-go/graphql/internal/model"
 	"github.com/shibuiwilliam/fastapi-go/internal/reflectx"
@@ -107,7 +109,6 @@ func (t *typeInfo) abstract() bool { return t.kind == model.KindInterface || t.k
 func (t *typeInfo) composite() bool {
 	return t.kind == model.KindObject || t.abstract()
 }
-func (t *typeInfo) leaf() bool { return t.kind == model.KindScalar || t.kind == model.KindEnum }
 
 type fieldInfo struct {
 	name      string
@@ -122,8 +123,14 @@ type fieldInfo struct {
 	cost      int
 	retType   string
 	listSize  string
+	// listSizeDefault is the integer default of the ListSizeArg argument, or 0.
+	listSizeDefault int
 
 	srcMu sync.Map // reflect.Type -> []int: the path from a parent struct to an embedded source
+
+	// native computes the value of an introspection field (introspect.go); it runs in
+	// the goroutine that completes the parent, so such a field is not asynchronous.
+	native nativeFunc
 }
 
 type argInfo struct {
@@ -150,6 +157,15 @@ type Engine struct {
 	maxPar  int
 	limits  Limits
 	typeOfs sync.Map
+	intro   introState
+
+	// flights are the compilations in progress, by query text (document).
+	flightMu sync.Mutex
+	flights  map[string]*flight
+	// compiles counts the compilations; compileHook, when set, runs at the start of
+	// one. Both are for the tests of the single flight.
+	compiles    atomic.Int64
+	compileHook func()
 }
 
 var builtinScalarNames = []string{"Int", "Float", "String", "Boolean", "ID"}
@@ -157,7 +173,7 @@ var builtinScalarNames = []string{"Int", "Float", "String", "Boolean", "ID"}
 // New builds the engine of a schema: it resolves every type reference once and
 // prepares every resolver.
 func New(s *model.Schema, cfg Config) (*Engine, error) {
-	e := &Engine{cfg: cfg, schema: s, types: map[string]*typeInfo{}, limits: cfg.Limits}
+	e := &Engine{cfg: cfg, schema: s, types: map[string]*typeInfo{}, limits: cfg.Limits, flights: map[string]*flight{}}
 	e.maxPar = cfg.MaxParallelism
 	if e.maxPar <= 0 {
 		e.maxPar = DefaultMaxParallelism
@@ -219,6 +235,10 @@ func New(s *model.Schema, cfg Config) (*Engine, error) {
 		}
 	}
 	e.resolveAbstract()
+	errs = append(errs, e.checkEmbedded()...)
+	if !cfg.DisableIntrospection {
+		errs = append(errs, e.addIntrospection()...)
+	}
 	if err := joinErrs(errs); err != nil {
 		return nil, err
 	}
@@ -275,6 +295,11 @@ func (e *Engine) newField(parent *typeInfo, f *model.Field) (*fieldInfo, error) 
 			return nil, fmt.Errorf("graphql: argument %s(%s): %w", coord, a.Name, err)
 		}
 		ai := &argInfo{name: a.Name, typ: at, hasDefault: a.HasDefault}
+		if a.Name == f.ListSizeArg && a.HasDefault {
+			if n, err := strconv.Atoi(a.Default); err == nil && n > 0 {
+				fi.listSizeDefault = n
+			}
+		}
 		fi.args = append(fi.args, ai)
 		fi.argByName[a.Name] = ai
 	}
@@ -331,4 +356,35 @@ func (t *typeInfo) addPossible(o *typeInfo) {
 	if o.def != nil && o.def.GoType != nil {
 		t.byGo[o.def.GoType] = o
 	}
+}
+
+// checkEmbedded reports the resolvers that an object type inherits from an embedded
+// struct that cannot be reached: reflect gives out no pointer to an embedded struct
+// whose type name is not exported.
+func (e *Engine) checkEmbedded() []error {
+	var errs []error
+	for _, d := range e.schema.Defs {
+		if d.Kind != model.KindObject || d.GoType == nil {
+			continue
+		}
+		ti := e.types[d.Name]
+		for _, f := range d.Fields {
+			fi := ti.fields[f.Name]
+			if fi == nil || fi.res == nil {
+				continue
+			}
+			st := fi.res.SrcType()
+			if st == nil || st == d.GoType {
+				continue
+			}
+			idx, exported := embeddedPath(d.GoType, st)
+			switch {
+			case idx == nil:
+				errs = append(errs, fmt.Errorf("graphql: field %s: %v is not embedded in %v", fi.coord, st, d.GoType))
+			case !exported:
+				errs = append(errs, fmt.Errorf("graphql: field %s: the resolver belongs to %v, which %v embeds under an unexported name; export the embedded type to promote its resolvers", fi.coord, st, d.GoType))
+			}
+		}
+	}
+	return errs
 }

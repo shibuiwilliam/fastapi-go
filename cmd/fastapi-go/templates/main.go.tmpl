@@ -1,0 +1,51 @@
+// Command {{.Name}} is a FastAPI Go application.
+//
+//	fastapi-go dev     # development server with reload: http://127.0.0.1:8000/docs
+//	fastapi-go run     # production server on 0.0.0.0:8000
+package main
+
+import (
+	"context"
+
+	fastapi "github.com/shibuiwilliam/fastapi-go"
+	"github.com/shibuiwilliam/fastapi-go/uvicorn"
+)
+
+// Message is the response of the root path operation. The struct is the response model: it
+// gives the JSON that is sent and the schema in /openapi.json.
+type Message struct {
+	Message string `json:"message"`
+}
+
+// Item is the response of the items path operation.
+type Item struct {
+	ItemID int     `json:"item_id"`
+	Q      *string `json:"q"`
+}
+
+// ItemIn declares the input of GET /items/{item_id}: the tags say where each value comes
+// from, and a value that does not fit is answered with 422 before the handler runs.
+type ItemIn struct {
+	ItemID int     `path:"item_id"`
+	Q      *string `query:"q"`
+}
+
+func root(_ context.Context, _ struct{}) (Message, error) {
+	return Message{Message: "Hello World"}, nil
+}
+
+func readItem(_ context.Context, in ItemIn) (Item, error) {
+	return Item{ItemID: in.ItemID, Q: in.Q}, nil
+}
+
+// newApp builds the application. The tests use it too.
+func newApp() *fastapi.App {
+	app := fastapi.New(fastapi.Title("{{.Title}}"))
+	fastapi.Get(app, "/", root)
+	fastapi.Get(app, "/items/{item_id}", readItem)
+	return app
+}
+
+func main() {
+	uvicorn.Main(newApp())
+}

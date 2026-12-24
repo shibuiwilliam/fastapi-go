@@ -283,7 +283,7 @@ func TestHelpTextMatchesUvicorn(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantBody := string(want)[strings.Index(string(want), "\n\nOptions:")+2:]
-	got := helpText("PROG")
+	got := renderHelp("PROG", true)
 	if !strings.HasPrefix(got, "Usage: PROG [OPTIONS]\n\n") {
 		t.Fatalf("usage line: %q", got[:min(len(got), 60)])
 	}
@@ -296,6 +296,22 @@ func TestHelpTextMatchesUvicorn(t *testing.T) {
 			}
 		}
 		t.Fatalf("help differs in length: got %d lines, want %d", len(gl), len(wl))
+	}
+}
+
+func TestHelpTextNamesNothingFromPython(t *testing.T) {
+	t.Parallel()
+	// The option texts that are specific to the Python implementation say what Go does.
+	got := helpText("PROG")
+	for _, bad := range []string{"*.py", ".py[cod]", "watchfiles", "OpenSSL's"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("--help still says %q:\n%s", bad, got)
+		}
+	}
+	for _, want := range []string{"'*.go'", "'*_test.go'", "crypto/tls"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("--help lacks %q", want)
+		}
 	}
 }
 

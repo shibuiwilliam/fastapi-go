@@ -1,0 +1,1015 @@
+[
+  {
+    "schema": "shop",
+    "name": "type-item",
+    "query": "{ __type(name: \"Item\") { kind name description fields { name isDeprecated deprecationReason args { name defaultValue } type { kind name ofType { kind name ofType { kind name } } } } } }",
+    "variables": null,
+    "data": {
+      "__type": {
+        "kind": "OBJECT",
+        "name": "Item",
+        "description": "An item in the catalog",
+        "fields": [
+          {
+            "name": "id",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "SCALAR",
+                "name": "ID",
+                "ofType": null
+              }
+            }
+          },
+          {
+            "name": "name",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "SCALAR",
+                "name": "String",
+                "ofType": null
+              }
+            }
+          },
+          {
+            "name": "price",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "SCALAR",
+                "name": "Float",
+                "ofType": null
+              }
+            }
+          },
+          {
+            "name": "tax",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "Float",
+              "ofType": null
+            }
+          },
+          {
+            "name": "tags",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "LIST",
+                "name": null,
+                "ofType": {
+                  "kind": "NON_NULL",
+                  "name": null
+                }
+              }
+            }
+          },
+          {
+            "name": "category",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "ENUM",
+                "name": "Category",
+                "ofType": null
+              }
+            }
+          },
+          {
+            "name": "rating",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "ENUM",
+              "name": "Rating",
+              "ofType": null
+            }
+          },
+          {
+            "name": "slug",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "SCALAR",
+                "name": "Slug",
+                "ofType": null
+              }
+            }
+          },
+          {
+            "name": "createdAt",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "SCALAR",
+                "name": "DateTime",
+                "ofType": null
+              }
+            }
+          },
+          {
+            "name": "seller",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "OBJECT",
+              "name": "Seller",
+              "ofType": null
+            }
+          },
+          {
+            "name": "meta",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "JSON",
+              "ofType": null
+            }
+          },
+          {
+            "name": "reviews",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [
+              {
+                "name": "first",
+                "defaultValue": "10"
+              }
+            ],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "LIST",
+                "name": null,
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "Review"
+                }
+              }
+            }
+          },
+          {
+            "name": "owner",
+            "isDeprecated": false,
+            "deprecationReason": null,
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "OBJECT",
+                "name": "Seller",
+                "ofType": null
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "type-item-deprecated",
+    "query": "{ __type(name: \"Item\") { fields(includeDeprecated: true) { name isDeprecated deprecationReason } } }",
+    "variables": null,
+    "data": {
+      "__type": {
+        "fields": [
+          {
+            "name": "id",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "name",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "price",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "tax",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "tags",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "category",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "rating",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "slug",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "createdAt",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "seller",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "legacyCode",
+            "isDeprecated": true,
+            "deprecationReason": "No longer supported"
+          },
+          {
+            "name": "old",
+            "isDeprecated": true,
+            "deprecationReason": "Use name"
+          },
+          {
+            "name": "meta",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "reviews",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "owner",
+            "isDeprecated": false,
+            "deprecationReason": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "type-item-deprecated-var",
+    "query": "query($d: Boolean) { __type(name: \"Item\") { fields(includeDeprecated: $d) { name } } }",
+    "variables": {
+      "d": true
+    },
+    "data": {
+      "__type": {
+        "fields": [
+          {
+            "name": "id"
+          },
+          {
+            "name": "name"
+          },
+          {
+            "name": "price"
+          },
+          {
+            "name": "tax"
+          },
+          {
+            "name": "tags"
+          },
+          {
+            "name": "category"
+          },
+          {
+            "name": "rating"
+          },
+          {
+            "name": "slug"
+          },
+          {
+            "name": "createdAt"
+          },
+          {
+            "name": "seller"
+          },
+          {
+            "name": "legacyCode"
+          },
+          {
+            "name": "old"
+          },
+          {
+            "name": "meta"
+          },
+          {
+            "name": "reviews"
+          },
+          {
+            "name": "owner"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "type-item-deprecated-null-var",
+    "query": "query($d: Boolean) { __type(name: \"Item\") { fields(includeDeprecated: $d) { name } } }",
+    "variables": {},
+    "data": {
+      "__type": {
+        "fields": [
+          {
+            "name": "id"
+          },
+          {
+            "name": "name"
+          },
+          {
+            "name": "price"
+          },
+          {
+            "name": "tax"
+          },
+          {
+            "name": "tags"
+          },
+          {
+            "name": "category"
+          },
+          {
+            "name": "rating"
+          },
+          {
+            "name": "slug"
+          },
+          {
+            "name": "createdAt"
+          },
+          {
+            "name": "seller"
+          },
+          {
+            "name": "meta"
+          },
+          {
+            "name": "reviews"
+          },
+          {
+            "name": "owner"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "type-enum",
+    "query": "{ __type(name: \"Category\") { kind name enumValues { name isDeprecated } fields { name } } }",
+    "variables": null,
+    "data": {
+      "__type": {
+        "kind": "ENUM",
+        "name": "Category",
+        "enumValues": [
+          {
+            "name": "BOOKS",
+            "isDeprecated": false
+          },
+          {
+            "name": "TOYS",
+            "isDeprecated": false
+          },
+          {
+            "name": "GARDEN",
+            "isDeprecated": false
+          }
+        ],
+        "fields": null
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "type-input",
+    "query": "{ __type(name: \"ItemFilter\") { kind inputFields { name defaultValue type { kind name ofType { kind name } } } fields { name } } }",
+    "variables": null,
+    "data": {
+      "__type": null
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "type-scalar",
+    "query": "{ a: __type(name: \"DateTime\") { kind name description specifiedByURL } b: __type(name: \"Int\") { kind name specifiedByURL } }",
+    "variables": null,
+    "data": {
+      "a": {
+        "kind": "SCALAR",
+        "name": "DateTime",
+        "description": null,
+        "specifiedByURL": "https://scalars.graphql.org/andimarek/date-time"
+      },
+      "b": {
+        "kind": "SCALAR",
+        "name": "Int",
+        "specifiedByURL": null
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "type-unknown",
+    "query": "{ __type(name: \"Nope\") { name } }",
+    "variables": null,
+    "data": {
+      "__type": null
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "type-introspection",
+    "query": "{ __type(name: \"__Type\") { kind name fields { name } } t: __type(name: \"__TypeKind\") { enumValues { name } } }",
+    "variables": null,
+    "data": {
+      "__type": {
+        "kind": "OBJECT",
+        "name": "__Type",
+        "fields": [
+          {
+            "name": "kind"
+          },
+          {
+            "name": "name"
+          },
+          {
+            "name": "description"
+          },
+          {
+            "name": "specifiedByURL"
+          },
+          {
+            "name": "fields"
+          },
+          {
+            "name": "interfaces"
+          },
+          {
+            "name": "possibleTypes"
+          },
+          {
+            "name": "enumValues"
+          },
+          {
+            "name": "inputFields"
+          },
+          {
+            "name": "ofType"
+          },
+          {
+            "name": "isOneOf"
+          }
+        ]
+      },
+      "t": {
+        "enumValues": [
+          {
+            "name": "SCALAR"
+          },
+          {
+            "name": "OBJECT"
+          },
+          {
+            "name": "INTERFACE"
+          },
+          {
+            "name": "UNION"
+          },
+          {
+            "name": "ENUM"
+          },
+          {
+            "name": "INPUT_OBJECT"
+          },
+          {
+            "name": "LIST"
+          },
+          {
+            "name": "NON_NULL"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "is-one-of",
+    "query": "{ a: __type(name: \"ItemFilterInput\") { isOneOf } b: __type(name: \"Item\") { isOneOf } c: __type(name: \"Int\") { isOneOf } }",
+    "variables": null,
+    "data": {
+      "a": {
+        "isOneOf": false
+      },
+      "b": {
+        "isOneOf": null
+      },
+      "c": {
+        "isOneOf": null
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "schema-roots",
+    "query": "{ __schema { queryType { name } mutationType { name } subscriptionType { name } } }",
+    "variables": null,
+    "data": {
+      "__schema": {
+        "queryType": {
+          "name": "Query"
+        },
+        "mutationType": {
+          "name": "Mutation"
+        },
+        "subscriptionType": {
+          "name": "Subscription"
+        }
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "schema-directives",
+    "query": "{ __schema { directives { name isRepeatable locations args { name type { kind name ofType { kind name } } defaultValue } } } }",
+    "variables": null,
+    "data": {
+      "__schema": {
+        "directives": [
+          {
+            "name": "include",
+            "isRepeatable": false,
+            "locations": [
+              "FIELD",
+              "FRAGMENT_SPREAD",
+              "INLINE_FRAGMENT"
+            ],
+            "args": [
+              {
+                "name": "if",
+                "type": {
+                  "kind": "NON_NULL",
+                  "name": null,
+                  "ofType": {
+                    "kind": "SCALAR",
+                    "name": "Boolean"
+                  }
+                },
+                "defaultValue": null
+              }
+            ]
+          },
+          {
+            "name": "skip",
+            "isRepeatable": false,
+            "locations": [
+              "FIELD",
+              "FRAGMENT_SPREAD",
+              "INLINE_FRAGMENT"
+            ],
+            "args": [
+              {
+                "name": "if",
+                "type": {
+                  "kind": "NON_NULL",
+                  "name": null,
+                  "ofType": {
+                    "kind": "SCALAR",
+                    "name": "Boolean"
+                  }
+                },
+                "defaultValue": null
+              }
+            ]
+          },
+          {
+            "name": "deprecated",
+            "isRepeatable": false,
+            "locations": [
+              "FIELD_DEFINITION",
+              "ARGUMENT_DEFINITION",
+              "INPUT_FIELD_DEFINITION",
+              "ENUM_VALUE"
+            ],
+            "args": [
+              {
+                "name": "reason",
+                "type": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                },
+                "defaultValue": "\"No longer supported\""
+              }
+            ]
+          },
+          {
+            "name": "specifiedBy",
+            "isRepeatable": false,
+            "locations": [
+              "SCALAR"
+            ],
+            "args": [
+              {
+                "name": "url",
+                "type": {
+                  "kind": "NON_NULL",
+                  "name": null,
+                  "ofType": {
+                    "kind": "SCALAR",
+                    "name": "String"
+                  }
+                },
+                "defaultValue": null
+              }
+            ]
+          },
+          {
+            "name": "oneOf",
+            "isRepeatable": false,
+            "locations": [
+              "INPUT_OBJECT"
+            ],
+            "args": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "typename",
+    "query": "{ __typename __schema { __typename queryType { __typename name } types { __typename } } __type(name: \"Item\") { __typename } }",
+    "variables": null,
+    "data": {
+      "__typename": "Query",
+      "__schema": {
+        "__typename": "__Schema",
+        "queryType": {
+          "__typename": "__Type",
+          "name": "Query"
+        },
+        "types": [
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          },
+          {
+            "__typename": "__Type"
+          }
+        ]
+      },
+      "__type": {
+        "__typename": "__Type"
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "fragments",
+    "query": "{ __schema { ...S } } fragment S on __Schema { queryType { ...T } } fragment T on __Type { name kind ... on __Type { fields { name } } }",
+    "variables": null,
+    "data": {
+      "__schema": {
+        "queryType": {
+          "name": "Query",
+          "kind": "OBJECT",
+          "fields": [
+            {
+              "name": "item"
+            },
+            {
+              "name": "items"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "skip-include",
+    "query": "query($s: Boolean!) { __schema { queryType @skip(if: $s) { name } mutationType @include(if: $s) { name } } }",
+    "variables": {
+      "s": true
+    },
+    "data": {
+      "__schema": {
+        "mutationType": {
+          "name": "Mutation"
+        }
+      }
+    }
+  },
+  {
+    "schema": "shop",
+    "name": "alias",
+    "query": "{ q: __schema { root: queryType { n: name } } }",
+    "variables": null,
+    "data": {
+      "q": {
+        "root": {
+          "n": "Query"
+        }
+      }
+    }
+  },
+  {
+    "schema": "abstract",
+    "name": "interface",
+    "query": "{ __type(name: \"Node\") { kind name interfaces { name } possibleTypes { kind name } fields { name type { kind name ofType { kind name } } } } }",
+    "variables": null,
+    "data": {
+      "__type": {
+        "kind": "INTERFACE",
+        "name": "Node",
+        "interfaces": [],
+        "possibleTypes": [
+          {
+            "kind": "OBJECT",
+            "name": "User"
+          },
+          {
+            "kind": "OBJECT",
+            "name": "Post"
+          }
+        ],
+        "fields": [
+          {
+            "name": "id",
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "kind": "SCALAR",
+                "name": "ID"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "schema": "abstract",
+    "name": "union",
+    "query": "{ __type(name: \"SearchResult\") { kind name possibleTypes { name } fields { name } interfaces { name } } }",
+    "variables": null,
+    "data": {
+      "__type": {
+        "kind": "UNION",
+        "name": "SearchResult",
+        "possibleTypes": [
+          {
+            "name": "User"
+          },
+          {
+            "name": "Post"
+          },
+          {
+            "name": "Ad"
+          }
+        ],
+        "fields": null,
+        "interfaces": null
+      }
+    }
+  },
+  {
+    "schema": "abstract",
+    "name": "object-implements",
+    "query": "{ __type(name: \"User\") { kind interfaces { name } possibleTypes { name } } }",
+    "variables": null,
+    "data": {
+      "__type": {
+        "kind": "OBJECT",
+        "interfaces": [
+          {
+            "name": "Node"
+          }
+        ],
+        "possibleTypes": null
+      }
+    }
+  },
+  {
+    "schema": "abstract",
+    "name": "schema-description",
+    "query": "{ __schema { description } }",
+    "variables": null,
+    "data": {
+      "__schema": {
+        "description": "Everything"
+      }
+    }
+  },
+  {
+    "schema": "resolvers",
+    "name": "deprecated-args",
+    "query": "{ __type(name: \"Query\") { fields { name args { name defaultValue isDeprecated } } } }",
+    "variables": null,
+    "data": {
+      "__type": {
+        "fields": [
+          {
+            "name": "item",
+            "args": [
+              {
+                "name": "itemId",
+                "defaultValue": null,
+                "isDeprecated": false
+              }
+            ]
+          },
+          {
+            "name": "items",
+            "args": [
+              {
+                "name": "first",
+                "defaultValue": "10",
+                "isDeprecated": false
+              },
+              {
+                "name": "after",
+                "defaultValue": null,
+                "isDeprecated": false
+              },
+              {
+                "name": "order",
+                "defaultValue": "\"price\"",
+                "isDeprecated": false
+              },
+              {
+                "name": "filter",
+                "defaultValue": null,
+                "isDeprecated": false
+              },
+              {
+                "name": "q",
+                "defaultValue": null,
+                "isDeprecated": false
+              },
+              {
+                "name": "patch",
+                "defaultValue": null,
+                "isDeprecated": false
+              },
+              {
+                "name": "tags",
+                "defaultValue": null,
+                "isDeprecated": false
+              },
+              {
+                "name": "need",
+                "defaultValue": null,
+                "isDeprecated": false
+              }
+            ]
+          },
+          {
+            "name": "ping",
+            "args": []
+          },
+          {
+            "name": "withEmbedded",
+            "args": [
+              {
+                "name": "limit",
+                "defaultValue": "5",
+                "isDeprecated": false
+              },
+              {
+                "name": "offsetBy",
+                "defaultValue": "0",
+                "isDeprecated": false
+              }
+            ]
+          },
+          {
+            "name": "book",
+            "args": []
+          }
+        ]
+      }
+    }
+  }
+]

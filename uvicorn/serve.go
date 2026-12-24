@@ -280,17 +280,49 @@ func (s *Server) serve(ctx context.Context) error {
 			lg.infof("Application startup complete.")
 		}
 	}
+	// The wait for the background work is bounded by the graceful timeout, counted from the
+	// start of the shutdown (uvicorn: the background tasks are part of the ASGI task, which the
+	// timeout cancels), and by the forced exit. It is a separate step before the lifespan
+	// shutdown, which is not bounded by the timeout (uvicorn: lifespan.shutdown runs after the
+	// tasks were cancelled), so the shutdown functions keep a context that only a forced exit ends.
+	// *fastapi.App has WaitBackground: it cancels its BackgroundTasks with the cause of ctx.
+	bg, _ := s.h.(backgroundWaiter)
+	bgCtx, bgCancel := context.WithCancelCause(hookCtx)
+	defer bgCancel(nil)
+	waitBackground := func() {
+		if bg == nil {
+			return
+		}
+		err := callHook(func() error { return bg.WaitBackground(bgCtx) })
+		// An error that says that ctx ended (the cause, wrapped or not, or ctx.Err()) is the
+		// end of the budget, not a failure.
+		ended, rest := splitShutdownCauses(err, bgCtx.Err() != nil)
+		if ended && errors.Is(context.Cause(bgCtx), ErrGracefulTimeout) {
+			lg.errorf("Cancel the application's background work, timeout graceful shutdown exceeded")
+		}
+		if rest != nil {
+			lg.errorf("%v", rest)
+		}
+	}
 	lifespanShutdown := func() {
 		if !lifespanOn {
 			return
 		}
 		lg.infof("Waiting for application shutdown.")
-		if err := callHook(func() error { return ls.Shutdown(hookCtx) }); err != nil {
-			lg.errorf("%v", err)
+		err := callHook(func() error { return ls.Shutdown(hookCtx) })
+		forced := isClosed(force)
+		// A context that ended is not a failure of the lifespan: what the forced exit
+		// aborted is reported as that.
+		causes, rest := splitShutdownCauses(err, forced)
+		switch {
+		case rest != nil:
+			lg.errorf("%v", rest)
 			lg.errorf("Application shutdown failed. Exiting.")
-			return
+		case causes:
+			lg.infof("Application shutdown aborted by a forced exit.")
+		default:
+			lg.infof("Application shutdown complete.")
 		}
-		lg.infof("Application shutdown complete.")
 	}
 
 	var what string
@@ -313,8 +345,8 @@ func (s *Server) serve(ctx context.Context) error {
 	// Request contexts end only when the graceful timeout or a forced exit
 	// cancels them (uvicorn: task.cancel). ShuttingDown tells handlers earlier.
 	shutting := &shutdownState{ch: make(chan struct{})}
-	baseCtx, cancelBase := context.WithCancel(context.WithValue(context.WithoutCancel(ctx), shutdownKey{}, shutting))
-	defer cancelBase()
+	baseCtx, cancelBaseCause := context.WithCancelCause(context.WithValue(context.WithoutCancel(ctx), shutdownKey{}, shutting))
+	defer cancelBaseCause(nil)
 	var lameDuck atomic.Bool // uvicorn: server_state.lame_duck
 	guard := newHTTPGuard(cfg, lg, s.h).(*httpGuard)
 	guard.lame = &lameDuck
@@ -430,6 +462,15 @@ func (s *Server) serve(ctx context.Context) error {
 		case <-shutCtx.Done():
 		}
 	}()
+	// The wait for the background work ends when the graceful timeout does, as shutCtx does,
+	// but it must outlive shutCtx (which is cancelled when the wait for the requests is over).
+	switch t := cfg.TimeoutGracefulShutdown; {
+	case t > 0:
+		timer := time.AfterFunc(t, func() { bgCancel(ErrGracefulTimeout) })
+		defer timer.Stop()
+	case t < 0:
+		bgCancel(ErrGracefulTimeout)
+	}
 	err = srv.Shutdown(shutCtx) // stop accepting, close idle connections, wait for active ones
 	if err == nil && tracker.n.Load() > 0 {
 		// Only the handlers of hijacked connections are left (uvicorn: tasks).
@@ -440,7 +481,11 @@ func (s *Server) serve(ctx context.Context) error {
 		if errors.Is(err, context.DeadlineExceeded) {
 			lg.errorf("Cancel %d running task(s), timeout graceful shutdown exceeded", tracker.n.Load())
 		}
-		cancelBase() // cancels the request contexts (uvicorn: task.cancel)
+		if errors.Is(err, context.DeadlineExceeded) {
+			cancelBaseCause(ErrGracefulTimeout) // cancels the request contexts (uvicorn: task.cancel)
+		} else {
+			cancelBaseCause(ErrForcedExit)
+		}
 		srv.Close()
 	}
 	guard.wsReg.wait(shutCtx.Done()) // ends with the graceful timeout and a forced exit
@@ -449,13 +494,10 @@ func (s *Server) serve(ctx context.Context) error {
 		<-serveErr
 	}
 
-	forced := false
-	select {
-	case <-force:
-		forced = true
-	default:
-	}
-	if !forced {
+	// The background work is waited for, and cancelled when the timeout has run out or the exit
+	// was forced (also when the forced exit skips the lifespan shutdown below).
+	waitBackground()
+	if !isClosed(force) {
 		lifespanShutdown()
 	}
 	lg.infoc(fmt.Sprintf("Finished server process [%d]", pid),
@@ -465,6 +507,49 @@ func (s *Server) serve(ctx context.Context) error {
 		return &ExitError{Code: exitListenerFailure, Err: listenErr}
 	}
 	return nil
+}
+
+// backgroundWaiter is implemented by handlers that run work after the response
+// (*fastapi.App: BackgroundTasks). The server calls WaitBackground with a context that ends
+// at the graceful timeout or on a forced exit, before the lifespan shutdown; the handler
+// waits for its work, cancels it when ctx ends and returns context.Cause(ctx).
+type backgroundWaiter interface {
+	WaitBackground(ctx context.Context) error
+}
+
+// isClosed says whether ch is closed.
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
+}
+
+// splitShutdownCauses removes from err, which may be a joined error, the errors that only say
+// that a shutdown context ended: those for which errors.Is finds ErrGracefulTimeout or
+// ErrForcedExit (wrapped with %w too), and context.Canceled when canceled is true. It returns
+// whether it removed anything and what is left (nil when nothing is).
+func splitShutdownCauses(err error, canceled bool) (removed bool, rest error) {
+	if err == nil {
+		return false, nil
+	}
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		var keep []error
+		for _, e := range j.Unwrap() {
+			rm, r := splitShutdownCauses(e, canceled)
+			removed = removed || rm
+			if r != nil {
+				keep = append(keep, r)
+			}
+		}
+		return removed, errors.Join(keep...)
+	}
+	if errors.Is(err, ErrGracefulTimeout) || errors.Is(err, ErrForcedExit) || (canceled && errors.Is(err, context.Canceled)) {
+		return true, nil
+	}
+	return false, err
 }
 
 // waitNoRequests polls until no handler is running or ctx ends.
@@ -484,19 +569,19 @@ func waitNoRequests(ctx context.Context, n *atomic.Int64) error {
 	return nil
 }
 
-// forceContext returns a child of parent that is also cancelled when done
-// closes (done may be nil). Its goroutine ends when the returned cancel is
-// called.
+// forceContext returns a child of parent that is also cancelled, with the cause
+// ErrForcedExit, when done closes (done may be nil). Its goroutine ends when the
+// returned cancel is called.
 func forceContext(parent context.Context, done <-chan struct{}) (context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithCancel(parent)
+	ctx, cancel := context.WithCancelCause(parent)
 	go func() {
 		select {
 		case <-done:
-			cancel()
+			cancel(ErrForcedExit)
 		case <-ctx.Done():
 		}
 	}()
-	return ctx, cancel
+	return ctx, func() { cancel(context.Canceled) }
 }
 
 // callHook runs fn and turns a panic into an error: a panicking startup hook is

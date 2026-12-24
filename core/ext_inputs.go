@@ -53,6 +53,9 @@ func (x *ExtInputs) prepare() {
 			if err == nil {
 				err = dep.Prepare()
 			}
+			if err == nil && x.spec.Owned != nil {
+				dep, err = dep.Without(x.spec.Owned)
+			}
 			if err != nil {
 				for _, sub := range params.FlattenErrors(nil, err) {
 					x.errs = append(x.errs, fmt.Errorf("fastapi: %s: %w", e.Label, sub))
@@ -94,6 +97,20 @@ func (a *App) extUnits(routes []*resolvedRoute) (u extUnits) {
 		for i := range x.entries {
 			if x.deps[i] != nil {
 				u.units = append(u.units, extUnit{rr: rr, x: x, i: i})
+			}
+		}
+	}
+	// The ExtInputs that belong to the App (AttachExtInputs) are served as the App's own.
+	for _, at := range a.attachedExts() {
+		x := at.x
+		x.prepare()
+		if !prepared[x] {
+			prepared[x] = true
+			u.errs = append(u.errs, x.errs...)
+		}
+		for i := range x.entries {
+			if x.deps[i] != nil {
+				u.units = append(u.units, extUnit{rr: at.rr, x: x, i: i})
 			}
 		}
 	}

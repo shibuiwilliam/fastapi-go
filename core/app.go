@@ -82,6 +82,13 @@ type App struct {
 	docs *docsState
 	// openAPIFn replaces the OpenAPI generator when set (SetOpenAPIFunc); guarded by mu.
 	openAPIFn func(*App) (*openapi.Document, error)
+	// extProtocols and extAttached are what extension packages attached with UseExtProtocol
+	// and AttachExtInputs (ext_protocol.go); guarded by mu.
+	extProtocols []ExtProtocol
+	extAttached  []*extAttach
+	// exporters are what extension packages added with AddExporter (export_cli.go); guarded
+	// by mu.
+	exporters []appExporter
 	// dispatch is the router of the last compilation (see routerHandler), used by
 	// URLPathFor.
 	dispatch atomic.Pointer[dispatcher]
@@ -147,6 +154,7 @@ func New(opts ...AppOption) *App {
 			redirectSlashes:            true,
 			rootPathInServers:          true,
 			separateInputOutputSchemas: true,
+			debug:                      envDebug(),
 		},
 		router: &APIRouter{},
 		state:  datastructures.State{},
@@ -248,9 +256,16 @@ const shutdownGrace = 5 * time.Second
 //
 // Shutdown first waits for the running BackgroundTasks, then runs the shutdown
 // functions of the lifespan chain in reverse order of startup (see Lifespan).
-// ctx bounds the wait. If the wait ends because ctx is done, the tasks are
-// cancelled, Shutdown returns ctx's error joined with the shutdown errors, and
-// the shutdown functions still run: they get a context that keeps ctx's values
+// ctx bounds the wait; the shutdown functions run with ctx too, so it should only
+// end on a forced exit (uvicorn.Run first calls WaitBackground with a context that
+// ends at the graceful timeout, which cancels the tasks, so this wait finds nothing
+// left; the tasks that ignored the cancellation and were given up there are not waited
+// for here). If the wait ends because ctx is done, the tasks are
+// cancelled with context.Cause(ctx) as the cause of their contexts, and are given
+// a second to return (a task that has not returned by then is logged and no longer
+// waited for, so a task that ignores its context cannot hold the shutdown). Shutdown
+// returns that cause joined with the shutdown errors, and the shutdown functions
+// still run: they get a context that keeps ctx's values
 // but not its cancellation and ends 5 seconds later (an expired ctx would make a
 // pool.Shutdown(ctx) or srv.Shutdown(ctx) in a shutdown function fail at once).
 // Otherwise they get ctx itself.
@@ -259,7 +274,7 @@ func (a *App) Shutdown(ctx context.Context) error {
 	// before the lifespan shutdown runs (uvicorn waits for the request tasks, then
 	// sends lifespan.shutdown), so that a task can still use what the lifespan
 	// closes.
-	werr := a.waitBackground(ctx)
+	werr := a.waitBackgroundLive(ctx)
 	sctx := ctx
 	if ctx.Err() != nil {
 		var cancel context.CancelFunc

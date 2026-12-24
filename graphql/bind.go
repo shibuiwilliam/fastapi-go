@@ -3,6 +3,7 @@ package graphql
 import (
 	"context"
 	"fmt"
+	"iter"
 	"reflect"
 
 	fastapi "github.com/shibuiwilliam/fastapi-go"
@@ -93,6 +94,16 @@ func (r *resolverImpl) Call(ctx context.Context, src, in any) (any, error) {
 	return r.call(ctx, src, in)
 }
 
+// Stream starts the event iterator of a subscription root field (exec.Streamer).
+func (r *resolverImpl) Stream(ctx context.Context, in any) (iter.Seq2[any, error], error) {
+	if r.stream == nil {
+		return nil, fmt.Errorf("graphql: this field is not a subscription")
+	}
+	return r.stream(ctx, in)
+}
+
+var _ exec.Streamer = (*resolverImpl)(nil)
+
 // Bind decodes the arguments into the input struct, the second stage of
 // docs/design/graphql.md 8.4.4: the REST decoder checks constraints, the
 // Validate hooks and the format of custom scalars, and applies the defaults.
@@ -117,6 +128,15 @@ func (r *resolverImpl) Bind(in reflect.Value, args map[string]any) []schema.Erro
 				ba.setDefault(dst)
 			}
 		case ba.upload:
+			if val == nil && ba.required {
+				// REST never gives a nil required file: an explicit null is as missing as
+				// an absent argument (the argument is typed Upload, nullable, because a
+				// Go *UploadFile cannot say otherwise).
+				e := schema.NewErrorDetail("missing", nil, nil)
+				e.Loc = loc
+				errs = append(errs, e)
+				continue
+			}
 			if e, bad := bindUpload(dst, val, loc); bad {
 				errs = append(errs, e)
 			}

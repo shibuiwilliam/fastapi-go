@@ -28,6 +28,8 @@ go.work.sum
 
 # env file
 .env
+# Test fixtures (not secrets): the compat cases read a fixed .env.
+!compat/cases/**/fixtures/.env
 
 # Editor/IDE
 # .idea/

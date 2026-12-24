@@ -263,7 +263,7 @@ func TestMaskedErrorsAndPresenter(t *testing.T) {
 	Query(s, "panics", func(ctx context.Context, in struct{}) (*string, error) { panic("kaput") })
 	masked := engineOf(t, s, func(c *exec.Config) { c.MaskErrors = true })
 	ctx, rep := quiet()
-	got := runCtx(t, ctx, masked, exec.Request{Query: `{ boom own wrapped panics }`})
+	got := runCtx(ctx, t, masked, exec.Request{Query: `{ boom own wrapped panics }`})
 	want := `{"errors":[` +
 		`{"message":"Internal Server Error","locations":[{"line":1,"column":3}],"path":["boom"],"extensions":{"code":"INTERNAL_SERVER_ERROR"}},` +
 		`{"message":"denied","locations":[{"line":1,"column":8}],"path":["own"],"extensions":{"code":"FORBIDDEN","alpha":true,"zeta":1}},` +
@@ -285,7 +285,7 @@ func TestMaskedErrorsAndPresenter(t *testing.T) {
 			return nil
 		}
 	})
-	got = runCtx(t, ctx, custom, exec.Request{Query: `{ boom own }`})
+	got = runCtx(ctx, t, custom, exec.Request{Query: `{ boom own }`})
 	want = `{"errors":[{"message":"presented","locations":[{"line":1,"column":3}],"path":["boom"],"extensions":{"code":"CUSTOM"}},` +
 		`{"message":"denied","locations":[{"line":1,"column":8}],"path":["own"],"extensions":{"code":"FORBIDDEN","alpha":true,"zeta":1}}],"data":{"boom":null,"own":null}}`
 	if got != want {

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GraphiQL</title>
+<style>
+html, body { height: 100%; margin: 0; overflow: hidden; width: 100%; }
+#graphiql { height: 100vh; }
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/graphiql@3.9.0/graphiql.min.css" integrity="sha384-QMux00XgRtwRLSYIY3kw2rj1ovk5AuuliAchk+HSQbqdbGFnz9GYuqIlOqxhwCE2" crossorigin="anonymous">
+</head>
+<body>
+<div id="graphiql">Loading GraphiQL...</div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/graphiql@3.9.0/graphiql.min.js" integrity="sha384-8NGfVj4CVlqHajlZj+bPJT4thxPMHMJYn7DWK2CvtopLd02E7qsPHazniBYvVjOO" crossorigin="anonymous"></script>
+<script>
+(function () {
+  var subscriptions = false;
+  var root = document.getElementById("graphiql");
+  if (!window.React || !window.ReactDOM || !window.GraphiQL) {
+    root.textContent = "GraphiQL could not be loaded: its scripts did not load from the CDN. " +
+      "Check the network and the content security policy, or serve the files yourself (graphql.GraphiQLAssets).";
+    return;
+  }
+  var loc = window.location;
+  var options = { url: loc.origin + loc.pathname };
+  if (subscriptions) {
+    options.subscriptionUrl = (loc.protocol === "https:" ? "wss://" : "ws://") + loc.host + loc.pathname;
+  }
+  var fetcher = window.GraphiQL.createFetcher(options);
+  window.ReactDOM.createRoot(root).render(
+    window.React.createElement(window.GraphiQL, { fetcher: fetcher, defaultEditorToolsVisibility: true })
+  );
+})();
+</script>
+</body>
+</html>

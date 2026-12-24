@@ -99,7 +99,7 @@ func (a *App) checkDependencies(routes []*resolvedRoute, entered []*APIRouter) [
 // export_ext.go). slots, when set, numbers the cache keys of all the entries of one session.
 func (a *App) extDepRoute(rr *resolvedRoute, x *ExtInputs, i int, slots *depgraph.SlotTable) *depgraph.Route {
 	en := x.entries[i]
-	return &depgraph.Route{
+	r := &depgraph.Route{
 		Label:        en.Label + " (" + rr.entry.label() + ")",
 		InType:       en.In,
 		Dependant:    x.deps[i],
@@ -109,8 +109,13 @@ func (a *App) extDepRoute(rr *resolvedRoute, x *ExtInputs, i int, slots *depgrap
 		Limits:       &a.limits,
 		SharedSlots:  slots,
 		RootArgs:     x.spec.RootArgs,
-		Sequential:   true,
+		Sequential:   !en.Parallel,
 	}
+	if en.Parallel {
+		on := true
+		r.ParallelDependencies = &on
+	}
+	return r
 }
 
 // chainOfRoute returns the registries that rr sees, innermost first.

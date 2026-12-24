@@ -9,8 +9,10 @@ import "context"
 // Tasks of one request run sequentially in the order they were added; an error
 // is logged and stops the remaining tasks (FastAPI behaviour). Tasks receive a
 // context that is independent of the request and is cancelled when the
-// graceful-shutdown timeout expires; the server waits for running tasks during
-// shutdown.
+// graceful-shutdown timeout expires (context.Cause is then the server's reason,
+// uvicorn.ErrGracefulTimeout under uvicorn.Run); the server waits for running tasks
+// during shutdown, and a task that finishes within the timeout is never cut. A task
+// should watch its context: one that ignores it is not waited for after the timeout.
 type BackgroundTasks struct {
 	tasks []func(ctx context.Context) error
 }

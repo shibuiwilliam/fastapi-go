@@ -38,6 +38,13 @@ const helperReload = "reload"
 const helperHandlerStarted = "HANDLER-STARTED"
 
 func TestMain(m *testing.M) {
+	if os.Getenv(helperPID1Env) != "" {
+		// The helper process behaves as the process with PID 1 of a container.
+		isPID1 = func() bool { return true }
+	}
+	if os.Getenv(helperEnv) == helperBackground {
+		Main(backgroundHelperApp()) // never returns
+	}
 	if os.Getenv(helperEnv) == helperWorkers {
 		Main(workersHelperHandler()) // never returns
 	}

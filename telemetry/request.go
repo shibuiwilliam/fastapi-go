@@ -21,6 +21,7 @@ import (
 type reqState struct {
 	t          *Instrumentation
 	isWS       bool
+	rpc        bool // a gRPC call (rpc.go): the route is the method of the call
 	spanMethod string
 	span       trace.Span   // nil when tracing is off
 	opTracer   trace.Tracer // nil when tracing or operation spans are off
@@ -30,6 +31,7 @@ type reqState struct {
 
 	mu          sync.Mutex
 	route       string
+	rpcMethod   string // the method that grpcx selected, "pkg.Service/Method"; "" if none
 	mountPrefix string
 	exceptions  []error
 }
@@ -47,7 +49,11 @@ func (s *reqState) Operation(ctx context.Context, op fastapi.Operation, function
 	if s.opTracer == nil {
 		return ctx, noEnd
 	}
-	ctx, span := s.opTracer.Start(ctx, "fastapi."+string(op), trace.WithAttributes(attribute.String("code.function.name", function)))
+	var opts []trace.SpanStartOption
+	if function != "" { // an operation that no function stands for (graphql.parse) has no symbol
+		opts = append(opts, trace.WithAttributes(attribute.String("code.function.name", function)))
+	}
+	ctx, span := s.opTracer.Start(ctx, "fastapi."+string(op), opts...)
 	return ctx, func(err error) {
 		if err != nil && (op == fastapi.OperationBackgroundTask || !isAnswer(err)) {
 			span.SetAttributes(attribute.String("error.type", errorType(err)))
@@ -82,6 +88,10 @@ func (s *reqState) RouteSelected(route string, mount bool) {
 	if route == "" {
 		return
 	}
+	if s.rpc {
+		s.rpcSelected(route)
+		return
+	}
 	s.mu.Lock()
 	if mount {
 		s.mountPrefix += strings.TrimSuffix(route, "/{path}")
@@ -97,10 +107,15 @@ func (s *reqState) RouteSelected(route string, mount bool) {
 	}
 }
 
-func (s *reqState) currentRoute() string {
+// routeAttribute is the attribute that tells the logs of a request which route it was
+// handled by: http.route, or rpc.method for a gRPC call. ok is false when none is known yet.
+func (s *reqState) routeAttribute() (kv attribute.KeyValue, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.route
+	if s.rpc {
+		return attribute.String("rpc.method", s.rpcMethod), s.rpcMethod != ""
+	}
+	return attribute.String("http.route", s.route), s.route != ""
 }
 
 // ValidationFailed implements fastapi.RequestObserver (FastAPI: _validation_failed): the
@@ -127,8 +142,8 @@ func (s *reqState) ValidationFailed(ctx context.Context, err error) {
 		return
 	}
 	attrs := []attribute.KeyValue{attribute.Int("fastapi.validation.error_count", n)}
-	if route := s.currentRoute(); route != "" {
-		attrs = append(attrs, attribute.String("http.route", route))
+	if kv, ok := s.routeAttribute(); ok {
+		attrs = append(attrs, kv)
 	}
 	s.emit(ctx, "fastapi.validation.failed", log.SeverityWarn, "WARN", "Request validation failed", attrs)
 }
@@ -147,14 +162,13 @@ func (s *reqState) Exception(ctx context.Context, err error, stack []byte) {
 		}
 	}
 	s.exceptions = append(s.exceptions, err)
-	route := s.route
 	s.mu.Unlock()
 	if s.logger == nil {
 		return
 	}
 	attrs := make([]attribute.KeyValue, 0, 4)
-	if route != "" {
-		attrs = append(attrs, attribute.String("http.route", route))
+	if kv, ok := s.routeAttribute(); ok {
+		attrs = append(attrs, kv)
 	}
 	attrs = append(attrs,
 		attribute.String("exception.type", errorType(err)),
@@ -163,8 +177,11 @@ func (s *reqState) Exception(ctx context.Context, err error, stack []byte) {
 		attrs = append(attrs, attribute.String("exception.stacktrace", string(stack)))
 	}
 	event, body := "http.server.request.exception", "Unhandled exception in FastAPI request"
-	if s.isWS {
+	switch {
+	case s.isWS:
 		event, body = "fastapi.websocket.exception", "Unhandled exception in FastAPI WebSocket connection"
+	case s.rpc:
+		event, body = "rpc.server.call.exception", "Unhandled exception in FastAPI gRPC call"
 	}
 	s.emit(ctx, event, log.SeverityError, "ERROR", body, attrs)
 }

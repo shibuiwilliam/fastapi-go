@@ -1,0 +1,33 @@
+# {{.Title}}
+
+A FastAPI Go application.
+
+## Develop
+
+```console
+$ fastapi-go dev
+```
+
+The server runs on <http://127.0.0.1:8000> and is built again and restarted when you change a
+`.go` file. Open <http://127.0.0.1:8000/docs> for the interactive API documentation.
+
+## Test
+
+```console
+$ go test ./...
+$ fastapi-go vet
+```
+
+## Run in production
+
+```console
+$ fastapi-go run
+```
+
+Or build the program and run it: `go build -o {{.Name}} . && ./{{.Name}} --host 0.0.0.0 --port 8000`.
+
+## Export
+
+```console
+$ fastapi-go openapi -o openapi.json
+```

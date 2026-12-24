@@ -8,7 +8,7 @@ UVICORN_SHA   := 2a9369d442e16d565f51f70d3520dfd7cfcbc87b
 # pydantic v2.14.4 (bundles pydantic-core 2.50.5 under pydantic-core/).
 PYDANTIC_SHA  := 1642a816171707dd8c58da6fff8061a59348402c
 
-.PHONY: vet-module help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick fuzz-short harness docs docs-serve docs-lock docs-screenshots docs-check
+.PHONY: vet-module examples-modules help test lint bench bench-quick bench-median cover fmt ref compat compat-ref generate facade-check fmt-check verify verify-quick fuzz-short harness docs docs-serve docs-lock docs-screenshots docs-check
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -30,6 +30,10 @@ bench-quick: ## Run every benchmark once-ish (smoke test, ~15s)
 
 bench-median: ## Median of -count=6 runs (go run ./tools/bench/benchmedian)
 	go test -run='^$$' -bench=. -benchmem -count=6 ./... | go run ./tools/bench/benchmedian
+
+.PHONY: bench-compare
+bench-compare: ## Load comparison with FastAPI + uvicorn (needs uv, jq; ~80 min; see docs/benchmarks.md section 10; knobs: CONNS DURATION RUNS CONFIGS SCENARIOS)
+	./scripts/bench-compare run
 
 cover: ## Coverage report (coverage.out, coverage.html)
 	go test -race -coverprofile=coverage.out ./...
@@ -76,12 +80,23 @@ fmt-check: ## Fail if a Go file is not gofmt-formatted (does not rewrite)
 vet-module: ## Vet, test and lint the nested module cmd/fastapi-go-vet (D-093)
 	cd cmd/fastapi-go-vet && go vet ./... && go test -race -count=1 ./... && golangci-lint run --config ../../.golangci.yml ./...
 
+# Examples that need a driver or another dependency have a go.mod of their own (CLAUDE.md
+# section 12), so "go test ./..." of the root module skips them. Each one is checked in
+# its own module. The first run needs the module cache (or the network).
+examples-modules: ## Vet, test and lint every example that has its own go.mod (examples/*/go.mod)
+	@set -e; for mod in examples/*/go.mod; do \
+	  [ -e "$$mod" ] || continue; \
+	  dir=$$(dirname "$$mod"); echo "== $$dir"; \
+	  (cd "$$dir" && test -z "$$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./... && golangci-lint run --config ../../.golangci.yml ./...); \
+	done
+
 verify: fmt-check facade-check docs-check ## Full verification: gofmt check, facade check, docs check, vet, build, test -race, lint, plan lint
 	go vet ./...
 	go build ./...
 	go test -race ./...
 	golangci-lint run ./...
 	$(MAKE) vet-module
+	$(MAKE) examples-modules
 	./scripts/harness plan lint
 
 verify-quick: ## Fast verification of changed packages only (gofmt, vet, build, test)

@@ -15,12 +15,15 @@ func AcceptConfig(cfg WebSocketConfig) AcceptOption
 func AcceptHeaders(h http.Header) AcceptOption
 type AcceptOption interface sealed
 func AcceptSubprotocol(p string) AcceptOption
+func AddExporter(app *App, kind, label string, fn func(w io.Writer) error) [internal]
 type App struct
 method (*App) AddMiddleware(mw Middleware)
 method (*App) AddRoute(path string, methods []string, h http.Handler, opts ...RouteOption)
 method (*App) Build() error
 method (*App) ClearOverrides()
 method (*App) Debug() bool
+method (*App) Export(spec string, w io.Writer) error
+method (*App) ExportKinds() []string
 method (*App) Frontend(path string, src FrontendSource, opts ...FrontendOption)
 method (*App) GenerateOpenAPI() (*openapi.Document, error)
 method (*App) Host(pattern string, h http.Handler, opts ...RouteOption)
@@ -28,6 +31,7 @@ method (*App) IncludeRouter(r *APIRouter, opts ...IncludeOption)
 method (*App) Mount(path string, h http.Handler, opts ...RouteOption)
 method (*App) OpenAPI() (*openapi.Document, error)
 method (*App) OpenAPIJSON() ([]byte, error)
+method (*App) RequiresHTTP2() bool
 method (*App) Routes() iter.Seq[RouteContext]
 method (*App) ServeHTTP(w http.ResponseWriter, r *http.Request)
 method (*App) SetOpenAPIFunc(fn func(app *App) (*openapi.Document, error))
@@ -40,6 +44,7 @@ method (*App) Webhooks() *APIRouter
 type AppOption interface sealed
 func ApplyPatch[T any](dst *T, src T)
 func ApplyPatchFrom(dst, src any) error
+func AttachExtInputs(app *App, x *ExtInputs) [internal]
 func BackgroundWorkers(n int) AppOption
 func BodyExamples(examples *openapi.Map[*openapi.Example]) RouteOption
 type CallNext func(ctx context.Context, r *Request) (*responses.StreamingResponse, error)
@@ -65,15 +70,24 @@ type ExtEntry struct [internal]
 field ExtEntry.Label string
 field ExtEntry.In reflect.Type
 field ExtEntry.Dependencies []di.Dependency
+field ExtEntry.Parallel bool
 type ExtInputs struct [internal]
+method (*ExtInputs) AddExport(kind string, fn func(w io.Writer) error)
+type ExtProtocol interface [internal]
+imethod ExtProtocol.MatchRequest(r *http.Request) bool
+imethod ExtProtocol.ServeHTTP(w http.ResponseWriter, r *http.Request)
+imethod ExtProtocol.BuildProtocol(app *App) error
+imethod ExtProtocol.RequiresHTTP2() bool
 type ExtSession struct [internal]
 method (*ExtSession) End(err error)
 method (*ExtSession) EndFunction(err error) error
 method (*ExtSession) Finish(err error) error
 method (*ExtSession) Solve(ctx context.Context, i int, bindArgs func(in reflect.Value) []schema.ErrorDetail) (in reflect.Value, errs []schema.ErrorDetail, err error)
+method (*ExtSession) SolveInto(ctx context.Context, i int, in reflect.Value, inputErrs []schema.ErrorDetail) (errs []schema.ErrorDetail, err error)
 type ExtSpec struct [internal]
 field ExtSpec.Prepare func() ([]ExtEntry, error)
 field ExtSpec.RootArgs bool
+field ExtSpec.Owned func(f reflect.StructField) bool
 field ExtSpec.Check func(e ExtEntry, g *depgraph.Graph) []error
 const Fallback404HTML FrontendFallback
 const FallbackAuto FrontendFallback = iota
@@ -271,6 +285,7 @@ field TelemetryData.Errors []schema.ErrorDetail
 func TermsOfService(url string) AppOption
 func Title(title string) AppOption
 func Trace[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption)
+func UseExtProtocol[P ExtProtocol](app *App, newP func() P) P [internal]
 func Version(version string) AppOption
 type WebSocket struct
 method (*WebSocket) Abort()

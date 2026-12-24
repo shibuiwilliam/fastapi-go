@@ -67,7 +67,6 @@ const (
 	CodeBadUserInput      = "BAD_USER_INPUT"
 	CodeInternal          = "INTERNAL_SERVER_ERROR"
 	CodeBadRequest        = "BAD_REQUEST"
-	codeNoPersistedQuery  = "PERSISTED_QUERY_NOT_FOUND"
 	maskedMessage         = "Internal Server Error"
 	maxVariableErrorCount = 50
 )

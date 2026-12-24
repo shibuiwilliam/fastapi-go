@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/vektah/gqlparser/v2/ast"
 
@@ -24,6 +25,9 @@ type execution struct {
 	vars  map[string]any
 	memo  *collectMemo
 	sched *Scheduler
+	// ftr traces the resolvers one by one; nil unless the tracer of the operation asks
+	// for it (trace.go).
+	ftr Tracer
 
 	abortMu sync.Mutex
 	abort   any
@@ -43,20 +47,62 @@ type objVal struct {
 // http.ErrAbortHandler in a resolver, which is raised again here so that the
 // server aborts the response.
 func (e *Engine) Execute(ctx context.Context, req Request) *Response {
-	if req.Query == "" {
-		return &Response{Errors: []*ResponseError{requestError(CodeBadRequest, "Must provide query string.")}}
+	if tr := TracerFrom(ctx); tr != nil {
+		return e.executeTraced(ctx, tr, req)
 	}
-	d := e.document(req.Query)
+	pr, resp := e.prepare(ctx, req, false)
+	if resp != nil {
+		return resp
+	}
+	return e.run(ctx, pr)
+}
+
+// executeTraced is Execute for an operation that a tracer follows (trace.go).
+func (e *Engine) executeTraced(ctx context.Context, tr Tracer, req Request) (resp *Response) {
+	ctx = tr.Start(ctx, req.Query)
+	defer func() {
+		if resp != nil {
+			tr.Finish(resp.OperationType, resp.OperationName)
+		} else { // a panic of http.ErrAbortHandler goes on
+			tr.Finish("", "")
+		}
+	}()
+	pr, resp := e.prepare(ctx, req, false)
+	if resp != nil {
+		tr.RequestFailed(ctx, resp.Errors)
+		return resp
+	}
+	return e.run(ctx, pr)
+}
+
+// prepared is a request that passed every check that does not need to run
+// anything: the compiled document, the selected operation, the coerced variables.
+type prepared struct {
+	d      *document
+	p      *opPlan
+	vars   map[string]any
+	opType string
+}
+
+func (pr *prepared) name() string { return pr.p.op.Name }
+
+// prepare is the first half of Execute. A failure is the request error that the
+// response holds. A subscription is refused unless streaming (Start) asks for it.
+func (e *Engine) prepare(ctx context.Context, req Request, streaming bool) (*prepared, *Response) {
+	if req.Query == "" {
+		return nil, &Response{Errors: []*ResponseError{requestError(CodeBadRequest, "Must provide query string.")}}
+	}
+	d := e.document(ctx, req.Query)
 	if len(d.errs) > 0 {
-		return &Response{Errors: d.errs}
+		return nil, &Response{Errors: d.errs}
 	}
 	p, rerr := selectOperation(d, req.OperationName)
 	if rerr != nil {
-		return &Response{Errors: []*ResponseError{rerr}}
+		return nil, &Response{Errors: []*ResponseError{rerr}}
 	}
 	opType := string(p.op.Operation)
-	fail := func(errs ...*ResponseError) *Response {
-		return &Response{Errors: errs, OperationType: opType}
+	fail := func(errs ...*ResponseError) (*prepared, *Response) {
+		return nil, &Response{Errors: errs, OperationType: opType, OperationName: p.op.Name}
 	}
 	if req.AllowedOperations != nil && !slices.Contains(req.AllowedOperations, model.Op(rootOf(p.op.Operation))) {
 		return fail(requestError(CodeBadRequest, "Operation type %q is not allowed with this request.", opType))
@@ -64,27 +110,33 @@ func (e *Engine) Execute(ctx context.Context, req Request) *Response {
 	if p.root == nil {
 		return fail(requestError(CodeValidationFailed, "Schema is not configured for %ss.", opType))
 	}
-	if p.op.Operation == ast.Subscription {
+	if p.op.Operation == ast.Subscription && !streaming {
 		return fail(requestError(CodeBadRequest, "Subscription operations are executed by a streaming transport, not by Execute."))
-	}
-	if p.depthEr != nil {
-		return fail(p.depthEr)
 	}
 	vars, verrs := e.coerceVariables(p, req.Variables)
 	if len(verrs) > 0 {
 		return fail(verrs...)
 	}
-	if max := e.limits.MaxComplexity; max > 0 {
-		if c := e.complexity(d, p, vars); c > max {
-			return fail(requestError(CodeValidationFailed, "Query complexity %d exceeds the maximum allowed complexity of %d.", c, max))
+	if p.depthEr != nil {
+		return fail(p.depthEr)
+	}
+	if limit := e.limits.MaxComplexity; limit > 0 {
+		if c := e.complexity(d, p, vars); c > limit {
+			return fail(requestError(CodeValidationFailed, "Query complexity %d exceeds the maximum allowed complexity of %d.", c, limit))
 		}
 	}
+	return &prepared{d: d, p: p, vars: vars, opType: opType}, nil
+}
 
-	x := &execution{eng: e, doc: d, plan: p, vars: vars, memo: d.memo, sched: newScheduler(e.maxPar)}
+// run is the second half of Execute: the execution of a query or a mutation.
+func (e *Engine) run(ctx context.Context, pr *prepared) *Response {
+	d, p := pr.d, pr.p
+	x := &execution{eng: e, doc: d, plan: p, vars: pr.vars, memo: d.memo, sched: newScheduler(e.maxPar)}
 	if x.memo == nil {
 		x.memo = newCollectMemo()
 	}
 	x.sched.running = 1 // the caller's own task
+	x.ftr = fieldTracer(TracerFrom(ctx))
 	ctx = context.WithValue(ctx, keySched, x.sched)
 
 	root := &node{}
@@ -94,7 +146,7 @@ func (e *Engine) Execute(ctx context.Context, req Request) *Response {
 	if x.abort != nil {
 		panic(x.abort)
 	}
-	resp := &Response{OperationType: opType, HasData: true}
+	resp := &Response{OperationType: pr.opType, OperationName: pr.name(), HasData: true}
 	resp.Data = root.appendJSON(nil)
 	resp.Errors = root.collectErrors(nil)
 	return resp
@@ -104,13 +156,17 @@ func (e *Engine) Execute(ctx context.Context, req Request) *Response {
 // (an object node). The fields with a resolver in them run in goroutines (all but
 // the last, which runs here); the others run here, in order. serial runs the
 // fields one after the other (the root of a mutation).
+//
+// A panic in the execution of a field, on whichever goroutine, is the error of that
+// field (execGroupSafe), and this function returns only after every goroutine that
+// it started has ended, whatever happens here.
 func (x *execution) execGroups(ctx context.Context, c *collected, ov *objVal, p *path, out *node, serial bool) {
 	out.kind = objN
 	out.keys = c.keys
 	out.kids = make([]node, len(c.groups))
 	if serial {
 		for i, g := range c.groups {
-			x.execGroup(ctx, g, ov, p, &out.kids[i])
+			x.execGroupSafe(ctx, g, ov, p, &out.kids[i])
 			if out.kids[i].isNull() && g.fi != nil && g.fi.typ.nonNull {
 				out.nullify()
 				out.keys = c.keys[:i+1]
@@ -120,10 +176,27 @@ func (x *execution) execGroups(ctx context.Context, c *collected, ov *objVal, p 
 		}
 		return
 	}
-	var j *join
-	if c.anyAsync {
-		j = x.sched.newJoin()
+	x.execParallel(ctx, c, ov, p, out)
+	for i, g := range c.groups {
+		if out.kids[i].isNull() && g.fi != nil && g.fi.typ.nonNull {
+			out.nullify()
+			return
+		}
 	}
+}
+
+// execParallel runs the groups of c; it waits for the goroutines that it started
+// before it returns (deferred, so that a panic on this goroutine does not leave them
+// behind writing into the result).
+func (x *execution) execParallel(ctx context.Context, c *collected, ov *objVal, p *path, out *node) {
+	if !c.anyAsync { // nothing runs user code: the plain loop, without a join
+		for i, g := range c.groups {
+			x.execGroupSafe(ctx, g, ov, p, &out.kids[i])
+		}
+		return
+	}
+	j := x.sched.newJoin()
+	defer j.wait()
 	for i, g := range c.groups {
 		kid := &out.kids[i]
 		if !g.async || i == c.lastAsync {
@@ -133,25 +206,29 @@ func (x *execution) execGroups(ctx context.Context, c *collected, ov *objVal, p 
 		j.fork()
 		go func() {
 			defer j.childDone()
-			defer x.recoverTask(ctx, g, p, kid)
-			x.execGroup(ctx, g, ov, p, kid)
+			x.execGroupSafe(ctx, g, ov, p, kid)
 		}()
 	}
 	// The synchronous fields and the last asynchronous one run here, in order.
 	for i, g := range c.groups {
 		if !g.async || i == c.lastAsync {
-			x.execGroup(ctx, g, ov, p, &out.kids[i])
+			x.execGroupSafe(ctx, g, ov, p, &out.kids[i])
 		}
 	}
-	if j != nil {
-		j.wait()
+}
+
+// execGroupSafe is execGroup with the panic of the field turned into its error,
+// whichever goroutine the field runs on. A field that runs no resolver (a struct
+// field, whose value is already there) has nothing that user code can panic in but
+// the marshaling of a scalar, and skips the defer: it is the hot path of a large
+// response.
+func (x *execution) execGroupSafe(ctx context.Context, g *fieldGroup, ov *objVal, p *path, out *node) {
+	if !g.async {
+		x.execGroup(ctx, g, ov, p, out)
+		return
 	}
-	for i, g := range c.groups {
-		if out.kids[i].isNull() && g.fi != nil && g.fi.typ.nonNull {
-			out.nullify()
-			return
-		}
-	}
+	defer x.recoverTask(ctx, g, p, out)
+	x.execGroup(ctx, g, ov, p, out)
 }
 
 // recoverTask turns the panic of a task goroutine into the error of its position.
@@ -193,13 +270,25 @@ func (x *execution) execGroup(ctx context.Context, g *fieldGroup, ov *objVal, p 
 		return
 	}
 	var val reflect.Value
-	if fi.res == nil {
+	switch {
+	case fi.native != nil:
+		args, err := x.eng.coerceArgs(fi, g.fields[0], x.vars)
+		if err != nil {
+			x.failField(ctx, out, g, fp, err)
+			return
+		}
+		var src any
+		if ov.ptr.IsValid() {
+			src = ov.ptr.Interface()
+		}
+		val = reflect.ValueOf(fi.native(x.eng, src, args))
+	case fi.res == nil:
 		rf := reflectx.Field{Index: fi.index}
 		v, ok := rf.Value(ov.v, false)
 		if ok {
 			val = v
 		}
-	} else {
+	default:
 		v, err := x.callResolver(ctx, g, ov, fp)
 		if err != nil {
 			x.failField(ctx, out, g, fp, err)
@@ -223,39 +312,79 @@ func (x *execution) typeNameOf(ov *objVal) string {
 // it) and calls it. The slot is held for the resolver code and the solving of its
 // dependencies, not while the children of the field are completed.
 func (x *execution) callResolver(ctx context.Context, g *fieldGroup, ov *objVal, p *path) (reflect.Value, error) {
-	fi := g.fi
-	args, err := x.eng.coerceArgs(fi, g.fields[0], x.vars)
+	pc, err := x.prepareCall(ctx, g, ov, p)
 	if err != nil {
 		return reflect.Value{}, err
 	}
-	task := x.sched.newTask()
-	if err := task.acquire(ctx); err != nil {
+	defer pc.task.release()
+	cctx := pc.ctx
+	if x.ftr != nil { // the resolver is traced: its span covers the call, not the wait for a slot
+		var end func(error)
+		cctx, end = x.ftr.Field(pc.ctx, FieldTrace{
+			Coordinate: g.fi.coord, ParentType: g.fi.parent.name, Field: g.fi.name, ReturnType: g.fi.retType, Path: p.slice(),
+		})
+		out, err := x.safeCall(cctx, g.fi.res, pc.src, pc.in)
+		end(err)
+		if err != nil {
+			return reflect.Value{}, err
+		}
+		return reflect.ValueOf(out), nil
+	}
+	out, err := x.safeCall(cctx, g.fi.res, pc.src, pc.in)
+	if err != nil {
 		return reflect.Value{}, err
 	}
-	defer task.release()
+	return reflect.ValueOf(out), nil
+}
+
+// preparedCall is a resolver call that is ready to run: the slot is held (release
+// it), ctx is the context of the call, src and in its arguments.
+type preparedCall struct {
+	task *Task
+	ctx  context.Context
+	info *ResolveInfo
+	src  any
+	in   any
+}
+
+// prepareCall does everything that callResolver does before the call. On an error
+// no slot is held.
+func (x *execution) prepareCall(ctx context.Context, g *fieldGroup, ov *objVal, p *path) (pc preparedCall, err error) {
+	fi := g.fi
+	args, err := x.eng.coerceArgs(fi, g.fields[0], x.vars)
+	if err != nil {
+		return pc, err
+	}
+	task := x.sched.newTask()
+	if err := task.acquire(ctx); err != nil {
+		return pc, err
+	}
+	defer func() {
+		if err != nil {
+			task.release()
+		}
+	}()
 
 	var src any
 	if st := fi.res.SrcType(); st != nil {
 		src, err = x.srcFor(ov, fi, st)
 		if err != nil {
-			return reflect.Value{}, err
+			return pc, err
 		}
 	}
 	var in any
 	if fi.res.NeedsSolve() {
 		inputs := x.eng.cfg.Inputs
 		if inputs == nil {
-			return reflect.Value{}, &Error{Message: "Dependency injection is not available for this schema.", Extensions: map[string]any{"code": CodeInternal}}
+			return pc, &Error{Message: "Dependency injection is not available for this schema.", Extensions: map[string]any{"code": CodeInternal}}
 		}
 		sctx := context.WithValue(ctx, keyField, &fieldCtx{task: task})
-		iv, errs, err := inputs.Solve(sctx, fi.def, func(in reflect.Value) []schema.ErrorDetail {
-			return fi.res.Bind(in, args)
-		})
+		iv, errs, err := x.safeSolve(sctx, inputs, fi, args)
 		if err != nil {
-			return reflect.Value{}, err
+			return pc, err
 		}
 		if len(errs) > 0 {
-			return reflect.Value{}, x.validationError(fi, errs)
+			return pc, x.validationError(fi, errs)
 		}
 		if iv.CanAddr() {
 			in = iv.Addr().Interface()
@@ -266,17 +395,16 @@ func (x *execution) callResolver(ctx context.Context, g *fieldGroup, ov *objVal,
 		}
 	} else {
 		ip := fi.res.NewIn()
-		if errs := fi.res.Bind(ip.Elem(), args); len(errs) > 0 {
-			return reflect.Value{}, x.validationError(fi, errs)
+		if errs, err := x.safeBind(fi, ip.Elem(), args); err != nil {
+			return pc, err
+		} else if len(errs) > 0 {
+			return pc, x.validationError(fi, errs)
 		}
 		in = ip.Interface()
 	}
-	cctx := context.WithValue(ctx, keyField, &fieldCtx{info: x.info(g, p), task: task})
-	out, err := x.safeCall(cctx, fi.res, src, in)
-	if err != nil {
-		return reflect.Value{}, err
-	}
-	return reflect.ValueOf(out), nil
+	info := x.info(g, p)
+	cctx := context.WithValue(ctx, keyField, &fieldCtx{info: info, task: task})
+	return preparedCall{task: task, ctx: cctx, info: info, src: src, in: in}, nil
 }
 
 func (x *execution) validationError(fi *fieldInfo, errs []schema.ErrorDetail) error {
@@ -284,6 +412,43 @@ func (x *execution) validationError(fi *fieldInfo, errs []schema.ErrorDetail) er
 		x.eng.translateLoc(fi, errs[i].Loc)
 	}
 	return schema.NewValidationError(errs...)
+}
+
+// safeBind binds the arguments to the input, a panic of the binding (a Validate
+// hook of an input type, for instance) being an error.
+func (x *execution) safeBind(fi *fieldInfo, in reflect.Value, args map[string]any) (errs []schema.ErrorDetail, err error) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			errs, err = nil, x.panicError(rec)
+		}
+	}()
+	return fi.res.Bind(in, args), nil
+}
+
+// safeSolve is Inputs.Solve with the panic of a provider, of the binding that Solve
+// asks for, or of Solve itself turned into an error. The panic of the binding is
+// noted and answered with a validation error, so that Solve stops, and it is
+// reported as the panic that it is after Solve returns.
+func (x *execution) safeSolve(ctx context.Context, inputs Inputs, fi *fieldInfo, args map[string]any) (iv reflect.Value, errs []schema.ErrorDetail, err error) {
+	var bindPanic atomic.Pointer[any]
+	defer func() {
+		if rec := recover(); rec != nil {
+			iv, errs, err = reflect.Value{}, nil, x.panicError(rec)
+		}
+	}()
+	iv, errs, err = inputs.Solve(ctx, fi.def, func(in reflect.Value) (errs []schema.ErrorDetail) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				bindPanic.Store(&rec)
+				errs = []schema.ErrorDetail{{Type: "panic", Loc: schema.Loc{"args"}, Msg: "the binding of the arguments panicked"}}
+			}
+		}()
+		return fi.res.Bind(in, args)
+	})
+	if p := bindPanic.Load(); p != nil {
+		return reflect.Value{}, nil, x.panicError(*p)
+	}
+	return iv, errs, err
 }
 
 func (x *execution) safeCall(ctx context.Context, r Resolver, src, in any) (out any, err error) {
@@ -318,7 +483,7 @@ func (x *execution) srcFor(ov *objVal, fi *fieldInfo, st reflect.Type) (any, err
 	if v, ok := fi.srcMu.Load(pt); ok {
 		idx, _ = v.([]int)
 	} else {
-		idx = embeddedPath(pt, st)
+		idx, _ = embeddedPath(pt, st)
 		fi.srcMu.Store(pt, idx)
 	}
 	if idx == nil {
@@ -349,9 +514,13 @@ func (x *execution) srcFor(ov *objVal, fi *fieldInfo, st reflect.Type) (any, err
 }
 
 // embeddedPath finds the index path from the struct type from to the embedded
-// struct type to (an anonymous field, at any depth), or nil.
-func embeddedPath(from, to reflect.Type) []int {
+// struct type to (an anonymous field, at any depth), or nil. exported is false
+// when a field on the path has an unexported name: reflect cannot give out a
+// pointer to such a struct (without unsafe), so the resolvers of the embedded type
+// are not available on the outer type.
+func embeddedPath(from, to reflect.Type) (idx []int, exported bool) {
 	seen := map[reflect.Type]bool{}
+	exported = true
 	var walk func(t reflect.Type, prefix []int) []int
 	walk = func(t reflect.Type, prefix []int) []int {
 		if seen[t] {
@@ -372,19 +541,26 @@ func embeddedPath(from, to reflect.Type) []int {
 			}
 			idx := append(slices.Clone(prefix), i)
 			if ft == to {
+				exported = exported && sf.IsExported()
 				return idx
 			}
 			if r := walk(ft, idx); r != nil {
+				exported = exported && sf.IsExported()
 				return r
 			}
 		}
 		return nil
 	}
-	return walk(from, nil)
+	idx = walk(from, nil)
+	return idx, exported
 }
 
-// failField records the error of a position and makes it null.
-func (x *execution) failField(ctx context.Context, out *node, g *fieldGroup, p *path, err error) {
+// fieldError is the error of the field at position p, as it is sent: presented, with
+// the locations of the field's AST.
+func (x *execution) fieldError(ctx context.Context, g *fieldGroup, p *path, err error) *ResponseError {
+	if tr := TracerFrom(ctx); tr != nil {
+		tr.Failed(ctx, err)
+	}
 	pe := x.eng.present(ctx, err)
 	re := &ResponseError{Message: pe.Message, Path: p.slice(), Extensions: pe.Extensions}
 	for _, f := range g.fields {
@@ -392,6 +568,11 @@ func (x *execution) failField(ctx context.Context, out *node, g *fieldGroup, p *
 			re.Locations = append(re.Locations, Location{Line: f.Position.Line, Column: f.Position.Column})
 		}
 	}
-	out.err = re
+	return re
+}
+
+// failField records the error of a position and makes it null.
+func (x *execution) failField(ctx context.Context, out *node, g *fieldGroup, p *path, err error) {
+	out.err = x.fieldError(ctx, g, p, err)
 	out.nullify()
 }

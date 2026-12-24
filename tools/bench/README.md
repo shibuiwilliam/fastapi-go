@@ -7,14 +7,19 @@ baseline are in `docs/benchmarks.md`.
 | path | purpose |
 |---|---|
 | `benchmedian/` | Summarises repeated `go test -bench` output as median / min..max (stdlib stand-in for `benchstat`) |
-| `loadgen/` | Closed-loop HTTP load generator (stdlib), the fallback when `wrk`/`oha`/`hey` are not installed |
-| `python/` | The reference FastAPI + uvicorn app and its uv-locked environment |
-| `run.sh` | Starts a server, runs the scenarios against it, writes JSON to `.harness/bench/<timestamp>/` |
+| `loadgen/` | Closed-loop HTTP/1.1 load generator (stdlib; raw `net.Conn`, log-linear latency histogram with p50/p90/p99/p99.9, error counts, warm-up). Used when `wrk`/`oha`/`hey` are not installed, which is the case on the development machine. Usage in `bench/README.md` |
+| `verify/` | Sends the requests of `bench/scenarios.tsv` to two servers and compares status, media type and body |
+| `benchreport/` | Turns the JSON results of a comparison run into Markdown tables (median over runs, go / py ratio) |
+| `ceiling/` | A server that does nothing but write a fixed response: the ceiling of the load generator and loopback |
+| `python/`, `run.sh` | The first, smaller harness (5 scenarios, Python side only). **Superseded** by `bench/` and `scripts/bench-compare` (P13-01), which run the six scenarios on both servers; kept because `run.sh` is still a handy way to start only the Python app |
 
 ## Endpoint spec
 
-The Python app (`python/app.py`) and the Go server (written in P13-01) must
-serve exactly these:
+This section describes the first harness (`python/app.py`, `run.sh`). The
+current comparison (P13-01) is in `bench/` (`bench/README.md`,
+`bench/scenarios.tsv`); it supersedes this one.
+
+The Python app (`python/app.py`) serves exactly these:
 
 | scenario | request | response |
 |---|---|---|
@@ -30,8 +35,7 @@ serve exactly these:
 # Python side only (works today; needs uv, fetches packages on first use)
 tools/bench/run.sh python
 
-# Both sides, once the Go server exists (P13-01)
-GO_SERVER_CMD='go run ./examples/bench -port {port}' tools/bench/run.sh both
+# The comparison of both sides: scripts/bench-compare (see bench/README.md)
 ```
 
 Knobs are environment variables (`CONNS`, `DURATION`, `WARMUP`, `WORKERS`,
