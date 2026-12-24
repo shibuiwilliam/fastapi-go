@@ -529,7 +529,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - `Description` は最初の改ページ（`\f`）で切って strip する。components の定義の description も同様。
 - Go の map に順序が無いので、`OpenAPIExtra` と `ResponseSpec` の `Content` / `Extra` のキーはソートする。順序が要るときは `*openapi.Map[any]` を渡す（FastAPI がパス項目をそのまま保つ箇所でだけ差が出る）。
 - 複数メソッドのルートの operation は登録順（FastAPI は `set` なので順序は不定）。
-- パラメータとボディの `style` / `explode` / `openapi_examples` は未対応（タグが無い）。multi-parameter のボディに含まれる form model は `$ref` のプロパティとして書く（FastAPI の `_apply_form_body_schema` は未移植）。`include_in_schema=false` のモデルフィールドは未対応。`ResponseClass[RedirectResponse]`（既定 307）は表現できない（`RedirectResponse` が `ResponseClassType` でない）。
+- パラメータとボディの `style` / `explode` は未対応（タグが無い）。`openapi_examples`（名前付きの examples）は `BodyExamples`・`ParameterExamples` で指定する（`tutorial/schema-extra-example`）。multi-parameter のボディに含まれる form model は `$ref` のプロパティとして書く（FastAPI の `_apply_form_body_schema` は未移植）。`include_in_schema=false` のモデルフィールドは未対応。`ResponseClass[RedirectResponse]`（既定 307）は表現できない（`RedirectResponse` が `ResponseClassType` でない）。
 - 生成は Build 時（`OpenAPIURL` が空でないとき）なので、生成できないスキーマは Build エラー（FastAPI は最初の `/openapi.json` で失敗）。`OpenAPIURL("")` のときは最初の `OpenAPI()` で遅延生成。
 - `root_path` があり `servers` が無いとき、FastAPI はドキュメントの末尾に `servers` を足す。`openAPIForRootPath` が JSON のバイト列で同じ順序を再現する。
 - コールバックのルートは 422 の定義と security scheme を落とし、隠したコールバックのルートも空のパス項目として残る（FastAPI と同じ）。header パラメータの title: 単独の header は `User-Agent` のようにハイフン付きの別名、param model のメンバーは snake_case の名前。フィールドのスキーマのキー順は pydantic に合わせて `default` を最後にする。

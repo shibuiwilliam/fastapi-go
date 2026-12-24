@@ -1,4 +1,4 @@
-# CI for FastAPI Go (PLAN.md P0-04, CLAUDE.md sections 11 and 12).
+# CI for FastAPI Go (see CLAUDE.md, sections 11 and 12).
 name: CI
 
 on:
@@ -90,7 +90,7 @@ jobs:
           install-only: true
       - name: Lint
         run: make lint
-      # cmd/fastapi-go-vet is a separate module (D-093): vet, test and lint it too.
+      # cmd/fastapi-go-vet is a separate module (it has its own go.mod, with golang.org/x/tools): vet, test and lint it too.
       - name: Vet module (cmd/fastapi-go-vet)
         run: make vet-module
 
@@ -125,7 +125,7 @@ jobs:
       - name: docscheck
         run: make docs-check
 
-  # Short fuzzing of every Fuzz* target (scripts/fuzz-short, P13-03). Optional:
+  # Short fuzzing of every Fuzz* target (scripts/fuzz-short). Optional:
   # scheduled weekly and by manual dispatch with run_fuzz=true, never on push or
   # pull_request. A failing target leaves a minimized input under testdata/fuzz;
   # the job uploads those files so that they can be committed as regression seeds.
@@ -158,7 +158,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # Differential tests against Python FastAPI (compat/, P0-06). Manual dispatch
+  # Differential tests against Python FastAPI (compat/). Manual dispatch
   # with run_compat=true only: `make compat` regenerates the golden files with
   # uv (network needed) and then compares them with the Go side.
   compat:

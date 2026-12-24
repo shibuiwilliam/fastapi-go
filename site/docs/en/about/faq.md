@@ -19,7 +19,7 @@ No. FastAPI Go does not use Python or Pydantic. The `schema` package reimplement
 The goal is that the same request gets the same answer. These parts match on purpose, and the tests check them against golden files that were recorded from FastAPI:
 
 - the `detail` list of a `422` response, with `type`, `loc`, `msg`, `input`, and `ctx`,
-- the JSON bodies of the `404`, `405`, and `413` responses, and the `Allow` header,
+- the JSON bodies of the `404` and `405` responses, the `413` response (plain text when `Content-Length` is over the limit, JSON when the body grows over the limit while it is read), and the `Allow` header,
 - the `307` response for a path with or without the trailing slash, and
 - the status code and the `WWW-Authenticate` header of each security scheme.
 

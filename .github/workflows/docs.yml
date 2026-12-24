@@ -1,6 +1,6 @@
-# Documentation site (docs/design/public-docs.md section 3.5, PLAN.md P14-02).
-# Builds the site with MkDocs (strict) on every relevant change and, from P14-28
-# on, publishes it to GitHub Pages when main changes. The Go-only checks
+# Documentation site (docs/design/public-docs.md section 3.5).
+# Builds the site with MkDocs (strict) on every relevant change and, once the
+# repository is public, publishes it to GitHub Pages when main changes. The Go-only checks
 # (docscheck) run in ci.yml; this workflow needs Python and uv.
 name: Docs
 
@@ -95,7 +95,7 @@ jobs:
         run: python -m pip install "uv==${UV_VERSION}"
       - name: Build the site (docscheck, stage, mkdocs build --strict)
         run: make docs
-      # Pages is not enabled yet (the deploy job below is off until P14-28), so these two
+      # Pages is not enabled yet (the deploy job below is off until the public release), so these two
       # steps stay off with it; turn them on together with the deploy job.
       - name: Configure Pages
         if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && false }}
@@ -106,8 +106,8 @@ jobs:
         with:
           path: site/build/html
 
-  # The steps that the pages tell a reader to run, in a new empty module
-  # (PLAN.md P14-27). Offline: the module is this checkout through a "replace",
+  # The steps that the pages tell a reader to run, in a new empty module.
+  # Offline: the module is this checkout through a "replace",
   # because "go get" works only after the repository is public and tagged.
   # The script stops every server it starts. Run it locally with "make docs-smoke".
   docs-smoke:
@@ -127,7 +127,7 @@ jobs:
   # and "go install" of the commands, as the pages write them, and the examples
   # that have their own go.mod (they download modules). Manual only: it must fail
   # before the repository is public and tagged. Add a "schedule" trigger to this
-  # workflow when P13-08 (v0.1.0) is done, if a weekly check is wanted.
+  # workflow when the first release (v0.1.0) is out, if a weekly check is wanted.
   docs-smoke-published:
     name: docs-smoke (published module)
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_published }}
@@ -148,7 +148,7 @@ jobs:
   deploy:
     name: deploy
     needs: build
-    # Disabled until P14-28 (public release): that task removes "&& false" in a
+    # Disabled until the public release: that step removes "&& false" in a
     # reviewed commit, after the repository is public and Pages is set to
     # "GitHub Actions" in the repository settings.
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && false }}

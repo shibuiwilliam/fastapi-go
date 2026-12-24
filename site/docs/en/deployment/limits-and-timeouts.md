@@ -31,7 +31,7 @@ Behind a load balancer, set it **longer** than the balancer's idle timeout. Then
 ## Size limits { #size-limits }
 
 - **Headers.** `--h11-max-incomplete-event-size` sets the most bytes of the request line and headers. The default is 1 MiB, and the standard library adds 4 KiB of slack. A request over the limit gets `431`, where uvicorn's h11 answers `400`.
-- **Body.** There is no limit by default, as in FastAPI. Set a limit with the app, or let the proxy do it. See [Request Body Limits](../advanced/request-body-limits.md).
+- **Body.** There is no limit by default, as in FastAPI. Set a limit with the app (`fastapi.MaxBodySize`, or `fastapi.SafeLimits()` for a set of safe defaults), or let the proxy do it. See [Request Body Limits](../advanced/request-body-limits.md).
 - **WebSocket messages.** `--ws-max-size` is 16 MiB by default. A larger message closes the connection with 1009.
 
 ## Rejecting work { #rejecting-work }

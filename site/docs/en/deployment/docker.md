@@ -38,8 +38,10 @@ Put the options in `CMD` and the program in `ENTRYPOINT`, so that a person can o
 
 ```sh
 docker build -t myapp .
-docker run -d --name myapp -p 8000:8000 myapp
+docker run -d --name myapp --stop-timeout 30 -p 8000:8000 myapp
 ```
+
+`--stop-timeout 30` gives the container 30 seconds to stop. That is more than the 20 seconds of `--timeout-graceful-shutdown` in the `CMD`, as [the section on signals](#the-exec-form-and-signals) requires. Without it, `docker stop` waits only 10 seconds before it kills the process.
 
 Then open `http://127.0.0.1:8000/docs`, or send a request with `curl`.
 

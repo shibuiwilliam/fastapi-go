@@ -60,6 +60,6 @@ FastAPI Go is under development, and the first release is in preparation. What i
 - **Version 1.0.** The rough condition is that the experimental packages have settled, and that two minor versions in a row have made no breaking change to the root package.
 - **Performance.** The comparison with FastAPI has been run on a shared macOS machine. A new run on a quiet Linux machine, with a stronger load generator, is still to do. Until then the project does not state a fixed speed-up.
 - **Following the references.** The project follows specific versions of FastAPI, Starlette, uvicorn, and Pydantic. Moving to newer versions is done in a minor release, with the changes recorded.
-- **Translations.** The documentation is in English first. The Japanese pages follow. See [Translations](../contributing/translations.md) if you want to help.
+- **Translations.** The documentation is in English first. The Japanese version is in preparation.
 
-The plan and the roadmap that the maintainers use are in the repository. The text is in Japanese: [project plan](https://github.com/shibuiwilliam/fastapi-go/blob/main/PLAN.md) (Japanese). To propose a change, read the [contributing guide](../contributing/index.md).
+The design documents of the project are in the repository, in Japanese: [design documents](https://github.com/shibuiwilliam/fastapi-go/tree/main/docs/design) (Japanese). To propose a change, read the [contributing guide](../contributing/index.md).

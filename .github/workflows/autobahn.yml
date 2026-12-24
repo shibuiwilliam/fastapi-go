@@ -1,5 +1,5 @@
 # Autobahn TestSuite (fuzzingclient) against the WebSocket echo server of
-# compat/autobahn (PLAN.md P9-07, docs/conformance-websocket.md). It needs docker
+# compat/autobahn (docs/conformance-websocket.md). It needs docker
 # and takes a while, so it runs on demand and once a week, not on every push.
 name: Autobahn
 

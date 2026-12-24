@@ -80,6 +80,9 @@ Every result is a `next` event. When the operation is over, there is a final `co
 ```text
 event: next
 data: {"data":{"bookAdded":{"id":5,"title":"Dawn"}}}
+
+event: complete
+data: 
 ```
 
 The response has the status `200` and the content type `text/event-stream`. A comment line goes out every 15 seconds, so that proxies keep the connection open. When the client disconnects, the operation is cancelled.

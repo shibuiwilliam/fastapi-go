@@ -44,7 +44,7 @@ In each table, the first column is uvicorn's flag, which the Go server accepts a
 | `--fd` | `FD` (`*int`) | none | Serve an inherited socket, for example `--fd 0` under supervisord. It is a pointer because 0 is a valid descriptor. |
 | `--backlog` | `Backlog` | `2048` | The kernel caps it at its own limit. |
 
-The order is the listener you pass in `Config.Listener`, then `--fd`, then `--uds`, then the Go-only `SystemdActivation`, then `--host` and `--port`. A higher one wins without an error, as in uvicorn.
+The order is the listener you pass in `Config.Listener`, then `--fd`, then `--uds`, then the Go-only `SystemdActivation`, then `--host` and `--port`. For `Listener`, `--fd`, `--uds`, and `--host`/`--port`, a higher one wins without an error, as in uvicorn. `SystemdActivation` is different: combining it with `--uds` or `--fd` is a `ConfigError` at startup.
 
 ### Protocols { #protocols }
 

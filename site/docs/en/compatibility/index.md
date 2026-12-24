@@ -26,7 +26,7 @@ What a client can observe is matched in this order of priority:
 Some behaviors are matched exactly, because clients depend on them:
 
 - The `detail` list of a `422` response: `type`, `loc`, `msg`, `input`, and `ctx`. The `type` and `msg` strings are the ones of Pydantic v2.
-- The JSON body of `404`, `405`, and `413` responses, and the `Allow` header of a `405` response.
+- The JSON body of `404` and `405` responses, the `Allow` header of a `405` response, and the `413` response (plain text when `Content-Length` is over the limit, JSON when the body grows over the limit while it is read).
 - The `307` redirect of `redirect_slashes`.
 - The status code and the `WWW-Authenticate` header of every security scheme.
 

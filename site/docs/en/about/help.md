@@ -48,7 +48,7 @@ You can help in several ways:
 
 - Answer a question in the discussions.
 - Report a difference from FastAPI that you find, with a request that shows it. These reports make the compatibility better for everyone.
-- Fix a mistake in the documentation, or [translate it](../contributing/translations.md).
+- Fix a mistake in the documentation.
 - Send a bug fix or a feature. The [contributing guide](../contributing/index.md) explains how to set up the repository, how the tests are written, and how a change is reviewed. Open an issue before you start a larger change.
 
 Everyone who takes part follows the [code of conduct](https://github.com/shibuiwilliam/fastapi-go/blob/main/CODE_OF_CONDUCT.md).

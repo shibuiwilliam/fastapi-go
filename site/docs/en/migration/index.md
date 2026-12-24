@@ -39,7 +39,7 @@ The versions that FastAPI Go follows are:
 |---|---|
 | FastAPI | 0.168.4 |
 | Starlette | 1.10 |
-| uvicorn | 0.54 |
+| uvicorn | 0.54 or later |
 | Pydantic | 2.14 |
 
 These are the answers that a client sees, so a client should keep working when you replace the Python service with the Go one. Check the places where the answers differ in [Intentional Differences](../compatibility/differences.md) first.

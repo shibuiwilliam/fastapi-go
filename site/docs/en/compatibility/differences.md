@@ -71,13 +71,13 @@ The differences in how you write code, such as tags on a struct instead of a fun
 ## Routing, mounting, and static files { #routing-and-mounting }
 
 * **Cycles.** A cycle of included routers is an error from `Build()`. FastAPI finds it with an assertion. The same router included under several parents is not a cycle. Why: Safer.
-* **Lifespan of included routers.** The lifespan of the app and of the included routers form one chain, which is read when `Startup` runs. FastAPI takes a snapshot when `include_router` is called.
+* **Lifespan of included routers.** The lifespan of the app and of the included routers form one chain, which is read when `Startup` runs. FastAPI takes a snapshot when `include_router` is called. Why: Safer. A lifespan that is added to a router after it was included is not lost.
 * **Router lifecycle options.** Routers have no `on_startup` or `on_shutdown`, so FastAPI's behavior that runs a child router's `on_startup` twice does not exist here. Why: FastAPI quirk.
 * **Raw routes.** A route added with `AddRoute` does not get the prefix of the router, and it does not inherit the dependencies or tags of the router, the include call, or the app. Only the prefix of the include call applies. This is the behavior of FastAPI too. Why: same as FastAPI.
 * **`Responses` order.** Inside a single `Responses(...)` call the keys are sorted, because a Go map has no order. The order between levels is the same as in FastAPI. Why: Go.
 * **Mounted apps.** `Build` also builds every mounted `*App` and reports its errors with the mount path. FastAPI finds them on the first request. A mounted `*App` sees the whole path. Another `http.Handler` gets a copy with the prefix removed. Mounting an app on itself, or a mount path that does not start with `/`, is an error. Why: Safer.
 * **Mounted lifespan.** The `Startup` of the parent does not start the lifespan of a mounted app, as in Starlette. A mounted app inherits the lifespan state of its parent. Why: same as Starlette.
-* **Path rewriting.** A middleware inside a mounted `*App` cannot change the path to change the routing. In an app that is not mounted, it can.
+* **Path rewriting.** A middleware inside a mounted `*App` cannot change the path to change the routing. In an app that is not mounted, it can. Why: Go. A mounted `*App` routes with the path that the first mount fixed.
 * **Work limit of the router.** One match has a budget of work. When it is used up, the route is treated as not matching, where Python is slow but matches. A custom convertor receives at most 8 KiB for one parameter. Why: Safer. This protects the server from requests built to be slow.
 * **Convertor patterns.** A custom convertor uses RE2. Lookaround, backreferences, and possessive quantifiers are errors when you register it. Why: Go.
 * **Path values.** The `int` convertor accepts more than 4300 digits and gives a `*big.Int`, where Python 3.11 and later fail with `500`. A UUID given to an `int` convertor of `URLPathFor` is an error, not a number. Why: Go.
@@ -127,7 +127,7 @@ The differences in how you write code, such as tags on a struct instead of a fun
 * **Fixed-size arrays.** `[N]T` is written with `prefixItems`, like a Python tuple. When N is above 1024, or when the nested result would be very large, it is written with `items`, `minItems`, and `maxItems`. Why: Go.
 * **Input and output schemas.** The rules for `-Input` and `-Output` are those of Pydantic, so a model such as the tutorial's `Item` stays one schema. Go has no computed fields, so you declare a different output shape with `JSONSchemaExtender`. With `separate_input_output_schemas=False`, FastAPI keeps the split for a model with computed fields, and FastAPI Go always uses one schema. Why: Go.
 * **Nullable pointers.** A `*T` whose `T` has its own JSON Schema is written as `anyOf` with `T` and `null`. Why: Go.
-* **Not supported yet.** `include_in_schema=false` on a model field has no counterpart.
+* **Not supported yet.** `include_in_schema=false` on a model field has no counterpart. Why: it is not implemented yet. This is a gap, not a decision.
 * **Docs routes.** The routes of `/openapi.json`, `/docs`, `/docs/oauth2-redirect`, and `/redoc` are not in `App.Routes()`, but their names work with URL generation. They come before your own routes, as in FastAPI. Why: Go.
 * **Custom OpenAPI functions.** The function you give to `SetOpenAPIFunc` runs once for each `Build`. Calling `App.OpenAPI` inside it is an error, not a deadlock. Why: Go.
 
@@ -143,7 +143,7 @@ The differences in how you write code, such as tags on a struct instead of a fun
 ## Application lifecycle { #lifecycle }
 
 * **Lifespan only.** There are no `on_startup` or `on_event` handlers. Use a lifespan. Why: Scope.
-* **Order.** Lifespans start in the order of the app and then the included routers, depth first. The state is merged into a new map and the parent's keys win. `Shutdown` runs in reverse order.
+* **Order.** Lifespans start in the order of the app and then the included routers, depth first. The state is merged into a new map and the parent's keys win. `Shutdown` runs in reverse order. Why: same as FastAPI.
 * **Errors.** Each started lifespan is stopped even when an inner one fails to start. FastAPI needs `try/finally` for this. All the errors of `Shutdown` are joined, where FastAPI reports the last. Why: Safer.
 * **Request state.** `request.state.user = u` is `Set("user", u)` on `Request.State()`, which is protected by a mutex. The state of the app and of the lifespan is a plain map. Why: Go.
 

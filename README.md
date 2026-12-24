@@ -33,6 +33,8 @@ go mod init example.com/hello
 go get github.com/shibuiwilliam/fastapi-go
 ```
 
+The `go get` command works after the repository is public and tagged. If `go run .` later reports a missing `go.sum` entry, run `go mod tidy`.
+
 The [Quick Start](https://shibuiwilliam.github.io/fastapi-go/quickstart/) has the complete `main.go`. These are its main parts. The types are the response models, and each handler is a function from an input struct to an output and an error:
 
 <!-- docsmacro:begin {* examples/quickstart/main.go region[types,handlers] *} -->
@@ -105,7 +107,7 @@ The documentation is at <https://shibuiwilliam.github.io/fastapi-go/>.
 FastAPI Go aims to give the same observable behavior as FastAPI 0.168.4, with Starlette 1.10, uvicorn 0.54, and Pydantic 2.14 as the reference for the layers below it. For the same request, these match:
 
 - the HTTP status;
-- the JSON body, including the `detail` list of a `422` response (`type`, `loc`, `msg`, `input`, `ctx`) and the JSON of `404`, `405`, and `413` responses;
+- the JSON body, including the `detail` list of a `422` response (`type`, `loc`, `msg`, `input`, `ctx`) and the JSON of `404` and `405` responses, and the `413` response (plain text when `Content-Length` is over the limit, JSON when the body grows over the limit while it is read);
 - the main headers, such as `Allow`, and `WWW-Authenticate` for the security schemes;
 - the `307` redirect for a missing or extra trailing slash;
 - the OpenAPI document, which is generated in a form you can compare with the one from FastAPI.

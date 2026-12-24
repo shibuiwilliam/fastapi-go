@@ -22,6 +22,10 @@ Every package has the module path `github.com/shibuiwilliam/fastapi-go` as its p
 | `grpcx` | gRPC services that use the same handlers, models, and dependencies. | None. | [grpcx](grpcx.md) | [`grpcx`](https://pkg.go.dev/github.com/shibuiwilliam/fastapi-go/grpcx) |
 | `telemetry` | OpenTelemetry for the app. | `fastapi.telemetry` | [telemetry](telemetry.md) | [`telemetry`](https://pkg.go.dev/github.com/shibuiwilliam/fastapi-go/telemetry) |
 
+/// note | Stable and experimental packages
+The root package and the packages that mirror FastAPI, Starlette, and uvicorn are the stable track. `graphql`, `grpcx`, and `telemetry`, and the identifiers of `schema` that its godoc marks as unstable (the engine API), are the experimental track. They can change in any minor version before 1.0, and the changes are listed in the release notes. See [About](../about/history-design-future.md#the-future).
+///
+
 The command `fastapi-go` is not a package. See the [CLI](../cli/index.md).
 
 /// warning | Import the root package, not `core`

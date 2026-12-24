@@ -7,6 +7,8 @@ FastAPI has no gRPC support, so this chapter has no counterpart in the FastAPI d
 /// danger | Authentication and middleware do not apply to gRPC
 A gRPC request is answered before the middleware of the app runs. Authentication middleware, CORS, `TrustedHost`, `MaxBodySize`, the `ProxyHeaders` middleware, and the `Dependencies(...)` of the app and of its routers apply to REST routes only. They do not apply to the services that you register with `grpcx.Of`, even though the services are on the same port. (The proxy-header handling of `uvicorn` is a different layer, outside the app. See [Serving gRPC](serving.md#the-same-port).)
 
+A browser call with gRPC-Web is the same: it is answered before the middleware of the app, and only the middleware that you give to [`grpcx.WebMiddleware`](serving.md#grpc-web) reaches it.
+
 If you register a service on an app that protects its routes with a global authentication, **the service is served without authentication**. Authenticate in a gRPC interceptor, or inside the service. See [Dependencies, Metadata, and Errors](dependencies-metadata-errors.md#authenticate-the-caller).
 ///
 
@@ -71,7 +73,7 @@ In code-first mode, the structs and the functions are the service. The `pb:"N"` 
 
 ## One port for everything { #one-port-for-everything }
 
-The app is an `http.Handler`, and `uvicorn.Main` serves it. The requests whose `Content-Type` is `application/grpc` go to the gRPC transport, and all other requests go to the REST router (and to GraphQL, if you mounted it):
+The app is an `http.Handler`, and `uvicorn.Main` serves it. The requests whose `Content-Type` is `application/grpc` (or one of the gRPC-Web types, see [gRPC-Web](serving.md#grpc-web)) go to the gRPC transport, and all other requests go to the REST router (and to GraphQL, if you mounted it):
 
 {* examples/unified/main.go region[main] title["main.go"] *}
 
@@ -82,6 +84,7 @@ You can also serve gRPC on a port of its own, with grpc-go's server. [Serving gR
 * **Authenticate in the service.** Middleware does not protect gRPC. See the warning at the top of this page.
 * **Secure the dedicated port.** A gRPC server that you start with `NativeServer` listens on the listener that you give it, in plaintext unless you pass `grpc.Creds(...)`. The TLS options of `uvicorn` and the middleware of the app do not reach it. See [Serving gRPC](serving.md#a-dedicated-port).
 * **Hide the text of unknown errors.** An error that no rule maps becomes `Unknown` with the text of the error, which is what grpc-go does. A REST route answers `500` and says nothing. Register a last resort handler to hide the text. See [Dependencies, Metadata, and Errors](dependencies-metadata-errors.md#errors-that-nothing-maps).
+* **Protect the browser calls.** gRPC-Web is on by default, and the middleware of the app does not reach it. Give your authentication and CORS middleware to `grpcx.WebMiddleware`, or turn gRPC-Web off with `grpcx.GRPCWeb(false)`. See [gRPC-Web](serving.md#grpc-web).
 * **Turn reflection off.** Reflection and the `.proto` routes tell every client the full shape of your API (the `.proto` routes are plain REST routes, so the middleware of the app can protect them, but reflection is not). Enable them in development, and decide on purpose for production. See [Reflection and Health](reflection-and-health.md).
 * **Set the message size limit.** The default limit of a received message is 4 MiB, per message. See [Serving gRPC](serving.md#limits).
 
@@ -95,7 +98,7 @@ You can also serve gRPC on a port of its own, with grpc-go's server. [Serving gR
 * [Unified Handlers](unified-handlers.md): one handler for REST, gRPC, and GraphQL.
 
 /// note
-gRPC-Web, which lets a browser call a service, is served on the same port, over HTTP/1.1 and HTTP/2, for unary and server-streaming methods. Client-streaming and bidirectional methods answer `Unimplemented` over HTTP/1.1. It is on by default and `grpcx.GRPCWeb(false)` turns it off. The browser needs CORS, which you set on the app for the preflight request and on `grpcx.WebMiddleware` for the call. A request with another content type, such as `application/grpc-websocket`, is not served as gRPC.
+gRPC-Web, which lets a browser call a service, is served on the same port, over HTTP/1.1 and HTTP/2, for unary and server-streaming methods. It is on by default, and `grpcx.GRPCWeb(false)` turns it off. The browser needs CORS, and the middleware for the call goes to `grpcx.WebMiddleware`. See [gRPC-Web](serving.md#grpc-web).
 ///
 
 ## Differences from grpc-go { #differences-from-grpc-go }

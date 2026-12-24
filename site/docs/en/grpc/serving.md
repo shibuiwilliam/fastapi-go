@@ -8,15 +8,15 @@ By default, `grpcx.Of(app)` serves gRPC on the port of the app. You do not confi
 
 {* examples/unified/main.go region[main] title["main.go"] *}
 
-When the app receives a request, it first looks at the `Content-Type`. A request whose type is `application/grpc`, or starts with `application/grpc+` or `application/grpc;`, goes to the gRPC transport of `grpcx`. All other requests go to the REST router. The gRPC requests are answered **before the middleware of the app runs**. The transport that answers them is part of `grpcx`, built on `net/http`. It does not use grpc-go's server.
+When the app receives a request, it first looks at the `Content-Type`. A request whose type is `application/grpc`, or starts with `application/grpc+` or `application/grpc;`, goes to the gRPC transport of `grpcx`. So does a gRPC-Web request, whose type is `application/grpc-web`, `application/grpc-web+proto`, `application/grpc-web-text`, or `application/grpc-web-text+proto` (see [gRPC-Web](#grpc-web)). All other requests go to the REST router. The gRPC and gRPC-Web requests are answered **before the middleware of the app runs**. The transport that answers them is part of `grpcx`, built on `net/http`. It does not use grpc-go's server.
 
 /// danger | Middleware and dependencies do not apply to gRPC
-Because gRPC is answered before the middleware, the middleware does not protect the services, and the `Dependencies(...)` of the app and the routers do not run for them. That includes authentication, CORS, `TrustedHost`, `MaxBodySize`, the `ProxyHeaders` middleware, and sessions. Authenticate with a gRPC interceptor or inside the service. See [Dependencies, Metadata, and Errors](dependencies-metadata-errors.md#authenticate-the-caller).
+Because gRPC is answered before the middleware, the middleware does not protect the services, and the `Dependencies(...)` of the app and the routers do not run for them. That includes authentication, CORS, `TrustedHost`, `MaxBodySize`, the `ProxyHeaders` middleware, and sessions. The calls of a browser with gRPC-Web are the same: only the middleware that you give to [`grpcx.WebMiddleware`](#grpc-web) reaches them. Authenticate with a gRPC interceptor or inside the service. See [Dependencies, Metadata, and Errors](dependencies-metadata-errors.md#authenticate-the-caller).
 ///
 
 The layers of `uvicorn` around the app still apply to gRPC, because they are outside the app: the access log, the default headers, `LimitConcurrency`, the `Connection: close` of a server that is shutting down, and the proxy-header handling, which is on by default. With the proxy headers, a request from a trusted peer (`ForwardedAllowIPs`) carries the client address of `X-Forwarded-For`, so a dependency that reads `HTTPConnection.Client` sees that address, as in a REST route. `peer.Addr` stays the address of the TCP peer. The access log shows a gRPC call as `"POST /items.v1.ItemService/GetItem HTTP/2" 200 OK`. The gRPC status is in the trailers and comes after the HTTP status, so the access log cannot show it. Use the `Logger` option, described below.
 
-A request that matches by `Content-Type` and is not valid gRPC is answered in plain text, as grpc-go does. A method other than `POST` gets `405` with `Allow: POST`, and a request over HTTP/1.1 gets `505` with the text `gRPC requires HTTP/2`.
+A request that matches by `Content-Type` and is not valid gRPC is answered in plain text, as grpc-go does. A method other than `POST` gets `405` with `Allow: POST`, and a plain `application/grpc` request over HTTP/1.1 gets `505` with the text `gRPC requires HTTP/2`. (gRPC-Web works over HTTP/1.1.)
 
 ## HTTP/2 { #http2 }
 
@@ -73,6 +73,40 @@ A panic in a method is recovered on both transports, and the call is answered `I
 /// warning | Put work that must finish before the response in a function-scoped cleanup
 On a dedicated port, grpc-go's transport gives the handler no moment after the response. FastAPI Go runs the request-scoped cleanups of a code-first method as soon as the method returns, on a goroutine that the app tracks. The client may see the response before they are done. Work that must be finished first, such as committing a transaction, belongs in a function-scoped cleanup, which runs before the response is written on both transports.
 ///
+
+## gRPC-Web { #grpc-web }
+
+A browser cannot speak gRPC, because it cannot read HTTP trailers and cannot control HTTP/2 frames. It speaks gRPC-Web instead, and the same port serves it. The content types are `application/grpc-web`, `application/grpc-web+proto`, `application/grpc-web-text`, and `application/grpc-web-text+proto`. The services, the limits, the interceptors, and the dependencies are the same as for gRPC. FastAPI has no counterpart.
+
+* **Methods.** Unary and server-streaming methods work over HTTP/1.1 and HTTP/2. Over HTTP/1.1, a client-streaming or bidirectional method is answered `Unimplemented`, because HTTP/1.1 cannot carry a full-duplex call.
+* **Status.** The status and the trailing metadata are in the last frame of the body, because a browser cannot read trailers. The HTTP status is always `200`.
+* **Text variant.** With `-text`, the body is base64. A streamed response is a sequence of padded base64 pieces, one for each message that the server flushes. A client decodes it piece by piece, not with one `atob` for the whole body.
+* **Connect is not served.** Only the gRPC-Web protocol is.
+* **Only `proto`.** A sub-type such as `+json` is answered `Unimplemented`. A type such as `application/grpc-websocket` is not gRPC-Web, and the REST side answers it.
+
+It is on by default. `grpcx.GRPCWeb(false)` turns it off, and then a gRPC-Web request is an ordinary request, answered by the REST routes (`404` unless a route takes it). It has no effect with `grpcx.SamePort(false)`.
+
+/// danger | The middleware of the app does not reach gRPC-Web calls
+A gRPC-Web call is answered before the middleware of the app, as a gRPC call is. Authentication and CORS middleware that you add with `app.AddMiddleware` do not run for the call. Only the middleware that you give to `grpcx.WebMiddleware(mws ...)` does, and only for gRPC-Web requests. Authenticate in an interceptor or inside the service, as for gRPC.
+///
+
+`grpcx.WebMiddleware` takes `func(http.Handler) http.Handler` middleware, in the same form as `app.AddMiddleware`. The first one is the outermost, and calling the option again adds inner ones. A middleware may answer instead of calling the next handler. Its answer is an HTTP response, not a gRPC status. A middleware that panics is not recovered by `grpcx`.
+
+### CORS for a browser { #grpc-web-cors }
+
+A browser needs CORS to call another origin. Set it in two places:
+
+* The **preflight** request is an `OPTIONS` request without a gRPC content type. It is not a gRPC-Web request, so it goes to the REST side, and the CORS middleware of the app answers it. Add the middleware with `app.AddMiddleware`.
+* The **call** itself is a `POST` that `grpcx` answers. The CORS headers must be added by the middleware that you pass to `grpcx.WebMiddleware`.
+
+Give the same CORS middleware to both. Its settings must allow these names:
+
+* `CORSAllowOrigins`: the origin of your web app.
+* `CORSAllowMethods`: `POST`.
+* `CORSAllowHeaders`: `content-type`, `x-grpc-web`, `x-user-agent`, and `grpc-timeout`.
+* `CORSExposeHeaders`: `grpc-status`, `grpc-message`, and `grpc-status-details-bin`. Without them, the browser hides the status from your client code.
+
+See [CORS](../tutorial/cors.md) for the middleware.
 
 ## Limits { #limits }
 

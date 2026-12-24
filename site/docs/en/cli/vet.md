@@ -22,6 +22,8 @@ The analyzer is a module of its own, because it depends on `golang.org/x/tools`,
 go install github.com/shibuiwilliam/fastapi-go/cmd/fastapi-go-vet@vX.Y.Z
 ```
 
+This works after the repository is public and tagged, as `go get` does (see [Installation](../install.md)).
+
 The analyzer has its own version, which is not tied to the version of the `fastapi-go` command. Pin it in your CI and in the instructions for your team, as you pin any tool that you install with `go install`. Do not use `@latest` in CI: a new release can add a check, and a build that passed yesterday would fail today.
 
 ## Run it { #run-it }

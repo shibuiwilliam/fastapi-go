@@ -5,7 +5,7 @@ This page shows what the project has measured against FastAPI with uvicorn, and 
 ## What to take from this page { #what-to-take-from-this-page }
 
 - FastAPI Go does not claim a fixed speed-up over FastAPI. The ratio depends on the scenario, on the machine, and on the operating system.
-- On one process and one core, FastAPI Go served more requests per second than FastAPI with uvicorn in every scenario that was measured. The ratio was between 1.3 and 13.2 in the runs below.
+- On one process and one core, FastAPI Go served more requests per second than FastAPI with uvicorn in every scenario that was measured. In the main measurement, with one process, the ratio was between 1.3 and 5.8. Only the `jsonl` scenario was higher after an optimization: 12.8 to 13.2 in short alternating runs. Do not take any of these ratios as fixed, because they depend on the environment.
 - For the light scenarios, most of the time is spent in the operating system and in `net/http`, not in the framework. That is why the ratio over HTTP is smaller than the ratio of the framework alone.
 - The runs were not done on a quiet Linux machine. Until they are, treat every ratio as accurate to one digit at most.
 
@@ -123,4 +123,4 @@ scripts/bench-compare ceiling
 scripts/bench-compare inproc
 ```
 
-The results are written under `.harness/bench/`, and they are not committed. For the settings you can change, and for the structure of the result files, read the [benchmark record](https://github.com/shibuiwilliam/fastapi-go/blob/main/docs/benchmarks.md) (Japanese) and the [README of the bench directory](https://github.com/shibuiwilliam/fastapi-go/blob/main/bench/README.md).
+The results are written to a new directory with a timestamp in its name. Set `OUT` to choose the directory. They are not committed. For the settings you can change, and for the structure of the result files, read the [benchmark record](https://github.com/shibuiwilliam/fastapi-go/blob/main/docs/benchmarks.md) (Japanese) and the [README of the bench directory](https://github.com/shibuiwilliam/fastapi-go/blob/main/bench/README.md).

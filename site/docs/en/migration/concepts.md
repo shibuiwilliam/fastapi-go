@@ -74,7 +74,7 @@ The arguments of the FastAPI decorator become options:
 | `dependencies=[Depends(f)]` | `fastapi.Dependencies(fastapi.Dep[T]())` |
 | `operation_id=` | `fastapi.OperationID` |
 
-The name of the Python function gives the `operationId` and the summary. FastAPI Go takes them from the name of the Go function in the same way, so `readItem` gives `read_item` and the summary `Read Item`. An anonymous function has no name, so you give it one with `fastapi.Name("read_item")`.
+The name of the Python function gives the `operationId` and the summary. The `operationId` is the name, the path, and the method together, and the summary is the name as a title. FastAPI Go takes them from the name of the Go function in the same way, so `readItem` on `GET /items/{item_id}` gives the `operationId` `read_item_items__item_id__get` and the summary `Read Item`. An anonymous function has no name, so you give it one with `fastapi.Name("read_item")`.
 
 ## The return type is the response model { #response-model }
 

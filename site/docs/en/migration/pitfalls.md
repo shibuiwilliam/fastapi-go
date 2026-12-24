@@ -44,9 +44,9 @@ These are the places where a FastAPI developer most often goes wrong in the firs
 
 ### A closure needs a name { #closures-need-names }
 
-**You expect:** the name of the function gives the `operationId` and the summary.
+**You expect:** the name of the function gives the `operationId` (with the path and the method) and the summary.
 
-**In FastAPI Go:** it does the same for a named function, and `readItem` becomes `read_item`. An anonymous function has no name, so the app does not build until you add `fastapi.Name("read_item")` to the registration. The error message says `use fastapi.Name`.
+**In FastAPI Go:** it does the same for a named function. `readItem` on `GET /items/{item_id}` gets the `operationId` `read_item_items__item_id__get` and the summary `Read Item`. An anonymous function has no name, so the app does not build until you add `fastapi.Name("read_item")` to the registration. The error message says `use fastapi.Name`.
 
 ### The query helpers of the request return the last value { #query-last-value }
 
@@ -82,7 +82,7 @@ Most clients ignore the order of keys. It matters when a client or a test compar
 
 **You expect:** a custom handler can return a body with `204` or `304`.
 
-**In FastAPI Go:** the status line says there is no body, and `net/http` does not send one. The route answers the status and the headers only. See [Intentional Differences](../compatibility/differences.md#responses-and-errors).
+**In FastAPI Go:** the status line says there is no body, and `net/http` does not send one. The route answers the status and the headers only. See [Intentional Differences: Responses, status codes, and errors](../compatibility/differences.md#responses-and-errors).
 
 ### No docstrings { #no-docstrings }
 
@@ -98,7 +98,7 @@ Most clients ignore the order of keys. It matters when a client or a test compar
 
 **In FastAPI Go:** a field finds a provider by its type, and `User` and `*User` are different types. So are an interface and the type that implements it. If a provider returns `User` and a field asks for `*User`, the app does not build, and the error says `no provider for type *User`. The same happens when a provider returns `*pgStore` and a field asks for the interface `Store`. The error adds a hint with the types that are close, such as `did you mean *pgStore?`.
 
-**What to do:** register the provider with the type that the field asks for. For an interface, write a provider whose result type is the interface. When two dependencies have the same underlying type, give each a named type: `type AdminUser User`. See [Dependencies](../tutorial/dependencies/index.md#matched-by-type).
+**What to do:** register the provider with the type that the field asks for. For an interface, write a provider whose result type is the interface. When two dependencies have the same underlying type, give each a named type: `type AdminUser User`. See [Dependencies are matched by type](../tutorial/dependencies/index.md#matched-by-type).
 
 ### One provider for each type { #one-provider }
 
@@ -118,7 +118,7 @@ Most clients ignore the order of keys. It matters when a client or a test compar
 
 **You expect:** shared state is safe, because one event loop runs one handler at a time.
 
-**In FastAPI Go:** each request runs in its own goroutine, on all the cores. A map or a counter that two requests change is a data race. Guard it with a `sync.Mutex`, or give each request its own value with a dependency. Run your tests with `go test -race`, which finds the races that happen in the test. See [Concurrency and Goroutines](../learn/concurrency.md#background-tasks).
+**In FastAPI Go:** each request runs in its own goroutine, on all the cores. A map or a counter that two requests change is a data race. Guard it with a `sync.Mutex`, or give each request its own value with a dependency. Run your tests with `go test -race`, which finds the races that happen in the test. See [Work after the response](../learn/concurrency.md#background-tasks), in Concurrency and Goroutines.
 
 ### A background task outlives the request { #background-tasks }
 
@@ -144,7 +144,7 @@ Most clients ignore the order of keys. It matters when a client or a test compar
 
 **You expect:** `int | str` works anywhere.
 
-**In FastAPI Go:** a value that can have several types is `fastapi.Union2[int, string]`, up to `Union8`. A member cannot be a pointer, an `Opt`, `any`, or another union. See [Advanced Types in Go](../advanced/advanced-python-types.md#either-type-unions).
+**In FastAPI Go:** a value that can have several types is `fastapi.Union2[int, string]`, up to `Union8`. A member cannot be a pointer, an `Opt`, `any`, or another union. See [Either type: unions](../advanced/advanced-python-types.md#either-type-unions), in Advanced Types in Go.
 
 ### Static files are served more strictly { #static-files }
 
