@@ -186,7 +186,7 @@ The same `Telemetry` option covers the GraphQL and gRPC routes of the app.
 |---|---|
 | The operation | `graphql.operation.type`, and `graphql.operation.name` when it has a name. On a failure, `error.type`. |
 | `fastapi.graphql.parse` and `fastapi.graphql.validate` | Only for a document that was not in the cache. |
-| A resolver (with `graphql.TraceFields(true)`) | `graphql.field.coordinate` (for example `Query.item`), `graphql.field.name`, `graphql.field.type`, `graphql.field.path`. |
+| A resolver (with `graphql.FieldSpans(true)`) | `graphql.field.coordinate` (for example `Query.item`), `graphql.field.name`, `graphql.field.type`, `graphql.field.path`. |
 
 The text of the query, `graphql.document`, is **not** recorded by default. A query holds the literals that the client wrote, and it can carry personal data. Set `telemetry.GraphQLDocument(true)` only when you know that the queries are safe to export. The values of the variables are never recorded. A subscription is one span for the whole operation, and a batch has one span for each operation. See [GraphQL with REST](../graphql/with-rest.md) for how it fits in.
 

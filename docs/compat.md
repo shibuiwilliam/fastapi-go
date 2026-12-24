@@ -282,7 +282,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
   - `path=None` は表現できない（空の Path は `/` になる）。
   - Path / Domain に `;`・制御文字・非 ASCII があると、その属性を落とす（net/http と同じ）。
   - `SetCookie` / `DeleteCookie` は不正な名前で panic する（Starlette の `CookieError`）。
-  - `DeleteCookie` は `CookieSecure()` などのオプションで secure / httponly / samesite / partitioned を指定できる。既定は samesite=lax。
+  - `DeleteCookie` は `CookieSecure(true)` などのオプションで secure / httponly / samesite / partitioned を指定できる。既定は samesite=lax。
 - **`JSONResponse` のキー順と float 書式**: `internal/jsonx` に従う（`encoding/json` 準拠。キーは昇順、`1.0` は `1`）。Python の `json.dumps` は挿入順と `1.0` を使うので異なる。（理由: 要確認）
 - **バックグラウンドタスクの失敗・panic**: `*BackgroundError` として返す。レスポンスは配信済みなので、App 層はログに残すだけで接続は中断しない。
 
@@ -293,7 +293,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **デバッグページ**: Python のトレースバックではなく Go のスタックを表示する（見た目も Starlette と異なる）。
 - **500 のあとの報告**: Starlette は例外を再 raise するが、Go は `internal/srverr` の Reporter（無ければ slog）に報告する。（理由: 要確認）
 - **レスポンス開始後の panic**: 接続を中断する（`http.ErrAbortHandler`）。
-- **コンストラクタ引数**: `middleware=`・`exception_handlers=`・`telemetry=`・`routes=`・`on_startup=`・`on_shutdown=`・`root_path=` に対応するオプションは無い。前の 2 つは `AddMiddleware` / `ExceptionHandler`、telemetry は `telemetry` パッケージで扱う。残りは deprecated。
+- **コンストラクタ引数**: `middleware=`・`exception_handlers=`・`routes=`・`on_startup=`・`on_shutdown=`・`root_path=` に対応するオプションは無い。前の 2 つは `AddMiddleware` / `ExceptionHandler` で扱う。残りは deprecated（`root_path=` の `RootPath(string)` は v0.2 以降の候補。api-review.md §4.3 の C3）。`telemetry=` に当たるのは `fastapi.Telemetry(inst)` で、OpenTelemetry の実装は `telemetry` パッケージが提供する。
 
 ### 4.13 openapi（P4-01）
 
@@ -376,7 +376,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **ホスト名**: IP リテラルでない `Host`（`localhost` など）は名前解決し、重複を除いた全アドレス（127.0.0.1 と ::1）で待ち受ける（asyncio の `create_server` と同じ）。ポート 0 のときは最初のアドレスのポートを全アドレスで共有する（asyncio はアドレスごとに別ポート）。bind できない IPv6 アドレス（`EAFNOSUPPORT` / `EADDRNOTAVAIL`、unix のみ）は、他のアドレスが使えれば警告してスキップする（asyncio は `socket()` の失敗だけをスキップし、bind の失敗は起動失敗）。それ以外の bind エラーは起動失敗で、開いたリスナーを閉じる。（理由: IPv6 を無効にしたコンテナで起動できなくならないようにするため）
 - **`--header` の検証**: 名前が HTTP のトークンでない、または値に CR / LF / NUL を含むと起動時に `ConfigError`。uvicorn は受理して最初のレスポンスで失敗または不正な出力になる。（理由: fail fast）
 - **UDS とシンボリックリンク**: 古いソケットの検査と mode のコピーは `Lstat` を使い、シンボリックリンクは辿らず削除もしない（bind は失敗する。uvicorn は辿る）。`chmod` は bind 後にまだソケットであることを確認してから行う。systemd の `LISTEN_PID` / `LISTEN_FDS` / `LISTEN_FDNAMES` は PID が一致しなくても unset する（`sd_listen_fds` と同じ）。
-- **WebSocket と graceful shutdown**: Hijack 済みの接続のハンドラへは、タイムアウトか強制終了までシャットダウンが通知されない（uvicorn は close 1012 を送る）。`TimeoutGracefulShutdown: 0` で WebSocket が開いていると 2 回目の SIGINT まで終了しない。P9 で対応する。
+- **WebSocket と graceful shutdown**: 対応済み。shutdown の開始時に、開いている WebSocket へ close 1012 を送る（uvicorn と同じ）。詳細と差は §4.61 の「WebSocket」と「WebSocket の `Shutdown(ctx, …)`」を参照。
 
 ### 4.22 パラメータとボディの束縛（P2-06、P2-07。参照: `.ref/fastapi/fastapi/dependencies/utils.py`、`routing.py`）
 - **header の param model の extra**: net/http はヘッダの到着順を保持しないので、`extra_forbidden` のエラーは名前順（`Host` が先）になる（Python は到着順）。query / form / cookie の model は FastAPI と同じ初出順。`loc` は同一。
@@ -499,7 +499,6 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - アップロードされたファイルは最後の Background タスクが終わるまで開いたまま（FastAPI の `file_stack` と同じ）。タスクが無ければハンドラの終了時に閉じる。
 - `form_limits` は同じキーなら include の呼び出しよりルータ自身の値が勝つ（FastAPI と同じ。golden で確認）。
 - `UploadFile` の退避の閾値: ちょうど 1 MiB はメモリ、1 MiB + 1 は一時ファイル（`SpooledTemporaryFile` と同じ）。
-- 非推奨の `ErrMultipartNotImplemented` は公開識別子の集合を保つために残してあるが、返されない。
 
 ### 4.30 例外とハンドラ（P2-09。参照: `.ref/starlette/starlette/middleware/exceptions.py`、`errors.py`、`.ref/fastapi/fastapi/exception_handlers.py`）
 - **`StatusExceptionHandler(app, 500, h)`** は `HTTPException(500)` だけを扱う（Starlette では key 500 は ServerError のハンドラ）。パニックと未処理のエラーは `ExceptionHandler[error]`。
@@ -575,7 +574,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 ### 4.39 `Opt[T]` と部分更新（P2-16。参照: `.ref/fastapi/docs_src/body_updates/`）
 - **`Opt[T]` の `default` タグ**: null でない default を持つ `Opt[T]` は null 不可（JSON Schema は `T` + `default`、null は `float_type` などの 422）。FastAPI の `x: T = d` に合わせた。default なし、または `default:"null"` は `T | None`。default を持つ `Opt` は値を保持するが `IsSet()` は false（pydantic の `model_fields_set` に default は入らない）。`exclude_unset`・`FieldsSet`・`ApplyPatch` は無視するが、`exclude_unset` なしの出力には値が出る。
 - `exclude_unset`・`FieldsSet`・`ApplyPatch` が追跡するのは `Opt[T]` のメンバーだけ（素の値とポインタは常に出力され、パッチでコピーされない）。`ApplyPatch` は `model_copy(update=...)` と同じく浅い（入れ子のモデルとスライスは置き換え）。トップレベルの query/header/cookie の `Opt` + `default` は従来どおり `Some`（default 状態は struct のメンバーだけ）。例は未知の item に 404（Python のチュートリアルは `KeyError` で 500）。
-- **公開 API（暫定。ユーザー確認待ち）**: `fastapi.Some`・`Null`・`FieldsSet`・`ApplyPatch`・`ApplyPatchFrom`（`Patch` は PATCH のルート登録関数なので `ApplyPatch`）と、`schema.FieldsSet`・`Patch`・`PatchFrom`。
+- **公開 API（暫定。ユーザー確認待ち）**: `fastapi.Some`・`Null`・`FieldsSet`・`ApplyPatch`・`ApplyPatchFrom`（`Patch` は PATCH のルート登録関数なので `ApplyPatch`）と、`schema.FieldsSet`・`ApplyPatch`・`ApplyPatchFrom`。
 
 ### 4.40 ユニオン型の実装メモ（P1-17。暫定。`docs/design/union.md` 付録 B）
 - ユニオンのノードの `Name` は空（`$defs` の部品にならない）。`Page[Union[int,str]]` の名前は P1-14 が `TypeName.Args` から作る。`union_mode` 単独でメンバーに判別子の印がある union に付けると Build エラー（`discriminator:"-"` を足す）。`discriminator:"name"` と `union_mode` の併用もエラー。`UnionN.UnmarshalJSON(null)` は何もしない。`UnmarshalJSON`（encoding/json 経路）は使用箇所のタグを見ない。union のデコーダは P1-19 まで未実装で、`Decoder()` は明確なエラーを返す。union の `query:""` は通常のパラメータとして扱う（union.md §4.4 と食い違い。P2-17 で確定）。
@@ -588,7 +587,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 
 ### 4.42 レビュー対応の確定事項（P4-04/05、P2-16、P1-17）
 - **docs UI**: HTML のバイトが FastAPI と一致するのは `' " & < >` を含まない文字列のとき（`Tom's API` は `Tom&#x27;s API`、`&` は `&amp;`、JS リテラル内の `'` と `&` は `\u0027` と `\u0026`。描画されるページは同等）。docs のルートは `App.Routes()` に出ないが、名前（`openapi`、`swagger_ui_html`、`swagger_ui_redirect`、`redoc_html`）は `URLPathFor` と `Request.URLFor` で解決できる。`root_path` ごとの JSON のキャッシュは LRU で最大 32（Build ごと）。`GenerateOpenAPI()` は定義や他の文書と何も共有しない文書を返す（呼び出し側が自由に変更してよい）。`json.Number` は JSON の数値文法で検査する（`Inf`・`nan` は Build エラー。`1e400` はそのまま書く）。不正な UTF-8 は U+FFFD に置換する。
-- **`Opt[T]`**: `default:"null"` は `Opt[T]` と `*T` で null（`x: T | None = None`）であり文字列 "null" ではない。null でない default を持つ未設定の `Opt` は、手で組み立てた値でも default の値を出力する（`IsSet()` は false のまま。`exclude_unset` は省き、`exclude_defaults`・`exclude_none` は default の値として扱う）。要素が null を受ける `Opt`（`Opt[any]`・`Opt[*T]`）への null は set の Null で、`ApplyPatch` がコピーする。default 状態の落とし穴: `IsSet` は false だが `Get` は ok=true、`IsZero` は false、`Some(default)` と `==`・`reflect.DeepEqual` で等しくない、encoding/json の往復で set になる。`ApplyPatch`・`PatchFrom` は浅く、ロックしない。
+- **`Opt[T]`**: `default:"null"` は `Opt[T]` と `*T` で null（`x: T | None = None`）であり文字列 "null" ではない。null でない default を持つ未設定の `Opt` は、手で組み立てた値でも default の値を出力する（`IsSet()` は false のまま。`exclude_unset` は省き、`exclude_defaults`・`exclude_none` は default の値として扱う）。要素が null を受ける `Opt`（`Opt[any]`・`Opt[*T]`）への null は set の Null で、`ApplyPatch` がコピーする。default 状態の落とし穴: `IsSet` は false だが `Get` は ok=true、`IsZero` は false、`Some(default)` と `==`・`reflect.DeepEqual` で等しくない、encoding/json の往復で set になる。`ApplyPatch`・`ApplyPatchFrom` は浅く、ロックしない。
 - **ユニオン型**: 判別子の印の検査は、`discriminator` タグ（名前または `-`）の無い使用だけで行う（使用箇所のタグがメンバーの印に勝つ）。印が不正な union と、そこへ至るポインタ・スライス・配列・map のノードはキャッシュしない。`UnionN` は比較できない（`_ [0]func()`。`==` と map のキーはコンパイルエラー。**暫定: Q-11**）。union の query/path/header/cookie/form パラメータは P2-17 まで Build エラー。スキーマのシリアライザは `errUnionEncode`（P1-20）、デコーダは `errUnionDecode`（P1-19）を返す。`UnionN.MarshalJSON`（encoding/json 経路）は動く。
 
 ### 4.43 uvicorn のライフサイクル（P8-04。参照: `.ref/uvicorn/uvicorn/server.py`、`main.py`）
@@ -633,7 +632,7 @@ FastAPI Go が Python 版 FastAPI（とその土台の Starlette、uvicorn）と
 - **起動の対象はルートのある依存**: ルートの無い router・App の `Dependencies` は起動しない（FastAPI の `_iter_dependency_roots` は数える）。マウントした sub-app と webhook は含めない。WebSocket ルートは P9。
 - **`Startup` 後の override の変更**は、その lifespan 依存を使うリクエストが 500（「`Startup` の前に override する」とログ）になる。FastAPI は lifespan の分岐を override より先に見るので、黙って起動時の値を返す。`Startup` を呼ばずに lifespan 依存を使うルートも 500。2 回目の `Startup` はエラー（FastAPI の `test_nested_lifespan_dependencies` は同じ app で TestClient を 2 重に入れる。非対応）。
 - **リクエスト中に変えた override は次のリクエストから**効く（グラフはリクエストの開始時と override の世代ごとにコンパイルする）。FastAPI は依存ごとに `dependency_overrides` を読み直すので、先の依存が入れた override が後の依存にすぐ効く。
-- **max_concurrency**: セマフォはすべて App 単位（プロバイダ単位は `MaxConcurrency`、struct フィールドの宣言単位はタグ、`Dep[T](DepMaxConcurrency(n))` は呼び出し単位）。override は置き換え元の上限を引き継ぎ、セマフォを共有する。自分が保持する単位を cleanup まで待つリクエストはエラー（FastAPI は永久に待つ）。リクエスト間の循環待ちは検出しない（ctx で解決）。待ちが `DeadlineExceeded` で終わると 500、`Canceled` はクライアント切断で無応答（FastAPI は取り消されるまで待つ）。lifespan 依存の**宣言単位**の `max_concurrency`（タグ・`DepMaxConcurrency`）は Build エラーで、プロバイダの `MaxConcurrency` を使う（FastAPI の `Depends(f, scope="lifespan", max_concurrency=n)` は未対応）。
+- **max_concurrency**: セマフォはすべて App 単位（プロバイダ単位は `ProvideMaxConcurrency`、struct フィールドの宣言単位はタグ、`Dep[T](DepMaxConcurrency(n))` は呼び出し単位）。override は置き換え元の上限を引き継ぎ、セマフォを共有する。自分が保持する単位を cleanup まで待つリクエストはエラー（FastAPI は永久に待つ）。リクエスト間の循環待ちは検出しない（ctx で解決）。待ちが `DeadlineExceeded` で終わると 500、`Canceled` はクライアント切断で無応答（FastAPI は取り消されるまで待つ）。lifespan 依存の**宣言単位**の `max_concurrency`（タグ・`DepMaxConcurrency`）は Build エラーで、プロバイダの `ProvideMaxConcurrency` を使う（FastAPI の `Depends(f, scope="lifespan", max_concurrency=n)` は未対応）。
 - lifespan のノードは `NodeKey` だけで重複を除くので、ルートごとに struct 依存の子の解決先が違うときは最初に集めたものを共有する（FastAPI は関数で同定して同様に共有。実用上まれ）。
 - 修正したバグ: リクエスト経路で `rr.routers` が設定されず、App とルートの間の router に登録したプロバイダが、入れ子の include で見えなかった（Build の検査は見えていた）。
 
@@ -723,6 +722,7 @@ JSONL・SSE の `itemSchema`、`response_model=None`、`Response` の直接返�
 - **uvicorn との差**: (1) worker が終了コード 3（起動失敗）で終わると supervisor も 3 で終わる（uvicorn の親は 0）。(2) **新しいバイナリを反映するには supervisor を再起動する**: Linux は `/proc/self/exe` で自分のイメージを exec するので deploy でバイナリが置き換わっても respawn と SIGHUP は壊れない（同じ版で作り直す）。それ以外の OS は起動時のパスを再実行し、device・inode・mtime の変化を spawn ごとに検出して警告する（新しいファイルが実行されうる）。(3) respawn は slot ごとに指数バックオフ（500 ms〜30 秒。60 秒生きたらリセット。終了コード 0 は即座に再起動）、起動失敗のログは間引く（uvicorn は 0.5 秒ごとに即再起動）。(4) INT・TERM は即時に効き、進行中の再起動・health check を中断する。2 回目の INT・TERM は worker に SIGINT を送って強制終了させる。(5) SIGTERM は SIGCONT と一緒に送り、graceful タイムアウト（0 のとき 30 秒）+ 5 秒後も残る worker は SIGKILL。supervisor が消えた孤児の worker も同じ期限で強制終了する（uvicorn は無期限に join）。(6) worker が ping に答えるのは `Run`/`Main` が呼ばれてから: `main` の初期化は `--timeout-worker-healthcheck`（既定 5 秒）より短くする。(7) SIGHUP のローリング再起動は、新 worker が ready になってから旧 worker を退役させる。TTIN・TTOU で増減（最小 1）。
 - **proxy headers**: server は最外層（`httpguard`）で `internal/proxyheaders`（`middleware.ProxyHeaders` と共有）を適用し、アクセスログ・TRACE にも反映する。`*` と完全一致するときだけ全ピアを信頼（`" * "` は信頼しない）。UNIX ソケットのピアは `*` のみ。`--ws none` のときはアップグレードを断り、`X-Forwarded-Proto` に ws の形を与えない。`--root-path` は `path` と `raw_path` の前に付く（既にプレフィックスを持つリクエストは 404）。`Config.RootPath` の ASCII 検証はしない（uvicorn はリクエストごとに失敗する）。
 - **WebSocket**: `--ws-max-size`・`--ws-max-queue`・`--ws-ping-interval`・`--ws-ping-timeout`・`--ws-per-message-deflate` を接続ごとに適用（`internal/wsconfig`）。shutdown では生きている接続に close 1012（理由なし）を送り、peer の close の echo を graceful タイムアウトと force exit を上限に待つ（uvicorn は transport を即座に落とす）。shutdown 開始後に受理された接続は即座に閉じる。101 のレスポンスにも既定のヘッダ（`Server`・`--header`）と `Date` が付く。
+- **WebSocket の `Shutdown(ctx, code, reason)`（P13-10。設計: `docs/design/api-review.md` B5）**: close フレームは **ctx が切れていても必ず 1 回送る**。ctx が縛るのは、その後の「ピアの close の返答を待つ」部分だけで、ctx が先に終わると transport を落として ctx のエラーを返す（接続の `CloseTimeout` とのどちらか早い方）。アプリのハンドラに見える `WebSocketDisconnect` は、どちらの場合も呼び出した `code` / `reason`（1012）。uvicorn は graceful shutdown の context を渡す。`--timeout-graceful-shutdown 0`（`TimeoutGracefulShutdown: -1`）では context は最初から切れているので、返答は待たずに 1012 だけを送り、Run は返答を待たない。タイムアウトが切れてハンドラを取り消す前に、サーバは書き込みのために最大 1 秒（`wsFlushGrace`）だけ goodbye の終了を待つ（強制終了では待たない。uvicorn はタスクを取り消す前に同期的にフレームを書く）。`(*WebSocket).Close(ctx, …)` も同じ形になり、ctx が切れていてもフレームは送られる。
 - **WebSocket の設定（P9-08）**: 設定はリクエストの context（`internal/wsconfig`）経由で `fastapi.WebSocket` に渡り、ルートの `AcceptConfig` が上書きできる。実サーバ（`uvicorn.Run`）の結合テストで、`--ws-max-size` の超過は close 1009、`--ws-ping-interval` / `--ws-ping-timeout` は pong の無いクライアントを 1011 `keepalive ping timeout` で切断し、`--ws-per-message-deflate` が偽なら 101 に `Sec-WebSocket-Extensions` が出ないことを確認した。**差**: (1) uvicorn を通さない素の `net/http`（`httptest.Server` と `fastapitest`）では `WebSocketConfig` のゼロ値（16 MiB・ping なし・圧縮なし）が既定で、uvicorn の既定（20 秒の ping と timeout・圧縮あり）とは異なる。(2) `AcceptConfig` はゼロ値を未設定として扱うので、ルートからサーバの ping や圧縮を無効にはできない。(3) `--ws-ping-interval` / `--ws-ping-timeout` の 0 は既定（20 秒）、負値が無効（uvicorn の `None`）。(4) **不具合の修正**: net/http はハイジャック後でも、自前の bufio.Reader 越しの read が失敗するとリクエストの context をキャンセルする。以前は相手の切断・keepalive 失敗の後に `ReadMessage(r.Context())` が close エラーではなく `context canceled` を返すことがあった（ルートはこれを未処理のエラーとして記録した）。`wsproto.Upgrade` は、すでに読み込み済みのバイトを先に返したうえで、素の `net.Conn` から読むようにした。
 
 ### 4.62 WebSocket ルート・Frontend（P9-05・P7-08。参照: `.ref/fastapi/fastapi/routing.py`・`exception_handlers.py`）
@@ -786,3 +786,12 @@ FastAPI 自体は GraphQL を持たない。互換の対象は `how-to/graphql.m
 - **`SafeLimits()` の値**: 深さ・複雑度（5000。`DefaultListSize` は 10）・トークン数（15000）・`MaxOperationsPerConnection(32)`・`WebSocketMaxMessageSize(1 MiB)` などをまとめて設定する。opt-in（既定は Strawberry・graphql-js と同じく無制限）。`MaxComplexity` は list の見積もり（`ListSizeArg`、`DefaultListSize`）が実際の大きさと合っているときだけタスク数の上限になる。`Batching(n)` の制限は operation ごとに効く（n × `MaxComplexity`、n × `MaxParallelism`、n セッションを先に開く）。
 - **隠しフラグ `--fastapi-go-export`（`fastapi-go sdl`）**は `Introspection(false)` を越えて SDL を出すので、マーカー `FASTAPI_GO_EXPORT=1` が無いと拒否する（§4.66。環境変数かバイナリを制御できる者は防げない）。
 - **telemetry**: 分類は `WithErrorPresenter` の前のエラーを見る。クエリ文書は `GraphQLDocument(true)` のときだけ `graphql.document` に載せる。変数と引数の値は属性にもログにも載せないが、検証エラーの `input` は REST と同じく `TelemetryData.Errors` に入り、失敗した provider の `exception.message` にそのメッセージが入りうる。
+
+### 4.68 ストリーミング応答の Flush とチャンクの境界（P13-02。参照: uvicorn の `h11_impl.py`・`httptools_impl.py`、Starlette の `StreamingResponse`）
+
+- **差。** FastAPI + uvicorn は、`yield` した項目（ASGI の `http.response.body` メッセージ）ごとに 1 つの HTTP チャンクを送る。FastAPI Go（`StreamingResponse`、JSON Lines、SSE）は、生成側が待たずに次の項目を出すとき、**隣り合う項目が 1 回の `Flush`、つまり 1 つの HTTP チャンクを共有する**。`Flush` は、保留中のバイトが 16 KiB に達したとき、生成側が次の項目をすぐに出さないとき、ストリームが終わる前・失敗する前（生成側のエラーと panic、Content-Length の違反、deadline）に行う。
+- **同じもの。** 本体のバイト列、行とイベントの区切り、`Content-Type`、ヘッダの先出し、切断時の挙動、ストリームの途中のエラー、バックプレッシャ、SSE のキープアライブ。バイト列は同一で、チャンクの切れ目だけが違う。
+- **観測できるか。** HTTP のクライアントは `Transfer-Encoding: chunked` の切れ目を本体と区別しない（RFC 9112）ので、実クライアント（`EventSource`、curl、httpx、ブラウザの fetch）では観測できない。観測できるのは、チャンクの切れ目をそのまま見る生のソケットか、`Flush` ごとに記録するテスト用の `ResponseWriter` だけである。
+- **待つ生成側。** I/O、sleep、チャンネルなどで次の項目が遅れるとき（生成側がプロセッサを譲って待つ約 250 µs / 32 回のあいだに次が来ないとき）は、**項目ごとに `Flush` される**。ライブのストリームは、項目が出た時点でクライアントに届く。
+- **理由。** `jsonl`（1000 行）は 1 行ごとの `Flush`（`write` システムコール）で CPU の 99% を使っていた。バッチにして、1 リクエストの `write` が 1002 回から約 22 回になり、スループットは約 5.8 倍になった（`docs/benchmarks.md` 11.2）。
+- **互換 golden を緩めた理由。** `core` の `TestStreamGolden` と `TestSSEGolden` は、FastAPI の ASGI メッセージの境界（項目ごと）を記録しており、`Flush` ごとのチャンクと比べていた。比較を「バイト列が同じで、`Flush` の境界が記録の境界のどれかである」（`coalescedEqual`、`coalescedPrefix`）に緩めた。切れ目の分割や、項目の並べ替えと欠落は、今までどおり失敗する。`TestSSEGoldenSlow` は、ping の個数が時間で変わるので、イベントに分けて連続する ping を 1 つにして比べる（以前も ping は 1 つにまとめていた）。

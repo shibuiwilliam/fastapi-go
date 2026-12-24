@@ -18,7 +18,7 @@ And this is the user of the request, read from a header:
 
 {* examples/graphql/full.go region[full-current-user] *}
 
-A provider is not special in GraphQL. The framework follows the types, runs the providers in the order of the graph, and passes the results. Overrides, lifespan dependencies, and `MaxConcurrency` apply as they do in REST.
+A provider is not special in GraphQL. The framework follows the types, runs the providers in the order of the graph, and passes the results. Overrides, lifespan dependencies, and `ProvideMaxConcurrency` apply as they do in REST.
 
 ## What an operation is { #what-an-operation-is }
 

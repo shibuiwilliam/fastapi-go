@@ -32,7 +32,7 @@ A raw stream has no media type, so the response has no `Content-Type` header. Th
 
 ## Stop when the client leaves { #stop-when-the-client-leaves }
 
-The sequence runs in its own goroutine, and the response writes and flushes each chunk as soon as the sequence yields it. A slow client therefore slows the sequence down, and the framework never collects the whole body in memory.
+The sequence runs in its own goroutine, and the response writes each chunk as soon as the sequence yields it. It flushes when the sequence has no next item ready (it is waiting for I/O, a timer or another goroutine), when 16 KiB are waiting, and before the stream ends, so a sequence that waits between items is delivered item by item, and a fast one in a few large writes. A slow client therefore slows the sequence down, and the framework never collects the whole body in memory.
 
 When the client disconnects, the function `yield` returns `false`. The sequence must return then, as the loops above do with `if !yield(line) { return }`. A sequence that ignores the `false` is a bug, as with every `iter.Seq`.
 

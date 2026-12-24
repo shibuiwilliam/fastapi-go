@@ -161,7 +161,7 @@ App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIR
 |---|---|---|---:|
 | `doc.go` | 手書き | パッケージ文書（概要、構成、メソッドの godoc の所在、`core/...` を import しない注意、FastAPI との名前の対応）と `//go:generate go run ./tools/facadegen` | 70 行 |
 | `app.go` | 生成 | `App`、`New`、`APIRouter`、`NewRouter`、`Registrar`、`RouteContext`、`Get`〜`Trace`・`APIRoute`・`WebSocketRoute`、オプションの interface 7 種と各オプション関数・`ResponseSpec`、`LifespanFunc`、`ShutdownFunc`、`Middleware`、`HTTPMiddleware`、`CallNext`、`JSONableEncoder`、`Opt`（`core`） | 490 行 |
-| `di.go` | 生成 | `Scope` と定数、`Cleanup`、`ResolveHook`、`CleanupHook`、`Dependency`、`Dep`、`Security`、`DepOption`、`UseCache`、`DepScope`、`SecurityScopes`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`（`core/di`）、`Provide` 系・`Override` 系・`ClearOverride`、`SecurityScheme`、`SecuritySchemeObject`（`core`） | 170 行 |
+| `di.go` | 生成 | `Scope` と定数、`Cleanup`、`ResolveHook`、`CleanupHook`、`Dependency`、`Dep`、`Security`、`DepOption`、`UseCache`、`DepScope`、`SecurityScopes`、`ProvideOption`、`ProvideScope`、`ProvideMaxConcurrency`、`Concurrent`（`core/di`）、`Provide` 系・`Override` 系・`ClearOverride`、`SecurityScheme`、`SecuritySchemeObject`（`core`） | 170 行 |
 | `requests.go` | 生成 | `Request`、`NewRequest`、`HTTPConnection`、`WebSocket` と関連の型・オプション・定数、`IterJSON`、`ErrStreamConsumed` ほか（`core`）、`Headers`・`QueryParams`・`FormData`・`URL`・`URLPath`・`UploadFile` ほか（`core/datastructures`）、`ErrClientDisconnect`（`core/responses`） | 280 行 |
 | `responses.go` | 生成 | `Responder` と各レスポンスクラス、ストリーム用アダプタ、Cookie、`BackgroundTasks`、`BackgroundError`（`core/responses`）、例外の型（`core/exceptions`）、`ExceptionHandler`・`StatusExceptionHandler`・`HTTPExceptionHandler`・`RequestValidationExceptionHandler`（`core`） | 315 行 |
 
@@ -251,7 +251,7 @@ App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIR
 | `core/datastructures` | `datastructures` | 公開・実装 | L1 | `Headers`、`QueryParams`、`FormData`、`FormItem`、`KeyValue`、`State`、`Address`、`URL`、`URLReplace`、`URLPath`、`UploadFile`（Starlette の `datastructures.py`） | 24 | `internal/urlx`、`internal/routing` |
 | `core/responses` | `responses` | 公開・実装 | L1 | `Responder` と各レスポンスクラス、FileResponse、StreamingResponse、ストリーム用アダプタ、Cookie、`BackgroundTasks`、`BackgroundError`、`ErrClientDisconnect`（Starlette の `responses.py`・`background.py`） | 41 | `internal/respx`、`internal/afterresp`、`internal/jsonx`、`schema` |
 | `core/exceptions` | `exceptions` | 公開・実装 | L1 | `HTTPException`、`WebSocketException`、`EndpointContext`、`RequestValidationError`、`WebSocketRequestValidationError`、`ResponseValidationError`、`DependencyScopeError`、`BuildError`（FastAPI の `exceptions.py`） | 10 | `schema` |
-| `core/di` | `di` | 公開・実装 | L1 | DI の宣言型: `Scope` と定数、`Cleanup`、`ResolveHook`、`CleanupHook`、`Dependency`、`Dep`、`Security`、`DepOption`、`UseCache`、`DepScope`、`SecurityScopes`、`ProvideOption`、`ProvideScope`、`MaxConcurrency`、`Concurrent`（FastAPI の `params.py` の `Depends` / `Security`） | 約 20 | なし |
+| `core/di` | `di` | 公開・実装 | L1 | DI の宣言型: `Scope` と定数、`Cleanup`、`ResolveHook`、`CleanupHook`、`Dependency`、`Dep`、`Security`、`DepOption`、`UseCache`、`DepScope`、`SecurityScopes`、`ProvideOption`、`ProvideScope`、`ProvideMaxConcurrency`、`Concurrent`（FastAPI の `params.py` の `Depends` / `Security`） | 約 20 | なし |
 | `schema`、`openapi`（既存） | — | 公開 | L0 | 検証・JSON Schema / OpenAPI モデル | — | `internal/jsonx` ほか |
 | `internal/{jsonx, urlx, reflectx, routing, respx, srverr, afterresp, wsproto, multipart, exitstack}`（既存） | — | 内部 | L0 | 部品 | — | — |
 

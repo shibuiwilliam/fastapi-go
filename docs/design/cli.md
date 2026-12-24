@@ -132,6 +132,11 @@ fastapi-go new NAME       text/template + embed で雛形を作る
 
 `fastapi-go-vet`（別モジュール。D-093）を、CLI の実行ファイルと同じディレクトリ、次に `PATH` から探して引数（既定 `./...`）つきで実行し、終了コードを返す。見つからなければ `go install github.com/shibuiwilliam/fastapi-go/cmd/fastapi-go-vet@latest  # pin a version (@vX.Y.Z) in CI` を案内して終了コード 1（`fastapi-go-vet` は別モジュールで、版が CLI と一致しないので、CLI の版は流用せず、コメントで固定を促す）。`--help` は `@VERSION`。
 
+**インストールの手順と `replace`（D-093、D-109 の f）**: `fastapi-go-vet` は `golang.org/x/tools` に依存する別モジュール（`cmd/fastapi-go-vet/go.mod`）で、コアの標準ライブラリだけの規則（CLAUDE.md §12）を守るために分けてある。タグも別で、`cmd/fastapi-go-vet/vX.Y.Z`。
+- 利用者: `go install github.com/shibuiwilliam/fastapi-go/cmd/fastapi-go-vet@vX.Y.Z`（CI では版を固定する。`@latest` は新しい検査で昨日通ったビルドが落ちうる）。
+- 開発中の作業ツリー: `go.mod` はルートを `replace`（`../..`）で参照している。`go install …@vX` は `replace` のあるモジュールを拒否するので、**この形のままではタグを打てない**。作業ツリーでは `(cd cmd/fastapi-go-vet && go install .)` で入れる（ルートからの `go install ./cmd/fastapi-go-vet` は、別モジュールなので通らない）。
+- リリース: `replace` を外してルートの版を `require` し、ルート、`cmd/fastapi-go-vet` の順にタグを打つ。その後で一時ディレクトリから `go install …@vX.Y.Z` が通ることを確認する（手順書は P13-14）。
+
 ## 7. テスト
 
 `cmd/fastapi-go/cli_test.go`: `TestMain` で CLI をビルドし、実プロセスで検証する（`-short` では go を使うテストを飛ばす）。

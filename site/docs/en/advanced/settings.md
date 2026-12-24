@@ -25,7 +25,7 @@ For each field, `Load` takes the first value it finds in these places, in this o
 3. The `.env` files that you list with `settings.EnvFile(paths...)`. When you list several files, the later ones win.
 4. The `default` tag.
 
-The example passes the process environment as a map with `settings.Environ`, so that its tests can give another one. `settings.IgnoreEmpty()` treats an empty variable as not set. `Prefix` adds a prefix to every name, `CaseSensitive` turns off the case-insensitive match, and the tag `env:"NAME"` gives the exact variable names of one field.
+The example passes the process environment as a map with `settings.Environ`, so that its tests can give another one. `settings.IgnoreEmpty(true)` treats an empty variable as not set. `Prefix` adds a prefix to every name, `settings.CaseSensitive(true)` turns off the case-insensitive match, and the tag `env:"NAME"` gives the exact variable names of one field.
 
 Values are converted with the same lax rules as query strings, so `"true"`, `"1"`, `"yes"`, and `"on"` are all true, and a `time.Duration` reads `PT1M30S`. A slice takes a JSON array (`[1, 2]`) or comma-separated items (`a, b, 'c d'`).
 
@@ -89,7 +89,7 @@ Give a secret field the type `settings.Secret`, for example `SecretKey settings.
 
 Because a `Secret` prints the mask in JSON, it does not survive a round trip through JSON. Do not use it in a type that you serialize with its value.
 
-Only `Secret` fields hide their input when a validation error is reported. To hide the input of every field, pass `settings.RedactInputs()`. A missing required field never shows the environment.
+Only `Secret` fields hide their input when a validation error is reported. To hide the input of every field, pass `settings.RedactInputs(true)`. A missing required field never shows the environment.
 
 ## Settings and tests { #settings-and-tests }
 

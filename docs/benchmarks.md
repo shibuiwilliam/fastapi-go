@@ -523,10 +523,10 @@ DataLoader は 100 回の呼び出しを 1 回にまとめる。並列実行だ�
 |---|---:|---:|---:|
 | `none`（context に tracer が無い。telemetry の無い App と同じ） | 1575390 | 1149692 | 18810 |
 | `operation`（operation の span だけ） | 1622898 | 1149528 | 18809 |
-| `fields`（`graphql.TraceFields(true)`。リゾルバ 1000 本が 1 span ずつ） | 1722149 | 1235624 | 22556 |
+| `fields`（`graphql.FieldSpans(true)`。リゾルバ 1000 本が 1 span ずつ） | 1722149 | 1235624 | 22556 |
 
 - **telemetry の無い App の追加 allocs はゼロ。** tracer が無いときの費用は、operation あたりの `context.Value` の検索 1 回（確保なし。`TestNoTracerNoExtraAllocations`）、リゾルバ呼び出しあたりの `nil` との比較 1 回、フィールドのエラーあたりの検索 1 回だけで、`ExecuteSmall` は P10-10 の前（30 allocs/op）より少ない（28）。`TestExecuteWithoutATracerAllocatesNoMoreThanBefore` が固定する。
-- operation の span だけなら、1 operation あたり数 allocs（フックの呼び出しと、`graphql.operation.*` の属性）。フィールドごとの span は、リゾルバ 1 本あたり約 3.7 allocs（パスの列、FieldTrace、context、終了の関数）で、実際の OpenTelemetry の span 1 つ（約 1 µs 以上）がこれに加わる。**1000 要素のリストでフィールドごとに span を作ると 1000 span になるので既定は off**（`graphql.TraceFields(true)` で opt-in）。
+- operation の span だけなら、1 operation あたり数 allocs（フックの呼び出しと、`graphql.operation.*` の属性）。フィールドごとの span は、リゾルバ 1 本あたり約 3.7 allocs（パスの列、FieldTrace、context、終了の関数）で、実際の OpenTelemetry の span 1 つ（約 1 µs 以上）がこれに加わる。**1000 要素のリストでフィールドごとに span を作ると 1000 span になるので既定は off**（`graphql.FieldSpans(true)` で opt-in）。
 - 上の `fields` の ns/op はノイズ（`min..max` の幅）の内に収まっているので、費用の下限としてだけ読む。実際の span の費用は OpenTelemetry SDK の費用による（telemetry の有無の差は `telemetry/bench_test.go` の `BenchmarkOff` / `BenchmarkObserved`）。
 
 ## 10. FastAPI + uvicorn との比較（P13-01）
@@ -723,3 +723,122 @@ CPU の倍率は 1.3〜4.5 倍で、rps の倍率と同じ水準である。user
 - **Python のワーカー数。** `np` は uvicorn のワーカー 18 と、`1p` は 1 つ。ワーカー数のチューニング（コア数より少ない値）は試していない。`gunicorn` + uvicorn のワーカーも試していない。
 - **FastAPI の書き方。** `async def` を使った。`orjson` などの高速なシリアライザは使っていない（FastAPI 0.168 の既定のまま）。
 - 実行ごとの結果は `.harness/bench/<日時>/`（コミットしない）。この節の表は 2026-12-24 の 4 回の実行から取った（主計測 `p13-01`、別の実行 `p13-01-cpu`、`inproc`、`profile`）。
+
+## 11. 最適化の記録（P13-02）
+
+P13-01（10 節）が見つけた原因に、測定を根拠にして順に手を入れた。**この節の数値も、共有されて混んだ開発機（macOS、load average は 25〜43）で取った。**「前」と「後」は同じ時間帯に、同じ作業ツリーから作った 2 つのバイナリ（またはテストバイナリ）を交互に実行して比べた。時間帯の違う数値（10 節の表と 11 節の表）を並べて倍率にしない。絶対値は主張しない。
+
+**「前」の作り方。** 変更を無効にしたビルドを一時的に作った（行ごとの `Flush`、ガードの `io.LimitReader` の二重掛け、`DecodeJSON` を常に `false`）。ほかの変更（`jsonx` のキーの boxing の除去など）は両方に入っている。
+
+### 11.1 結果の要約
+
+| 項目 | 前 | 後 | 根拠 |
+|---|---|---|---|
+| `jsonl`（1000 行）のサーバの `write` 回数 / リクエスト | 1002 | 約 22 | 11.2。`BenchmarkServerRequests/jsonl`（loopback の TCP、net/http。接続の `Write` の呼び出し回数を数える） |
+| `jsonl` 1 リクエストの時間（同上） | 7.1〜7.4 ms | 1.4〜1.6 ms（約 5 倍） | 同上、`-count=5` |
+| `jsonl` のスループット（`1p`、接続 64、uvicorn 層込み、`loadgen`） | 135〜143 rps | 802〜832 rps（約 5.8 倍） | 11.2、同じ時間帯の交互実行 2 回ずつ |
+| `jsonl` 接続 256 の p99 / 最大 | 3.4〜4.2 秒 / 10.5〜11.7 秒 | 0.41〜0.47 秒 / 0.41〜0.49 秒 | 11.2 |
+| `nested` の確保（`App.ServeHTTP` 直接） | 291 allocs/op（10.6 の 343 から、`jsonx` のキーの boxing の除去だけで 291） | **66 allocs/op** | 11.3、`BenchmarkScenarios/nested` |
+| `nested` の時間（同上） | 16.5〜17.7 µs | 10.4〜11.3 µs（約 1.6 倍） | 同上、交互に 3 回 |
+| `nested` のスループット（`1p`、接続 64、`loadgen`） | 24.2〜25.2k rps | 29.3〜30.5k rps（約 1.2 倍） | 11.3、交互に 2 回ずつ |
+| `static` 1 リクエストの確保（uvicorn 層込み、loopback） | 43.5 KB/op | 9.2 KB/op | 11.4。`BenchmarkUvicornRequests/static` |
+| `static` のスループット（`1p`、接続 64） | 2.0〜2.5k rps（p99 162〜195 ms） | 3.6〜4.0k rps（p99 35〜69 ms） | 11.4 |
+| `hello`（`1p`、接続 64） | 43.6〜45.1k rps | 44.9〜46.4k rps | 差はゆらぎの内。11.5 |
+
+**FastAPI との比（同じ時間帯に FastAPI と交互に測った。`1p`、接続 64、8 秒 × 2 回、`scripts/bench-compare run` の `SCENARIOS` と `RUNS` を絞った実行。verify の 17 件は一致）。**
+
+| scenario | py rps | go rps | 倍率（go / py） | 10 節の倍率（接続 64） |
+|---|---:|---:|---:|---:|
+| hello | 16.6k〜17.1k | 46.9k〜56.5k | 2.7〜3.3x | 2.7〜2.8x |
+| nested | 11.4k〜11.6k | 30.4k | **2.6x** | 1.3〜2.0x |
+| jsonl | 63 | 806〜831 | **12.8〜13.2x** | 1.4〜2.2x |
+| static | 1.0k〜1.1k | 4.0k〜4.2k | 3.7〜4.2x | 1.9〜3.8x |
+
+- **`jsonl` だけが、この環境の `1p` で 10 倍を超えた。** リクエスト当たりの CPU 時間は Python が約 16 ms、Go が約 1.2 ms（約 13 倍。`bench-compare` の CPU の推定。リクエスト数はレートからの推定）。
+- **hello、validate、di、nested、static は 10 倍に届いていない**（2.6〜4.2 倍）。理由は 10.1 と 10.7 のとおり、CPU の大半が OS の `read` / `write` と `net/http` で、フレームワークの費用ではないから（`hello` の `App.ServeHTTP` は 0.5〜0.9 µs、HTTP 越しの 1 リクエストは約 20 µs。11.5）。
+- **D-110 の方針は変えない。** この表も混んだ macOS の値なので、README と公開サイトに倍率を書かない。静かな Linux での再測定（P13-02 の入力 6）は、この環境ではできていない。
+- リクエスト当たりの CPU 時間（`bench-compare` の `cpu.*.json`）は、この実行では `nested` で Go が約 32.5 µs（10 節の別の実行は 31.8 µs）と、前後の差が出なかった。`nested` の rps が 10 節の 3 つの実行（24.3k、30.0k、32.3k）の幅の内に入るので、**10 節の数値と今回の数値を直接の「前後」にしてはいけない**。上の表の「前」「後」は、同じ時間帯の交互実行の値である。
+
+### 11.2 `jsonl`: `Flush` を間引く（入力 2、4）
+
+**変更。** `core/responses.StreamingResponse` の書き出しループが、チャンクごとの `Flush` をやめ、次の場合にだけ `Flush` する。
+
+1. 書いたが `Flush` していないバイトが 16 KiB に達したとき。
+2. 生成側（ハンドラのイテレータ）が次のチャンクをすぐに出さないとき。受け取りの `select` が空だったら、`runtime.Gosched` で生成側に最大 32 回プロセッサを譲って待ち、それでも来なければ `Flush` してからブロックする（生成側は待っているので、クライアントは今あるものを見られる）。猶予は 32 回の `Gosched` と 250 µs の短いほうで打ち切る（CPU が飽和して `Gosched` が遅いときに、最後の項目の `Flush` が遅れる時間に上限を付けるため。レビュー対応で追加。`TestAwaitProducer`）。
+3. ストリームが終わる前（正常終了、生成側のエラー、panic、Content-Length の超過、deadline）。残りを `Flush` してからエラーを返すので、中断した接続でも、それまでのチャンクは届く。
+
+ヘッダの `Flush`（最初のチャンクより前）、バックプレッシャ（容量 1 のチャンネル）、切断の検知、エラーの順序は変えていない。
+
+**なぜ `Gosched` の猶予が要るか。** 受け取りが空のときに猶予なしで `Flush` すると、生成側の次の行が数マイクロ秒で出てくる普通の JSONL でも、ほぼ毎行 `Flush` になる。測定（loopback の net/http、1000 行）: 猶予 0 回で 336〜383 writes/op、猶予 32 回で約 22 writes/op。待っている生成側の場合の猶予の費用は数マイクロ秒で、`Flush`（`write` システムコール）より小さい。
+
+**loopback の net/http（`go test ./bench/go -bench ServerRequests/jsonl -benchmem -count=5`）。**
+
+| | writes/op | ns/op | allocs/op |
+|---|---:|---:|---:|
+| 前（行ごとの `Flush`） | 1002 | 7,130,383〜7,381,218 | 7006 |
+| 後（`GOMAXPROCS=18`） | 21.7〜22.4 | 1,417,292〜1,592,238 | 7037 |
+| 後（`-cpu 1`） | 20.0〜21.6 | 1,103,738〜1,533,480 | 7026〜7031 |
+
+**`loadgen`（`1p`、uvicorn 層込み、同じ時間帯の交互実行）。**
+
+| | 接続 | rps | p50 | p99 | 最大 |
+|---|---:|---:|---:|---:|---:|
+| 前 | 64 | 143、135 | 438、207 ms | 877 ms、5.7 秒 | 1.3 秒、8.0 秒 |
+| 後 | 64 | 802、832 | 81、77 ms | 95、85 ms | 102、87 ms |
+| 前 | 256 | 139、151 | 137、942 ms | 4.2 秒、3.4 秒 | 11.7 秒、10.5 秒 |
+| 後 | 256 | 732、665 | 348、389 ms | 405、471 ms | 412、486 ms |
+
+**入力 4（接続 256 の裾）は、`write` の回数を減らしたことで解消した。** 公平なキューの見込み（`256 × 1.3 ms ÷ 1` で 0.3 秒台）に近い、p99 と最大がそろった値になった。仮説（1 行ごとのブロッキング `write` が OS スレッドを占有して一部の接続が飢える）は、原因の切り分け（飢えを直接見る）まではしていないが、`write` を 1/45 にしたら消えたので、少なくとも主因である。
+
+**互換性。** 観測できる挙動（本体のバイト列、行の区切り、`Content-Type`、切断時の挙動、ストリームの途中のエラー、バックプレッシャ、SSE のキープアライブ）は変わらない。変わるのは **`Flush` の境界、つまり HTTP のチャンク（`Transfer-Encoding: chunked` の 1 チャンク）の切れ目**で、速い生成側では隣り合う項目が 1 つのチャンクになる。HTTP のクライアントは本体のバイト列として読むので意味は変わらない（RFC 9112）が、FastAPI + uvicorn の「ASGI のメッセージ 1 つ = 1 チャンク」とは細部で異なる。`core` のゴールデンテスト（`TestStreamGolden`、`TestSSEGolden`）は FastAPI のメッセージ境界を記録しているので、比較を「バイト列が同じで、記録の境界の部分集合である」（`coalescedEqual`、`coalescedPrefix`）に緩めた。待つ生成側では 1 項目 1 `Flush` が保たれる（`TestStreamingResponseFlushesBeforeTheProducerWaits`、既存の `TestStreamFlushesEachItem`、`TestSSEFlushesEachEvent`）。`docs/compat.md` 4.68 に記録した。
+
+### 11.3 `nested`: デコードの単一パス化（入力 3）
+
+**変更。**
+
+1. `jsonx` のパーサ: オブジェクトのキーを `any` に boxing してから `string` に戻していたのをやめた（キーごとに 1 確保）。`Scanner`（`internal/jsonx/scan.go`）を足した。値の木を作らずに、トークンを読む。
+2. `schema.(*Decoder).DecodeJSON`（`schema/decode_json.go`）: JSON のバイト列から struct へ直接書く。**楽観的な高速経路**で、型の変換が要らず、制約も満たす文書だけを受け付ける（JSON の文字列を string に、整数を整数に、数値を float に、など）。それ以外（lax な変換、制約違反、読まないメンバ、不正な JSON、重複キー、`extra:"forbid"` の未知キー、必須メンバの欠落、`dst` がゼロ値でない）は **`false` を返して `dst` に触らず**、呼び出し側が従来の木の経路で同じ文書をデコードする。つまり **422 の `detail`（`loc`、`msg`、`input`、`ctx`、順序）は従来の経路が作るので、一切変わらない**。高速経路は、成功のときの費用だけを下げる。
+3. 使う場所: リクエストの body（`internal/params`。構文の検査は先に `schema.CheckJSON` で行い、`BodyJSONError` の順序は変わらない。木は、高速経路が断ったとき、`RequestValidationError.Body` が要るとき、複数の body パラメータのときだけ、初めて作る）、レスポンスモデルの検証（`core` の `validate`。エンコーダの出力を読み戻す往復）、`TypeAdapter.ValidateJSON`。
+
+読まない型（`Opt`、`any`、`time.Time` などの変換を持つ型、union、再帰する型、`Validate` フック、`json.Unmarshaler`、map、配列、64 を超えるメンバの struct）のメンバは、**そのメンバに値があるときだけ**断る（無ければ既定値の処理は同じ）。
+
+**等価性の検査。** `schema/decode_json_test.go` が、コーパスと fuzz（`FuzzDecodeJSONMatchesDecode`）で「高速経路が受け付けたら、木の経路も受け付けて、同じ値になる」「木の経路が断るものは、高速経路も断る」を確認する。`jsonx` の `FuzzScannerMatchesParse` は、`Scanner` が `Parse` と同じ文書を同じ値で読み、`Parse` が断るものは受け付けないことを確認する。互換テスト（`compat/`、`core` のゴールデン、422 のテスト）は変更なしで通る。
+
+**`nested`（465 バイトの body、`BenchmarkScenarios/nested`、`App.ServeHTTP` 直接）。**
+
+| | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| 10.6 の値（P13-01） | 15,200 | 12,573 | 343 |
+| 前（高速経路なし。キーの boxing の除去は入っている） | 16,492〜17,720 | 11,788〜11,790 | 291 |
+| 後 | 10,384〜11,261 | 5,219 | **66** |
+
+残りの 66 は、文字列のコピー（リクエストの 16 とレスポンスの読み戻しの 16）、`reflect.New` / `MakeSlice`、リクエストとレスポンスの本体の確保。
+
+**`schema` のベンチ（`BenchmarkDecode`、`parse+decode` は `ValidateJSON`）。**
+
+| | 要素数 | ns/op | allocs/op |
+|---|---:|---:|---:|
+| `parse+tree+decode`（木を作る 2 パス） | 1 | 1,314〜1,345 | 50 |
+| `parse+decode`（高速経路） | 1 | 840〜965 | 12 |
+| `parse+tree+decode` | 100 | 100,881〜111,123 | 2,829 |
+| `parse+decode` | 100 | 63,659〜69,544 | 408 |
+
+### 11.4 `static`: sendfile（入力 5）
+
+**確認。** `core` の `trackedWriter` と `staticfiles` の `trackWriter` は `io.ReaderFrom` を転送しており、アプリの層はファイルを `ReadFrom` に渡す（`bench/go/sendfile_test.go`）。**問題は uvicorn 層のガード（`uvicorn/httpguard.go` の `guardRW.readFrom`）にあった。** Content-Length が宣言されているとき、渡された `io.LimitedReader`（`FileResponse` が作る）をさらに `io.LimitReader` で包んでいたので、net の `sendFile`（`io.LimitedReader` を 1 段しか見ない）がファイルを見つけられず、ユーザー空間のコピー（net/http の 32 KB のバッファ）になっていた。
+
+**変更。** すでに `io.LimitedReader` なら、中身のファイルを直接指す `io.LimitedReader`（上限は小さいほう）に作り替える。呼び出し側の `N` は、読んだ分だけ減らして戻す。超過の検出（宣言より長い本体を `http.ErrContentLength` にする）は変わらない。`TestGuardKeepsSendfilePossible`（6 通り）が、ラップした書き手の `ReadFrom` に渡る読み手が「ファイル、または 1 段の `io.LimitedReader` で包んだファイル」であることを確認する。
+
+**効果。** `BenchmarkUvicornRequests/static`（loopback、uvicorn 層込み）の B/op が 43,484〜43,875（前）から 9,161〜9,429（後）になった（ユーザー空間のコピーのバッファが消えた。**sendfile が使われたことの直接の証拠**）。時間はゆらぎが大きく（前 466〜1123 µs、後 447〜1969 µs、交互に 4 回）、このベンチでは差を言えない。`loadgen` では 2.0〜2.5k から 3.6〜4.0k rps（p99 162〜195 ms から 35〜69 ms。同じ時間帯の交互実行 2 回ずつ）。
+
+### 11.5 `hello`: syscall と net/http・uvicorn 層の確保（入力 1）
+
+- **システムコール。** サーバ側の接続の `Write` の呼び出しは 1 リクエスト 1 回（`BenchmarkServerRequests/hello` の writes/op が 1.000）。ヘッダと本体はすでに 1 回にまとまっている。`read` の回数は数えていない（この機には `strace` / `dtruss` が使えず、Go の側から接続の `Read` を数える手段も net/http の内部の読み取りには届かない）。net/http のサーバは 1 リクエストにつき、接続の読み取りを 1 回以上する。**書き込みの側で減らせる余地は見つからなかった。`read` の側は未確認。**
+- **確保。** uvicorn 層（ガードの `ResponseWriter`、既定ヘッダ、タイムアウト）は 5 allocs / 約 330 ns（`BenchmarkGuard`）。loopback の 1 リクエストは約 80〜100 µs で、**0.4% 未満**。`Header.Clone` と `readMIMEHeader` などは net/http（と、このベンチではクライアント側）の確保で、アプリからは減らせない。ガードの `newGuardWriter` を 1 つの確保にまとめる案は、効果が測れないので採らなかった。
+- **結論。** `hello` の `1p` のスループットは、この環境では net/http と OS の I/O の床（ceiling の測定で 67〜75k rps。10.5）に近い（44.9〜56.5k rps）。ここから先は、フレームワークの最適化ではなく、サーバ（`net/http` の代わりの自前の HTTP/1 実装）か、OS（Linux）の問題になる。
+
+### 11.6 目標（Q-05）の判定と、残ること
+
+- **「hello world で 10 allocs/op 以下」は達成**（8 allocs/op。`App.ServeHTTP` 直接）。
+- **「代表的なベンチで 10 倍以上」は、シナリオごとに分かれる。** `jsonl` は 12.8〜13.2 倍で、この環境で達成。`hello`、`validate`、`di`、`nested`、`static` は 2.6〜4.2 倍で未達。フレームワークの中だけの比（`inproc`、10.6）は hello、validate、di で 23〜36 倍で、残りの差は、サーバとカーネルの床（11.5）の費用である。
+- **未実施。** (a) 静かな Linux での再測定（入力 6。`wrk` / `oha` か別マシンの負荷生成器も）。10 倍の主張は、これの後。(b) `validate` と `di` の再測定（今回は `hello`、`nested`、`jsonl`、`static` だけ）。(c) 全コア構成（`np`）の再測定（10.5 のとおり、計測系が上限）。(d) `DecodeJSON` が読まない型（`Opt`、map、配列、`time.Time` など）への拡張。

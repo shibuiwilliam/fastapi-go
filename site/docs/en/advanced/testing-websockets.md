@@ -42,7 +42,7 @@ If the server sends no close frame, the code is `1005`. If the handler returns w
 
 ## A refused handshake { #a-refused-handshake }
 
-When the handler does not accept the connection, `WebSocketConnect` fails the test. To test the refusal itself, use `TryWebSocketConnect`. It returns an error that is a `*fastapitest.WebSocketDenial`:
+When the handler does not accept the connection, `WebSocketConnect` fails the test. To test the refusal itself, use `TryWebSocketConnect`. It returns an error that is a `*fastapitest.WebSocketDenialError`:
 
 {* examples/testing-websockets/main_test.go region[test-refused] hl[4,6,9] *}
 
@@ -68,7 +68,7 @@ The in-memory handshake lets you test that a route refuses a connection without 
 ## Recap { #recap }
 
 - `c.WebSocketConnect(path)` opens an in-memory session. Send and receive text, bytes, and JSON, and `t.Cleanup` closes the session.
-- `ReceiveClose()` shows the code and reason of a close. `TryWebSocketConnect` shows a refused handshake as a `*WebSocketDenial`.
+- `ReceiveClose()` shows the code and reason of a close. `TryWebSocketConnect` shows a refused handshake as a `*WebSocketDenialError`.
 - Test that your route refuses a connection that has no credentials or a wrong origin.
 
 ## Differences from FastAPI { #differences-from-fastapi }
@@ -77,7 +77,7 @@ The in-memory handshake lets you test that a route refuses a connection without 
 
 * **No `with` block.** Starlette's `with client.websocket_connect("/ws") as websocket` closes the session at the end of the block. `WebSocketConnect` returns the session and `t.Cleanup` closes it, or you call `Close()`.
 * **Failures use `t`.** A receive after the server has closed fails the test, where Starlette raises `WebSocketDisconnect`. Use `ReceiveClose()` or `Receive()` to look at the close.
-* **A refused handshake is a value.** `TryWebSocketConnect` returns a `*WebSocketDenial`, where Starlette raises `WebSocketDisconnect` or `WebSocketDenialResponse` from `__enter__`. `WebSocketConnect` fails the test.
+* **A refused handshake is a value.** `TryWebSocketConnect` returns a `*WebSocketDenialError`, where Starlette raises `WebSocketDisconnect` or `WebSocketDenialResponse` from `__enter__`. `WebSocketConnect` fails the test.
 * **Timeouts.** Each step has a 30 second timeout, where Starlette waits forever.
 * **The pipe is synchronous.** A handler that never reads blocks a test that sends many messages.
 

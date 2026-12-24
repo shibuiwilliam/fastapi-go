@@ -86,7 +86,7 @@ fastapi-go/                      module github.com/shibuiwilliam/fastapi-go
 │   └── testdata/                golden（bind・response・mount）と生成スクリプト
 ├── schema/                      Pydantic 相当（公開パッケージ。単体でも使える）
 ├── openapi/                     OpenAPI 3.1 モデル（順序保持）・生成器・Swagger UI/ReDoc
-├── security/                    APIKey*, HTTPBasic/Bearer/Digest, OAuth2*, OpenIdConnect
+├── security/                    APIKey*, HTTPBasic/Bearer/Digest, OAuth2*, OpenIDConnect
 ├── middleware/                  cors, gzip, trustedhost, httpsredirect, sessions,
 │                                authentication, proxyheaders, bodylimit
 ├── staticfiles/  templating/    StaticFiles（fs.FS / embed.FS 対応）, html/template
@@ -183,8 +183,8 @@ uvicorn.Server   接続追跡 / limit_concurrency / proxy headers / default head
    - 依存 DAG の中で互いに依存しない兄弟ノードを `errgroup` で並行に解決する。リクエスト単位のキャッシュは singleflight で 1 回だけ実行する。
    - エラーとクリーンアップの順序は**宣言順**で確定させ、決定性を保つ。
    - 有効にする方法は 2 つ。
-     - app / router / route に `fastapi.ParallelDependencies()` を指定する。
-     - プロバイダに `fastapi.Concurrent()` を付ける（I/O を伴う依存）。
+     - app / router / route に `fastapi.ParallelDependencies(true)` を指定する（bool を取る。api.md §14 の R-5）。
+     - プロバイダに `fastapi.Concurrent(true)` を付ける（I/O を伴う依存）。
    - **既定は逐次**（Q-03: ベンチマークで、依存が CPU だけのときは並列が不利になり、I/O を待つときだけ有利になることを確認した。オプトインにする）。詳細は api.md §5.2.6。
    - 並列にしてよいのは連続する兄弟の使用で、`*Response` / `*BackgroundTasks` を触る部分木、`nocache` を含む部分木、`max_concurrency` と cleanup を持つ使用は元の位置で逐次に解く。応答、422 の並び、報告されるエラー（辺の順で最初の失敗）、cleanup の順序（解決順の逆）は逐次と同じにする。
 3. **lifespan 依存は起動時に並列で解決する**（DB プール、キャッシュクライアントなどの初期化を短縮する）。

@@ -22,7 +22,7 @@ Validation errors use FastAPI's format: a `detail` list whose items have `type`,
 - A cleanup function runs in the reverse order of creation. Function-scope cleanups run before the response is sent, and request-scope cleanups run after.
 - `fastapi.Override` replaces a provider, usually in tests.
 - Dependencies resolve one after another by default. `fastapi.Concurrent` lets providers resolve at the same time, and `fastapi.ParallelDependencies` does so for an app, a router, or a route. Both are opt-in.
-- `fastapi.MaxConcurrency` limits how many calls of a provider run at once.
+- `fastapi.ProvideMaxConcurrency` limits how many calls of a provider run at once.
 
 ## Requests and responses { #requests-and-responses }
 

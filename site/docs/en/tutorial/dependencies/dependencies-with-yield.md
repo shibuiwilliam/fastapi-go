@@ -135,7 +135,7 @@ A lifespan dependency has these limits:
 - It can depend only on other lifespan dependencies.
 - It cannot read parameters of the request, such as query, header, cookie, or body parameters, because it is created before any request.
 - It cannot be `nocache`.
-- To limit its concurrency, use `fastapi.MaxConcurrency` on the provider. The `max_concurrency` tag is not supported for it.
+- To limit its concurrency, use `fastapi.ProvideMaxConcurrency` on the provider. The `max_concurrency` tag is not supported for it.
 
 Request-scoped dependencies can use a lifespan dependency. The next example has a client with a lifespan scope and a provider with a request scope that uses it:
 
@@ -159,7 +159,7 @@ A lifespan dependency is created by `Startup`, with the overrides that exist at 
 
 ## Limit concurrent use { #limit-concurrent-use }
 
-To limit how many requests use a provider at the same time, register it with `fastapi.MaxConcurrency(n)`. At most `n` calls run at once, across all requests and routes, and the others wait in the order they arrived, until a slot is free or their context ends. A provider with a cleanup holds its slot until the cleanup has run.
+To limit how many requests use a provider at the same time, register it with `fastapi.ProvideMaxConcurrency(n)`. At most `n` calls run at once, across all requests and routes, and the others wait in the order they arrived, until a slot is free or their context ends. A provider with a cleanup holds its slot until the cleanup has run.
 
 You can also limit a declaration instead of a provider: the tag `depends:"max_concurrency=2"` limits that field, and `fastapi.Dep[T](fastapi.DepMaxConcurrency(n))` limits that use in `fastapi.Dependencies`. A cached use does not take a slot. A use with `nocache` takes one each time.
 
@@ -184,7 +184,7 @@ The framework resolves the providers of a request one after the other, in the or
 * **A cleanup cannot swallow an error.** In FastAPI, a dependency that catches an `HTTPException` and does not raise it again makes the request fail with a `500`. In FastAPI Go, the original error is handled, so the client gets the original status. If the swallowed error was not an `HTTPException`, both give a `500`. For `tutorial008c`, the response is a `500` in both. FastAPI also logs an error about a response that was not awaited, and FastAPI Go logs the original `InternalError`.
 * **Scopes are the same.** `Depends(f, scope="function")` is a field tagged `depends:"scope=function"`. A provider can set a default scope with `fastapi.ProvideScope`, such as `fastapi.ScopeLifespan`, and the scope at the use site wins.
 * **Lifespan dependencies start at the same time.** Independent lifespan dependencies are created in parallel, where FastAPI creates them one after the other. The cleanup order is the same as in FastAPI, and `Startup` returns all the errors, not only the first.
-* **`max_concurrency` has three forms.** They are `fastapi.MaxConcurrency` on a provider, the tag on a field, and `fastapi.DepMaxConcurrency` on a `fastapi.Dep`. The limit of a declaration is not supported for a lifespan dependency. Use `fastapi.MaxConcurrency` on its provider.
+* **`max_concurrency` has three forms.** They are `fastapi.ProvideMaxConcurrency` on a provider, the tag on a field, and `fastapi.DepMaxConcurrency` on a `fastapi.Dep`. The limit of a declaration is not supported for a lifespan dependency. Use `fastapi.ProvideMaxConcurrency` on its provider.
 * **No context managers.** Python's context managers have no counterpart that you need. Call `Close` or `Unlock` in the cleanup.
 
 See also: [Intentional differences](../../compatibility/differences.md).

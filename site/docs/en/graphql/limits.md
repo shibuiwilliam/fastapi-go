@@ -110,7 +110,7 @@ A parsed and checked query is cached, for each mount. `graphql.DocumentCacheSize
 
 `graphql.MaskErrors` is on unless the App is in debug mode. The message of an error that is not a `*graphql.Error` or an `HTTPException` is replaced with `Internal Server Error`, and the real error goes to the server's logs. Leave it as it is in production. See [Resolvers](resolvers.md#errors).
 
-For a view into slow operations, turn on `graphql.TraceFields(true)` for a short time. It makes a span for each resolver call, which costs a span for every item of a list. See [GraphQL with REST](with-rest.md#telemetry).
+For a view into slow operations, turn on `graphql.FieldSpans(true)` for a short time. It makes a span for each resolver call, which costs a span for every item of a list. See [GraphQL with REST](with-rest.md#telemetry).
 
 ## Production checklist { #production-checklist }
 

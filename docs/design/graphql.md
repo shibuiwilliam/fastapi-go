@@ -160,7 +160,8 @@ func Member[T any]() AbstractOption                            // union / interf
 
 type TypeOption interface{ /* sealed */ }
 type AbstractOption interface{ /* sealed。TypeOption の値と Member を受ける */ }
-func TypeName(name string) interface{ TypeOption; AbstractOption }
+type NameOption interface{ TypeOption; AbstractOption }   // sealed（TypeName が返す）
+func TypeName(name string) NameOption
 ```
 
 - 型は**到達するものだけ**がスキーマに入る（ルートフィールドの `In` と `Out` から辿る）。`Object` / `Input` / `Enum` / `Scalar` は名前や説明を変えたいときに書く。union / interface のメンバーは `Member` で必ず登録する（Go の interface は暗黙に満たされるので、実装を探索しない。決定的にするため）。
@@ -195,7 +196,8 @@ REST の入力 struct（`api.md` §4）と同じタグを使う。GraphQL での
 
 ```go
 type FieldOption interface{ /* sealed */ }
-func Description(s string) interface{ FieldOption; TypeOption; AbstractOption; SchemaOption }
+type DocOption interface{ FieldOption; TypeOption; AbstractOption; SchemaOption }   // Description が返す
+func Description(s string) DocOption
 func Deprecated(reason string) FieldOption        // @deprecated(reason:)。"" は既定の "No longer supported"
 func Cost(n int) FieldOption                      // 複雑度の自分の重み（既定 1。§8.4.11）
 func ListSizeArg(arg string) FieldOption          // 子の複雑度に掛ける引数（first / limit など）
@@ -896,7 +898,7 @@ introspection のコスト: `__schema` / `__type` のフィールドは深さの
 
 #### 8.6.10 telemetry のフック（P10-10。実装済み）
 
-GraphQL の観測は、core（P12-01）・grpcx（P11-08）と同じく、リクエストの context にある `fastapi.RequestObserver`（`fastapi.RequestObserverFrom(ctx)`）に報告する形で実装した。`Instrumentation` の無い App は observer が無く、実行器は何もせず確保もしない。`graphql` は otel を import せず、`telemetry` は `graphql` を import しない（depguard。telemetry は gqlparser に依存しない）。両者は基本型だけのメソッド 2 つで繋がる（Go のインタフェースは構造的に満たされる）。
+GraphQL の観測は、core（P12-01）・grpcx（P11-08）と同じく、リクエストの context にある `fastapi.RequestObserver`（`fastapi.RequestObserverFromContext(ctx)`）に報告する形で実装した。`Instrumentation` の無い App は observer が無く、実行器は何もせず確保もしない。`graphql` は otel を import せず、`telemetry` は `graphql` を import しない（depguard。telemetry は gqlparser に依存しない）。両者は基本型だけのメソッド 2 つで繋がる（Go のインタフェースは構造的に満たされる）。
 
 ```go
 // graphql/observe.go。RequestObserver がこれも実装していれば、operation とフィールドの span を作る。
@@ -912,7 +914,7 @@ type TraceObserver interface {
 |---|---|---|
 | operation の span の開始 | `Engine.Execute` / `Start` の最初（パースの前） | `GraphQLOperation`（observer が持たなければ `Operation("graphql")`） |
 | 文書のコンパイル（パースと検証。キャッシュに無かった要求だけ） | `Engine.compile`（single flight の先頭の要求） | `Operation("graphql.parse")`・`Operation("graphql.validate")`（span 名 `fastapi.graphql.parse` ほか。operation の span の子） |
-| リゾルバの呼び出し（`TraceFields(true)` のときだけ。リゾルバのあるフィールドだけ。struct のフィールドを読むだけのものは作らない） | `callResolver`（リゾルバ関数の呼び出し。スロットの待ちと依存の解決は含まない） | `GraphQLField` |
+| リゾルバの呼び出し（`FieldSpans(true)` のときだけ。リゾルバのあるフィールドだけ。struct のフィールドを読むだけのものは作らない） | `callResolver`（リゾルバ関数の呼び出し。スロットの待ちと依存の解決は含まない） | `GraphQLField` |
 | 要求を実行できなかった（構文・検証・変数・制限・operation の選択） | `Execute` / `Start` が request error を返すとき | `ValidationFailed`（`*RequestValidationError`。`type` はエラーコードの小文字、`loc` は `["query"]`（変数は `["variables"]`）、`input` は無し） |
 | フィールドのエラー | `fieldError`（フィールドのエラーを作る 1 か所。リゾルバが返したエラーそのまま、presenter の前） | 検証エラー（制約タグの違反）は `ValidationFailed`、答え（`*graphql.Error`、500 未満の `HTTPException`、context の取り消し）は何もしない、それ以外（panic、プロバイダの失敗、500 以上の `HTTPException`、`ResponseValidationError`）は `Exception`（panic はスタック付き）で、operation と呼び出しの span を失敗にする |
 | operation の終了 | operation の終わり。subscription は `Stream.Close`（1 operation = 1 span で、イベントごとの span は作らない） | `GraphQLOperation` が返した関数（型・名前・最初の失敗） |

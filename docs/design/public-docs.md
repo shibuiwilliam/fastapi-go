@@ -974,7 +974,7 @@ See also: [Intentional differences – Parameters and body](../compatibility/dif
 | T17 | tutorial/dependencies/sub-dependencies.md | T17 | examples/dependencies-sub-dependencies | api.md §5.2（キャッシュ、`nocache`）; compat §4.28 | `use_cache=False` の対応 | P3-10 | P14-07 |
 | T13 | tutorial/dependencies/dependencies-in-path-operation-decorators.md | T13 | examples/dependencies-in-path-operation-decorators | api.md §5.3、§8.2（`Dependencies`） | `dependencies=[Depends(...)]` → `fastapi.Dependencies(fastapi.Dep[T]())` | P3-10 | P14-07 |
 | T15 | tutorial/dependencies/global-dependencies.md | T15 | examples/dependencies-global-dependencies | api.md §5.3、§8.2 | アプリ全体の `Dependencies` | P3-10 | P14-07 |
-| T14 | tutorial/dependencies/dependencies-with-yield.md | T14 | examples/dependencies-with-yield | api.md §5.2.3〜§5.2.5; compat §4.35、§4.47; D-066、D-070 | `yield` → `Cleanup`（成否を `error` で受け取る）; スコープ（function・request・lifespan）; `max_concurrency` → `MaxConcurrency`・`DepMaxConcurrency` | P3-10 | P14-07 |
+| T14 | tutorial/dependencies/dependencies-with-yield.md | T14 | examples/dependencies-with-yield | api.md §5.2.3〜§5.2.5; compat §4.35、§4.47; D-066、D-070 | `yield` → `Cleanup`（成否を `error` で受け取る）; スコープ（function・request・lifespan）; `max_concurrency` → `ProvideMaxConcurrency`・`DepMaxConcurrency` | P3-10 | P14-07 |
 | T44 | tutorial/security/index.md | T44 | — | api.md §2.3、§5.4; compat §4.34 | — | P6-06 | P14-08 |
 | T42 | tutorial/security/first-steps.md | T42 | examples/security-first-steps | api.md §2.3（`security.OAuth2PasswordBearer`）、§5.4; compat §4.44 | スキームは `security` パッケージの値; `Validate` で設定を検査 | P6-06 | P14-08 |
 | T43 | tutorial/security/get-current-user.md | T43 | examples/security-get-current-user | api.md §5.4 | — | P6-06 | P14-08 |

@@ -14,9 +14,9 @@ FastAPI 0.168 の組み込み OpenTelemetry 統合（`fastapi/telemetry/{_api,_a
 |---|---|
 | `Instrumentation` | `Wrap(next http.Handler) http.Handler`、`Startup(ctx)`、`Shutdown(ctx)`。`Telemetry(inst)`（AppOption。FastAPI の `telemetry=`）で渡す。`Wrap` は**最外層**（server-error 層の外）に入るので、500 に化けたあとのステータスが見える。`Startup` は `App.Startup` で lifespan 関数の前、`Shutdown` は `App.Shutdown` で lifespan の終了後に呼ぶ（FastAPI の lifespan ラッパ） |
 | `RequestObserver` | `Operation(ctx, op, function) (ctx, end func(err))`、`RouteSelected(route, mount)`、`ValidationFailed(ctx, err)`、`Exception(ctx, err, stack)`、`Data() *TelemetryData` |
-| `Operation` | `dependencies` / `endpoint` / `serialization` / `background_task`（スパン名は `fastapi.<op>`） |
+| `TelemetryOperation` | `dependencies` / `endpoint` / `serialization` / `background_task`（スパン名は `fastapi.<op>`） |
 | `TelemetryData` | `Request`、`WebSocket`、`Body`、`Values`（入力 struct へのポインタ）、`Errors`。FastAPI の `TelemetryData` と同じ時点で埋める |
-| `ObserveRequest(r, obs)` / `IsObserved(r)` / `RequestObserverFrom(ctx)` | `Wrap` の実装者が使う。`ObserveRequest` は背景タスクのフック（`internal/afterresp.TaskHook`）も入れる |
+| `ObserveRequest(r, obs)` / `IsObserved(r)` / `RequestObserverFromContext(ctx)` | `Wrap` の実装者が使う。`ObserveRequest` は背景タスクのフック（`internal/afterresp.TaskHook`）も入れる |
 
 呼び出し点（FastAPI の `_operation`・`_route_selected`・`_validation_failed`・`ExceptionTelemetryMiddleware`・`get_telemetry_data` に対応）:
 
@@ -85,7 +85,7 @@ OpenTelemetry の GraphQL のセマンティック規約（`graphql.*`。この�
 |---|---|---|
 | operation | `{graphql.operation.type} {graphql.operation.name}`（無名なら `{type}`、operation を選ぶ前に失敗したら `graphql`） | `graphql.operation.type`（`query`・`mutation`・`subscription`）、`graphql.operation.name`（名前があるとき）、`graphql.document`（`GraphQLDocument(true)` のときだけ）。失敗のとき `error.type` と status Error |
 | 文書のコンパイル | `fastapi.graphql.parse`・`fastapi.graphql.validate`（キャッシュに無かった要求だけ。operation の子） | なし（`code.function.name` も付けない） |
-| リゾルバ（`graphql.TraceFields(true)`） | スキーマ座標（`Query.item`） | `graphql.field.coordinate`・`graphql.field.name`・`graphql.field.type`（戻り値の型）・`graphql.field.path`（`items.0.name`）。規約にフィールドの span は無いので、名前は OpenTelemetry の JavaScript の GraphQL 計装に揃えた。失敗のとき `error.type` と status Error |
+| リゾルバ（`graphql.FieldSpans(true)`） | スキーマ座標（`Query.item`） | `graphql.field.coordinate`・`graphql.field.name`・`graphql.field.type`（戻り値の型）・`graphql.field.path`（`items.0.name`）。規約にフィールドの span は無いので、名前は OpenTelemetry の JavaScript の GraphQL 計装に揃えた。失敗のとき `error.type` と status Error |
 
 - kind は INTERNAL（HTTP のサーバ span が親にある）。規約は SERVER を想定するが、この位置では INTERNAL が正しい（gRPC の operation span と同じ）。
 - **operation の span は `OperationSpans(false)`・`Tracing(false)`・`Exclude` に従う**（他の operation span と同じ `opTracer`）。`GraphQLDocument` は既定 false: 文書はクライアントが書いたとおりの文字列で、リテラルに機密が入りうる。変数の値はどの設定でも出さない。

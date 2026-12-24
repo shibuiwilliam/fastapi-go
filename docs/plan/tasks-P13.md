@@ -5,7 +5,7 @@
 - [x] **P13-01** 比較ベンチマーク — deps: M3 — agent: `test`（2026-12-24 完了。結果は `docs/benchmarks.md` §10。1 プロセス比で 1.3〜5.8 倍、hello・検証・DI は 2.7〜4.3 倍。フレームワークだけなら 23〜36 倍（nested は 3.1 倍）。Q-05 の 10 倍は共有マシンの macOS では未達、hello の 8 allocs/op は達成。17 リクエストが FastAPI とバイト一致）
   - 内容: FastAPI + uvicorn と比べる。シナリオは hello、パス / クエリの検証、ネストした body、DI 3 段、JSONL、静的ファイル。計測には oha / wrk を使う。
   - DoD: 結果と再現手順を `docs/benchmarks.md` に公開している。
-- [ ] **P13-02** プロファイリングと最適化 — deps: P13-01 — agent: `impl`
+- [x] **P13-02** プロファイリングと最適化 — deps: P13-01 — agent: `impl`（2026-12-24 完了）
   - 内容: allocation の削減、デコーダの単一パス化、バッファのプール化、ルートマッチの高速化。
   - DoD: 目標（Q-05）を達成するか、達成できない理由を記録している。
   - 入力（P13-01 の測定）: (1) hello・nested は CPU の 94〜98% が read/write の syscall。リクエスト当たりの syscall 数と net/http・uvicorn 層の確保（readMIMEHeader、Header.Clone、newGuardWriter）を見る。(2) jsonl は行ごとの Flush が CPU の 99.4%。バッファが 4〜16KB に達するか生成側が詰まるときだけ Flush し、観測できる挙動は変えない。(3) nested の decode は 343 allocs/op で 67% が `jsonx.(*parser).str` と `(*Object).Set`。struct への単一パスにする。(4) 256 接続の jsonl は p99 が 4〜7 秒、最大 20 秒超。(2) の後に再測定する。(5) StaticFiles が uvicorn の ResponseWriter ラッパ越しでも sendfile（`io.ReaderFrom`）を使うか確認。(6) 静かな Linux で再測定してから 10 倍を主張する。
@@ -34,16 +34,16 @@
     - `schema`: pattern の `\Q...\E` を Build で拒否する（Rust regex は拒否する）。または `unicodeClasses` が引用部分を飛ばす。
     - `internal/wsproto` の `Upgrade`: `Options.Header` と `Subprotocol` の値の制御文字（CR/LF/tab 以外）を拒否する。
   - DoD: 各項目に回帰テスト。FuzzParallelDifferential が `-count=50` で安定する。
-- [ ] **P13-10** 破壊的変更 1: ルート・core・計装 — deps: P13-07 — agent: `impl`（レビュー R2）
+- [x] **P13-10** 破壊的変更 1: ルート・core・計装 — deps: P13-07 — agent: `impl`（2026-12-24 完了。レビュー R2）
   - 内容: `docs/design/api-review.md` §4.1・付録 A の A1（`ErrMultipartNotImplemented` の削除）、A3（`Provide`・`ProvideWithCleanup` の型引数を `[T, In]` に。`Override[T, In]` ほかと順を揃える。推論で呼ぶコードは変わらない）、B1 の Cookie（`CookieHTTPOnly`・`CookieSecure`・`CookiePartitioned` を bool 引数に）、B3（`MaxConcurrency`→`ProvideMaxConcurrency`）、B4（`RequestObserverFrom`→`RequestObserverFromContext`）、B5（`(*WebSocket).Shutdown(ctx, code, reason)`。`internal/wsconfig`・uvicorn を含む）、B7（`graphql.TraceFields`→`FieldSpans`）、B8（`Operation` とその定数→`TelemetryOperation…`）。`tools/facadegen/api.txt` を直して `go generate ./...`。`examples/`・`site/docs`・`docs/design` の古い名前も直す（grep で 0）。
   - DoD: 古い名前の grep が 0。facadegen の検査が通る。T1 が通る。`examples/` が動く。
-- [ ] **P13-11** 破壊的変更 2: サブパッケージ — deps: P13-07 — agent: `impl`（レビュー R2）
+- [x] **P13-11** 破壊的変更 2: サブパッケージ — deps: P13-07 — agent: `impl`（2026-12-24 完了。レビュー R2）
   - 内容: A2（`openapi.OpenIdConnect`→`OpenIDConnect`）、B1 の schema と settings（`schema.ExcludeUnset`・`ExcludeDefaults`・`ExcludeNone`、`settings.CaseSensitive`・`IgnoreEmpty`・`RedactInputs` を bool 引数に）、B2（`schema.Patch`/`PatchFrom`→`ApplyPatch`/`ApplyPatchFrom`）、B6（`fastapitest.WebSocketDenial`→`WebSocketDenialError`）、B9（`graphql.Description`/`TypeName` が返す無名 interface に名前（`DocOption`/`NameOption`））。P13-10 と並列。重なる `core/di.go` の doc の `OpenIdConnect` は P13-10 が直す。ルートの生成物は両方で変わりうるので統合時に `go generate` をやり直す。
   - DoD: 古い名前の grep が 0。T1 が通る。
-- [ ] **P13-12** godoc の整理 — deps: P13-10, P13-11 — agent: `impl`
+- [x] **P13-12** godoc の整理 — deps: P13-10, P13-11 — agent: `impl`（2026-12-24 完了）
   - 内容: `grpcx.ErrorHandler` の godoc が空行で切れる（`grpcx/errmap.go:116`）、`go doc -all` に残る内部の ID（タスク ID P… 約 17 件・決定 ID D-… 約 15 件・`CLAUDE.md` 4 件）を除く、古い記述（`ParameterExamples` の「decision pending」、`schema/messages.go` の「unstable until P1-05」）、`schema` のエンジン API に「Unstable」を表示、`TelemetryData` を別 goroutine から読むときの契約、ルートが再公開する型のフィールドの doc。
   - DoD: `go doc -all` の各パッケージに内部の ID が無い。
-- [ ] **P13-13** 設計文書とサイトの追従 — deps: P13-10, P13-11 — agent: `impl`（`docs/design` は design の確認）
+- [x] **P13-13** 設計文書とサイトの追従 — deps: P13-10, P13-11 — agent: `impl`（2026-12-24 完了。`docs/design` は design の確認）
   - 内容: `docs/design/api.md` に命名規則 R-1〜R-12 と互換性方針の節を足す（api-review.md §2・§5）。新しい名前に直す: `architecture.md` §7（`ParallelDependencies()`/`Concurrent()` は bool を取る）、`docs/compat.md` の「`telemetry=` に当たるオプションが無い」（今は `fastapi.Telemetry`）、cli.md の vet のインストール、`site/docs` の古い名前（約 7 ページ）。
   - DoD: 古い名前の grep が 0。docscheck が通る。
 - [ ] **P13-14** リリース準備 — deps: P13-12, P13-13 — agent: `main`

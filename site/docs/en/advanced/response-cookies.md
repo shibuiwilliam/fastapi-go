@@ -50,7 +50,7 @@ A cookie that identifies a user must not be readable by scripts, and a browser m
 
 ## Delete a cookie { #delete-a-cookie }
 
-`DeleteCookie` writes a cookie with `Max-Age=0` and an `expires` of the current time, which makes the browser drop it. Give the name, the path, and the domain of the cookie that you want to delete. A browser deletes only a cookie whose `Path`, `Domain`, `Secure`, and `Partitioned` attributes match the ones it stored. For a cookie that was set with `Secure` or `Partitioned`, pass the options `fastapi.CookieSecure()` or `fastapi.CookiePartitioned()`. The options `fastapi.CookieHTTPOnly()` and `fastapi.CookieSameSite(...)` change the other attributes. Without options, the cookie is written with `SameSite=lax`.
+`DeleteCookie` writes a cookie with `Max-Age=0` and an `expires` of the current time, which makes the browser drop it. Give the name, the path, and the domain of the cookie that you want to delete. A browser deletes only a cookie whose `Path`, `Domain`, `Secure`, and `Partitioned` attributes match the ones it stored. For a cookie that was set with `Secure` or `Partitioned`, pass the options `fastapi.CookieSecure(true)` or `fastapi.CookiePartitioned(true)`. The options `fastapi.CookieHTTPOnly(true)` and `fastapi.CookieSameSite(...)` change the other attributes. Without options, the cookie is written with `SameSite=lax`.
 
 /// note | Invalid names panic
 `SetCookie` and `DeleteCookie` panic when the name is not a valid cookie name, for example an empty name, or a name that contains a space. A name is a programming error, as in Starlette. If a name comes from outside, check it first with `fastapi.ValidCookieName`.

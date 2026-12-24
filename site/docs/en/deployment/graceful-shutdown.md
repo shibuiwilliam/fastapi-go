@@ -65,7 +65,7 @@ We tested the shutdown with real connections, over HTTP/1.1, h2c, TLS with HTTP/
 
 ## WebSockets { #websockets }
 
-The standard library does not track a connection that a handler has taken over, and a WebSocket is such a connection. So the server tells the handler. When the shutdown reaches step 5, it sends the close frame **1012** (Service Restart) on every open WebSocket, and it waits for the handler to return. The handlers that FastAPI Go provides for WebSocket routes do this for you. A connection that is accepted after the shutdown began is closed at once.
+The standard library does not track a connection that a handler has taken over, and a WebSocket is such a connection. So the server tells the handler. When the shutdown reaches step 5, it sends the close frame **1012** (Service Restart) on every open WebSocket, and it waits for the handler to return. The frame is sent even when the timeout has already run out (`--timeout-graceful-shutdown 0`); the timeout only limits how long the server waits for the client's close frame in answer. The handlers that FastAPI Go provides for WebSocket routes do this for you. A connection that is accepted after the shutdown began is closed at once.
 
 If you write your own handler for a connection that you take over, watch the channel `uvicorn.ShuttingDown(ctx)`. It closes when the shutdown begins. Send the close frame, and return. A handler that neither returns nor watches the channel is cancelled through its context only when the timeout expires. With no timeout, only a second `SIGINT` stops the wait. See [WebSockets](../advanced/websockets.md).
 
