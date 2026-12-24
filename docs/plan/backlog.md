@@ -45,3 +45,5 @@
 - [ ] P14-10 nit: generate-clients.md が固定する第三者ツールの版（openapi-ts 0.97.3 など）は手動確認でテストが無い。古くなりうるので版を書かない方針も検討。
 - [ ] P10-12 followups: P11-11 で `pb:"N"` + 制約タグ（ソースタグ無し）も同じエラーになるので internal/reflectx/field.go の argTagOf を pb に広げ ArgFieldsError に pb を足す。graphql.md §8.2.6 の「REST には値が入らない」を Build エラーに変更済み（P10-12）。バッチ回帰で core の TestParallelFailedSharedDependencyKeepsItsCleanupsInEdgeOrder の単発失敗を確認（P13-09 が調査中）。
 - [ ] P14-11 followups: `ws.Accept` は Origin 拒否時に 403 を送ったあとエラーを返し、ハンドラがそれを返すと server error として報告される。公開のセンチネルエラーか文書化した検査が要る。`examples/async-tests` を作り（P12-05）、`advanced/async-tests.md` の `stub: true` を外す。behind-a-proxy に root-path の example を足す。`core/zz_repro_test.go`（P13-09 の調査用。作業後に消えているか確認）。
+- [ ] P13-09: uvicorn の全件実行でポート競合（`bind: address already in use`）が並行エージェントのテストと衝突して 1 度出た。ポート 0 を使うテストの洗い出し。
+- [ ] P13-09 minors: `core/pipeline_parallel.go:254` ctx がキャンセル済みのときに失敗した claim のセルを空に戻すと、次の利用者が provider を再実行し副作用が 2 回起きうる（逐次との差は file header の許容範囲内。api.md §5.2.6 に明記するか検討）。回帰テストは失敗する共有依存の 1 形だけなので、panic する共有依存・成功した共有依存が順序外で claim されるケースの決定的なテストを足す。wsproto の `Options.Header` のキーに空白・コロンがあると net/http が黙って落とす（検査を足す）。

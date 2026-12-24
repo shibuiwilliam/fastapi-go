@@ -26,7 +26,7 @@
 - [ ] **P13-08** v0.1.0 リリース — deps: P13-07, P14-28 — agent: `main`
   - 内容: CHANGELOG を書き、タグを打ち、pkg.go.dev での表示を確認する。
   - DoD: リリースを公開している。
-- [~] **P13-09** fuzz で見つかった本体の問題の調査と修正 — deps: P13-03, P3-09 — agent: `impl`（レビュー R2）
+- [x] **P13-09** fuzz で見つかった本体の問題の調査と修正 — deps: P13-03, P3-09 — agent: `impl`（2026-12-24 完了。レビュー R2。並列 DI の cleanup 順序のバグ（失敗・panic した共有依存）、httpguard、\Q の拒否、wsproto の制御文字。レビュー済み（approve））
   - 内容:
     - 【要調査】`core` の `FuzzParallelDifferential` が負荷時に落ちる（`seed=253, qmask=48129`。逐次の cleanup `[k7 k5]` が並列の `[k5 k7]` の順序付き部分列でない）。並列 DI のエラー経路で cleanup の順序が完了順に依存していないか（D-076 の「cleanup 順序は逐次と同じ」の保証）を調べる。テスト側の実時間 20µs の不安定さなら synctest 化する。
     - `uvicorn/httpguard.go`: 開始済みと見なしたのに net/http へ何も出ていない状態（0 バイトの `ReadFrom`、宣言した `Content-Length` を超えて拒否された `Write`）のあとの `WriteHeader` が効き、ログのステータスと実際のステータスが食い違う。`start` 後の `WriteHeader` を無視する。
