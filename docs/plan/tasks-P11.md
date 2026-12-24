@@ -40,7 +40,7 @@
 - [x] **P11-09** 統一ハンドラのサンプル — deps: P11-06, P10-05 — agent: `impl`（2026-12-24 完了。examples/unified（REST・gRPC・GraphQL で同じハンドラ）と grpc-standard・dedicated-port・code-first・errors・reflection。3 プロトコルの e2e が通る）
   - 内容: 同じハンドラを REST・gRPC・GraphQL で配信する `examples/unified`。
   - DoD: 3 つのプロトコルすべてで e2e テストが通る。
-- [~] **P11-10** gRPC-Web（Connect は見送り。grpc.md §9.16） — deps: P11-05 — agent: `impl`
+- [x] **P11-10** gRPC-Web（Connect は見送り。grpc.md §9.16） — deps: P11-05 — agent: `impl`（2026-12-25 完了。レビュー R2（major 1・minor 2 を修正、ReadTimeout の頭打ちも追加。再確認中）。D-115。`GRPCWeb` の既定 true は Q-16 の RPC-6）（2026-12-25 完了）
   - 内容: 自前トランスポートの上に gRPC-Web（`application/grpc-web`・`grpc-web-text`）を実装する。Connect は proto3 の JSON 写像が要るので見送る（D-095）。
   - DoD: gRPC-Web のクライアント相当のテストが通る。
 - [x] **P11-11** core の橋の gRPC 向け拡張 — deps: P11-01, P10-11 — agent: `impl`（2026-12-24 完了。レビュー R2 必須。ExtProtocol・AttachExtInputs・SolveInto・ルート外セッション・RequiresHTTP2（レビュー中））

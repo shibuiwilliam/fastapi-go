@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/shibuiwilliam/fastapi-go/security/advisories/new
+    about: Report privately. Do not open a public issue.
+  - name: Ask a question
+    url: https://github.com/shibuiwilliam/fastapi-go/discussions/categories/q-a
+    about: Ask how to use FastAPI Go in the Q&A category of GitHub Discussions.
+  - name: Documentation
+    url: https://shibuiwilliam.github.io/fastapi-go/
+    about: Read the documentation before you open an issue.

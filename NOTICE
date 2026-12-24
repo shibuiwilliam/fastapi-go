@@ -1,104 +1,117 @@
-fastapi-go
+FastAPI Go
+Copyright 2026 FastAPI Go contributors
 
-本プロジェクトは Apache License 2.0 で配布する（LICENSE を参照）。
+This project is distributed under the Apache License 2.0 (see LICENSE).
 
-本プロジェクトは、次の OSS の設計と挙動を参照して Go で再実装している。
-参照元のコードは逐語的にコピーしていない。挙動を移植している（CLAUDE.md §12）。
-参照実装は開発時に `.ref/` へ clone する（gitignore 済み。配布物には含まれない）。
+This project is a Go reimplementation that follows the design and the behavior of the open-source
+projects below. It does not copy their code verbatim: it ports their behavior.
+The reference implementations are cloned into .ref/ during development (the directory is ignored
+by git and is not part of the distribution).
 
 ----------------------------------------------------------------------
 FastAPI
-  リポジトリ : https://github.com/fastapi/fastapi
-  版         : 0.168.4（commit 7cc661e）
-  ライセンス : MIT License
-  著作権表示 : Copyright (c) 2018 Sebastián Ramírez
-  参照範囲   : ルートパッケージ（fastapi）、openapi、security の挙動
+  Repository : https://github.com/fastapi/fastapi
+  Version    : 0.168.4 (commit 7cc661e)
+  License    : MIT License
+  Copyright  : Copyright (c) 2018 Sebastián Ramírez
+  Scope      : the behavior of the root package (fastapi), openapi, and security
 
 ----------------------------------------------------------------------
 Starlette
-  リポジトリ : https://github.com/Kludex/starlette
-  版         : 1.10.x（commit a82d635）
-  ライセンス : BSD 3-Clause License
-  著作権表示 : Copyright © 2018, Encode OSS Ltd. All rights reserved.
-  参照範囲   : routing、Request / Response、middleware、staticfiles、templating の挙動
+  Repository : https://github.com/Kludex/starlette
+  Version    : 1.10.x (commit a82d635)
+  License    : BSD 3-Clause License
+  Copyright  : Copyright © 2018, Encode OSS Ltd. All rights reserved.
+  Scope      : the behavior of routing, Request / Response, middleware, staticfiles, and templating
 
 ----------------------------------------------------------------------
 uvicorn
-  リポジトリ : https://github.com/Kludex/uvicorn
-  版         : 0.54 以降（commit 2a9369d）
-  ライセンス : BSD 3-Clause License
-  著作権表示 : Copyright © 2017-present, Encode OSS Ltd. All rights reserved.
-  参照範囲   : サーバ、設定、ライフサイクル、ログ形式、proxy headers の挙動
+  Repository : https://github.com/Kludex/uvicorn
+  Version    : 0.54 or later (commit 2a9369d)
+  License    : BSD 3-Clause License
+  Copyright  : Copyright © 2017-present, Encode OSS Ltd. All rights reserved.
+  Scope      : the behavior of the server, the configuration, the lifecycle, the log format, and
+               proxy headers
 
 ----------------------------------------------------------------------
-Swagger UI（OAuth2 リダイレクトページ。逐語的に移植した資産）
-  リポジトリ : https://github.com/swagger-api/swagger-ui
-  版         : v4.14.0 の dist/oauth2-redirect.html
-               （FastAPI 0.168.4 の fastapi/openapi/docs.py が同じ内容を埋め込んでおり、そこから取った）
-  ライセンス : Apache License 2.0
-  著作権表示 : Copyright 2020-2021 SmartBear Software Inc.
-  使用箇所   : core/docs_assets.go の swaggerUIOAuth2RedirectHTML（/docs/oauth2-redirect の本文。
-               fastapi.SwaggerUIOAuth2RedirectHTML）。内容は変更していない。
-  備考       : ページは利用者の入力を含まない固定の資産である。Swagger UI 本体（JavaScript と CSS）は
-               同梱せず、既定では CDN（jsDelivr）から読み込む。
+Swagger UI (the OAuth2 redirect page. An asset that is ported verbatim)
+  Repository : https://github.com/swagger-api/swagger-ui
+  Version    : dist/oauth2-redirect.html of v4.14.0
+               (FastAPI 0.168.4 embeds the same content in fastapi/openapi/docs.py, and it was
+               taken from there)
+  License    : Apache License 2.0
+  Copyright  : Copyright 2020-2021 SmartBear Software Inc.
+  Used in    : swaggerUIOAuth2RedirectHTML in core/docs_assets.go (the body of
+               /docs/oauth2-redirect; fastapi.SwaggerUIOAuth2RedirectHTML). The content is not
+               changed.
+  Note       : The page is a fixed asset that contains no user input. Swagger UI itself
+               (JavaScript and CSS) is not bundled. By default it is loaded from a CDN (jsDelivr).
 
 ----------------------------------------------------------------------
-protobuf-go（依存ライブラリ。grpcx が使う。コードの複製・移植はしていない）
-  リポジトリ : https://github.com/protocolbuffers/protobuf-go
-  版         : v1.36.12（google.golang.org/protobuf）
-  ライセンス : BSD 3-Clause License
-  著作権表示 : Copyright (c) 2018 The Go Authors. All rights reserved.
-  使用箇所   : grpcx/internal/protogen（descriptorpb、protodesc、protoregistry、
-               well-known types の記述子）。go.mod の依存として取り込み、
-               配布物に含まれるバイナリにリンクされる。
+protobuf-go (a dependency, used by grpcx. No code is copied or ported)
+  Repository : https://github.com/protocolbuffers/protobuf-go
+  Version    : v1.36.12 (google.golang.org/protobuf)
+  License    : BSD 3-Clause License
+  Copyright  : Copyright (c) 2018 The Go Authors. All rights reserved.
+  Used in    : grpcx/internal/protogen (descriptorpb, protodesc, protoregistry, and the
+               descriptors of the well-known types). It is a dependency in go.mod and is linked
+               into the binaries that are distributed.
 
 ----------------------------------------------------------------------
-grpc-go（依存ライブラリ。grpcx が使う。コードの複製・移植はしていない）
-  リポジトリ : https://github.com/grpc/grpc-go
-  版         : v1.84.1（google.golang.org/grpc。v1.85 以降は go 1.26 を要求するので使わない。D-095）
-  ライセンス : Apache License 2.0
-  著作権表示 : Copyright 2014 gRPC authors.
-  使用箇所   : grpcx/（標準モードのサービス登録 grpc.ServiceRegistrar、status・metadata・peer・codes の型、
-               専用ポートの *grpc.Server（NativeServer）、grpcx/grpcxtest のクライアント）。同一ポートの
-               トランスポート（grpcx/internal/transport）は grpc-go の ServeHTTP を使わず自前で実装した。
-               grpc-go の挙動（フレーム、grpc-timeout、grpc-message のパーセントエンコード、予約ヘッダ、
-               エラー文言）は v1.84.1 のソースで確認して移植した（コードの逐語的なコピーはしていない）。
-               テストは interop/grpc_testing の生成コードを使い、interop/test_utils.go のケースを移植した。
+grpc-go (a dependency, used by grpcx. No code is copied or ported)
+  Repository : https://github.com/grpc/grpc-go
+  Version    : v1.84.1 (google.golang.org/grpc. v1.85 and later require Go 1.26, so they are not
+               used)
+  License    : Apache License 2.0
+  Copyright  : Copyright 2014 gRPC authors.
+  Used in    : grpcx/ (the grpc.ServiceRegistrar of the standard mode, the types of status,
+               metadata, peer, and codes, the *grpc.Server of the dedicated port (NativeServer),
+               and the client of grpcx/grpcxtest). The transport of the shared port
+               (grpcx/internal/transport) is implemented here and does not use the ServeHTTP of
+               grpc-go. The behavior of grpc-go (the frames, grpc-timeout, the percent-encoding of
+               grpc-message, the reserved headers, and the error messages) was checked against the
+               source of v1.84.1 and ported (no code is copied verbatim). The tests use the code
+               generated from interop/grpc_testing, and port the cases of interop/test_utils.go.
 
 ----------------------------------------------------------------------
-genproto（grpc-go の依存。google.golang.org/genproto/googleapis/rpc）
-  リポジトリ : https://github.com/googleapis/go-genproto
-  版         : go.mod の版（grpc-go の status・errdetails が使う google.rpc.Status などの生成コード）
-  ライセンス : Apache License 2.0
-  著作権表示 : Copyright 2026 Google LLC（ファイルごとの表示に従う）
-  使用箇所   : grpcx の許可リストに足した（errdetails の BadRequest は P11-06 で使う）。
+genproto (a dependency of grpc-go: google.golang.org/genproto/googleapis/rpc)
+  Repository : https://github.com/googleapis/go-genproto
+  Version    : the version in go.mod (the generated code of google.rpc.Status and others, which
+               status and errdetails of grpc-go use)
+  License    : Apache License 2.0
+  Copyright  : Copyright 2026 Google LLC (as shown in each file)
+  Used in    : It was added to the allow list of grpcx (the BadRequest of errdetails is used for
+               validation errors).
 
 ----------------------------------------------------------------------
-gqlparser（依存ライブラリ。graphql/ のパースとスキーマ・クエリの検証に使う。コードは複製していない）
-  リポジトリ : https://github.com/vektah/gqlparser
-  版         : v2.5.64（go.mod）
-  ライセンス : MIT License
-  著作権表示 : Copyright (c) 2018 Adam Scarr
-  使用箇所   : graphql/（graphql/internal/model が SDL のロードとスキーマの検証に、
-               実行器が文書のパースと検証に使う。公開 API には型を出さない）。
+gqlparser (a dependency. It parses GraphQL and validates schemas and queries in graphql/. No code
+is copied)
+  Repository : https://github.com/vektah/gqlparser
+  Version    : v2.5.64 (go.mod)
+  License    : MIT License
+  Copyright  : Copyright (c) 2018 Adam Scarr
+  Used in    : graphql/ (graphql/internal/model uses it to load SDL and validate the schema, and
+               the executor uses it to parse and validate documents). No type is exposed in the
+               public API.
 
 ----------------------------------------------------------------------
-levenshtein（gqlparser の間接依存。"Did you mean" の候補の計算）
-  リポジトリ : https://github.com/agnivade/levenshtein
-  版         : v1.2.2（go.mod）
-  ライセンス : MIT License
-  著作権表示 : Copyright (c) 2015 Agniva De Sarker
+levenshtein (an indirect dependency of gqlparser. It computes the "Did you mean" suggestions)
+  Repository : https://github.com/agnivade/levenshtein
+  Version    : v1.2.2 (go.mod)
+  License    : MIT License
+  Copyright  : Copyright (c) 2015 Agniva De Sarker
 
 ----------------------------------------------------------------------
-graphql-js（挙動と書式の参照。コードは逐語的にコピーしていない）
-  リポジトリ : https://github.com/graphql/graphql-js
-  版         : v16 系（graphql-core 3.2.7 で同じ書式を確認した）
-  ライセンス : MIT License
-  著作権表示 : Copyright (c) GraphQL Contributors
-  参照範囲   : SDL の出力の書式（printSchema、printBlockString、printString、astFromValue）、
-               型の収集順（collectReferencedTypes）、エラー文言（以降のタスクで executor に使う）
+graphql-js (a reference for behavior and format. No code is copied verbatim)
+  Repository : https://github.com/graphql/graphql-js
+  Version    : the v16 series (the same format was checked with graphql-core 3.2.7)
+  License    : MIT License
+  Copyright  : Copyright (c) GraphQL Contributors
+  Scope      : the format of the SDL output (printSchema, printBlockString, printString,
+               astFromValue), the order in which types are collected (collectReferencedTypes), and
+               the error messages (to be used by the executor in later work)
 
 ----------------------------------------------------------------------
-予定（参照取得後に版、commit、ライセンスを追記する）
-  - pydantic / pydantic-core（P0-08 で参照取得）
-  - 逐語的に移植する資産が生じた場合は、出典とライセンスをここに記載する。
+Planned (the version, the commit, and the license will be added after the reference is fetched)
+  - pydantic / pydantic-core
+  - If an asset is ported verbatim, its source and license are recorded here.

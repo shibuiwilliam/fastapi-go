@@ -46,7 +46,7 @@ When a contact or license URL has the scheme `http` or `https` and no path, the 
 
 ## License identifier { #license-identifier }
 
-OpenAPI 3.1.0 also lets you describe the license with an `Identifier`, an [SPDX](https://spdx.org/licenses/) license expression, instead of a `URL`. The specification says that the two fields exclude each other, so set only one of them.
+OpenAPI 3.1.0 also lets you describe the license with an `Identifier`, an [SPDX](https://spdx.org/licenses/) license expression, instead of a `URL`. The specification says that the two fields exclude each other, so set only one of them. FastAPI Go does not check this, as FastAPI does not: if you set both, there is no error, and both are written to the document.
 
 {* examples/metadata/main.go region[tutorial001-1] hl[2] *}
 
@@ -140,6 +140,6 @@ And `/redoc` is off as well:
 
 * **Options, not keyword arguments.** FastAPI uses `FastAPI(title="...", license_info={...})`. FastAPI Go uses `fastapi.New(fastapi.Title("..."), fastapi.License(openapi.License{...}))`. The contact, the license, and the tags are the structs `openapi.Contact`, `openapi.License`, and `openapi.Tag`, not dictionaries.
 * **An empty string turns a URL off.** FastAPI uses `None` for `openapi_url`, `docs_url`, and `redoc_url`. FastAPI Go uses `""`.
-* **Same documents.** The OpenAPI documents of the examples on this page are the same as the ones that FastAPI produces, and so is the HTML of the docs pages. The only difference is how some characters in a title or a description are escaped in the HTML. `'` and `&` are written as other character references, and the page renders the same.
+* **Same documents.** The OpenAPI documents of the examples on this page are the same as the ones that FastAPI produces, and so is the HTML of the docs pages. The only difference is in a title that contains `&`, `<`, `>`, `"`, or `'`. FastAPI writes the title into the HTML as it is, and FastAPI Go escapes all five characters. Inside a JavaScript string it writes `'` and `&` as `\u0027` and `\u0026`. The page renders the same.
 
 See also: [Compatibility differences](../compatibility/differences.md), [Path Operation Configuration](path-operation-configuration.md), and [Extending OpenAPI](../how-to/extending-openapi.md).

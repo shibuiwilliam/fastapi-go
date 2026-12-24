@@ -19,6 +19,8 @@ import (
 //	async def get_token_header(x_token: Annotated[str, Header()]):
 //	    if x_token != "fake-super-secret-token":
 //	        raise HTTPException(status_code=400, detail="X-Token header invalid")
+//
+//docs:start token-header
 type TokenHeader struct {
 	XToken string `header:"x-token"`
 }
@@ -31,11 +33,15 @@ func (t *TokenHeader) Resolve(ctx context.Context) error {
 	return nil
 }
 
+//docs:end token-header
+
 // QueryToken is
 //
 //	async def get_query_token(token: str):
 //	    if token != "jessica":
 //	        raise HTTPException(status_code=400, detail="No Jessica token provided")
+//
+//docs:start query-token
 type QueryToken struct {
 	Token string `query:"token"`
 }
@@ -47,3 +53,5 @@ func (q *QueryToken) Resolve(ctx context.Context) error {
 	}
 	return nil
 }
+
+//docs:end query-token

@@ -82,7 +82,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [x] **P14-08** チュートリアル 3: セキュリティ — deps: P14-03, P6-06 — agent: `docs`（2026-12-24 完了。security 5 ページ。事実確認で見つかった警告の不足（HTTPS・ログイン制限・失効・ログ）を反映済み）
   - 内容: security/index、first-steps、get-current-user、simple-oauth2、oauth2-jwt。**資格情報の比較（`subtle.ConstantTimeCompare` と空文字の落とし穴）、ログへの秘密の混入、`Validate`** の注意を明記する。
   - DoD: P14-06 と同じ。セキュリティ上の記述はレビューで特に確認する。
-- [ ] **P14-09** チュートリアル 4: アプリの構成・運用 — deps: P14-03, P7-12, P5-09, P12-04, P12-05, P12-06 — agent: `docs`
+- [x] **P14-09** チュートリアル 4: アプリの構成・運用 — deps: P14-03, P7-12, P5-09, P12-04, P12-05, P12-06 — agent: `docs`（2026-12-25 完了。12 ページ（middleware・cors・metadata・static-files・bigger-applications・background-tasks・frontend・sql-databases・stream-json-lines・server-sent-events・testing・debugging）。事実確認レビュー 2 本で major 1・minor 4・nit 8 を修正。Delve のコマンドは実行して確かめていない（ローカルの Delve が古い）が、レビューで公式の知識に照らして確認）（2026-12-25 完了）
   - 内容: middleware、cors、bigger-applications、background-tasks、metadata、frontend、static-files、stream-json-lines、server-sent-events、sql-databases、testing、debugging（debug モード（P12-04）を含む）。各ページの deps は付録 A の Depends 列に従う。
   - DoD: P14-06 と同じ。
 
@@ -133,19 +133,19 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
 - [ ] **P14-20** 開発環境・ワークフロー・PR — deps: P14-19, P0-04, P14-25 — agent: `docs`
   - 内容: `contributing/index`、`setup`（Go のバージョン、`make` のターゲット一覧、`golangci-lint`、`uv`、`make ref`）、`repository-layout`（root ファサード・`core/`・`internal/`・公開サブパッケージ。`layout.md` の要約）、`workflow`（ブランチ、Conventional Commits、PR、レビュー基準、CI）、`dependency-policy`、`coding-style`（CLAUDE.md §12 の公開版）。
   - DoD: 手順が新しい環境で動く（P14-27）。レビュー済み。
-- [ ] **P14-21** アーキテクチャ解説 — deps: P14-19, P4-07 — agent: `docs`
+- [x] **P14-21** アーキテクチャ解説 — deps: P14-19, P4-07 — agent: `docs`（2026-12-25 完了。7 ページ・mermaid F3〜F10。cleanup と BackgroundTasks の順序の設計書の誤りを実装に合わせて直した。事実確認は P14-26）（2026-12-25 完了）
   - 内容: `contributing/architecture/`: 設計原則、レイヤ対応（uvicorn・Starlette・Pydantic・FastAPI → 各パッケージ）、リクエストの流れ、Build で何を解決するか、DI の解決とスコープ・cleanup、`schema/` の検証とエラー文言、OpenAPI の生成、goroutine の方針。`docs/design/architecture.md`・`layout.md` を要約してリンクする。
   - DoD: 図（mermaid）を含む。要約が設計書と食い違わない（レビュー）。
-- [ ] **P14-22** テスト・互換性・ベンチマークのガイド — deps: P14-19, P13-01, P13-03 — agent: `docs`
+- [x] **P14-22** テスト・互換性・ベンチマークのガイド — deps: P14-19, P13-01, P13-03 — agent: `docs`（2026-12-25 完了。contributing/testing 4 ページ。事実確認は P14-26 の横断レビュー）（2026-12-25 完了）
   - 内容: `contributing/testing/`: テスト先行の方針、`examples/` のテスト、`compat/`（`scenario.json`・`gen.py`・golden の作り方と更新、印 `skip`・`unordered_paths`・`known_openapi_diffs` を使う規則）、実物の FastAPI との比較（`make compat`・`make compat-ref`）、fuzz、`testing/synctest`、`-race`、ベンチマークの取り方（`make bench`）と `docs/benchmarks.md`、互換性ポリシー（CLAUDE.md §10）と非互換の記録方法。
   - DoD: 手順が実際のコマンドと一致する（レビュー）。
 - [ ] **P14-23** 機能の追加・ドキュメントの書き方・リリース — deps: P14-19, P13-07, P14-25, P14-34 — agent: `docs`
   - 内容: `contributing/adding/`: 公開 API の追加（`core/` に書く → `api.txt` → `go generate` → `facadegen -check`）、標準ミドルウェアの追加、セキュリティスキームの追加、`schema` の型の追加、struct タグの追加、決定ログ（ADR）の書き方、互換性の判断（再現するか・非互換にするか）。`contributing/writing-docs`（P14-03 の規約を参照。ページの追加手順、example の取り込み、`docscheck`）、`contributing/release`（CHANGELOG、タグ、pkg.go.dev、バージョンの方針）。
   - DoD: 手順が実際のコマンドと一致する（レビュー）。
-- [ ] **P14-24** AI 支援開発とハーネス — deps: P14-19 — agent: `docs`
+- [x] **P14-24** AI 支援開発とハーネス — deps: P14-19 — agent: `docs`（2026-12-25 完了。ai-development.md。事実確認は P14-26 の横断レビュー。OQ-7 は Q-18）（2026-12-25 完了）
   - 内容: `contributing/ai-development.md`（FastAPI の `ai-development.md` に当たる）。このプロジェクトがサブエージェント（設計・実装・テスト・レビュー・ドキュメント）で開発されていること、`CLAUDE.md`・`PLAN.md`・`docs/plan/` の役割、外部のコントリビューターが AI を使うときの期待（テスト先行、参照実装の確認、レビューの必須、生成物の責任）、ハーネスの概要（`CLAUDE.md` §15・§16 と `docs/harness/` の要約）。
   - DoD: 内部の運用規則と矛盾しない（レビュー）。
-- [ ] **P14-25** ルート直下の公開ファイルと GitHub のテンプレート — deps: P14-19, P14-04, P14-34 — agent: `docs`
+- [x] **P14-25** ルート直下の公開ファイルと GitHub のテンプレート — deps: P14-19, P14-04, P14-34 — agent: `docs`（2026-12-25 完了。README（quickstart を docsmacro で埋め込み）・CONTRIBUTING・SECURITY・CODE_OF_CONDUCT（Contributor Covenant 3.0）・CHANGELOG・NOTICE（英語化）・Issue フォーム・PR テンプレート。Q-18 は暫定）（2026-12-25 完了）
   - 内容: `README.md`（概要、特徴、Quick Start、ドキュメントへのリンク、ステータスと互換性、ライセンス）、`CONTRIBUTING.md`（サイトの該当章へ誘導）、`CODE_OF_CONDUCT.md`、`SECURITY.md`（連絡先は書かない。報告は GitHub の private vulnerability reporting（Security Advisories）で受ける。対応方針とサポート対象のバージョンを書く）、`CHANGELOG.md`（Keep a Changelog 形式）、`.github/ISSUE_TEMPLATE/`・`PULL_REQUEST_TEMPLATE.md`（テスト・互換性・ドキュメントのチェックボックス）。`NOTICE` と `LICENSE` を確認する。
   - DoD: README の例が動く（P14-27）。レビュー済み。連絡先（メールなど）は書かない（D-075）。リポジトリの設定で private vulnerability reporting を有効にする必要がある（P14-28 で確認し、ユーザーに有効化を依頼する）。
 
@@ -168,7 +168,7 @@ FastAPI の公式ページ 99（tutorial 51、advanced 36、how-to 12）は `doc
   - DoD: 評価と決定が決定ログにある。
 
 ## 他のフェーズへの依頼（`docs/design/public-docs.md` §8.1 から。各タスクの着手時にオーケストレータが依頼文へ入れる）
-- [ ] **P14-34** README の埋め込みと公開文書の検査（C18・C19・C20） — deps: P14-19 — agent: `impl`
+- [x] **P14-34** README の埋め込みと公開文書の検査（C18・C19・C20） — deps: P14-19 — agent: `impl`（2026-12-25 完了。`docsmacro readme`・C18〜C20・テスト・fuzz。公開ページに違反 0。NOTICE の 3 件は P14-25 で解消）（2026-12-25 完了）
   - 内容: `docs/design/contributing-docs.md` §9.2・§10 に従い、`docsmacro readme [-check]`（README の begin/end マーカーの間に `examples/quickstart` の区間を埋め込む）、docscheck C18（README の区間が example の展開結果と一致）、C19（公開ページとルートの公開ファイルに内部 ID・設計書の記号・運用の用語がない）、C20（ページに書かれた `make <target>` が `Makefile` にある）を実装する。それぞれ正常・異常のテスト。`make docs-check` に含める。`writing-docs.md` に C19 の規則を足す。
   - DoD: 3 つの検査と `docsmacro readme` にテストがある。現状の `site/docs/en/` で 0 エラー。
 

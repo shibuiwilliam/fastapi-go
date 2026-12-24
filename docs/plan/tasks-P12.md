@@ -23,7 +23,7 @@
 - [x] **P12-04** debug モードの開発体験 — deps: P2-09 — agent: `impl`（2026-12-24 完了。debug ルート一覧・ビルド失敗ページ（トレースバックは P2-09 で実装済み））
   - 内容: トレースバックページ、起動時のルート一覧表示、定義エラーの読みやすい整形。
   - DoD: 目視確認と golden で確認する。
-- [x] **P12-05** debugging と testing のドキュメント — deps: P2-13 — agent: `docs`（2026-12-25 完了。examples/async-tests（並列・WithT・stream・synctest・実サーバ）とページ。事実確認レビュー中）
+- [x] **P12-05** debugging と testing のドキュメント — deps: P2-13 — agent: `docs`（2026-12-25 完了。examples/async-tests（並列・WithT・stream・synctest・実サーバ）とページ。事実確認レビュー済み。tutorial/testing・debugging は P14-09 で完成）
   - 内容: tutorial/debugging と testing、advanced/async-tests の Go 版ガイドを書く（Delve の使い方など）。
   - DoD: ドキュメントを公開している。
 - [x] **P12-06** SQL データベースのガイド — deps: P3-05 — agent: `impl→docs`（2026-12-24 完了。examples/sql-databases-sqlite（独立モジュール、modernc.org/sqlite v1.59.0）。実物の FastAPI+SQLModel の golden（002）と一致。公開ページは P14-09）

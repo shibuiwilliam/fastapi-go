@@ -2,9 +2,11 @@
 // directives and the golden output they show, links, the nav, the page design
 // of docs/design/public-docs.md appendix A, the compatibility matrix of
 // docs/compat.md, headings, code blocks, the glossary, style, images, front
-// matter, the reference pages, translations and the site configuration
-// (development only, standard library only; docs/design/public-docs.md
-// section 5, checks C01 to C17).
+// matter, the reference pages, translations, the site configuration, the code
+// blocks of README.md, internal IDs in public texts and the make targets that
+// the pages name (development only, standard library only;
+// docs/design/public-docs.md section 5 and docs/design/contributing-docs.md
+// section 10, checks C01 to C20).
 //
 // Usage, from the repository root (make docs-check):
 //

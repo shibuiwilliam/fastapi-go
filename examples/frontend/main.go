@@ -19,27 +19,41 @@ import (
 )
 
 // tutorial001: app.frontend("/", directory="dist"). The fallback is "auto".
+//
+//docs:start tutorial001
 func tutorial001(dist string) *fastapi.App {
 	app := fastapi.New()
 	app.Frontend("/", fastapi.FrontendDir(dist))
 	return app
 }
 
+//docs:end tutorial001
+
 // tutorial002: fallback="index.html", for client-side routing.
+//
+//docs:start tutorial002
 func tutorial002(dist string) *fastapi.App {
 	app := fastapi.New()
 	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML))
 	return app
 }
 
+//docs:end tutorial002
+
 // tutorial003: fallback="404.html".
+//
+//docs:start tutorial003
 func tutorial003(dist string) *fastapi.App {
 	app := fastapi.New()
 	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFrontendFallback(fastapi.Fallback404HTML))
 	return app
 }
 
+//docs:end tutorial003
+
 // tutorial004: router.frontend("/") included with the prefix "/app".
+//
+//docs:start tutorial004
 func tutorial004(dist string) *fastapi.App {
 	app := fastapi.New()
 	router := fastapi.NewRouter()
@@ -49,19 +63,29 @@ func tutorial004(dist string) *fastapi.App {
 	return app
 }
 
+//docs:end tutorial004
+
 // tutorial005: fallback=None.
+//
+//docs:start tutorial005
 func tutorial005(dist string) *fastapi.App {
 	app := fastapi.New()
 	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFrontendFallback(fastapi.FallbackNone))
 	return app
 }
 
+//docs:end tutorial005
+
 // tutorial006: check_dir=False, for a build that is made after the app was created.
+//
+//docs:start tutorial006
 func tutorial006(dist string) *fastapi.App {
 	app := fastapi.New()
 	app.Frontend("/", fastapi.FrontendDir(dist), fastapi.WithFrontendCheckDir(false))
 	return app
 }
+
+//docs:end tutorial006
 
 func main() {
 	uvicorn.Main(tutorial001("dist"))

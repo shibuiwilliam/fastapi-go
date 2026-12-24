@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest a new feature or a change of the public API.
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A change of the public API needs a decision by a maintainer. Describe the problem first. Please wait for a reply before you write the code.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem to solve
+      description: What can you not do today, or what is hard?
+    validations:
+      required: true
+  - type: input
+    id: fastapi-feature
+    attributes:
+      label: The matching feature of FastAPI
+      description: A link to the documentation of FastAPI, if it has the feature.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Go API
+      description: How you would like to write it.
+      render: go
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways to solve the problem that you considered.
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you implement it?
+      options:
+        - "Yes"
+        - "Maybe, with some help"
+        - "No"

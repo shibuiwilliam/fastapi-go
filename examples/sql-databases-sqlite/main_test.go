@@ -122,7 +122,7 @@ func TestValidation(t *testing.T) {
 func TestFailedRequestRollsBack(t *testing.T) {
 	t.Parallel()
 	app := newApp(openMemory)
-	// A path operation of the test that writes and then fails.
+	// A route of the test that writes and then fails.
 	fastapi.Post(app, "/boom", func(ctx context.Context, in struct {
 		Session *Session `depends:""`
 	}) (any, error) {

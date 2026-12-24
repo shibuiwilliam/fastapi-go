@@ -1,0 +1,23 @@
+name: Documentation
+description: Report a mistake or a gap in the documentation.
+labels: ["documentation"]
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Page URL
+      description: The address of the page, or the path of the file in the repository.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong, unclear, or missing?
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggestion
+      description: How you would fix it.

@@ -12,7 +12,7 @@ A middleware does this for each request:
 * It returns the response.
 
 /// note | Technical details
-The background tasks of a response run after all the middleware has returned. See [Background Tasks](background-tasks.md).
+The background tasks of a response start in their own goroutine when the route handler returns. They run after the function of an `HTTPMiddleware` has returned. They run concurrently with the response phase of a plain `net/http` middleware (the code after `next.ServeHTTP`), in no fixed order. A background task must not use a resource that a plain middleware closes after `next.ServeHTTP`. See [Background Tasks](background-tasks.md).
 ///
 
 ## Create a middleware { #create-a-middleware }
@@ -81,7 +81,7 @@ The order is:
 * **Request:** B, then A, then the route.
 * **Response:** the route, then A, then B.
 
-The example records this in a log. A request to `/` writes `B request`, `A request`, `endpoint`, `A response`, and `B response`, in that order. The order does not depend on the kind of middleware: `HTTPMiddleware` and a plain function follow the same rule.
+The example records this in a log. A request to `/` writes `B request`, `A request`, `endpoint`, `A response`, and `B response`, in that order. The order does not depend on the kind of middleware: `HTTPMiddleware` and a plain function follow the same rule. The example appends to a shared slice so that you can follow one request. It is not safe for concurrent requests, so do not copy that part into a real app.
 
 /// warning | Add middleware before the app is built
 `AddMiddleware` panics when you call it after the first request, after `uvicorn.Run`, or after `Build`. It also panics for a `nil` middleware.
@@ -108,6 +108,6 @@ The `middleware` package has ready-made middleware: HTTPS redirect, trusted host
 * **Return, do not raise.** An error that the function returns, or that `next` returns and the function passes on, answers `500`. It does not reach the exception handlers of the app, as in Starlette. Return a response to answer an error yourself.
 * **Nothing written.** If the rest of the app writes nothing, the answer is an empty `200`, as in `net/http`. Starlette raises a `RuntimeError` for this.
 * **WebSocket.** A WebSocket handshake does not pass through the function of `HTTPMiddleware`, as in Starlette.
-* **Background tasks.** They run after the whole stack, so after the function of `HTTPMiddleware` has returned. When a plain middleware is inside an `HTTPMiddleware`, the point at which the background tasks run, relative to its response phase, can differ from FastAPI.
+* **Background tasks.** They start in their own goroutine when the route handler returns, so they run after the function of an `HTTPMiddleware` has returned. They run concurrently with the response phase of a plain `net/http` middleware, whether or not an `HTTPMiddleware` is also in the stack, and the order is not fixed. FastAPI runs them inside the ASGI middleware that wraps the route. A background task must not use a resource that a plain middleware closes after `next.ServeHTTP`.
 
 See also: [Compatibility differences](../compatibility/differences.md), [Advanced Middleware](../advanced/middleware.md), and [Handling Errors](handling-errors.md).

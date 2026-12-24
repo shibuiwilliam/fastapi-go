@@ -76,7 +76,7 @@ PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15
     - `.claude/skills/` に `/task`、`/next`、`/batch`、`/review-task`、`/plan-status`、`/handoff` を作る（§16.8）。
     - 副作用のあるスキルには `disable-model-invocation: true` を付ける。
   - DoD: `/task P0-03` でパイプラインが最後まで通る（PH-11 の最初のケース）。
-- [ ] **PH-08** 保存済みワークフローの検証と作成 — deps: PH-07 — agent: `design`
+- [-] **PH-08** 保存済みワークフローの検証と作成 — deps: PH-07 — agent: `design`（取りやめ: Workflow ツールはユーザーの明示がないと呼べず検証できない。/task と /batch のスキルで代替（D-122））
   - 内容:
     - Workflow の `agent()` で、カスタムサブエージェント（fa-*）とピン留めしたモデルを使えるかを検証する。
     - 使える場合: `.claude/workflows/task-pipeline.js`（impl → review → 修正のループ、スキーマ付き）と `batch.js`（独立タスクの並列実行）を作る。

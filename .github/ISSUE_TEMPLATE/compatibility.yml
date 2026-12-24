@@ -1,0 +1,52 @@
+name: Difference from FastAPI
+description: Report a request for which FastAPI Go answers differently from FastAPI.
+labels: ["compatibility", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        FastAPI Go aims to give the same status, JSON body, and main headers as FastAPI. The reference is the version of FastAPI named in the compatibility chapter of the documentation. Some differences are on purpose.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you report
+      options:
+        - label: I read the list of intended differences in the compatibility chapter of the documentation, and this difference is not on it.
+          required: true
+  - type: input
+    id: page
+    attributes:
+      label: FastAPI page or feature
+      description: The page of the FastAPI documentation, or the name of the feature.
+  - type: input
+    id: fastapi-version
+    attributes:
+      label: FastAPI version you compared with
+      description: The version of FastAPI that you ran. The reference of this project is the version named in the compatibility chapter.
+  - type: textarea
+    id: python-app
+    attributes:
+      label: FastAPI app (Python)
+      render: python
+  - type: textarea
+    id: go-app
+    attributes:
+      label: FastAPI Go app (Go)
+      render: go
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: Request
+      description: The request that you send, for example a `curl` command.
+      render: sh
+    validations:
+      required: true
+  - type: textarea
+    id: responses
+    attributes:
+      label: Response of FastAPI and response of FastAPI Go
+      description: For each, include the status, the headers, and the body.
+    validations:
+      required: true

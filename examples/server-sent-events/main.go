@@ -29,10 +29,14 @@ func text(s string) *string { return &s }
 //	class Item(BaseModel):
 //	    name: str
 //	    description: str | None
+//
+//docs:start item
 type Item struct {
 	Name        string  `json:"name"`
 	Description *string `json:"description" required:""`
 }
+
+//docs:end item
 
 var items = []Item{
 	{"Plumbus", text("A multi-purpose household device.")},
@@ -46,10 +50,15 @@ var items = []Item{
 // way Python's json.dumps writes them.
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
+	//docs:start sse-class
 	sse := fastapi.ResponseClass[fastapi.EventSourceResponse]()
+	//docs:end sse-class
+	//docs:start typed
 	typed := func(ctx context.Context, in struct{}) (iter.Seq[Item], error) {
 		return slices.Values(items), nil
 	}
+	//docs:end typed
+	//docs:start untyped
 	untyped := func(ctx context.Context, in struct{}) (iter.Seq[any], error) {
 		return func(yield func(any) bool) {
 			for _, item := range items {
@@ -59,9 +68,14 @@ func tutorial001() *fastapi.App {
 			}
 		}, nil
 	}
+	//docs:end untyped
+	//docs:start register
 	fastapi.Get(app, "/items/stream", typed, fastapi.Name("sse_items"), sse)
+	//docs:end register
 	fastapi.Get(app, "/items/stream-no-async", typed, fastapi.Name("sse_items_no_async"), sse)
+	//docs:start register-untyped
 	fastapi.Get(app, "/items/stream-no-annotation", untyped, fastapi.Name("sse_items_no_annotation"), sse)
+	//docs:end register-untyped
 	fastapi.Get(app, "/items/stream-no-async-no-annotation", untyped, fastapi.Name("sse_items_no_async_no_annotation"), sse)
 	return app
 }
@@ -71,10 +85,14 @@ func tutorial001() *fastapi.App {
 //	class Item(BaseModel):
 //	    name: str
 //	    price: float
+//
+//docs:start priced-item
 type pricedItem struct {
 	Name  string  `json:"name"`
 	Price float64 `json:"price"`
 }
+
+//docs:end priced-item
 
 var pricedItems = []pricedItem{{"Plumbus", 32.99}, {"Portal Gun", 999.99}, {"Meeseeks Box", 49.99}}
 
@@ -84,6 +102,7 @@ func retry(n int) *int { return &n }
 // a comment (ignored by EventSource clients) opens the stream.
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
+	//docs:start server-sent-event
 	fastapi.Get(app, "/items/stream", func(ctx context.Context, in struct{}) (iter.Seq[fastapi.ServerSentEvent], error) {
 		return func(yield func(fastapi.ServerSentEvent) bool) {
 			if !yield(fastapi.ServerSentEvent{Comment: "stream of item updates"}) {
@@ -96,12 +115,14 @@ func tutorial002() *fastapi.App {
 			}
 		}, nil
 	}, fastapi.Name("stream_items"), fastapi.ResponseClass[fastapi.EventSourceResponse]())
+	//docs:end server-sent-event
 	return app
 }
 
 // tutorial003: RawData is sent as it is, not JSON-encoded (Data would quote it).
 func tutorial003() *fastapi.App {
 	app := fastapi.New()
+	//docs:start raw-data
 	fastapi.Get(app, "/logs/stream", func(ctx context.Context, in struct{}) (iter.Seq[fastapi.ServerSentEvent], error) {
 		logs := []string{
 			"2025-01-01 INFO  Application started",
@@ -116,6 +137,7 @@ func tutorial003() *fastapi.App {
 			}
 		}, nil
 	}, fastapi.Name("stream_logs"), fastapi.ResponseClass[fastapi.EventSourceResponse]())
+	//docs:end raw-data
 	return app
 }
 
@@ -124,6 +146,7 @@ func tutorial003() *fastapi.App {
 // handler resumes after it.
 func tutorial004() *fastapi.App {
 	app := fastapi.New()
+	//docs:start last-event-id
 	fastapi.Get(app, "/items/stream", func(ctx context.Context, in struct {
 		LastEventID *int `header:"last-event-id"`
 	}) (iter.Seq[fastapi.ServerSentEvent], error) {
@@ -142,6 +165,7 @@ func tutorial004() *fastapi.App {
 			}
 		}, nil
 	}, fastapi.Name("stream_items"), fastapi.ResponseClass[fastapi.EventSourceResponse]())
+	//docs:end last-event-id
 	return app
 }
 
@@ -149,13 +173,18 @@ func tutorial004() *fastapi.App {
 //
 //	class Prompt(BaseModel):
 //	    text: str
+//
+//docs:start prompt
 type Prompt struct {
 	Text string `json:"text"`
 }
 
+//docs:end prompt
+
 // tutorial005: SSE over POST, for protocols such as MCP and chat completions.
 func tutorial005() *fastapi.App {
 	app := fastapi.New()
+	//docs:start post
 	fastapi.Post(app, "/chat/stream", func(ctx context.Context, in struct {
 		Prompt Prompt `body:""`
 	}) (iter.Seq[fastapi.ServerSentEvent], error) {
@@ -168,6 +197,7 @@ func tutorial005() *fastapi.App {
 			yield(fastapi.ServerSentEvent{RawData: "[DONE]", Event: "done"})
 		}, nil
 	}, fastapi.Name("stream_chat"), fastapi.ResponseClass[fastapi.EventSourceResponse]())
+	//docs:end post
 	return app
 }
 

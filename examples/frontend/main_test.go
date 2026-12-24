@@ -89,10 +89,14 @@ func priority(site, site404 string) *fastapi.App {
 	}) (any, error) {
 		return map[string]int{"thing_id": in.ThingID}, nil
 	}, fastapi.Name("read_thing"))
+	//docs:start shadow-route
 	fastapi.Get(app, "/assets/dynamic", func(context.Context, struct{}) (any, error) {
 		return map[string]bool{"dynamic": true}, nil
 	}, fastapi.Name("read_dynamic"))
+	//docs:end shadow-route
+	//docs:start shadow-frontend
 	app.Frontend("/", fastapi.FrontendDir(site), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML))
+	//docs:end shadow-frontend
 	app.Frontend("/legacy", fastapi.FrontendDir(site404))
 	app.Frontend("/legacy/v2", fastapi.FrontendDir(site), fastapi.WithFrontendFallback(fastapi.FallbackNone))
 	return app
@@ -114,6 +118,7 @@ func withDependencies(site string) *fastapi.App {
 		in.Response.Headers.Set("x-stamp", "app")
 		return stamp{}, nil
 	})
+	//docs:start guard-provider
 	fastapi.Provide(app, func(_ context.Context, in struct {
 		Token string `query:"token"`
 	}) (guard, error) {
@@ -122,18 +127,21 @@ func withDependencies(site string) *fastapi.App {
 		}
 		return guard{}, nil
 	})
+	//docs:end guard-provider
 	fastapi.Provide(app, func(_ context.Context, in struct {
 		Response *fastapi.Response
 	}) (mark, error) {
 		in.Response.Headers.Set("x-mark", "include")
 		return mark{}, nil
 	})
+	//docs:start guarded-frontend
 	private := fastapi.NewRouter(fastapi.Dependencies(fastapi.Dep[guard]()))
 	private.Frontend("/", fastapi.FrontendDir(site), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML))
 	public := fastapi.NewRouter()
 	public.Frontend("/", fastapi.FrontendDir(site), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML))
 	app.IncludeRouter(private, fastapi.Prefix("/private"), fastapi.Dependencies(fastapi.Dep[mark]()))
 	app.IncludeRouter(public, fastapi.Prefix("/public"))
+	//docs:end guarded-frontend
 	return app
 }
 
@@ -180,5 +188,37 @@ func TestMissingDirectoryIsABuildError(t *testing.T) {
 	}
 	if err := tutorial006(filepath.Join(t.TempDir(), "dist")).Build(); err != nil {
 		t.Errorf("tutorial006: Build() = %v", err)
+	}
+}
+
+// A frontend that is registered before a route still loses to it: the frontend only gets the
+// requests that no route, mount or redirect matched (FastAPI: low priority routes).
+func TestRouteWinsOverFrontendRegisteredFirst(t *testing.T) {
+	t.Parallel()
+	site := fixture(t, "site")
+	//docs:start frontend-first
+	app := fastapi.New()
+	app.Frontend("/", fastapi.FrontendDir(site), fastapi.WithFrontendFallback(fastapi.FallbackIndexHTML))
+	fastapi.Get(app, "/assets/app.js", func(context.Context, struct{}) (any, error) {
+		return map[string]bool{"dynamic": true}, nil
+	}, fastapi.Name("read_app_js"))
+	//docs:end frontend-first
+
+	for path, want := range map[string]string{
+		"/assets/app.js":    `{"dynamic":true}`,
+		"/assets/style.css": "", // not shadowed: the frontend serves the file
+	} {
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if rec.Code != 200 {
+			t.Fatalf("%s: status %d", path, rec.Code)
+		}
+		isRoute := strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json")
+		if (want != "") != isRoute {
+			t.Errorf("%s: content type %q, body %q", path, rec.Header().Get("Content-Type"), rec.Body.String())
+		}
+		if want != "" && rec.Body.String() != want {
+			t.Errorf("%s: body %q, want %q", path, rec.Body.String(), want)
+		}
 	}
 }

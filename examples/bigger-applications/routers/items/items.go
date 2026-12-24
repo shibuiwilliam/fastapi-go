@@ -32,18 +32,22 @@ var itemNames = map[string]string{"plumbus": "Plumbus", "gun": "Portal Gun"}
 // A constructor (instead of a package-level variable) keeps the router free of
 // global state, so tests can build independent apps.
 func Router() *fastapi.APIRouter {
+	//docs:start router-options
 	r := fastapi.NewRouter(
 		fastapi.Prefix("/items"),
 		fastapi.Tags("items"),
 		fastapi.Dependencies(fastapi.Dep[dependencies.TokenHeader]()),
 		fastapi.Responses(map[string]fastapi.ResponseSpec{"404": {Description: "Not found"}}),
 	)
+	//docs:end router-options
 	fastapi.Get(r, "/", readItems)
 	fastapi.Get(r, "/{item_id}", readItem)
+	//docs:start put-route
 	fastapi.Put(r, "/{item_id}", updateItem,
 		fastapi.Tags("custom"),
 		fastapi.Responses(map[string]fastapi.ResponseSpec{"403": {Description: "Operation forbidden"}}),
 	)
+	//docs:end put-route
 	return r
 }
 

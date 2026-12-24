@@ -40,6 +40,10 @@ The first argument of `Mount`, `"/static"`, is the path where the handler is mou
 
 The option `fastapi.Name("static")` gives the mount a name that the app can use internally.
 
+The name lets the app build the URL of a file. The parameter `path` is the rest of the path below the mount, so this call returns the path `/static/sample.txt`:
+
+{* examples/static-files/main_test.go region[url-path-for] *}
+
 You can change all of these to fit your app.
 
 ## What the handler answers { #what-the-handler-answers }
@@ -79,7 +83,7 @@ You pass options to `staticfiles.New`:
 | Option | What it does | Default |
 |---|---|---|
 | `staticfiles.HTML(true)` | HTML mode. A request for a directory is answered with its `index.html`, and a page that is not found with `404.html`, when the source has one. | off |
-| `staticfiles.CheckDir(false)` | Skips the check, at construction, that the directory exists. | on |
+| `staticfiles.CheckDir(false)` | Skips the check, at construction, that the directory exists. A request that arrives while the directory is still missing is a server error, not a `404`. | on |
 | `staticfiles.ModTime(t)` | The modification time for files that have none, such as the files of an `embed.FS`. | the creation time of the handler |
 | `staticfiles.FollowSymlinks(true)` | Follows a symbolic link even when it leads out of the directory. | off |
 

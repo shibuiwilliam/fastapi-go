@@ -133,6 +133,9 @@ func Run(opts Options) ([]Finding, error) {
 		{"C15", c.checkI18n},
 		{"C16", c.checkStubs},
 		{"C17", c.checkConfig},
+		{"C18", c.checkReadme},
+		{"C19", c.checkInternalIDs},
+		{"C20", c.checkMakeTargets},
 	}
 	for _, ch := range checks {
 		if ch.id == "C01" {

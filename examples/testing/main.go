@@ -23,11 +23,16 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start message
 type message struct {
 	Msg string `json:"msg"`
 }
 
+//docs:end message
+
 // tutorial001: GET / answers {"msg": "Hello World"}.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Get(app, "/", func(ctx context.Context, _ struct{}) (any, error) {
@@ -35,6 +40,8 @@ func tutorial001() *fastapi.App {
 	}, fastapi.Name("read_main"))
 	return app
 }
+
+//docs:end tutorial001
 
 // tutorial002: the same app with a WebSocket route that sends {"msg": "Hello WebSocket"}
 // and closes.
@@ -58,6 +65,8 @@ type name struct {
 
 // tutorial003 and tutorial004: items that are filled at startup (on_event("startup") or
 // a lifespan, which also clears them at shutdown). The items are owned by the app.
+//
+//docs:start items-app
 func itemsApp() *fastapi.App {
 	var mu sync.Mutex
 	items := map[string]name{}
@@ -87,6 +96,8 @@ func itemsApp() *fastapi.App {
 	return app
 }
 
+//docs:end items-app
+
 // tutorial003: the startup event.
 func tutorial003() *fastapi.App { return itemsApp() }
 
@@ -94,9 +105,15 @@ func tutorial003() *fastapi.App { return itemsApp() }
 func tutorial004() *fastapi.App { return itemsApp() }
 
 // appA is app_a/main.py: GET / answers {"msg": "Hello World"}.
+//
+//docs:start app-a
 func appA() *fastapi.App { return tutorial001() }
 
+//docs:end app-a
+
 // Item is the model of app_b.
+//
+//docs:start item
 type Item struct {
 	ID          string  `json:"id"`
 	Title       string  `json:"title"`
@@ -105,7 +122,11 @@ type Item struct {
 
 const fakeSecretToken = "coneofsilence"
 
+//docs:end item
+
 // appB is app_b/main.py: a bigger application with a required header and a fake database.
+//
+//docs:start app-b
 func appB() *fastapi.App {
 	var mu sync.Mutex
 	desc := func(s string) *string { return &s }
@@ -146,6 +167,8 @@ func appB() *fastapi.App {
 	}, fastapi.Name("create_item"))
 	return app
 }
+
+//docs:end app-b
 
 func main() {
 	uvicorn.Main(tutorial004())

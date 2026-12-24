@@ -45,6 +45,8 @@ import (
 	_ "modernc.org/sqlite" // registers the "sqlite" driver of database/sql
 )
 
+//docs:start models
+
 // HeroBase is the shared part of the models (SQLModel: class HeroBase(SQLModel)).
 type HeroBase struct {
 	Name string `json:"name"`
@@ -52,8 +54,6 @@ type HeroBase struct {
 }
 
 // HeroPublic is what the endpoints return: no secret name.
-//
-//docs:start models
 type HeroPublic struct {
 	HeroBase
 	ID int `json:"id"`
@@ -130,12 +130,21 @@ func openMemory(ctx context.Context) (*sql.DB, error) { return openSQLite(":memo
 
 // Session is the unit of work of a request (SQLModel: Session). It is a transaction, which
 // the dependency commits or rolls back when the request is done.
+//
+//docs:start session-type
 type Session struct{ tx *sql.Tx }
 
+//docs:end session-type
+
+//docs:start not-found
 var errNotFound = fastapi.NewHTTPException(http.StatusNotFound, "Hero not found")
+
+//docs:end not-found
 
 // get is session.get(Hero, id): the row, and whether it exists. The secret name is not
 // part of the answer, because no endpoint returns it.
+//
+//docs:start session-get
 func (s *Session) get(ctx context.Context, id int) (HeroPublic, bool, error) {
 	var h HeroPublic
 	err := s.tx.QueryRowContext(ctx, `SELECT id, name, age FROM hero WHERE id = ?`, id).
@@ -146,7 +155,11 @@ func (s *Session) get(ctx context.Context, id int) (HeroPublic, bool, error) {
 	return h, err == nil, err
 }
 
+//docs:end session-get
+
 // list is select(Hero).offset(offset).limit(limit).
+//
+//docs:start session-list
 func (s *Session) list(ctx context.Context, offset, limit int) ([]HeroPublic, error) {
 	rows, err := s.tx.QueryContext(ctx,
 		`SELECT id, name, age FROM hero ORDER BY id LIMIT ? OFFSET ?`, limit, offset)
@@ -165,8 +178,12 @@ func (s *Session) list(ctx context.Context, offset, limit int) ([]HeroPublic, er
 	return heroes, rows.Err()
 }
 
+//docs:end session-list
+
 // add is session.add(db_hero) with the refresh: it inserts the row and returns it with the
 // id that SQLite gave it.
+//
+//docs:start session-add
 func (s *Session) add(ctx context.Context, in HeroCreate) (HeroPublic, error) {
 	res, err := s.tx.ExecContext(ctx,
 		`INSERT INTO hero (name, age, secret_name) VALUES (?, ?, ?)`, in.Name, in.Age, in.SecretName)
@@ -180,7 +197,11 @@ func (s *Session) add(ctx context.Context, in HeroCreate) (HeroPublic, error) {
 	return HeroPublic{HeroBase: in.HeroBase, ID: int(id)}, nil
 }
 
+//docs:end session-add
+
 // optional is the value of a member of an update: nil (SQL NULL) for an explicit null.
+//
+//docs:start optional-value
 func optional[T any](o fastapi.Opt[T]) any {
 	if v, ok := o.Get(); ok {
 		return v
@@ -188,9 +209,13 @@ func optional[T any](o fastapi.Opt[T]) any {
 	return nil
 }
 
+//docs:end optional-value
+
 // update is hero_db.sqlmodel_update(hero.model_dump(exclude_unset=True)): only the members
 // that were sent are written. An explicit null for a NOT NULL column is the database's
 // error (an IntegrityError in SQLModel), which is a 500 and a rollback.
+//
+//docs:start session-update
 func (s *Session) update(ctx context.Context, id int, in HeroUpdate) error {
 	var sets []string
 	var args []any
@@ -221,6 +246,8 @@ func (s *Session) update(ctx context.Context, id int, in HeroUpdate) error {
 	_, err := s.tx.ExecContext(ctx, query+" WHERE id = ?", append(args, id)...)
 	return err
 }
+
+//docs:end session-update
 
 // remove is session.delete(hero).
 func (s *Session) remove(ctx context.Context, id int) error {
@@ -275,20 +302,23 @@ type ok struct {
 }
 
 // newApp is tutorial002. open opens the database when the app starts.
-//
-//docs:start app
 func newApp(open opener) *fastapi.App {
 	app := fastapi.New()
+	//docs:start register-providers
 	fastapi.ProvideWithCleanup(app, provideDatabase(open), fastapi.ProvideScope(fastapi.ScopeLifespan))
 	fastapi.ProvideWithCleanup(app, provideSession, fastapi.ProvideScope(fastapi.ScopeFunction))
+	//docs:end register-providers
 
+	//docs:start create-hero
 	fastapi.Post(app, "/heroes/", func(ctx context.Context, in struct {
 		Hero    HeroCreate `body:""`
 		Session *Session   `depends:""`
 	}) (HeroPublic, error) {
 		return in.Session.add(ctx, in.Hero)
 	}, fastapi.Name("create_hero"))
+	//docs:end create-hero
 
+	//docs:start read-heroes
 	fastapi.Get(app, "/heroes/", func(ctx context.Context, in struct {
 		Session *Session `depends:""`
 		Offset  int      `query:"offset" default:"0"`
@@ -296,7 +326,9 @@ func newApp(open opener) *fastapi.App {
 	}) ([]HeroPublic, error) {
 		return in.Session.list(ctx, in.Offset, in.Limit)
 	}, fastapi.Name("read_heroes"))
+	//docs:end read-heroes
 
+	//docs:start read-hero
 	fastapi.Get(app, "/heroes/{hero_id}", func(ctx context.Context, in struct {
 		HeroID  int      `path:"hero_id"`
 		Session *Session `depends:""`
@@ -310,7 +342,9 @@ func newApp(open opener) *fastapi.App {
 		}
 		return hero, nil
 	}, fastapi.Name("read_hero"))
+	//docs:end read-hero
 
+	//docs:start update-hero
 	fastapi.Patch(app, "/heroes/{hero_id}", func(ctx context.Context, in struct {
 		HeroID  int        `path:"hero_id"`
 		Hero    HeroUpdate `body:""`
@@ -327,7 +361,9 @@ func newApp(open opener) *fastapi.App {
 		hero, _, err := in.Session.get(ctx, in.HeroID)
 		return hero, err
 	}, fastapi.Name("update_hero"))
+	//docs:end update-hero
 
+	//docs:start delete-hero
 	fastapi.Delete(app, "/heroes/{hero_id}", func(ctx context.Context, in struct {
 		HeroID  int      `path:"hero_id"`
 		Session *Session `depends:""`
@@ -341,10 +377,9 @@ func newApp(open opener) *fastapi.App {
 		}
 		return ok{true}, in.Session.remove(ctx, in.HeroID)
 	}, fastapi.Name("delete_hero"))
+	//docs:end delete-hero
 	return app
 }
-
-//docs:end app
 
 func main() {
 	file := os.Getenv("HEROES_DB")

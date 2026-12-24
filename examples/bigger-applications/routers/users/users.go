@@ -9,6 +9,8 @@ import (
 )
 
 // Router returns the router (router = APIRouter() with per-route tags).
+//
+//docs:start router
 func Router() *fastapi.APIRouter {
 	r := fastapi.NewRouter()
 	fastapi.Get(r, "/users/", readUsers, fastapi.Tags("users"))
@@ -17,6 +19,9 @@ func Router() *fastapi.APIRouter {
 	return r
 }
 
+//docs:end router
+
+//docs:start handlers
 func readUsers(ctx context.Context, _ struct{}) (any, error) {
 	return []map[string]string{{"username": "Rick"}, {"username": "Morty"}}, nil
 }
@@ -30,3 +35,5 @@ func readUser(ctx context.Context, in struct {
 }) (any, error) {
 	return map[string]string{"username": in.Username}, nil
 }
+
+//docs:end handlers

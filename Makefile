@@ -112,7 +112,7 @@ harness: ## Build the harness CLI into .harness/bin/harness
 # development and CI, not for verify.
 DOCS_LANG ?= en
 
-docs-check: ## Check the documentation sources (docsref: the API index of reference/ is current; docscheck: includes, links, nav, pages, compatibility matrix; Go only)
+docs-check: ## Check the documentation sources (docsref: the API index of reference/ is current; docscheck: includes, links, nav, pages, compatibility matrix, README code blocks, internal IDs, make targets; Go only)
 	go run ./tools/docsref -check
 	go run ./tools/docscheck
 

@@ -22,22 +22,32 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/uvicorn"
 )
 
+//docs:start root
 func root(ctx context.Context, _ struct{}) (any, error) {
 	return map[string]string{"message": "Hello Bigger Applications!"}, nil
 }
 
-func newApp() *fastapi.App {
-	// app = FastAPI(dependencies=[Depends(get_query_token)])
-	app := fastapi.New(fastapi.Dependencies(fastapi.Dep[dependencies.QueryToken]()))
+//docs:end root
 
+// newApp is app = FastAPI(dependencies=[Depends(get_query_token)]) with the
+// routers included.
+func newApp() *fastapi.App {
+	//docs:start app-dependencies
+	app := fastapi.New(fastapi.Dependencies(fastapi.Dep[dependencies.QueryToken]()))
+	//docs:end app-dependencies
+
+	//docs:start include-routers
 	app.IncludeRouter(users.Router())
 	app.IncludeRouter(items.Router())
+	//docs:end include-routers
+	//docs:start include-admin
 	app.IncludeRouter(admin.Router(),
 		fastapi.Prefix("/admin"),
 		fastapi.Tags("admin"),
 		fastapi.Dependencies(fastapi.Dep[dependencies.TokenHeader]()),
 		fastapi.Responses(map[string]fastapi.ResponseSpec{"418": {Description: "I'm a teapot"}}),
 	)
+	//docs:end include-admin
 
 	fastapi.Get(app, "/", root)
 	return app

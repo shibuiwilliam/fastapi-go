@@ -20,7 +20,11 @@ import (
 
 // logPath is the file the tasks write to ("log.txt" in the tutorial). The tests
 // point it at a temporary file.
+//
+//docs:start log-path
 var logPath = "log.txt"
+
+//docs:end log-path
 
 // writeNotification is
 //
@@ -28,15 +32,21 @@ var logPath = "log.txt"
 //	    with open("log.txt", mode="w") as email_file:
 //	        content = f"notification for {email}: {message}"
 //	        email_file.write(content)
+//
+//docs:start write-notification
 func writeNotification(email, message string) error {
 	return os.WriteFile(logPath, []byte(fmt.Sprintf("notification for %s: %s", email, message)), 0o644)
 }
+
+//docs:end write-notification
 
 type message struct {
 	Message string `json:"message"`
 }
 
 // tutorial001: one task, added by the path operation function.
+//
+//docs:start tutorial001
 func tutorial001() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Post(app, "/send-notification/{email}", func(ctx context.Context, in struct {
@@ -51,11 +61,15 @@ func tutorial001() *fastapi.App {
 	return app
 }
 
+//docs:end tutorial001
+
 // writeLog is
 //
 //	def write_log(message: str):
 //	    with open("log.txt", mode="a") as log:
 //	        log.write(message)
+//
+//docs:start write-log
 func writeLog(msg string) error {
 	f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -66,12 +80,16 @@ func writeLog(msg string) error {
 	return err
 }
 
+//docs:end write-log
+
 // query is what get_query returns: the q parameter, None when it is missing.
 type query struct{ Q *string }
 
 // tutorial002: the dependency get_query adds a task, and so does the path operation
 // function; both use the same BackgroundTasks, and the tasks run in the order they
 // were added (the dependency's first).
+//
+//docs:start tutorial002
 func tutorial002() *fastapi.App {
 	app := fastapi.New()
 	fastapi.Provide(app, func(ctx context.Context, in struct {
@@ -95,6 +113,8 @@ func tutorial002() *fastapi.App {
 	}, fastapi.Name("send_notification"))
 	return app
 }
+
+//docs:end tutorial002
 
 var tutorials = map[string]func() *fastapi.App{"001": tutorial001, "002": tutorial002}
 

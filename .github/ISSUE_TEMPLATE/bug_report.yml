@@ -1,0 +1,61 @@
+name: Bug report
+description: Report something that does not work as documented.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Do not report a security vulnerability here. See the [security policy](https://github.com/shibuiwilliam/fastapi-go/security/policy) instead.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you report
+      options:
+        - label: I searched the existing issues and found no report of this problem.
+          required: true
+        - label: This is not a security vulnerability.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: FastAPI Go version
+      description: The output of `go list -m github.com/shibuiwilliam/fastapi-go`, or the commit if you use `main`.
+    validations:
+      required: true
+  - type: input
+    id: go-version
+    attributes:
+      label: Go version
+      description: The output of `go version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: For example, Linux amd64 or macOS arm64.
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: The smallest program that shows the problem.
+      render: go
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: Request
+      description: The request that you send, for example a `curl` command.
+      render: sh
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result
+      description: What you expected, and what you got. Include the status, the headers, and the body.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional notes

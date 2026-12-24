@@ -14,12 +14,17 @@
 //	docsmacro langs
 //	docsmacro show <path> [region[a,b]]
 //	docsmacro stamp <site/docs/ja/...md>
+//	docsmacro readme [-check]
 //
 // stage writes site/build/stage/<lang>/ (docs/ and mkdocs.yml). With -watch it
 // stages again whenever a source changes. langs prints the enabled languages,
 // one per line, English first. show prints the lines that a directive would
 // show, numbered the way hl[...] counts them. stamp writes the current
 // source_hash of the English page into the front matter of a translation.
+// readme replaces what is between "<!-- docsmacro:begin {* examples/... *} -->"
+// and "<!-- docsmacro:end -->" in README.md with the code of the directive (a
+// README without such markers is left alone); -check writes nothing and fails
+// when a block differs (docs/design/contributing-docs.md section 9.2).
 package main
 
 import (
@@ -65,6 +70,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdShow(rest, stdout, stderr)
 	case "stamp":
 		err = cmdStamp(rest, stdout, stderr)
+	case "readme":
+		err = cmdReadme(rest, stdout, stderr)
 	case "-h", "-help", "--help", "help":
 		usage(stdout)
 		return 0
@@ -101,6 +108,7 @@ commands:
   langs [-root .]
   show  [-root .] <path> [region[a,b]]
   stamp [-root .] <site/docs/<lang>/page.md>
+  readme [-root .] [-check]
 `)
 }
 

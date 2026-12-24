@@ -43,6 +43,8 @@ func readLog(t *testing.T) string {
 
 // FastAPI's test_tutorial001: the task has run when the client call returns (the test
 // client waits for the background tasks, as Starlette's does).
+//
+//docs:start test-notification
 func TestTutorial001WritesTheNotification(t *testing.T) {
 	os.Remove(logPath)
 	c := fastapitest.New(t, tutorial001())
@@ -55,7 +57,11 @@ func TestTutorial001WritesTheNotification(t *testing.T) {
 	}
 }
 
+//docs:end test-notification
+
 // FastAPI's test_tutorial002: the dependency's task runs first, then the function's.
+//
+//docs:start test-order
 func TestTutorial002TasksRunInOrder(t *testing.T) {
 	os.Remove(logPath)
 	c := fastapitest.New(t, tutorial002())
@@ -67,8 +73,12 @@ func TestTutorial002TasksRunInOrder(t *testing.T) {
 	}
 }
 
+//docs:end test-order
+
 // With a real server: Shutdown waits for the task that is still running (or queued) when
 // the response is complete.
+//
+//docs:start test-shutdown
 func TestTaskRunsAfterTheResponseAndShutdownWaits(t *testing.T) {
 	os.Remove(logPath)
 	app := tutorial001()
@@ -88,3 +98,5 @@ func TestTaskRunsAfterTheResponseAndShutdownWaits(t *testing.T) {
 		t.Fatalf("log = %q", got)
 	}
 }
+
+//docs:end test-shutdown

@@ -128,11 +128,15 @@ func (s *Session) remove(id int) {
 }
 
 // withSession provides the Session: one per request, over the table of the app.
+//
+//docs:start with-session
 func withSession(app *fastapi.App, db *database) {
 	fastapi.ProvideWithCleanup(app, func(ctx context.Context, _ struct{}) (*Session, fastapi.Cleanup, error) {
 		return &Session{db: db}, func(ctx context.Context, err error) error { return nil }, nil // closing the Session is nothing here
 	})
 }
+
+//docs:end with-session
 
 type ok struct {
 	OK bool `json:"ok"`

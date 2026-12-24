@@ -27,6 +27,7 @@ func TestGolden(t *testing.T) {
 func TestStreamBreaksAfterItsFirstItem(t *testing.T) {
 	t.Parallel()
 	app := fastapi.New()
+	//docs:start seq2
 	fastapi.Get(app, "/items/stream", func(ctx context.Context, in struct{}) (iter.Seq2[Item, error], error) {
 		return func(yield func(Item, error) bool) {
 			if yield(items[0], nil) {
@@ -34,6 +35,7 @@ func TestStreamBreaksAfterItsFirstItem(t *testing.T) {
 			}
 		}, nil
 	}, fastapi.Name("stream_items"))
+	//docs:end seq2
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	resp, err := http.Get(srv.URL + "/items/stream")
@@ -44,6 +46,7 @@ func TestStreamBreaksAfterItsFirstItem(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
+	//docs:start seq2-read
 	br := bufio.NewReader(resp.Body)
 	line, err := br.ReadString('\n')
 	if err != nil || line != `{"name":"Plumbus","description":"A multi-purpose household device."}`+"\n" {
@@ -52,4 +55,5 @@ func TestStreamBreaksAfterItsFirstItem(t *testing.T) {
 	if _, err := br.ReadString('\n'); err == nil {
 		t.Fatal("the stream ended normally after an error")
 	}
+	//docs:end seq2-read
 }

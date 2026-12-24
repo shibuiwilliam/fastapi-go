@@ -1,101 +1,150 @@
-# fastapi-go
+# FastAPI Go
 
-FastAPI（Python）と ASGI サーバの uvicorn を Go で再実装する REST API フレームワークです。
-型を宣言するだけで、リクエストのパースと検証、依存性注入（DI）、OpenAPI 3.1 の自動生成、Swagger UI / ReDoc が手に入ることを目指しています。
+FastAPI Go is a web framework for Go that follows the design of [FastAPI](https://fastapi.tiangolo.com/). You declare the input and output of each route as Go types, and the framework validates the requests, injects the dependencies, and generates an OpenAPI 3.1 document with Swagger UI and ReDoc from those types.
 
-> **現状: 開発中です。** 公開 API はまだ確定していません。型を宣言して HTTP で呼べる最小の経路（ルーティング、パラメータと body の検証、response model、OpenAPI 用の JSON Schema 生成、StaticFiles、Mount、uvicorn 相当のサーバ）が動きます。DI の実行、例外ハンドラ、OpenAPI 文書の生成、セキュリティ、WebSocket などは未実装です。進捗は [`PLAN.md`](PLAN.md) にあります。
+[![Go Reference](https://pkg.go.dev/badge/github.com/shibuiwilliam/fastapi-go.svg)](https://pkg.go.dev/github.com/shibuiwilliam/fastapi-go)
+[![CI](https://github.com/shibuiwilliam/fastapi-go/actions/workflows/ci.yml/badge.svg)](https://github.com/shibuiwilliam/fastapi-go/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-## 目指していること
+> **Status.** FastAPI Go is under development. Until v1.0 the API can change in a minor version, and every change is listed in the [changelog](CHANGELOG.md). The root package and the packages that mirror FastAPI, Starlette, and uvicorn are the stable track. `graphql`, `grpcx`, and `telemetry` are the experimental track and can change in any minor version.
 
-- **FastAPI と同等の機能・拡張性・開発体験。** 同じリクエストに対して、ステータス、JSON（422 のエラー形式を含む）、主要なヘッダ、OpenAPI ドキュメントを FastAPI と揃えることを目指します。
-- **Go の利点を活かす。** goroutine による並列処理、静的型とジェネリクス、起動時のコンパイル、単一バイナリでの配布。
-- **uvicorn 相当のサーバ。** `uvicorn` パッケージとして同梱し、graceful shutdown、proxy headers、ワーカー、リロード、アクセスログを再現します。
-- **GraphQL と gRPC を標準搭載。** REST と同じモデル定義、同じ DI、同じ検証エンジンで動かします。
+## Features
 
-Go 1.25 以降で動作させる前提です。標準ライブラリだけで完結する部分（コア）と、拡張ごとの依存の方針は [`CLAUDE.md`](CLAUDE.md) §12 にあります。
+- **Typed input and validation.** A struct declares where each value comes from (`path`, `query`, `header`, `cookie`, `form`, `file`, `body`) and which values are valid. An invalid request gets a `422` response with the same `detail` list that FastAPI returns.
+- **OpenAPI 3.1 and interactive documentation.** The document is generated from the types at start-up. Swagger UI is served at `/docs`, and ReDoc at `/redoc`.
+- **Dependency injection.** Providers are matched by Go type, have scopes, and can have cleanup functions. Parallel resolution is opt-in.
+- **Security.** API key, HTTP (Basic, Bearer, Digest), OAuth2, and OpenID Connect schemes, documented in the OpenAPI document.
+- **A uvicorn-style server.** The `uvicorn` package serves any `http.Handler` with uvicorn's command-line flags and `UVICORN_*` environment variables.
+- **GraphQL and gRPC (experimental).** They use the same models, dependencies, and validation as the REST routes.
+- **Standard library only in the core.** An app is an `http.Handler`, and `go build` produces a single binary.
 
-## 設計案（未実装）
+## Requirements
 
-以下は設計案であり、まだ実装されていません。コンパイルも確認していない擬似コードです。
+Go 1.25 or later.
 
-```go
-// 擬似コード: 設計案であり、未実装です。
-package main
+## Quick start
 
-import (
-	"context"
-
-	fastapi "github.com/shibuiwilliam/fastapi-go"
-	"github.com/shibuiwilliam/fastapi-go/uvicorn"
-)
-
-type Item struct {
-	Name  string   `json:"name" min_length:"1" description:"商品名"`
-	Price float64  `json:"price" gt:"0"`
-	Tax   *float64 `json:"tax,omitempty"`
-}
-
-type ReadItemIn struct {
-	ItemID int     `path:"item_id" ge:"1"`
-	Q      *string `query:"q" max_length:"50"`
-}
-
-func readItem(ctx context.Context, in ReadItemIn) (Item, error) {
-	if in.ItemID > 100 {
-		return Item{}, fastapi.NewHTTPException(404, "Item not found")
-	}
-	return Item{Name: "Foo", Price: 1.5}, nil
-}
-
-func main() {
-	app := fastapi.New(fastapi.Title("Items API"), fastapi.Version("1.0.0"))
-	fastapi.Get(app, "/items/{item_id}", readItem, fastapi.Tags("items"))
-	uvicorn.Main(app) // uvicorn 互換の CLI フラグと UVICORN_* 環境変数
-}
-```
-
-ハンドラの正準シグネチャは `func(ctx context.Context, in In) (Out, error)` です。入力は struct のフィールドとタグで宣言します。`Out` がそのままレスポンスモデルになります。
-
-利用者が import するのは `github.com/shibuiwilliam/fastapi-go`（パッケージ `fastapi`）と、`uvicorn`・`security` などの機能別のサブパッケージです。ルートの `fastapi` は型と関数を `core/` の実装から再公開しています。`core/…` は実装パッケージで、互換性を保証しません。型とメソッドの説明は `core/…` の godoc にありますが、利用するときは `fastapi.` の名前を使います。
-
-## ドキュメント
-
-| ファイル | 内容 |
-|---|---|
-| [`docs/compat.md`](docs/compat.md) | FastAPI 公式ドキュメント（tutorial、advanced、how-to）の互換マトリクスと、意図的な非互換の一覧 |
-| [`docs/design/README.md`](docs/design/README.md) | 設計ドキュメントの目次 |
-| [`docs/reference/`](docs/reference/) | 参照実装を精読した調査ノート |
-| [`CLAUDE.md`](CLAUDE.md) | 目的、設計原則、規約、開発の進め方 |
-| [`PLAN.md`](PLAN.md) | 計画、タスク、進捗、決定ログ |
-| [`NOTICE`](NOTICE) | 参照元プロジェクトの出典とライセンス |
-
-## 参照実装
-
-設計の参照元と版は次のとおりです。参照実装のコードは逐語的にコピーせず、挙動を移植します。
-
-| プロジェクト | 版 | commit |
-|---|---|---|
-| fastapi/fastapi | 0.168.4 | `7cc661e` |
-| Kludex/starlette | 1.10.x | `a82d635` |
-| Kludex/uvicorn | 0.54 以降 | `2a9369d` |
-
-`make ref` で参照実装を `.ref/` に clone します（gitignore 済み）。
-
-## 開発
+Create a module and add FastAPI Go:
 
 ```sh
-make test   # go test -race ./...
-make lint   # golangci-lint run
-make bench  # ベンチマーク
-make cover  # カバレッジ
-make fmt    # gofmt（goimports があれば併用）
-make ref    # 参照実装を .ref/ に取得・更新
+mkdir hello
+cd hello
+go mod init example.com/hello
+go get github.com/shibuiwilliam/fastapi-go
 ```
 
-`make compat` は Python FastAPI との差分テスト（`uv` が必要。開発専用）です。
+The [Quick Start](https://shibuiwilliam.github.io/fastapi-go/quickstart/) has the complete `main.go`. These are its main parts. The types are the response models, and each handler is a function from an input struct to an output and an error:
 
-開発はサブエージェントを使い、役割ごとにモデルを割り当てて進めます。手順は [`CLAUDE.md`](CLAUDE.md) §11・§15・§16 にあります。
+<!-- docsmacro:begin {* examples/quickstart/main.go region[types,handlers] *} -->
+```go
+// Greeting is the response of "/". The type is the response model: it decides
+// the JSON and the OpenAPI schema.
+type Greeting struct {
+	Hello string `json:"Hello"`
+}
 
-## ライセンス
+// Item is the response of "/items/{item_id}". A pointer is a value that can be
+// null: q is null when the client sends no q.
+type Item struct {
+	ItemID int     `json:"item_id"`
+	Q      *string `json:"q"`
+}
+// ...
+// readRoot answers "/". A handler is a function from the input to the output
+// and an error. This one needs no input.
+func readRoot(ctx context.Context, _ struct{}) (Greeting, error) {
+	return Greeting{Hello: "World"}, nil
+}
 
-Apache License 2.0（[`LICENSE`](LICENSE)）。参照元プロジェクトのライセンス表記は [`NOTICE`](NOTICE) にあります。
+// readItem answers "/items/{item_id}". The input is a struct: the fields and
+// their tags say where each value comes from. item_id is in the path and must
+// be an int; q is a query parameter that may be missing.
+func readItem(ctx context.Context, in struct {
+	ItemID int     `path:"item_id"`
+	Q      *string `query:"q"`
+}) (Item, error) {
+	return Item{ItemID: in.ItemID, Q: in.Q}, nil
+}
+```
+<!-- docsmacro:end -->
+
+Register the handlers with `fastapi.Get` in an app built by `fastapi.New()`, and serve the app with `uvicorn.Main`, which accepts uvicorn's command-line flags:
+
+<!-- docsmacro:begin {* examples/quickstart/main.go region[routes,main] *} -->
+```go
+fastapi.Get(app, "/", readRoot)
+fastapi.Get(app, "/items/{item_id}", readItem)
+// ...
+func main() {
+	uvicorn.Main(newApp())
+}
+```
+<!-- docsmacro:end -->
+
+With the complete file saved as `main.go`, run it and send a request:
+
+```sh
+go run .
+curl 'http://127.0.0.1:8000/items/5?q=somequery'
+```
+
+The response is `{"item_id":5,"q":"somequery"}`. A request for `/items/foo` gets a `422` response, because `item_id` must be an integer. Open `http://127.0.0.1:8000/docs` for the interactive documentation that FastAPI Go builds from the types.
+
+## Documentation
+
+The documentation is at <https://shibuiwilliam.github.io/fastapi-go/>.
+
+- [Quick Start](https://shibuiwilliam.github.io/fastapi-go/quickstart/) builds the first API step by step.
+- [Features](https://shibuiwilliam.github.io/fastapi-go/features/) lists what the framework supports.
+- [Compatibility](https://shibuiwilliam.github.io/fastapi-go/compatibility/) lists each FastAPI documentation page with its status, and the intended differences.
+- [Release notes](https://shibuiwilliam.github.io/fastapi-go/release-notes/) shows the changes of each version.
+- The API reference is on [pkg.go.dev](https://pkg.go.dev/github.com/shibuiwilliam/fastapi-go).
+
+## Compatibility with FastAPI
+
+FastAPI Go aims to give the same observable behavior as FastAPI 0.168.4, with Starlette 1.10, uvicorn 0.54, and Pydantic 2.14 as the reference for the layers below it. For the same request, these match:
+
+- the HTTP status;
+- the JSON body, including the `detail` list of a `422` response (`type`, `loc`, `msg`, `input`, `ctx`) and the JSON of `404`, `405`, and `413` responses;
+- the main headers, such as `Allow`, and `WWW-Authenticate` for the security schemes;
+- the `307` redirect for a missing or extra trailing slash;
+- the OpenAPI document, which is generated in a form you can compare with the one from FastAPI.
+
+The differences that are on purpose are listed in [Compatibility differences](https://shibuiwilliam.github.io/fastapi-go/compatibility/differences/). FastAPI Go does not run Python code, does not support Pydantic v1, and does not implement the deprecated APIs of FastAPI and Starlette.
+
+## Packages
+
+Import the root package `github.com/shibuiwilliam/fastapi-go` (named `fastapi`) and the packages below. `core` and its subpackages implement the root package. Do not import them: they are not covered by the compatibility promise, and the root package re-exports everything you need.
+
+| Import path | What it is | Track |
+|---|---|---|
+| `github.com/shibuiwilliam/fastapi-go` | FastAPI and the parts of Starlette that FastAPI re-exports: app, routers, dependencies, requests, responses | Stable |
+| `.../uvicorn` | The server (uvicorn) | Stable |
+| `.../security` | Security schemes (`fastapi.security`) | Stable |
+| `.../middleware` | The standard middleware (Starlette) | Stable |
+| `.../staticfiles`, `.../templating` | Static files and templates (Starlette) | Stable |
+| `.../openapi` | OpenAPI models (`fastapi.openapi`) | Stable |
+| `.../fastapitest` | The test client (`TestClient`) | Stable |
+| `.../settings` | Typed settings from the environment (`pydantic-settings`) | Stable |
+| `.../schema` | Validation and JSON Schema (Pydantic) | Stable, except the identifiers marked `Unstable` |
+| `.../graphql`, `.../grpcx`, `.../telemetry` | GraphQL, gRPC, and OpenTelemetry | Experimental |
+
+The module also has the `fastapi-go` command (`cmd/fastapi-go`) and, as a separate module, the `fastapi-go-vet` analyzer (`cmd/fastapi-go-vet`).
+
+## Performance
+
+The method and the results of the benchmarks are in [docs/benchmarks.md](docs/benchmarks.md) (Japanese) and on the [Benchmarks](https://shibuiwilliam.github.io/fastapi-go/about/benchmarks/) page of the documentation.
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and the [contributor guide](https://shibuiwilliam.github.io/fastapi-go/contributing/). Most of FastAPI Go is written with the help of AI tools under the supervision of the maintainer. The guide explains [how that works](https://shibuiwilliam.github.io/fastapi-go/contributing/ai-development/) and what the project expects when you use an AI tool.
+
+## Security
+
+Do not report a vulnerability in a public issue. See [SECURITY.md](SECURITY.md).
+
+## License
+
+FastAPI Go is licensed under the [Apache License 2.0](LICENSE). The [NOTICE](NOTICE) file lists the projects that FastAPI Go draws on, with their licenses.
+
+FastAPI Go is an independent project and is not affiliated with FastAPI.
