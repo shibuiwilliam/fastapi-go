@@ -122,13 +122,19 @@ func TestSSEBackpressureAndDisconnect(t *testing.T) {
 	if resp.Header.Get("Cache-Control") != "no-cache" || resp.Header.Get("X-Accel-Buffering") != "no" {
 		t.Fatalf("headers = %v", resp.Header)
 	}
+	// Close the body on every path: a failed assertion must not leave the connection open,
+	// or the cleanup of the test server waits for it forever.
+	defer resp.Body.Close()
 	var last int64 = -1
-	for range 100 { // wait until it stops advancing
+	stable := 0
+	for range 500 { // wait until it has not advanced for a while (a busy machine can stall it briefly)
 		time.Sleep(20 * time.Millisecond)
 		if n := yielded.Load(); n == last {
-			break
+			if stable++; stable >= 10 {
+				break
+			}
 		} else {
-			last = n
+			last, stable = n, 0
 		}
 	}
 	n1 := yielded.Load()
