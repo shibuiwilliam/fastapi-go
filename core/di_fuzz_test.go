@@ -218,8 +218,8 @@ func FuzzSolver(f *testing.F) {
 // slPlanOf returns the plan of the only API route of an app that was built.
 func slPlanOf(a *App) *routePlan {
 	var p *routePlan
-	for _, it := range a.dispatch.Load().items {
-		if rp, ok := it.handler.(*routePlan); ok {
+	for _, it := range a.dispatch.Load().Items() {
+		if rp, ok := it.Handler.(*routePlan); ok {
 			p = rp
 		}
 	}

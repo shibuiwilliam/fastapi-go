@@ -320,8 +320,8 @@ func TestPipelinePlanModes(t *testing.T) {
 		h(a)
 		plBuild(t, a)
 		d := a.dispatch.Load()
-		for _, it := range d.items {
-			if p, ok := it.handler.(*routePlan); ok {
+		for _, it := range d.Items() {
+			if p, ok := it.Handler.(*routePlan); ok {
 				return p
 			}
 		}
@@ -830,8 +830,8 @@ func TestPipelineBindOptionsComeFromTheGraph(t *testing.T) {
 	Get(a, "/x", grH[in], Name("x"))
 	plBuild(t, a)
 	var p *routePlan
-	for _, it := range a.dispatch.Load().items {
-		if rp, ok := it.handler.(*routePlan); ok {
+	for _, it := range a.dispatch.Load().Items() {
+		if rp, ok := it.Handler.(*routePlan); ok {
 			p = rp
 		}
 	}
@@ -1022,8 +1022,8 @@ func TestPipelineValidationIgnoresOmitempty(t *testing.T) {
 
 func plPlanOf(t *testing.T, a *App, path string) *routePlan {
 	t.Helper()
-	for _, it := range a.dispatch.Load().items {
-		if p, ok := it.handler.(*routePlan); ok && it.rr.path == path {
+	for _, it := range a.dispatch.Load().Items() {
+		if p, ok := it.Handler.(*routePlan); ok && it.Route.(*resolvedRoute).path == path {
 			return p
 		}
 	}

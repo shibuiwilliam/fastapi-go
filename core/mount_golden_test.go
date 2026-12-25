@@ -18,6 +18,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 )
 
 // This file replays testdata/mount_golden.json, which testdata/gen_mount_golden.py
@@ -167,7 +168,7 @@ func mgBody(conn HTTPConnection, root string, kind, name, label string) map[stri
 	ci := conninfo.Of(r)
 	body := map[string]any{
 		"kind":        kind,
-		"path":        scopePath(r, ci),
+		"path":        dispatch.ScopePath(r, ci),
 		"root_path":   root,
 		"path_params": conn.PathParams(),
 	}
@@ -185,7 +186,7 @@ func mgEcho(env *mgEnv, kind, name, label string, urlFor []mgURLQuery) http.Hand
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		req := NewRequest(r)
 		body := mgBody(req, req.RootPath(), kind, name, label)
-		if isWebSocketUpgrade(r) {
+		if dispatch.IsWebSocketUpgrade(r) {
 			env.record(body)
 			return
 		}

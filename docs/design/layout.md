@@ -259,7 +259,8 @@ Recommended placement (L-5 = the engine parts are in `internal/`). The layers ar
 - The `Provide` family, the `Override` family, `ProvideSecurity`, and `SecurityScheme` go in `core` (they need `Registrar` / `App` / `HTTPConnection`). Provider construction (such as `newFuncProvider[In, T]`) goes in `internal/depgraph`, and `Provide` in `core` calls it.
 - **If L-5 is decided as "make the engine parts public too"**, read `internal/conninfo` as `core/conninfo`, `internal/params` as `core/params`, `internal/depgraph` as `core/depgraph`, and `internal/dispatch` as `core/dispatch`. The layers and the direction of dependencies are the same. All inter-layer public identifiers (about 125 in §4.2) get `//fastapi:internal`, and they are included in checks 3 and 4.
 
-- **Actual state (after S5)**: `internal/depgraph` actually imports `core/di`, `internal/params`, and `internal/reflectx` (it does not import `core/exceptions`). `internal/reflectx` was not in the table above. `internal/dispatch` (S6) has not been done. `dispatch.go`, `url_path.go`, and `mount.go` remain in `core/` (`core/dispatch.go`, `core/url_path.go`, `core/mount.go`).
+- **Actual state (after S5)**: `internal/depgraph` actually imports `core/di`, `internal/params`, and `internal/reflectx` (it does not import `core/exceptions`). `internal/reflectx` was not in the table above.
+- **Actual state (after S6)**: `internal/dispatch` is done. It imports `core/datastructures`, `core/exceptions`, `core/responses`, `internal/conninfo`, `internal/routing`, `internal/urlx`, and `internal/wsconfig` (not `core`). `dispatch.go` and the lookup half of `url_path.go` moved there. `core/url_path.go` keeps `App.URLPathFor`, `urlPathFor`, `urlFor`, and `reverserOf`; `core/mount.go`, `core/dispatch_route.go`, and `core/dispatch_handler.go` stay in `core/`.
 
 ### 3.3 Layer diagram
 
@@ -423,7 +424,7 @@ The path for the recommended option (L-5 = the engine is under `internal/`). If 
 | S5 | Split out `internal/depgraph` | 5 | 7,750 | Exclusive |
 | S6 (optional) | Split out `internal/dispatch` | 5 | 7,100 | Exclusive |
 
-- Actual result (as of 2026-12-23): S2 to S5 are done (S3 is `79ca29c`, S4 is `343678f`, S5 is `e4ecc55`). S6 is not yet done and is optional.
+- Actual result (as of 2026-12-23): S2 to S5 are done (S3 is `79ca29c`, S4 is `343678f`, S5 is `e4ecc55`). S6 (`internal/dispatch`) is done as well (P2-25, 2026-12-25).
 - **S1 satisfies the user's instruction.** S2 and later are a cleanup of the implementation packages, and the state is consistent wherever the work stops. When S2 is finished, every type that the root re-exports has its methods on a public page (the purpose of L-1).
 - Reasons for the order:
   - S3 (conninfo) comes before S4 (params). This lets `params` read path parameters with `conninfo.Of(req.HTTPRequest())`, which avoids allocating a closure per request.
@@ -584,7 +585,7 @@ All are `agent: impl` (P2-26 is `docs`). The orchestrator adds them to PLAN.md a
   - Read `Dependency` and `ProvideOption` through the accessors in `core/di`.
   - About 20 identifiers exported (estimate).
   - Actual result: commit `e4ecc55`. The files are `provider.go`, `check.go` (corresponds to `provider_check.go`), `graph.go`, and `overrides.go` (corresponds to `app_overrides.go`). About 44 identifiers exported (measured). Introduced `depgraph.Route`, and `App.compileGraph` became `depgraph.CompileGraph`. `checkDependencies` and `chainOfRoute` stayed in `core/di_graph.go` as methods of `App`.
-- **P2-25 (S6)**: move `dispatch.go` and `url_path.go` to `internal/dispatch` (`App.URLPathFor` / `urlPathFor` stay in `core`). Make `Item.Route` `any`, and `core` passes the functions that enter Mount as function values. About 20 identifiers exported. Actual result: not done (optional). `dispatch.go`, `url_path.go`, and `mount.go` remain in `core/`.
+- **P2-25 (S6)**: move `dispatch.go` and `url_path.go` to `internal/dispatch` (`App.URLPathFor` / `urlPathFor` stay in `core`). Make `Item.Route` `any`, and `core` passes the functions that enter Mount as function values. About 20 identifiers exported. Actual result (2026-12-25): done. `internal/dispatch` has `dispatch.go` and `url_path.go` (`Dispatcher`, `Item`, `Kind`, `ReverseFunc`, `Observer`, `New`, `NoMatch`, `ScopePath`, `IsWebSocketUpgrade`, `FrontendPathKey`, and the accessors `Items` / `FastErrors` / `SetFastErrors`). Besides `Item.Route any`, `Item.Ext any` holds the compiled `ExtInputs` plan. `core` passes `Item.Enter` (mount entry), `Item.Child` (a `ReverseFunc`: `App.urlPathFor` or the inner dispatcher's `URLPathFor`), and `Item.FrontendRest` (`frontendRest`) as function values, and the observer is reached through the small `dispatch.Observer` interface. `App.URLPathFor` / `urlPathFor` / `urlFor` stay in `core/url_path.go`; `mount.go` stays in `core/`. About 35 identifiers exported. The hot-path allocations are unchanged (dispatch benchmarks in `core`).
 - **P2-26**: Reflect the diffs in §7. Later stages also keep the defining-location column in api.md §2.1 up to date.
 
 ---

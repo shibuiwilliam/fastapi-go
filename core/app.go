@@ -11,6 +11,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 	"github.com/shibuiwilliam/fastapi-go/openapi"
 )
 
@@ -91,7 +92,7 @@ type App struct {
 	exporters []appExporter
 	// dispatch is the router of the last compilation (see routerHandler), used by
 	// URLPathFor.
-	dispatch atomic.Pointer[dispatcher]
+	dispatch atomic.Pointer[dispatch.Dispatcher]
 }
 
 // New creates an App (FastAPI: FastAPI(...)).

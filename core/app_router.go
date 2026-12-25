@@ -3,11 +3,13 @@ package core
 import (
 	"errors"
 	"net/http"
+
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 )
 
 // Contract of the mount and host items (built by mount.go, P2-12).
 //
-// A dispatchItem of kind itemMount or itemHost is built by Mount and Host
+// A dispatch.Item of kind KindMount or KindHost is built by Mount and Host
 // registration. For a mount the dispatcher, after a full match:
 //
 //   - stores the mount's path parameters in the conninfo.Info, without the "path"
@@ -15,20 +17,20 @@ import (
 //   - sets ci.Path to the whole scope path if it is not set yet (scope["path"]
 //     stays whole, as in Starlette; only root_path grows), so that URLFor,
 //     AbsoluteURL and further routing keep seeing the full path;
-//   - calls item.enter(r, ci, routePath, remaining) and serves the request that
-//     enter returns (the original one when it returns nil).
+//   - calls item.Enter(r, ci, routePath, remaining) and serves the request that
+//     Enter returns (the original one when it returns nil).
 //
-// enter moves the matched prefix into ci.RootPath (and ci.AppRootPath once, at
+// Enter moves the matched prefix into ci.RootPath (and ci.AppRootPath once, at
 // the top level) and returns the request for the mounted handler. If the handler
 // should see only the rest of the path, as a foreign http.Handler expects (the
-// way http.StripPrefix does), enter returns a shallow copy of r with a cloned
+// way http.StripPrefix does), Enter returns a shallow copy of r with a cloned
 // URL (new(url.URL) copy with Path and RawPath changed). It must never modify
 // r.URL or r in place: they are shared with the layers outside the mount, which
 // read them after the handler returns. The returned request must keep the
 // context of r, which carries ci.
 //
 // A host item matches whatever the path is: the dispatcher passes the Host header
-// of the request (requestHost) to every lookup, including the one of
+// of the request to every lookup, including the one of
 // redirect_slashes.
 
 // routerHandler is the innermost handler of the stack: the router (Starlette:
@@ -43,7 +45,7 @@ func (a *App) routerHandler() (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	d, err := newDispatcher(items, a.cfg.redirectSlashes)
+	d, err := dispatch.New(items, a.cfg.redirectSlashes)
 	if err != nil {
 		return nil, err
 	}
@@ -55,8 +57,8 @@ func (a *App) routerHandler() (http.Handler, error) {
 // includes (IncludeRouter), to router items, in registration order with each
 // included router's routes at the position of the include (decision D-013). The
 // webhooks and callback routers are documentation only and not routed.
-func (a *App) routeItems() ([]dispatchItem, error) {
-	var items []dispatchItem
+func (a *App) routeItems() ([]dispatch.Item, error) {
+	var items []dispatch.Item
 	var err error
 	w := routerWalk{enter: a.watch, visit: func(v routeVisit) {
 		// The definition errors were reported by the build check.
@@ -85,41 +87,42 @@ func (a *App) routeItems() ([]dispatchItem, error) {
 }
 
 // itemOf is the router item of a resolved route.
-func (a *App) itemOf(rr *resolvedRoute) (dispatchItem, error) {
+func (a *App) itemOf(rr *resolvedRoute) (dispatch.Item, error) {
 	e := rr.entry
-	it := dispatchItem{rr: rr, pattern: rr.pattern, methods: e.methods, name: rr.name}
+	it := dispatch.Item{Route: rr, Pattern: rr.pattern, Methods: e.methods, Name: rr.name}
 	switch e.kind {
 	case routeWebSocket:
-		it.kind = itemWebSocket
-		it.methods = nil
+		it.Kind = dispatch.KindWebSocket
+		it.Methods = nil
 		h, err := a.webSocketHandler(rr)
 		if err != nil {
 			return it, err
 		}
-		it.handler = h
+		it.Handler = h
 	case routeRaw:
-		it.kind = itemRoute
-		it.handler = e.raw.handler
-		it.pathValues = true
+		it.Kind = dispatch.KindRoute
+		it.Handler = e.raw.handler
+		it.PathValues = true
 	case routeFrontend:
-		it.kind = itemFrontend
-		it.pattern, it.methods, it.name = nil, nil, ""
-		it.frontendPath, it.specificity = rr.path, frontendSpecificity(rr.path)
+		it.Kind = dispatch.KindFrontend
+		it.Pattern, it.Methods, it.Name = nil, nil, ""
+		it.FrontendPath, it.Specificity = rr.path, frontendSpecificity(rr.path)
+		it.FrontendRest = func(routePath string) (string, bool) { return frontendRest(rr.path, routePath) }
 		h, err := a.apiHandler(rr)
 		if err != nil {
 			return it, err
 		}
-		it.handler = frontendHandler{plan: h, fe: e.frontend}
+		it.Handler = frontendHandler{plan: h, fe: e.frontend}
 	default:
-		it.kind = itemRoute
+		it.Kind = dispatch.KindRoute
 		h, err := a.apiHandler(rr)
 		if err != nil {
 			return it, err
 		}
-		it.handler = h
+		it.Handler = h
 	}
 	if x := e.cfg.ext; x != nil && (e.kind == routeAPI || e.kind == routeWebSocket) {
-		it.ext = &extPlan{app: a, rr: rr, x: x}
+		it.Ext = &extPlan{app: a, rr: rr, x: x}
 	}
 	return it, nil
 }

@@ -6,7 +6,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
 )
 
-// The compiled ExtInputs of one route (a dispatchItem has it, set by App.itemOf): what a
+// The compiled ExtInputs of one route (a dispatch.Item has it in Ext, set by App.itemOf): what a
 // session reads to solve the entries (docs/design/graphql.md §8.5.2).
 
 // extPlan is the ExtInputs x as the route rr serves them.

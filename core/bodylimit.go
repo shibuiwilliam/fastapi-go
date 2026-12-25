@@ -10,6 +10,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 )
 
 // The body limit (FastAPI 0.168: max_body_size, fastapi/_body_limit.py and
@@ -164,7 +165,7 @@ func withBodyLimit(h http.Handler, n int64) http.Handler {
 }
 
 func (h *limitHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if isWebSocketUpgrade(r) {
+	if dispatch.IsWebSocketUpgrade(r) {
 		// Only HTTP requests are limited (Starlette: scope["type"] != "http").
 		h.next.ServeHTTP(w, r)
 		return
@@ -310,14 +311,14 @@ func (t *trackedWriter) snapshotHeaders() {
 // limitItem wraps the handler of a router item with the limit n of its route, include or
 // router. The limit of the app itself is the layer of the whole stack, so a limit equal to
 // it needs nothing more.
-func (a *App) limitItem(it *dispatchItem, n *int64) {
-	if n == nil || it.handler == nil || it.kind == itemWebSocket {
+func (a *App) limitItem(it *dispatch.Item, n *int64) {
+	if n == nil || it.Handler == nil || it.Kind == dispatch.KindWebSocket {
 		return
 	}
 	if app := a.cfg.common.maxBodySize; app != nil && *app == *n {
 		return
 	}
-	it.handler = withBodyLimit(it.handler, *n)
+	it.Handler = withBodyLimit(it.Handler, *n)
 }
 
 // itemLimit is the limit that applies to the route of a visit: for an operation, the

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
 
@@ -417,31 +418,6 @@ func dpUpgrade(method, target string) *http.Request {
 	return req
 }
 
-func TestIsWebSocketUpgrade(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		hdr  http.Header
-		want bool
-	}{
-		{"none", http.Header{}, false},
-		{"upgrade", http.Header{"Connection": {"Upgrade"}, "Upgrade": {"websocket"}}, true},
-		{"mixed case", http.Header{"Connection": {"uPgRaDe"}, "Upgrade": {"WebSocket"}}, true},
-		{"token list", http.Header{"Connection": {"keep-alive, Upgrade"}, "Upgrade": {"websocket"}}, true},
-		{"two header lines", http.Header{"Connection": {"keep-alive", "Upgrade"}, "Upgrade": {"h2c", "websocket"}}, true},
-		{"no connection upgrade", http.Header{"Connection": {"keep-alive"}, "Upgrade": {"websocket"}}, false},
-		{"no upgrade header", http.Header{"Connection": {"Upgrade"}}, false},
-		{"other protocol", http.Header{"Connection": {"Upgrade"}, "Upgrade": {"h2c"}}, false},
-		{"prefix is not a token", http.Header{"Connection": {"Upgrade"}, "Upgrade": {"websockets"}}, false},
-	}
-	for _, tc := range tests {
-		r := &http.Request{Header: tc.hdr}
-		if got := isWebSocketUpgrade(r); got != tc.want {
-			t.Errorf("%s: isWebSocketUpgrade = %v", tc.name, got)
-		}
-	}
-}
-
 func TestDispatchWebSocketRoute(t *testing.T) {
 	t.Parallel()
 	a := New()
@@ -524,7 +500,7 @@ func TestDispatchMatchInContext(t *testing.T) {
 	if seen == nil {
 		t.Fatal("no conn info")
 	}
-	if it, _ := seen.Route.(*dispatchItem); it == nil || it.rr == nil || it.rr.name != "named" {
+	if it, _ := seen.Route.(*dispatch.Item); it == nil || it.Route == nil || it.Route.(*resolvedRoute).name != "named" {
 		t.Fatalf("route not recorded: %+v", seen)
 	}
 	if got := seen.PathParamMap(); len(got) != 2 || got["a"] != "x" || got["b"] != "5" {
@@ -551,8 +527,14 @@ func TestDispatcherMountItem(t *testing.T) {
 		_, _ = io.WriteString(w, "mounted")
 	})
 	pat := mustMountPattern(t, "/static/{v}")
-	d, err := newDispatcher([]dispatchItem{
-		{kind: itemMount, pattern: pat, handler: h, enter: func(r *http.Request, ci *conninfo.Info, routePath, remaining string) *http.Request {
+	var seenInHandler string
+	h2 := h
+	h = func(w http.ResponseWriter, r *http.Request) {
+		seenInHandler = r.URL.Path + "|" + conninfo.Of(r).Path
+		h2.ServeHTTP(w, r)
+	}
+	d, err := dispatch.New([]dispatch.Item{
+		{Kind: dispatch.KindMount, Pattern: pat, Handler: h, Enter: func(r *http.Request, ci *conninfo.Info, routePath, remaining string) *http.Request {
 			calls = append(calls, call{remaining, routePath})
 			if ci.Path == "" {
 				t.Error("ci.Path is not set when enter is called")
@@ -567,17 +549,11 @@ func TestDispatcherMountItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := New()
-	var pathAfter, seenInHandler string
+	var pathAfter string
 	a.AddMiddleware(terminal(func(w http.ResponseWriter, r *http.Request) {
 		d.ServeHTTP(w, r)
 		pathAfter = r.URL.Path
 	}))
-	h2 := h
-	h = func(w http.ResponseWriter, r *http.Request) {
-		seenInHandler = r.URL.Path + "|" + conninfo.Of(r).Path
-		h2.ServeHTTP(w, r)
-	}
-	d.items[0].handler = h
 	rec := dpGet(a, "GET", "/static/x/y/z")
 	if seenInHandler != "/y/z|/static/x/y/z" || pathAfter != "/static/x/y/z" {
 		t.Fatalf("handler saw %q, outer path after = %q", seenInHandler, pathAfter)

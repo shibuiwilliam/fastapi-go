@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
@@ -225,7 +226,7 @@ func mountOf(v routeVisit) (mv mountVisit, errs []error) {
 // mountItem is the router item of a Mount or Host. For a Host below an include
 // prefix the item serves a router of its own with one mount at the prefix, as
 // FastAPI does.
-func (a *App) mountItem(mv mountVisit) (dispatchItem, error) {
+func (a *App) mountItem(mv mountVisit) (dispatch.Item, error) {
 	e := mv.entry
 	if sub, ok := e.handler.(*App); ok {
 		where := fmt.Sprintf("mounted app at %q", mv.routeVisit.prefix+e.path)
@@ -233,35 +234,35 @@ func (a *App) mountItem(mv mountVisit) (dispatchItem, error) {
 			where = fmt.Sprintf("app of the host %q", e.path)
 		}
 		if err := a.checkSubApp(sub, where); err != nil {
-			return dispatchItem{}, err
+			return dispatch.Item{}, err
 		}
 	}
 	if e.kind == routeMount {
-		return dispatchItem{
-			kind:    itemMount,
-			pattern: mv.pattern,
-			handler: e.handler,
-			enter:   mountEnter(e.handler),
-			name:    e.name,
-			child:   reverserOf(e.handler),
+		return dispatch.Item{
+			Kind:    dispatch.KindMount,
+			Pattern: mv.pattern,
+			Handler: e.handler,
+			Enter:   mountEnter(e.handler),
+			Name:    e.name,
+			Child:   reverserOf(e.handler),
 			// A handler that is not an App reads the parameters of the mount
 			// path with (*http.Request).PathValue, as raw routes do.
-			pathValues: !isApp(e.handler),
+			PathValues: !isApp(e.handler),
 		}, nil
 	}
-	it := dispatchItem{kind: itemHost, pattern: mv.pattern, handler: e.handler, name: e.name, child: reverserOf(e.handler)}
+	it := dispatch.Item{Kind: dispatch.KindHost, Pattern: mv.pattern, Handler: e.handler, Name: e.name, Child: reverserOf(e.handler)}
 	if mv.prefix != nil {
-		d, err := newDispatcher([]dispatchItem{{
-			kind:    itemMount,
-			pattern: mv.prefix,
-			handler: e.handler,
-			enter:   mountEnter(e.handler),
-			child:   reverserOf(e.handler),
+		d, err := dispatch.New([]dispatch.Item{{
+			Kind:    dispatch.KindMount,
+			Pattern: mv.prefix,
+			Handler: e.handler,
+			Enter:   mountEnter(e.handler),
+			Child:   reverserOf(e.handler),
 		}}, a.cfg.redirectSlashes)
 		if err != nil {
-			return dispatchItem{}, err
+			return dispatch.Item{}, err
 		}
-		it.handler, it.child = d, d
+		it.Handler, it.Child = d, d.URLPathFor
 	}
 	return it, nil
 }
@@ -270,12 +271,6 @@ func (a *App) mountItem(mv mountVisit) (dispatchItem, error) {
 func isApp(h http.Handler) bool {
 	_, ok := h.(*App)
 	return ok
-}
-
-// reverserOf is the part of h that takes part in the URL generation of its mount.
-func reverserOf(h http.Handler) urlReverser {
-	rv, _ := h.(urlReverser)
-	return rv
 }
 
 // strippedRequest is the copy of a request that a mount hands to a net/http

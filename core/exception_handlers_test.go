@@ -513,10 +513,10 @@ func TestFastErrorsAnswerLikeTheDefaultHandler(t *testing.T) {
 		get(a, "/y", func(context.Context, none) (none, error) { return none{}, nil })
 		post(a, "/y", func(context.Context, none) (none, error) { return none{}, nil })
 	}
-	if err := fast.Build(); err != nil || !fast.dispatch.Load().fastErrors {
+	if err := fast.Build(); err != nil || !fast.dispatch.Load().FastErrors() {
 		t.Fatalf("the plain app must take the fast path: %v", err)
 	}
-	if err := slow.Build(); err != nil || slow.dispatch.Load().fastErrors {
+	if err := slow.Build(); err != nil || slow.dispatch.Load().FastErrors() {
 		t.Fatalf("an *HTTPException handler must disable it: %v", err)
 	}
 	for _, tc := range []struct{ method, path string }{
@@ -564,7 +564,7 @@ func TestFastErrorsConditions(t *testing.T) {
 			if err := a.Build(); err != nil {
 				t.Fatal(err)
 			}
-			if got := a.dispatch.Load().fastErrors; got != tc.fast {
+			if got := a.dispatch.Load().FastErrors(); got != tc.fast {
 				t.Errorf("fastErrors = %v, want %v", got, tc.fast)
 			}
 		})

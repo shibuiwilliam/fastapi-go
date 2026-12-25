@@ -12,6 +12,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -97,7 +98,7 @@ type httpMiddleware struct {
 }
 
 func (m *httpMiddleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if isWebSocketUpgrade(r) {
+	if dispatch.IsWebSocketUpgrade(r) {
 		m.next.ServeHTTP(w, r)
 		return
 	}

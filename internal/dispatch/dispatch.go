@@ -1,4 +1,4 @@
-package core
+package dispatch
 
 import (
 	"errors"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/shibuiwilliam/fastapi-go/core/datastructures"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
@@ -48,117 +49,155 @@ import (
 // could see them, the two are not raised but answered directly with the default
 // response (App.fastErrors), which is byte for byte what the handler would write.
 
-// itemKind says what a dispatchItem is.
-type itemKind uint8
+// Kind says what an [Item] is.
+type Kind uint8
 
 const (
-	// itemRoute is an HTTP route: an API operation or a raw http.Handler.
-	itemRoute itemKind = iota + 1
-	// itemWebSocket is a WebSocket route.
-	itemWebSocket
-	// itemMount serves a whole path prefix (Starlette: Mount). P2-12 builds these.
-	itemMount
-	// itemHost serves every request of a host pattern (Starlette: Host). P2-12
-	// builds these.
-	itemHost
-	// itemFrontend is a static frontend build (frontend.go). It is not in the
-	// routing table: the dispatcher tries these last, see dispatcher.low.
-	itemFrontend
+	// KindRoute is an HTTP route: an API operation or a raw http.Handler.
+	KindRoute Kind = iota + 1
+	// KindWebSocket is a WebSocket route.
+	KindWebSocket
+	// KindMount serves a whole path prefix (Starlette: Mount).
+	KindMount
+	// KindHost serves every request of a host pattern (Starlette: Host).
+	KindHost
+	// KindFrontend is a static frontend build (core/frontend.go). It is not in the
+	// routing table: the dispatcher tries these last, see Dispatcher.low.
+	KindFrontend
 )
 
-// dispatchItem is one entry of the router, in registration order.
-type dispatchItem struct {
-	kind itemKind
-	// rr is the resolved route of an itemRoute or itemWebSocket; nil for mounts.
-	rr *resolvedRoute
-	// pattern is the compiled path (a mount pattern for itemMount).
-	pattern *routing.Pattern
-	// methods are the allowed methods of an itemRoute; empty means any.
-	methods []string
-	// handler serves the request once the item matched.
-	handler http.Handler
-	// enter, for itemMount, is called before handler with the route path that was
-	// matched and the rest of it (without the leading slash); it moves the mount
-	// prefix into the root path (Mount.matches) and returns the request that the
-	// handler is given. See the contract in app_router.go.
-	enter func(r *http.Request, ci *conninfo.Info, routePath, remaining string) *http.Request
-	// pathValues makes the dispatcher set the path parameters as
-	// (*http.Request).PathValue, for handlers that do not know the conninfo.Info.
-	pathValues bool
-	// name is the name of the route, mount or host for URL generation (Starlette:
-	// route.name); empty means none.
-	name string
-	// child, for a mount or host, looks the names below it up (Starlette: the
-	// "routes" of the mounted app); nil when the handler has none.
-	child urlReverser
+// FrontendPathKey is the key under which the dispatcher puts the path below the
+// frontend (without the leading "/") in the request, as a path value. It cannot be
+// the name of a path parameter, which has no ".".
+const FrontendPathKey = "fastapi.frontend_path"
 
-	// frontendPath is the path of an itemFrontend (the include prefixes and the
-	// router prefix applied; "/" for the whole site) and specificity its
-	// frontendSpecificity.
-	frontendPath string
-	specificity  int
+// ReverseFunc is the url_path_for of a mounted handler (Starlette: the "routes" of the
+// mounted app): core passes the URLPathFor of the mounted *App, or of the
+// [Dispatcher] of a host below an include prefix, as a function value, so that this
+// package does not know the framework's App (docs/design/layout.md section 3.5, T2).
+type ReverseFunc = func(name string, params map[string]any) (datastructures.URLPath, error)
 
-	// Computed by newDispatcher.
-	names []string // parameter names of the pattern
-	allow string   // the Allow header of the 405 of an itemRoute ("" when none)
-	// notAllowedResp is the response of the default handler for the 405 of an itemRoute.
-	notAllowedResp *responses.Response
-	// ext is the compiled ExtInputs of a route registered with WithExtInputs; nil for
-	// every other item (ext_plan.go).
-	ext *extPlan
+// Observer is the part of core.RequestObserver that the router reports to. The
+// observer of a request is held as any in [conninfo.Info.Observer].
+type Observer interface {
+	// RouteSelected is told the path format of the route that the router selected
+	// ("/items/{item_id}"), and whether it is a mount.
+	RouteSelected(route string, mount bool)
 }
 
-// dispatcher is the compiled router: an immutable value, safe for concurrent use.
-type dispatcher struct {
+// Item is one entry of the router, in registration order.
+type Item struct {
+	Kind Kind
+	// Route is the payload of the item that core attaches: the resolved route of a
+	// KindRoute or KindWebSocket item, nil for mounts. It is opaque to this package
+	// (held as any so that it does not depend on core); core reads it back from
+	// the [conninfo.Info.Route] of a request, which is the *Item that matched.
+	Route any
+	// Ext is a second opaque payload of core: the compiled ExtInputs of a route
+	// registered with WithExtInputs, nil for every other item.
+	Ext any
+	// Pattern is the compiled path (a mount pattern for KindMount).
+	Pattern *routing.Pattern
+	// Methods are the allowed methods of a KindRoute item; empty means any.
+	Methods []string
+	// Handler serves the request once the item matched.
+	Handler http.Handler
+	// Enter, for KindMount, is called before Handler with the route path that was
+	// matched and the rest of it (without the leading slash); it moves the mount
+	// prefix into the root path (Mount.matches) and returns the request that the
+	// handler is given. See the contract in core/app_router.go.
+	Enter func(r *http.Request, ci *conninfo.Info, routePath, remaining string) *http.Request
+	// PathValues makes the dispatcher set the path parameters as
+	// (*http.Request).PathValue, for handlers that do not know the conninfo.Info.
+	PathValues bool
+	// Name is the name of the route, mount or host for URL generation (Starlette:
+	// route.name); empty means none.
+	Name string
+	// Child, for a mount or host, looks the names below it up (Starlette: the
+	// "routes" of the mounted app); nil when the handler has none.
+	Child ReverseFunc
+
+	// FrontendPath is the path of a KindFrontend item (the include prefixes and the
+	// router prefix applied; "/" for the whole site) and Specificity its
+	// frontendSpecificity.
+	FrontendPath string
+	Specificity  int
+	// FrontendRest is _get_frontend_path for a KindFrontend item: what of the route
+	// path is below FrontendPath (without the leading "/"), and whether it is below
+	// it at all.
+	FrontendRest func(routePath string) (rest string, ok bool)
+
+	// Computed by New.
+	names []string // parameter names of the pattern
+	allow string   // the Allow header of the 405 of a KindRoute item ("" when none)
+	// notAllowedResp is the response of the default handler for the 405 of a KindRoute item.
+	notAllowedResp *responses.Response
+}
+
+// Dispatcher is the compiled router: an immutable value, safe for concurrent use.
+type Dispatcher struct {
 	seq             *routing.Sequence
-	items           []dispatchItem
+	items           []Item
 	redirectSlashes bool
 	// low are the frontends, the most specific path first (registration order among
 	// equals). They are tried when nothing in seq matched and redirect_slashes did not
 	// answer.
-	low []dispatchItem
+	low []Item
 	// fastErrors lets notFound and methodNotAllowed write the response of the default
 	// HTTPException handler themselves instead of raising the exception (see
-	// App.fastErrors); set by App.assemble, false for a dispatcher used alone.
+	// core.App.fastErrors); set with SetFastErrors, false for a Dispatcher used alone.
 	fastErrors bool
 	// notFoundResp is the response of the default handler for HTTPException(404).
 	notFoundResp *responses.Response
 }
 
-// newDispatcher compiles items, which are copied. Item i of the result is item i
+// Items returns the items of the router in registration order (the frontends are
+// not among them). The slice is shared and must not be modified; it is for tests and
+// diagnostics.
+func (d *Dispatcher) Items() []Item { return d.items }
+
+// FastErrors reports what SetFastErrors set.
+func (d *Dispatcher) FastErrors() bool { return d.fastErrors }
+
+// SetFastErrors lets the dispatcher answer 404 and 405 with the response of the default
+// HTTPException handler instead of raising the exception. It must be called before the
+// dispatcher serves its first request.
+func (d *Dispatcher) SetFastErrors(v bool) { d.fastErrors = v }
+
+// New compiles items, which are copied (newDispatcher). Item i of the result is item i
 // of the argument.
-func newDispatcher(items []dispatchItem, redirectSlashes bool) (*dispatcher, error) {
-	d := &dispatcher{
+func New(items []Item, redirectSlashes bool) (*Dispatcher, error) {
+	d := &Dispatcher{
 		redirectSlashes: redirectSlashes,
 		notFoundResp:    responses.NewResponse(http.StatusNotFound, []byte(`{"detail":"Not Found"}`), "application/json"),
 	}
 	for i := range items {
-		if items[i].kind == itemFrontend {
-			if items[i].handler == nil {
-				return nil, fmt.Errorf("fastapi: router item %d has no handler", i)
+		if items[i].Kind == KindFrontend {
+			if items[i].Handler == nil || items[i].FrontendRest == nil {
+				return nil, fmt.Errorf("fastapi: router item %d has no handler or no FrontendRest", i)
 			}
 			d.low = append(d.low, items[i])
 		} else {
 			d.items = append(d.items, items[i])
 		}
 	}
-	slices.SortStableFunc(d.low, func(a, b dispatchItem) int { return b.specificity - a.specificity })
+	slices.SortStableFunc(d.low, func(a, b Item) int { return b.Specificity - a.Specificity })
 	var b routing.SequenceBuilder
 	for i := range d.items {
 		it := &d.items[i]
-		if it.pattern == nil || it.handler == nil {
+		if it.Pattern == nil || it.Handler == nil {
 			return nil, fmt.Errorf("fastapi: router item %d has no pattern or no handler", i)
 		}
 		var scopes routing.Scope
-		switch it.kind {
-		case itemRoute:
+		switch it.Kind {
+		case KindRoute:
 			scopes = routing.ScopeHTTP
-		case itemWebSocket:
+		case KindWebSocket:
 			scopes = routing.ScopeWebSocket
-		case itemMount:
+		case KindMount:
 			scopes = routing.ScopeHTTP | routing.ScopeWebSocket
-		case itemHost:
-			if !it.pattern.IsHost() {
+		case KindHost:
+			if !it.Pattern.IsHost() {
 				return nil, fmt.Errorf("fastapi: router item %d: a host item needs a host pattern", i)
 			}
 		default:
@@ -166,10 +205,10 @@ func newDispatcher(items []dispatchItem, redirectSlashes bool) (*dispatcher, err
 		}
 		var idx int
 		var err error
-		if it.kind == itemHost {
-			idx, err = b.AddHost(it.pattern)
+		if it.Kind == KindHost {
+			idx, err = b.AddHost(it.Pattern)
 		} else {
-			idx, err = b.AddRoute(routing.Entry{Pattern: it.pattern, Scopes: scopes, Methods: it.methods})
+			idx, err = b.AddRoute(routing.Entry{Pattern: it.Pattern, Scopes: scopes, Methods: it.Methods})
 		}
 		if err != nil {
 			return nil, fmt.Errorf("fastapi: router item %d: %w", i, err)
@@ -177,11 +216,11 @@ func newDispatcher(items []dispatchItem, redirectSlashes bool) (*dispatcher, err
 		if idx != i {
 			return nil, errors.New("fastapi: router item order mismatch")
 		}
-		it.names = it.pattern.ParamNames()
+		it.names = it.Pattern.ParamNames()
 	}
 	d.seq = b.Build()
 	for i := range d.items {
-		if it := &d.items[i]; it.kind == itemRoute {
+		if it := &d.items[i]; it.Kind == KindRoute {
 			it.allow = strings.Join(d.seq.Methods(i), ", ")
 			it.notAllowedResp = responses.NewResponse(http.StatusMethodNotAllowed, []byte(`{"detail":"Method Not Allowed"}`), "application/json")
 			if it.allow != "" {
@@ -223,18 +262,18 @@ func putParams(ps *routing.Params) {
 func requestHost(r *http.Request) string { return r.Host }
 
 // ServeHTTP implements http.Handler: Router.app.
-func (d *dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (d *Dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ci := conninfo.Of(r)
 	if ci == nil {
 		ci = &conninfo.Info{}
 		r = conninfo.With(r, ci)
 	}
 	scope := routing.ScopeHTTP
-	ws := isWebSocketUpgrade(r)
+	ws := IsWebSocketUpgrade(r)
 	if ws {
 		scope = routing.ScopeWebSocket
 	}
-	full := scopePath(r, ci)
+	full := ScopePath(r, ci)
 	path := routing.RoutePath(full, ci.RootPath)
 
 	ps := getParams()
@@ -254,20 +293,20 @@ func (d *dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.methodNotAllowed(w, r, it)
 		return
 	}
-	if it.kind == itemMount && it.enter != nil {
+	if it.Kind == KindMount && it.Enter != nil {
 		// The mount sees the rest of the path, but scope["path"] stays whole.
 		if ci.Path == "" {
 			ci.Path = full
 		}
-		if nr := it.enter(r, ci, path, remaining); nr != nil {
+		if nr := it.Enter(r, ci, path, remaining); nr != nil {
 			r = nr
 		}
 	}
-	it.handler.ServeHTTP(w, r)
+	it.Handler.ServeHTTP(w, r)
 }
 
-// scopePath is scope["path"]: the path of the request including the root path.
-func scopePath(r *http.Request, ci *conninfo.Info) string {
+// ScopePath is scope["path"]: the path of the request including the root path.
+func ScopePath(r *http.Request, ci *conninfo.Info) string {
 	if ci.Path != "" {
 		return ci.Path
 	}
@@ -280,13 +319,13 @@ func scopePath(r *http.Request, ci *conninfo.Info) string {
 // record stores the match in ci (Starlette: scope["route"] and the update of
 // scope["path_params"]) and returns the rest of the path of a mount. The values
 // of the scratch ps are copied: ps goes back to the pool.
-func (d *dispatcher) record(r *http.Request, ci *conninfo.Info, it *dispatchItem, ps *routing.Params) (remaining string) {
+func (d *Dispatcher) record(r *http.Request, ci *conninfo.Info, it *Item, ps *routing.Params) (remaining string) {
 	ci.Route = it
 	n := ps.Len()
 	if n == 0 {
 		return ""
 	}
-	if it.kind == itemMount {
+	if it.Kind == KindMount {
 		// Mount.matches pops the "path" parameter, which is the last one.
 		_, remaining = ps.At(n - 1)
 		n--
@@ -305,7 +344,7 @@ func (d *dispatcher) record(r *http.Request, ci *conninfo.Info, it *dispatchItem
 		_, values[i] = ps.At(i)
 	}
 	ci.AddParams(it.names[:n], values)
-	if it.pathValues {
+	if it.PathValues {
 		for i, v := range values {
 			r.SetPathValue(it.names[i], v)
 		}
@@ -314,7 +353,7 @@ func (d *dispatcher) record(r *http.Request, ci *conninfo.Info, it *dispatchItem
 }
 
 // unmatched answers a request that no route matched.
-func (d *dispatcher) unmatched(w http.ResponseWriter, r *http.Request, ci *conninfo.Info, ws bool, full, path string) {
+func (d *Dispatcher) unmatched(w http.ResponseWriter, r *http.Request, ci *conninfo.Info, ws bool, full, path string) {
 	if ws {
 		d.notFoundWebSocket(w, r)
 		return
@@ -346,15 +385,15 @@ func (d *dispatcher) unmatched(w http.ResponseWriter, r *http.Request, ci *conni
 
 // serveFrontend serves r with the frontend that has the longest path of those that path
 // is below (Router._match_low_priority). It reports whether there was one.
-func (d *dispatcher) serveFrontend(w http.ResponseWriter, r *http.Request, path string) bool {
+func (d *Dispatcher) serveFrontend(w http.ResponseWriter, r *http.Request, path string) bool {
 	for i := range d.low {
 		it := &d.low[i]
-		if rest, ok := frontendRest(it.frontendPath, path); ok {
+		if rest, ok := it.FrontendRest(path); ok {
 			if obs := observerIn(conninfo.Of(r)); obs != nil {
-				obs.RouteSelected(it.frontendPath, false)
+				obs.RouteSelected(it.FrontendPath, false)
 			}
-			r.SetPathValue(frontendPathKey, rest)
-			it.handler.ServeHTTP(w, r)
+			r.SetPathValue(FrontendPathKey, rest)
+			it.Handler.ServeHTTP(w, r)
 			return true
 		}
 	}
@@ -363,7 +402,7 @@ func (d *dispatcher) serveFrontend(w http.ResponseWriter, r *http.Request, path 
 
 // redirect answers 307 to the absolute URL of the request with path replaced
 // (Starlette: RedirectResponse(URL(scope=redirect_scope))), query included.
-func (d *dispatcher) redirect(w http.ResponseWriter, r *http.Request, ci *conninfo.Info, path string) {
+func (d *Dispatcher) redirect(w http.ResponseWriter, r *http.Request, ci *conninfo.Info, path string) {
 	var query string
 	if r.URL != nil {
 		query = r.URL.RawQuery
@@ -386,7 +425,7 @@ func (d *dispatcher) redirect(w http.ResponseWriter, r *http.Request, ci *connin
 // When the app registered no handler that could see it (App.fastErrors), the response
 // of the default handler is written directly: a 404 is a common request and raising
 // costs a panic and a recover.
-func (d *dispatcher) notFound(w http.ResponseWriter, r *http.Request) {
+func (d *Dispatcher) notFound(w http.ResponseWriter, r *http.Request) {
 	if d.fastErrors {
 		_ = d.notFoundResp.WriteResponse(w, r)
 		return
@@ -396,7 +435,7 @@ func (d *dispatcher) notFound(w http.ResponseWriter, r *http.Request) {
 
 // methodNotAllowed raises HTTPException(405, headers={"Allow": ...}). The Allow
 // header lists the methods of the route that matched partially, sorted.
-func (d *dispatcher) methodNotAllowed(w http.ResponseWriter, r *http.Request, it *dispatchItem) {
+func (d *Dispatcher) methodNotAllowed(w http.ResponseWriter, r *http.Request, it *Item) {
 	if d.fastErrors {
 		_ = it.notAllowedResp.WriteResponse(w, r)
 		return
@@ -410,15 +449,15 @@ func (d *dispatcher) methodNotAllowed(w http.ResponseWriter, r *http.Request, it
 
 // notFoundWebSocket closes a handshake before accept: servers answer 403
 // without a body (uvicorn: "websocket.close" before "websocket.accept").
-func (d *dispatcher) notFoundWebSocket(w http.ResponseWriter, r *http.Request) {
+func (d *Dispatcher) notFoundWebSocket(w http.ResponseWriter, r *http.Request) {
 	// Starlette's not_found sends WebSocketClose(), whose code is 1000.
 	wsconfig.Refuse(r.Context(), 1000, "")
 	w.WriteHeader(http.StatusForbidden)
 }
 
-// isWebSocketUpgrade reports whether r is a WebSocket opening handshake, which
+// IsWebSocketUpgrade reports whether r is a WebSocket opening handshake, which
 // a server delivers as an ASGI "websocket" scope instead of an "http" one.
-func isWebSocketUpgrade(r *http.Request) bool {
+func IsWebSocketUpgrade(r *http.Request) bool {
 	return headerHasToken(r.Header["Upgrade"], "websocket") && headerHasToken(r.Header["Connection"], "upgrade")
 }
 
@@ -441,13 +480,22 @@ func headerHasToken(vals []string, token string) bool {
 	return false
 }
 
+// observerIn returns the observer that core.ObserveRequest installed in ci, or nil.
+func observerIn(ci *conninfo.Info) Observer {
+	if ci == nil || ci.Observer == nil {
+		return nil
+	}
+	obs, _ := ci.Observer.(Observer)
+	return obs
+}
+
 // routeSelected tells the observer of the request which item the router selected
 // (FastAPI: _route_selected). A host item has no path, so it selects nothing.
-func routeSelected(ci *conninfo.Info, it *dispatchItem) {
-	if it.kind == itemHost || it.pattern == nil {
+func routeSelected(ci *conninfo.Info, it *Item) {
+	if it.Kind == KindHost || it.Pattern == nil {
 		return
 	}
 	if obs := observerIn(ci); obs != nil {
-		obs.RouteSelected(it.pattern.Format(), it.kind == itemMount)
+		obs.RouteSelected(it.Pattern.Format(), it.Kind == KindMount)
 	}
 }

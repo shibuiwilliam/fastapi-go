@@ -16,6 +16,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 	"github.com/shibuiwilliam/fastapi-go/internal/fspath"
 )
 
@@ -181,7 +182,7 @@ type frontendIn struct {
 // frontendPathKey is the key under which the dispatcher puts the path below the frontend
 // (without the leading "/") in the request (as a path value). It cannot be the name of
 // a path parameter, which has no ".".
-const frontendPathKey = "fastapi.frontend_path"
+const frontendPathKey = dispatch.FrontendPathKey
 
 // frontendRoute is the payload of a routeFrontend entry.
 type frontendRoute struct {

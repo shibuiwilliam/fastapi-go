@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
 
@@ -98,7 +99,7 @@ func withoutRootPath(r *http.Request) *http.Request {
 	if ci == nil || r.URL == nil {
 		return r
 	}
-	p := routing.RoutePath(scopePath(r, ci), ci.RootPath)
+	p := routing.RoutePath(dispatch.ScopePath(r, ci), ci.RootPath)
 	if p == r.URL.Path {
 		return r
 	}

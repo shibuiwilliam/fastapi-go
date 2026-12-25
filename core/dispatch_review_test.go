@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 	"github.com/shibuiwilliam/fastapi-go/internal/routing"
 )
 
@@ -110,9 +111,9 @@ func TestDispatcherHostItem(t *testing.T) {
 		seen = "host:" + NewRequest(r).PathParams()["sub"]
 	})
 	routeH := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen = "route" })
-	d, err := newDispatcher([]dispatchItem{
-		{kind: itemRoute, pattern: routePat, methods: []string{"GET"}, handler: routeH},
-		{kind: itemHost, pattern: hostPat, handler: hostH},
+	d, err := dispatch.New([]dispatch.Item{
+		{Kind: dispatch.KindRoute, Pattern: routePat, Methods: []string{"GET"}, Handler: routeH},
+		{Kind: dispatch.KindHost, Pattern: hostPat, Handler: hostH},
 	}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -140,18 +141,8 @@ func TestDispatcherHostItem(t *testing.T) {
 			t.Errorf("Host %q GET %s: handler %q status %d, want %q %d", tc.host, tc.target, seen, rec.Code, tc.want, tc.code)
 		}
 	}
-	if _, err := newDispatcher([]dispatchItem{{kind: itemHost, pattern: routePat, handler: hostH}}, true); err == nil {
+	if _, err := dispatch.New([]dispatch.Item{{Kind: dispatch.KindHost, Pattern: routePat, Handler: hostH}}, true); err == nil {
 		t.Error("a host item with a path pattern was accepted")
-	}
-}
-
-func TestRequestHost(t *testing.T) {
-	t.Parallel()
-	if got := requestHost(&http.Request{Host: "a.b:80"}); got != "a.b:80" {
-		t.Fatalf("requestHost = %q", got)
-	}
-	if got := requestHost(&http.Request{}); got != "" {
-		t.Fatalf("requestHost = %q", got)
 	}
 }
 

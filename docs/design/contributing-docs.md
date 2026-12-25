@@ -224,7 +224,7 @@ Internal operations (`CLAUDE.md` §13 and §15, `docs/harness/*`) state that "on
 
 | Diagram | Page | Type | Source | Content |
 |---|---|---|---|---|
-| F1 | `repository-layout.md` | flowchart TB | `layout.md` §3.3 | Layers L0 to L6 (user code → root `fastapi` → `core` → `internal/depgraph`, `internal/params`, `internal/conninfo` → `core/datastructures`, `responses`, `exceptions`, `di` → `schema`, `openapi`, `internal/*`). `internal/dispatch` is not drawn because it is not implemented |
+| F1 | `repository-layout.md` | flowchart TB | `layout.md` §3.3 | Layers L0 to L6 (user code → root `fastapi` → `core` → `internal/depgraph`, `internal/params`, `internal/conninfo` → `core/datastructures`, `responses`, `exceptions`, `di` → `schema`, `openapi`, `internal/*`). `internal/dispatch` (the request-time router and the reverse-URL lookup) sits next to `internal/depgraph` in the same layer |
 | F2 | `workflow.md` | flowchart LR | §4.4 | Issue → fork, branch → tests first → `make verify` → PR → CI → review → squash merge |
 | F3 | `architecture/index.md` | flowchart LR | `architecture.md` §4.1 | Python layers (uvicorn, ASGI, Starlette, Pydantic, FastAPI) → Go packages (`uvicorn/`, `net/http`, `core`, `internal/routing`, `middleware/`, and others, `schema/`, `core`, `openapi/`, `security/`, `fastapitest/`) |
 | F4 | `architecture/request-flow.md` | flowchart TB | `architecture.md` §4.3 | Nesting of `uvicorn.Server` → ServerError → ExceptionTelemetry → AppBodyLimit → user middleware → Exception → ExitStack → Router → Route |
@@ -345,7 +345,7 @@ Sources of the facts this section depends on: `Makefile` (the target names and `
   - `## Import rules { #import-rules }`: the key points of the depguard rules (the core uses only the standard library, `security/` and others do not import `core/...`, and in `graphql/` and `grpcx/` only `bridge.go` and `bridge_*.go` use the bridge to `core`). Rule names may use the names in `.golangci.yml`.
   - `## Where new code goes { #where-new-code-goes }`: the table in `layout.md` §3.6, in English.
   - `## Development-only directories { #development-only-directories }`: `examples/` (one directory per page, with tests), `compat/`, `bench/`, `tools/*` (facadegen, docsmacro, docscheck, docsref, harness, bench), `scripts/`, `site/`, `docs/`, `.claude/`.
-- Do not write: that `internal/dispatch` exists (it is not implemented), guidance that `core/...` is for users, the history of the migration stages (S0 to S6), or measured counts of identifiers.
+- Do not write: guidance that `core/...` is for users, the history of the migration stages (S0 to S6), or measured counts of identifiers.
 - Diagram: F1.
 - Checks: C03 (links of `tree/main/<dir>`), C09 (directory trees are `text`), C19 (symbols such as `L-5`).
 

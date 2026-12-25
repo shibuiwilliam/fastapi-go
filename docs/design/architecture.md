@@ -122,7 +122,7 @@ fastapi-go/                      module github.com/shibuiwilliam/fastapi-go
 └── .ref/                        clone of the reference implementations (gitignore)
 ```
 
-All public names are under `fastapi.*`. The Starlette layer is not made into a separate package for users. In Go, `net/http` takes on much of Starlette's role. The implementation lives in `core/` (with `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di` under it) and in `internal/`. The root is a facade that re-exports them (D-059, D-060). The split into `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di` (S2), and into `internal/conninfo`, `internal/params`, and `internal/depgraph` (S3-S5), is done. `internal/dispatch` (S6, optional) has not been done. `dispatch.go`, `url_path.go`, and `mount.go` remain in `core/`. For the layout and the stages, see [`layout.md`](layout.md) §3, §5, and §6.
+All public names are under `fastapi.*`. The Starlette layer is not made into a separate package for users. In Go, `net/http` takes on much of Starlette's role. The implementation lives in `core/` (with `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di` under it) and in `internal/`. The root is a facade that re-exports them (D-059, D-060). The split into `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di` (S2), and into `internal/conninfo`, `internal/params`, `internal/depgraph` (S3-S5), and `internal/dispatch` (S6; the request-time router and the reverse-URL lookup) is done. `mount.go` and `App.URLPathFor` remain in `core/`. For the layout and the stages, see [`layout.md`](layout.md) §3, §5, and §6.
 
 ### 4.3 Request flow
 

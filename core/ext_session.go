@@ -12,6 +12,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
 	"github.com/shibuiwilliam/fastapi-go/internal/depgraph"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 	"github.com/shibuiwilliam/fastapi-go/internal/params"
 	"github.com/shibuiwilliam/fastapi-go/schema"
 )
@@ -115,8 +116,10 @@ func newExtSession(ctx context.Context, conn HTTPConnection, x *ExtInputs, own b
 	}
 	var plan *extPlan
 	if ci := conninfo.Of(s.hr); ci != nil {
-		if it, _ := ci.Route.(*dispatchItem); it != nil && it.ext != nil && it.ext.x == x {
-			plan = it.ext
+		if it, _ := ci.Route.(*dispatch.Item); it != nil {
+			if ep, _ := it.Ext.(*extPlan); ep != nil && ep.x == x {
+				plan = ep
+			}
 		}
 	}
 	if plan == nil {

@@ -206,8 +206,8 @@ func TestSolverCreatesResponseOnlyWhenSomethingAsks(t *testing.T) {
 	if rec.Header().Get("X-Dep") != "1" {
 		t.Fatalf("the header of the dependency was lost: %v", rec.Header())
 	}
-	for _, it := range a.dispatch.Load().items {
-		p, ok := it.handler.(*routePlan)
+	for _, it := range a.dispatch.Load().Items() {
+		p, ok := it.Handler.(*routePlan)
 		if !ok {
 			continue
 		}
@@ -355,8 +355,8 @@ func TestSolverHoldsCleanups(t *testing.T) {
 	}, Name("x"))
 	plBuild(t, a)
 	var p *routePlan
-	for _, it := range a.dispatch.Load().items {
-		if rp, ok := it.handler.(*routePlan); ok {
+	for _, it := range a.dispatch.Load().Items() {
+		if rp, ok := it.Handler.(*routePlan); ok {
 			p = rp
 		}
 	}
@@ -394,8 +394,8 @@ func TestSolverHoldsCleanupHookOfStructDependency(t *testing.T) {
 	}, Name("x"))
 	plBuild(t, a)
 	var p *routePlan
-	for _, it := range a.dispatch.Load().items {
-		if rp, ok := it.handler.(*routePlan); ok {
+	for _, it := range a.dispatch.Load().Items() {
+		if rp, ok := it.Handler.(*routePlan); ok {
 			p = rp
 		}
 	}
@@ -571,8 +571,8 @@ func slPlan(t testing.TB, a *App) *routePlan {
 		t.Fatal(err)
 	}
 	var p *routePlan
-	for _, it := range a.dispatch.Load().items {
-		if rp, ok := it.handler.(*routePlan); ok {
+	for _, it := range a.dispatch.Load().Items() {
+		if rp, ok := it.Handler.(*routePlan); ok {
 			p = rp
 		}
 	}

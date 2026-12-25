@@ -16,6 +16,7 @@ import (
 	"github.com/shibuiwilliam/fastapi-go/core/di"
 	"github.com/shibuiwilliam/fastapi-go/core/exceptions"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 )
 
 // Expectations come from starlette/routing.py (Mount, Host, Router.app,
@@ -213,7 +214,7 @@ func TestMountedAppRoutesWebSocketAndAPIRoutes(t *testing.T) {
 	}, Name("read_item"))
 	var wsPath, wsRoot string
 	sub.AddRoute("/ws", nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wsPath, wsRoot = scopePath(r, conninfo.Of(r)), NewRequest(r).RootPath()
+		wsPath, wsRoot = dispatch.ScopePath(r, conninfo.Of(r)), NewRequest(r).RootPath()
 		w.WriteHeader(http.StatusTeapot)
 	}))
 	app := New()

@@ -13,6 +13,7 @@ import (
 
 	"github.com/shibuiwilliam/fastapi-go/core/responses"
 	"github.com/shibuiwilliam/fastapi-go/internal/conninfo"
+	"github.com/shibuiwilliam/fastapi-go/internal/dispatch"
 	"github.com/shibuiwilliam/fastapi-go/internal/srverr"
 )
 
@@ -51,8 +52,8 @@ func (a *App) assemble(middlewares []Middleware) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d, ok := h.(*dispatcher); ok {
-		d.fastErrors = a.fastErrors()
+	if d, ok := h.(*dispatch.Dispatcher); ok {
+		d.SetFastErrors(a.fastErrors())
 	}
 	for _, layer := range []Middleware{a.exitStackLayer(), a.exceptionLayer(a.excSnapshot())} {
 		if layer != nil {
@@ -119,7 +120,7 @@ func (a *App) handleRaised(t *excTable, tw *trackedWriter, r *http.Request, v an
 	// carries its stack in a *srverr.PanicError; the handler is chosen by the value.
 	val, _ := panicValue(v)
 	err, ok := val.(error)
-	if !ok || val == http.ErrAbortHandler || isWebSocketUpgrade(r) {
+	if !ok || val == http.ErrAbortHandler || dispatch.IsWebSocketUpgrade(r) {
 		panic(v)
 	}
 	call := t.lookup(err)
