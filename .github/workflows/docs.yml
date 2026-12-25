@@ -1,13 +1,57 @@
 # Documentation site (docs/design/public-docs.md section 3.5).
-# Builds the site with MkDocs (strict) on every relevant change and, once the
-# repository is public, publishes it to GitHub Pages when main changes. The Go-only checks
+# Builds the site with MkDocs (strict) on every relevant change and publishes it
+# to GitHub Pages when main changes. The Go-only checks
 # (docscheck) run in ci.yml; this workflow needs Python and uv.
 name: Docs
 
 on:
-  # Manual only, to save GitHub Actions quota (the push and pull_request triggers are
-  # off). Restore them, with the same `paths:` filter as before, once the repository is
-  # public: `make docs-check` and `make docs-smoke` run locally in the meantime.
+  pull_request:
+    paths:
+      - "site/**"
+      - "examples/**"
+      - "compat/cases/**"
+      - "compat/testdata/**"
+      - "docs/compat.md"
+      - "docs/benchmarks.md"
+      - "docs/design/public-docs.md"
+      - "tools/docsmacro/**"
+      - "tools/docscheck/**"
+      - "tools/internal/docsfmt/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "CODE_OF_CONDUCT.md"
+      - "CHANGELOG.md"
+      - "NOTICE"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+      - "Makefile"
+      - ".github/workflows/docs.yml"
+      - "scripts/docs-smoke"
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "examples/**"
+      - "compat/cases/**"
+      - "compat/testdata/**"
+      - "docs/compat.md"
+      - "docs/benchmarks.md"
+      - "docs/design/public-docs.md"
+      - "tools/docsmacro/**"
+      - "tools/docscheck/**"
+      - "tools/internal/docsfmt/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "CODE_OF_CONDUCT.md"
+      - "CHANGELOG.md"
+      - "NOTICE"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+      - "Makefile"
+      - ".github/workflows/docs.yml"
+      - "scripts/docs-smoke"
   workflow_dispatch:
     inputs:
       run_published:
@@ -51,13 +95,11 @@ jobs:
         run: python -m pip install "uv==${UV_VERSION}"
       - name: Build the site (docscheck, stage, mkdocs build --strict)
         run: make docs
-      # Pages is not enabled yet (the deploy job below is off until the public release), so these two
-      # steps stay off with it; turn them on together with the deploy job.
       - name: Configure Pages
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && false }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         uses: actions/configure-pages@v6
       - name: Upload the site
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && false }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         uses: actions/upload-pages-artifact@v5
         with:
           path: site/build/html
@@ -104,10 +146,7 @@ jobs:
   deploy:
     name: deploy
     needs: build
-    # Disabled until the public release: that step removes "&& false" in a
-    # reviewed commit, after the repository is public and Pages is set to
-    # "GitHub Actions" in the repository settings.
-    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && false }}
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
