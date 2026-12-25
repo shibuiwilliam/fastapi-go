@@ -4,7 +4,7 @@ This file manages the plan, tasks, progress, and design decisions. For the opera
 
 - State markers: `[ ]` not started / `[~]` in progress / `[x]` done / `[!]` blocked / `[-]` dropped
 - Format of each task: **ID** title — `deps:` dependencies — `agent:` owner role. On the following lines, write the content, the DoD (completion criteria), and the ref (reference locations).
-- Last updated: 2026-12-25 (P0-04, PH-10, P14-28, P13-08 done; repository public, site published, v0.1.0 released)
+- Last updated: 2026-12-25 (P2-25 done)
 
 ### Owner roles (`agent:`) and models
 
@@ -35,7 +35,7 @@ Development is done with Claude Code sub-agents. For the procedure, see `CLAUDE.
 | P0 | Project foundation | M0 | 8 / 8 | Done |
 | PH | Development harness (foundation for sub-agent development) | M0 | 10 / 12 | In progress |
 | P1 | Foundation libraries (schema / routing / internal) | M1 | 23 / 23 | Done |
-| P2 | Core: App, Router, parameters, responses | M1-M2 | 27 / 28 | In progress |
+| P2 | Core: App, Router, parameters, responses | M1-M2 | 28 / 28 | Done |
 | P3 | Dependency injection | M2 | 10 / 10 | Done |
 | P4 | OpenAPI and documentation UI | M1-M2 | 8 / 8 | Done |
 | P5 | Request / response extensions (form, file, stream, SSE) | M3 | 11 / 11 | Done |
@@ -48,7 +48,7 @@ Development is done with Claude Code sub-agents. For the procedure, see `CLAUDE.
 | P12 | Observability, CLI, DX | M7 | 7 / 7 | Done |
 | P13 | Quality, performance, release | M8 | 13 / 13 | Done |
 | P14 | Public documentation | M8 | 32 / 34 | In progress |
-| **Total** | | | **216 / 221** | |
+| **Total** | | | **217 / 221** | |
 
 ### Current focus
 
@@ -57,16 +57,16 @@ Development is done with Claude Code sub-agents. For the procedure, see `CLAUDE.
 - Site: https://shibuiwilliam.github.io/fastapi-go/ (GitHub Pages, source GitHub Actions; `docs.yml` deploys on every push to `main` that touches the documentation paths).
 - Release: tags `v0.1.0` (root) and `cmd/fastapi-go-vet/v0.1.0`; GitHub Release with CLI binaries and `SHA256SUMS`; the module is on proxy.golang.org and pkg.go.dev. `go install` of both commands from the tags was checked.
 
+Decided by the user on 2026-12-25 (D-127): the published history is accepted as is; Q-15 to Q-18 and the other provisional decisions are confirmed; the Actions triggers are restored; P2-25 is to be done. Done by the orchestrator: private vulnerability reporting, Discussions and the labels `compatibility` and `needs-triage` are set up.
+
 Open items:
 
-1. **Settings the user must change (P14-28 leftovers)**: enable private vulnerability reporting and Discussions (`SECURITY.md` and the issue forms point to them), and create the labels `compatibility` and `needs-triage` (the others exist). Then run the `docs-smoke-published` job once against `v0.1.0`.
-2. **Privacy of the history (D-125, D-126)**: the history was published without the rewrite. The former author e-mail address and a local path (the deleted `unified` binary and an early `.pyc`) are visible, and `v0.1.0` is cached by the module proxy, so a rewrite would no longer be clean. `HITL.md` H-3 asks the user to accept this or to choose a remedy.
+1. **P2-25 (`internal/dispatch` split)**: done; the public API and the hot-path allocs/op are unchanged. Everything from 2026-12-25 after `d7fa724` is still uncommitted (waiting for the user's go-ahead to commit and push). While verifying it, `cmd/fastapi-go` `TestNew` failed because the new tag made the CLI build report a pseudo-version; `fastapi-go new --replace` now always writes `v0.0.0`.
+2. **Publication checks**: run `docscheck -release` and the `docs-smoke-published` job against `v0.1.0`; check the site search and links; after the next push check that every job of the restored `ci.yml` is green (the last full run failed on `test (go 1.26)`).
 3. **PH-11 / PH-12 (pilot operation and operations guide)**: the user needs to start `/task` or `/batch` (`disable-model-invocation`). PH-12 comes after PH-11.
-4. **P14-29 (Japanese site)** and **P14-33 (Zensical evaluation, decide before 2027-05-05)** are now unblocked.
-5. **Workflows**: only `docs.yml` has its triggers restored. `ci.yml` and `autobahn.yml` are still manual-only; restore them if the user wants Actions results (`HITL.md` H-10). The last full CI run failed on `test (go 1.26)` and has not been re-run on the tagged commit.
-6. **Provisional decisions not yet confirmed** (v0.1.0 shipped with them): Q-15 (G-1 to G-5), Q-16 (RPC-1 to RPC-6; `GRPCWeb` defaults to true), Q-17 (AR-1 to AR-3), Q-18 (OQ-1 to OQ-8), D-101, D-107, D-108, D-110 to D-112, exit code 0 for PID-1, and `api.md` §14 and §15 (still marked provisional). The `/task` and `/batch` skills pre-approve `git add` and `git commit` (push, `-A`, `--amend`, and `--no-verify` are not allowed).
-7. **P2-25** (splitting out `internal/dispatch`) is optional, and it is deliberately skipped.
-8. **Performance claims**: Q-05 (10 times) is not achieved (D-110). Do not write a multiplier in the documentation (`docs/release.md` §2).
+4. **P14-29 (Japanese site)** and **P14-33 (Zensical evaluation, decide before 2027-05-05)** are unblocked.
+5. **Left for the user** (`HITL.md`): the pilot (H-1), a performance re-measurement on a quiet Linux machine (H-2), a look at the language switch (H-3), and optional branch protection and Discussions categories (H-4, H-5).
+6. **Performance claims**: Q-05 (10 times) is not achieved (D-110). Do not write a multiplier in the documentation (`docs/release.md` §2).
 
 ---
 

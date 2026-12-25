@@ -43,7 +43,7 @@ At a release, the maintainer renames "Unreleased" to `X.Y.Z - YYYY-MM-DD`. The p
 The maintainer checks these before the first tag:
 
 1. The work planned for the release is done, or it is postponed with a reason.
-2. No question about the public API is still open. If one is, the maintainer asks the project owner before the provisional wording of the compatibility policy is removed.
+2. No question about the public API is still open. If one is, the maintainer asks the project owner before the compatibility policy is changed.
 3. `make verify` passes. It runs formatting, vet, the build, the tests with the race detector, the linter, the checks of the vet module and of the examples that have their own module, and the documentation checks. `make fuzz-short` passes too.
 4. The CI workflow is green on the latest commit of `main`.
 5. `CHANGELOG.md` has the version and the date, and its list of breaking changes is right. It does not contradict the [compatibility record](https://github.com/shibuiwilliam/fastapi-go/blob/main/docs/compat.md) (Japanese).

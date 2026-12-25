@@ -1226,7 +1226,7 @@ Tasks that add a new public API, and their reviews, check against the rules in t
 
 ## 15. Compatibility policy (v0.x. P13-07, D-109)
 
-This is the policy on what is promised to users (**Provisional. Confirm with the user under Q-17**. The background is in [`api-review.md`](api-review.md) §5). The compatibility here means **compatibility of the Go API, tags, and CLI**. It is separate from matching the observable behavior of FastAPI (CLAUDE.md §10, `docs/compat.md`).
+This is the policy on what is promised to users (**Confirmed by the user on 2026-12-25 (Q-17, D-127)**. The background is in [`api-review.md`](api-review.md) §5). The compatibility here means **compatibility of the Go API, tags, and CLI**. It is separate from matching the observable behavior of FastAPI (CLAUDE.md §10, `docs/compat.md`).
 
 ### 15.1 Versioning
 

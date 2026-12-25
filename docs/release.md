@@ -15,9 +15,9 @@ The procedure for the first tag (v0.1.0, P13-08) and later releases. For the com
 ## 2. Checks before release (before the root tag)
 
 1. The P13 tasks in `docs/plan/` are `[x]`, or are deferred with a reason (`./scripts/harness plan next`).
-2. The Open Questions in `docs/plan/risks.md` that affect the public API (Q-15, Q-16, Q-17) have answers from the user. If they are still provisional, confirm with the user before removing "provisional" from §14 and §15 of `api.md`.
+2. The Open Questions in `docs/plan/risks.md` that affect the public API have answers from the user. Q-15 to Q-18 were confirmed on 2026-12-25 (D-127). If a later question about the public API is open, ask the user before changing the compatibility policy in `api.md` §15.
 3. `make verify` passes (gofmt, vet, build, `go test -race`, lint, `make vet-module`, `make examples-modules`, docs-check, plan lint). `make fuzz-short` also passes.
-4. `make verify` and `make fuzz-short` pass locally on the latest commit of `main`. CI is not required to pass (D-124; the workflows are manual-only). If the repository is public by then, run `ci.yml` once by hand on the commit to be tagged.
+4. `make verify` and `make fuzz-short` pass locally on the latest commit of `main`. The CI workflows run on push and pull request again (D-127); check that `ci.yml` is green on the commit to be tagged, and fix or explain a red job before tagging.
 5. Change `Unreleased` in `CHANGELOG.md` to `X.Y.Z - YYYY-MM-DD`, and check the Breaking changes (in v0.x, a minor version may break compatibility). Confirm that they do not contradict the records in `docs/compat.md`.
 6. The numbers in `docs/benchmarks.md` stay with the environment and date they were measured in. **Do not write multipliers such as 10x in the README or the site** (D-110, until re-measurement on a quiet Linux machine is complete).
 7. `NOTICE` and `LICENSE` are up to date (sources of ported assets).

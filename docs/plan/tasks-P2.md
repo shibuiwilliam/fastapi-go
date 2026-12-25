@@ -138,7 +138,7 @@ The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `
 - [x] **P2-24** Root cleanup S5: split out `internal/depgraph` — deps: P2-23 — agent: `impl` (2026-12-23 done. internal/depgraph. depgraph.Route (T3), and CompileGraph and Check are functions. About 44 items are made public (more than the estimate of 20). Tests 1825 to 1830.)
   - Content: Move `provider*.go`, `graph.go`, and `app_overrides.go`. Add `depgraph.Route`. Do this before P3-03 (solver). **Exclusive.**
   - DoD: The same as P2-20.
-- [ ] **P2-25** Root cleanup S6 (optional): split out `internal/dispatch` — deps: P2-22 — agent: `impl`
+- [x] **P2-25** Root cleanup S6 (optional): split out `internal/dispatch` — deps: P2-22 — agent: `impl` (2026-12-25 done)
   - Content: Move `dispatch.go` and `url_path.go`. Do this only when `core` still feels large. **Exclusive.**
   - DoD: The same as P2-20.
 - [x] **P2-26** Root cleanup: follow-up in the documents — deps: P2-20 — agent: `docs` (2026-12-23 done. Followed the paths at S1. Update the definition-location column of api.md to match the moves in S2 and later, at each stage.)

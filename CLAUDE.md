@@ -175,7 +175,7 @@ The owner and model for each step follow §15. The full text (10 steps) is in [`
 
 ## 12. Coding conventions
 
-- **Go version**: `go 1.25` in `go.mod` (the latest two releases are supported). Both 1.25 and 1.26 are supported and tested; the workflows can run both, but they are manual-only and passing them is not required (D-124): the gate is `make verify` locally.
+- **Go version**: `go 1.25` in `go.mod` (the latest two releases are supported). Both 1.25 and 1.26 are supported and tested; the workflows run both on every push and pull request (D-127, which restored the triggers turned off by D-124). The gate before a merge or a tag is still `make verify` locally.
   - Usable features: `iter`, range-over-func, generic type aliases, `omitzero`, `http.Protocols` (h2c), `sync.WaitGroup.Go`, `testing/synctest`, `b.Loop()`.
   - Do **not** use `encoding/json/v2`, because it is behind GOEXPERIMENT. Put JSON behind an abstraction in `internal/jsonx`.
 - **Formatting and static analysis**: gofmt / goimports, `go vet`, golangci-lint (configuration is kept in the repository).

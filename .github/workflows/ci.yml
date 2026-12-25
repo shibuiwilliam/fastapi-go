@@ -2,10 +2,14 @@
 name: CI
 
 on:
-  # Manual only, to save GitHub Actions quota (the push, pull_request and schedule
-  # triggers are off). The gate is `make verify` (and `make fuzz-short`) run locally.
-  # Restore the triggers once the repository is public (free minutes for public repos):
-  #   push: {branches: [main]}, pull_request:, schedule: [{cron: "17 3 * * 1"}]
+  push:
+    branches: [main]
+  pull_request:
+  # The fuzz job below runs only for this schedule and for a manual dispatch with
+  # run_fuzz=true (never on push or pull_request). The other jobs also run on the
+  # schedule, which makes it a weekly full CI run as well.
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
     inputs:
       run_compat:
