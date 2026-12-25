@@ -446,10 +446,17 @@ func TestCodeFirstServerStreamClientCancels(t *testing.T) {
 	})
 }
 
+// sendInts sends the numbers and closes the send side. A server that has already ended the
+// call (a validation error of an earlier message) makes SendMsg return io.EOF: the status
+// is then in the result of RecvMsg, and the caller reads it there. How fast the server
+// answers is up to the machine, so a test cannot assume that every message goes out.
 func sendInts(t testing.TB, cs grpc.ClientStream, ns ...int64) {
 	t.Helper()
 	for _, n := range ns {
 		if err := cs.SendMsg(wrapperspb.Int64(n)); err != nil {
+			if errors.Is(err, io.EOF) {
+				return
+			}
 			t.Fatal(err)
 		}
 	}

@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"cmp"
 	"fmt"
 	"net/netip"
 	"reflect"
@@ -692,31 +693,41 @@ func punycodeEncode(label string) (string, bool) {
 		}
 		return c
 	}
-	positions := map[rune][]int{}
+	// the non-ASCII characters as (code point, position) pairs, sorted by code
+	// point and then by position: one allocation, and no map of small slices
+	type occurrence struct{ r, pos int32 }
+	var occs []occurrence
 	for i, r := range rs {
 		if r < 0x80 {
 			out = append(out, byte(r))
 			add(i)
 		} else {
-			positions[r] = append(positions[r], i)
+			occs = append(occs, occurrence{int32(r), int32(i)})
 		}
 	}
+	slices.SortFunc(occs, func(x, y occurrence) int {
+		if x.r != y.r {
+			return cmp.Compare(x.r, y.r)
+		}
+		return cmp.Compare(x.pos, y.pos)
+	})
 	b := len(out)
 	h := b
 	if b > 0 {
 		out = append(out, '-')
 	}
-	distinct := make([]rune, 0, len(positions))
-	for r := range positions {
-		distinct = append(distinct, r)
-	}
-	slices.Sort(distinct)
 	cp, delta, bias := pcInitialN, 0, pcInitialBias
-	for _, m := range distinct {
-		delta += (int(m) - cp) * (h + 1)
-		cp = int(m)
+	for lo := 0; lo < len(occs); {
+		hi := lo
+		for hi < len(occs) && occs[hi].r == occs[lo].r {
+			hi++
+		}
+		m := int(occs[lo].r)
+		delta += (m - cp) * (h + 1)
+		cp = m
 		prev := -1
-		for _, p := range positions[m] {
+		for _, o := range occs[lo:hi] {
+			p := int(o.pos)
 			delta += prefix(p) - prefix(prev+1)
 			q := delta
 			for k := pcBase; ; k += pcBase {
@@ -734,11 +745,12 @@ func punycodeEncode(label string) (string, bool) {
 			prev = p
 		}
 		delta += prefix(n) - prefix(prev+1)
-		for _, p := range positions[m] {
-			add(p)
+		for _, o := range occs[lo:hi] {
+			add(int(o.pos))
 		}
 		delta++
 		cp++
+		lo = hi
 	}
 	return string(out), true
 }

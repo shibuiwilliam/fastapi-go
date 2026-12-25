@@ -154,3 +154,21 @@ func TestStreamWireFailureEndsTheStream(t *testing.T) {
 		}
 	})
 }
+
+// A client that keeps sending after the server ended the call (on the first invalid message)
+// gets io.EOF from SendMsg and the status from RecvMsg, on every transport.
+func TestStreamSendAfterValidationErrorReportsTheStatusOnRecv(t *testing.T) {
+	forEachTransport(t, func(t *testing.T, tr transportKind) {
+		conn := tr.dial(t, newCFWorld(t).app)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cs := newStream(ctx, t, conn, "Sum", &grpc.StreamDesc{ClientStreams: true})
+		ns := make([]int64, 2000)
+		ns[0] = -1
+		sendInts(t, cs, ns...)
+		st := wantCode(t, cs.RecvMsg(&wrapperspb.Int64Value{}), codes.InvalidArgument)
+		if want := "validation error in message 1: "; !strings.HasPrefix(st.Message(), want) {
+			t.Errorf("message = %q, want prefix %q", st.Message(), want)
+		}
+	})
+}

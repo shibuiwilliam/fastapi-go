@@ -180,39 +180,53 @@ func distinctLabel(n int) string {
 	return b.String()
 }
 
+// notQuadratic runs measure at n and 2n and reports whether the time at 2n stays within
+// maxRatio times the time at n (plus a small constant). A linear or n log n algorithm gives
+// about 2, a quadratic one 4. A noisy runner can push one round over, so the check passes
+// if any of a few rounds is within the limit: a quadratic algorithm fails every round.
+func notQuadratic(t *testing.T, n int, maxRatio float64, measure func(n int) time.Duration) (ok bool, small, large time.Duration) {
+	t.Helper()
+	for range 4 {
+		small, large = measure(n), measure(2*n)
+		if float64(large) <= float64(small)*maxRatio+float64(5*time.Millisecond) {
+			return true, small, large
+		}
+	}
+	return false, small, large
+}
+
 func TestPunycodeIsNotQuadratic(t *testing.T) {
 	t.Parallel()
-	timeOf := func(n int) time.Duration {
-		label := distinctLabel(n)
-		best := time.Hour
+	best := func(f func()) time.Duration {
+		d := time.Hour
 		for range 3 {
 			start := time.Now()
-			if _, ok := punycodeEncode(label); !ok {
-				t.Fatal("punycodeEncode failed")
-			}
-			best = min(best, time.Since(start))
+			f()
+			d = min(d, time.Since(start))
 		}
-		return best
+		return d
 	}
-	small, large := timeOf(50000), timeOf(100000)
-	if large > small*5/2+5*time.Millisecond {
-		t.Errorf("100000 characters took %v, 50000 took %v: more than 2.5 times", large, small)
+	const maxRatio = 3.0 // doubling the input: about 2 when it is not quadratic, 4 when it is
+	if ok, small, large := notQuadratic(t, 50000, maxRatio, func(n int) time.Duration {
+		label := distinctLabel(n)
+		return best(func() {
+			if _, ok := punycodeEncode(label); !ok {
+				t.Error("punycodeEncode failed")
+			}
+		})
+	}); !ok {
+		t.Errorf("100000 characters took %v, 50000 took %v: more than %v times", large, small, maxRatio)
 	}
 	// the same through AnyURL parsing: twice the host, at most about twice the time
-	urlTime := func(n int) time.Duration {
-		host := distinctLabel(n)
-		best := time.Hour
-		for range 3 {
-			start := time.Now()
-			if _, err := ParseAnyURL("http://" + host + "/"); err != nil {
-				t.Fatalf("ParseAnyURL = %v", err)
+	if ok, small, large := notQuadratic(t, 50000, maxRatio, func(n int) time.Duration {
+		url := "http://" + distinctLabel(n) + "/"
+		return best(func() {
+			if _, err := ParseAnyURL(url); err != nil {
+				t.Errorf("ParseAnyURL = %v", err)
 			}
-			best = min(best, time.Since(start))
-		}
-		return best
-	}
-	if us, ul := urlTime(50000), urlTime(100000); ul > us*5/2+5*time.Millisecond {
-		t.Errorf("AnyURL host of 100000 characters took %v, of 50000 took %v: more than 2.5 times", ul, us)
+		})
+	}); !ok {
+		t.Errorf("AnyURL host of 100000 characters took %v, of 50000 took %v: more than %v times", large, small, maxRatio)
 	}
 	// a request with 300,000 distinct characters in an AnyURL host
 	host := distinctLabel(300000)
