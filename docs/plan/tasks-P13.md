@@ -24,7 +24,7 @@ The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `
 - [x] **P13-07** API review and stabilization — deps: P13-05 — agent: `design` (2026-12-24 done. `docs/design/api-review.md`. D-109. AR-1 to AR-3 are in progress provisionally under Q-17.)
   - Content: Review the public API (naming, options, error types), and make the breaking changes together.
   - DoD: Recorded in the decision log.
-- [ ] **P13-08** Release v0.1.0 — deps: P13-14, P14-28 — agent: `main`
+- [x] **P13-08** Release v0.1.0 — deps: P13-14, P14-28 — agent: `main` (2026-12-25 done)
   - Content: Write the CHANGELOG, create the tag, and check how it is displayed on pkg.go.dev.
   - DoD: The release is published.
 - [x] **P13-09** Investigate and fix problems in the main code found by fuzzing — deps: P13-03, P3-09 — agent: `impl` (2026-12-24 done. Review R2. A bug in the cleanup order of parallel DI (a shared dependency that failed or panicked), httpguard, rejection of \Q, and control characters in wsproto. Reviewed (approve))

@@ -4,7 +4,7 @@ This file manages the plan, tasks, progress, and design decisions. For the opera
 
 - State markers: `[ ]` not started / `[~]` in progress / `[x]` done / `[!]` blocked / `[-]` dropped
 - Format of each task: **ID** title — `deps:` dependencies — `agent:` owner role. On the following lines, write the content, the DoD (completion criteria), and the ref (reference locations).
-- Last updated: 2026-12-25 (P0-04, PH-10 done)
+- Last updated: 2026-12-25 (P0-04, PH-10, P14-28, P13-08 done)
 
 ### Owner roles (`agent:`) and models
 
@@ -46,9 +46,9 @@ Development is done with Claude Code sub-agents. For the procedure, see `CLAUDE.
 | P10 | GraphQL | M5 | 12 / 12 | Done |
 | P11 | gRPC | M6 | 13 / 13 | Done |
 | P12 | Observability, CLI, DX | M7 | 7 / 7 | Done |
-| P13 | Quality, performance, release | M8 | 12 / 13 | In progress |
-| P14 | Public documentation | M8 | 31 / 34 | In progress |
-| **Total** | | | **214 / 221** | |
+| P13 | Quality, performance, release | M8 | 13 / 13 | Done |
+| P14 | Public documentation | M8 | 32 / 34 | In progress |
+| **Total** | | | **216 / 221** | |
 
 ### Current focus
 
