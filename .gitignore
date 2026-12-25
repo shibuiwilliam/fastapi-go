@@ -62,3 +62,6 @@ site/.venv/
 # Stray build outputs
 /unified
 debug.test*
+
+# Local planning notes of the maintainer (not part of the project)
+/IDEATION.md

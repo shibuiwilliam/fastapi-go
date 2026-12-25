@@ -5,53 +5,9 @@
 name: Docs
 
 on:
-  pull_request:
-    paths:
-      - "site/**"
-      - "examples/**"
-      - "compat/cases/**"
-      - "compat/testdata/**"
-      - "docs/compat.md"
-      - "docs/benchmarks.md"
-      - "docs/design/public-docs.md"
-      - "tools/docsmacro/**"
-      - "tools/docscheck/**"
-      - "tools/internal/docsfmt/**"
-      - "README.md"
-      - "CONTRIBUTING.md"
-      - "SECURITY.md"
-      - "CODE_OF_CONDUCT.md"
-      - "CHANGELOG.md"
-      - "NOTICE"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-      - "Makefile"
-      - ".github/workflows/docs.yml"
-      - "scripts/docs-smoke"
-  push:
-    branches: [main]
-    paths:
-      - "site/**"
-      - "examples/**"
-      - "compat/cases/**"
-      - "compat/testdata/**"
-      - "docs/compat.md"
-      - "docs/benchmarks.md"
-      - "docs/design/public-docs.md"
-      - "tools/docsmacro/**"
-      - "tools/docscheck/**"
-      - "tools/internal/docsfmt/**"
-      - "README.md"
-      - "CONTRIBUTING.md"
-      - "SECURITY.md"
-      - "CODE_OF_CONDUCT.md"
-      - "CHANGELOG.md"
-      - "NOTICE"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-      - "Makefile"
-      - ".github/workflows/docs.yml"
-      - "scripts/docs-smoke"
+  # Manual only, to save GitHub Actions quota (the push and pull_request triggers are
+  # off). Restore them, with the same `paths:` filter as before, once the repository is
+  # public: `make docs-check` and `make docs-smoke` run locally in the meantime.
   workflow_dispatch:
     inputs:
       run_published:
