@@ -1,43 +1,43 @@
-# P9 WebSocket（M3）
+# P9 WebSocket (M3)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P9-01** `internal/wsproto`: RFC 6455 — deps: P1-11 — agent: `impl`（2026-12-23 完了。RFC 6455 のみ。permessage-deflate・Autobahn は別タスク。1005/1006 の対応は上位層で）
-  - 内容:
-    - サーバ側のハンドシェイク、フレーミング、フラグメンテーション、制御フレーム。
-    - UTF-8 の検証（違反は 1007）、最大サイズ（超過は 1009）。
-    - close ハンドシェイク（エコーを 10 秒待つ）。
-  - DoD: 単体テストと fuzz テスト（フレームパーサ）が通る。
-- [x] **P9-02** permessage-deflate（RFC 7692） — deps: P9-01 — agent: `impl`（2026-12-23 完了。Autobahn 12/13 は別タスク。window bits の方針は D-039。compat 記録待ち）
-  - 内容: ネゴシエーションを実装する。stdlib の flate は窓サイズを指定できないので、その制約に対応し、compat.md に記録する。
-  - DoD: Autobahn の 12.* / 13.* 相当が通る。
-- [x] **P9-03** keepalive と shutdown — deps: P9-01 — agent: `impl`（2026-12-24 完了。ws の ping/1011、shutdown の 1012）
-  - 内容:
-    - ping の間隔（RTT を考慮）と timeout（超過は 1011）。
-    - shutdown 時に 1012 を送る。
-    - hijack 済み接続のレジストリ（P8-04 と連携）。
-  - DoD: synctest のテストが通る。
-- [x] **P9-04** `fastapi.WebSocket` API — deps: P9-01, P2-01 — agent: `impl`（2026-12-23 完了。wsproto の 1006→1005 変換、1012 shutdown、Origin 検証（opt-in）。P9-05（ルート）で defer ws.Abort() が必要）
-  - 内容:
-    - 状態（CONNECTING / CONNECTED / RESPONSE / DISCONNECTED）。
-    - Accept（サブプロトコル、ヘッダ）。
-    - Receive / Send（text / bytes / json。mode は text または binary）。
-    - `IterText` などのイテレータ（`iter.Seq2`）、Close。
-    - accept 前に HTTP レスポンスを返す denial response。
-    - `WebSocketDisconnect` と、切断後の誤用を示すエラー。
-  - DoD: Starlette の websockets テスト相当が通る。
-- [x] **P9-05** WebSocket ルートと DI — deps: P9-04, P3-06 — agent: `impl`（2026-12-24 完了。レビュー済み（承認）。WebSocket ルートと DI。D-089）
-  - 内容:
-    - `WebSocketRoute(r, path, h)` で path / query / header / cookie / depends / security を使えるようにする。
-    - `WebSocketRequestValidationError`: 1008 で close し、reason は JSON で 123 バイト以内に収める。
-    - `WebSocketException` を扱う。
-  - DoD: advanced/websockets が一致する。
-- [x] **P9-06** TestClient の `WebSocketConnect` — deps: P9-05, P2-13 — agent: `impl`（2026-12-24 完了。fastapitest.WebSocketConnect（インメモリ）。レビュー済み（approve））
-  - 内容: in-memory の接続で動かす。send / receive の各メソッド、denial response の検査、close を用意する。
-  - DoD: testing-websockets が一致する。
-- [x] **P9-07** Autobahn TestSuite — deps: P9-02 — agent: `test`（2026-12-24 完了。Autobahn fuzzingclient 517 ケース: 507 OK / 7 NON-STRICT / 3 INFORMATIONAL、失敗なし。docs/conformance-websocket.md）
-  - 内容: docker で動かす CI ジョブを追加する（任意実行）。
-  - DoD: fuzzingclient のレポートで全項目が OK（または non-strict）になる。
-- [x] **P9-08** WebSocket と uvicorn 設定の連携 — deps: P9-03, P8-01 — agent: `impl`（2026-12-24 完了。uvicorn の --ws-* が WebSocket に効くことを実サーバでテスト。wsproto.Upgrade が lost transport で ctx を取り消すバグを修正。レビュー中）
-  - 内容: ws_max_size、ws_ping_interval / timeout、ws_per_message_deflate を、サーバ情報としてリクエストの context 経由でアプリに渡す（素の net/http で動かすときは既定値を使う）。
-  - DoD: 設定が反映されることを確認するテストが通る。
+- [x] **P9-01** `internal/wsproto`: RFC 6455 — deps: P1-11 — agent: `impl` (2026-12-23 done. RFC 6455 only. permessage-deflate and Autobahn are separate tasks. Handling of 1005 and 1006 is in the upper layer.)
+  - Content:
+    - Server-side handshake, framing, fragmentation, and control frames.
+    - UTF-8 validation (a violation is 1007), and maximum size (exceeding it is 1009).
+    - Close handshake (wait 10 seconds for the echo).
+  - DoD: Unit tests and fuzz tests (frame parser) pass.
+- [x] **P9-02** permessage-deflate (RFC 7692) — deps: P9-01 — agent: `impl` (2026-12-23 done. Autobahn 12 and 13 are a separate task. The policy for window bits is D-039. Waiting for compat record.)
+  - Content: Implement negotiation. The stdlib flate cannot specify the window size, so handle that constraint, and record it in compat.md.
+  - DoD: The equivalent of Autobahn 12.* and 13.* passes.
+- [x] **P9-03** keepalive and shutdown — deps: P9-01 — agent: `impl` (2026-12-24 done. ws ping and 1011, shutdown 1012.)
+  - Content:
+    - The ping interval (considering RTT) and the timeout (exceeding it is 1011).
+    - Send 1012 at shutdown.
+    - A registry of hijacked connections (works with P8-04).
+  - DoD: synctest tests pass.
+- [x] **P9-04** `fastapi.WebSocket` API — deps: P9-01, P2-01 — agent: `impl` (2026-12-23 done. The conversion of wsproto's 1006 to 1005, 1012 at shutdown, and Origin validation (opt-in). P9-05 (routes) needs `defer ws.Abort()`.)
+  - Content:
+    - States (CONNECTING, CONNECTED, RESPONSE, DISCONNECTED).
+    - Accept (subprotocol, headers).
+    - Receive and Send (text, bytes, json. mode is text or binary).
+    - Iterators such as `IterText` (`iter.Seq2`), and Close.
+    - Denial response: return an HTTP response before accept.
+    - `WebSocketDisconnect`, and an error that shows misuse after disconnect.
+  - DoD: The equivalent of Starlette's websockets tests passes.
+- [x] **P9-05** WebSocket routes and DI — deps: P9-04, P3-06 — agent: `impl` (2026-12-24 done. Reviewed (approved). WebSocket routes and DI. D-089.)
+  - Content:
+    - `WebSocketRoute(r, path, h)` supports path, query, header, cookie, depends, and security.
+    - `WebSocketRequestValidationError`: close with 1008, and keep the reason within 123 bytes of JSON.
+    - Handle `WebSocketException`.
+  - DoD: advanced/websockets matches.
+- [x] **P9-06** TestClient `WebSocketConnect` — deps: P9-05, P2-13 — agent: `impl` (2026-12-24 done. fastapitest.WebSocketConnect (in-memory). Reviewed (approved).)
+  - Content: Run on an in-memory connection. Provide the send and receive methods, inspection of denial responses, and close.
+  - DoD: testing-websockets matches.
+- [x] **P9-07** Autobahn TestSuite — deps: P9-02 — agent: `test` (2026-12-24 done. Autobahn fuzzingclient 517 cases: 507 OK, 7 NON-STRICT, and 3 INFORMATIONAL, with no failures. docs/conformance-websocket.md.)
+  - Content: Add a CI job that runs with docker (optional).
+  - DoD: All items in the fuzzingclient report are OK (or non-strict).
+- [x] **P9-08** Integration of WebSocket and uvicorn settings — deps: P9-03, P8-01 — agent: `impl` (2026-12-24 done. Confirmed with a real server that uvicorn's --ws-* options affect WebSocket. Fixed a bug where wsproto.Upgrade canceled ctx on a lost transport. Under review.)
+  - Content: Pass ws_max_size, ws_ping_interval and timeout, and ws_per_message_deflate to the app as server information through the context of the request (when plain net/http is used, the default values apply).
+  - DoD: A test that confirms the settings take effect passes.

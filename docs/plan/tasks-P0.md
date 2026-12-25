@@ -1,57 +1,57 @@
-# P0 プロジェクト基盤（M0）
+# P0 Project foundation (M0)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P0-01** go.mod とディレクトリ骨格 — deps: なし — agent: `impl`（2026-12-23 完了。fa-* が未ロードのためオーケストレータが直接実施）
-  - 内容:
-    - `module github.com/shibuiwilliam/fastapi-go`、`go 1.25`
-    - CLAUDE.md §4.2 のパッケージ骨格と、各パッケージの `doc.go`（パッケージの責務と対応する FastAPI / Starlette / uvicorn の範囲を英語で記述）
-  - DoD: `go build ./...` と `go vet ./...` が通る。
-- [x] **P0-02** Makefile — deps: P0-01 — agent: `impl`（2026-12-23 完了。`compat` ターゲットは P0-06 まで未実装で、メッセージを出して失敗する。`make ref` は空のディレクトリからの取得と再実行を確認済み）
-  - 内容: `test`、`lint`、`bench`、`cover`、`fmt`、`ref`（CLAUDE.md §2 の固定 commit で `.ref/` に clone または更新）、`compat` の各ターゲット。
-  - DoD: すべてのターゲットが動き、`make ref` を繰り返し実行しても壊れない。
-- [x] **P0-03** golangci-lint 設定 — deps: P0-01 — agent: `impl`（2026-12-23 完了）
-  - 内容:
-    - `.golangci.yml` を置く。有効にするのは govet、staticcheck、errcheck、revive、gocritic、**depguard**（コアパッケージは stdlib のみ。CLAUDE.md §12）。
-    - `.editorconfig` を置く。
-  - DoD: `make lint` が通る。depguard の違反を検出できることを確認する。
-- [~] **P0-04** GitHub Actions CI — deps: P0-02, P0-03 — agent: `impl`
-  - 内容:
-    - Go 1.25 と 1.26 のマトリクスで `make test lint` を実行する（`-race` 付き）。
-    - カバレッジを成果物として保存する。
-    - Python と uv を使う compat ジョブを追加する（任意実行、P0-06 の後）。
-  - DoD: PR で CI が緑になる。
-- [x] **P0-05** API 設計スパイクと API 確定 — deps: P0-01 — agent: `design`（2026-12-23 完了。ユーザー承認: C-1/C-2/C-3/C-13 は推奨案。決定 D-028〜D-032）
-  - 内容:
-    - CLAUDE.md §5 の API でスタブ実装（型とシグネチャだけ）を作る。
-    - 代表的なチュートリアル 6 本を `examples/` に書き、コンパイルを通す: first-steps、query-params-str-validations、body-multiple-params、dependencies-with-yield、security/oauth2-jwt、bigger-applications。
-    - 次の点を検証する。
-      - ジェネリクスの推論
-      - タグの書き味
-      - 型をキーにした DI
-      - オプション型の分離
-      - 統一ハンドラ（REST / GraphQL / gRPC）の成立性
-    - 結果を `docs/design/api.md` にまとめる。
-  - DoD: `docs/design/api.md` が確定し、CLAUDE.md §5 を更新し、変更点を決定ログに記録している。
-- [x] **P0-06** compat 差分テストハーネスの雛形 — deps: P0-02 — agent: `impl`（2026-12-23 完了。make compat で golden 生成と比較が通ることを確認。Go 側アプリの登録は fastapi 実装後）
-  - 内容:
-    - `compat/` に次の 2 つを置く。
-      - Python（uv、`fastapi==0.168.4` を固定）のスクリプト: FastAPI アプリにシナリオ（リクエスト列）を流し、`testdata/golden/<case>/` に status、headers（正規化済み）、body、openapi.json を記録する。
-      - Go 側の比較ヘルパー `compat/golden`: JSON を意味的に比較し、OpenAPI はキー順の比較も行う。
-    - 最初のケースとして first-steps を通す。
-  - DoD: `make compat` で 1 ケースの golden 生成と比較が通る。
-- [x] **P0-07** ドキュメント骨格 — deps: P0-01 — agent: `docs`（2026-12-23 完了。未割当 5 ページと pydantic v1 移行ページ（非目標）の扱いは compat.md で後続判断）
-  - 内容:
-    - `docs/compat.md` を作る。チュートリアルと advanced の全ページ一覧と対応タスクのマトリクス、および意図的な非互換の一覧。
-    - `docs/design/README.md` を作る。
-    - `NOTICE` を作る。FastAPI / Starlette / uvicorn を設計の参照元として記載する。
-    - `README.md` の初版を書く。
-  - DoD: 互換マトリクスに `.ref/fastapi/docs/en/docs/{tutorial,advanced,how-to}` の全ページが載っている。
-- [x] **P0-08** pydantic / pydantic-core の参照取得と調査 — deps: P0-02 — agent: `design`（2026-12-23 完了。決定 D-024〜D-027。外部 crate（speedate/uuid/jiter/url）のソースを .ref に置くかは未決）
-  - 内容:
-    - `.ref/pydantic` と `.ref/pydantic-core` を固定 commit で clone する（`make ref` にも追加）。
-    - 次の 3 点を `docs/reference/pydantic.md` にまとめる。
-      - エラー型と msg テンプレートの一覧（`src/errors/types.rs`）
-      - lax モードの型変換規則（bool / int / float / str / datetime / uuid ほか）
-      - JSON Schema 生成規則（title、anyOf null、`$defs` の命名、generics、Input / Output の分離）
-  - DoD: 調査ノートがあり、P1-03・P1-05・P1-07 から参照できる。
+- [x] **P0-01** go.mod and directory skeleton — deps: none — agent: `impl` (2026-12-23 done. The orchestrator did this directly, because the fa-* agents were not loaded.)
+  - Content:
+    - `module github.com/shibuiwilliam/fastapi-go`, `go 1.25`
+    - The directory skeleton from CLAUDE.md §4.2, and a `doc.go` for each package (describing in English the responsibilities of the package and the scope of the corresponding FastAPI / Starlette / uvicorn)
+  - DoD: `go build ./...` and `go vet ./...` pass.
+- [x] **P0-02** Makefile — deps: P0-01 — agent: `impl` (2026-12-23 done. The `compat` target is not implemented until P0-06; it prints a message and fails. `make ref` was confirmed to fetch from an empty directory and to work when re-run.)
+  - Content: Targets `test`, `lint`, `bench`, `cover`, `fmt`, `ref` (clone or update `.ref/` at the fixed commit in CLAUDE.md §2), and `compat`.
+  - DoD: All targets work, and `make ref` can be run repeatedly without breaking.
+- [x] **P0-03** golangci-lint configuration — deps: P0-01 — agent: `impl` (2026-12-23 done.)
+  - Content:
+    - Put `.golangci.yml` in place. The linters to enable are govet, staticcheck, errcheck, revive, gocritic, and **depguard** (core packages use only the standard library; CLAUDE.md §12).
+    - Put `.editorconfig` in place.
+  - DoD: `make lint` passes. Confirm that depguard can detect violations.
+- [x] **P0-04** GitHub Actions CI — deps: P0-02, P0-03 — agent: `impl` (2026-12-25 done. GitHub Actions CI exists (ci.yml: test on Go 1.25 and 1.26 with -race and coverage, lint, harness, docs-check, optional fuzz and compat). Per D-124 the workflows are manual-only and passing them is not required; the gate is local make verify. The last runs failed only on intermittent Go 1.26 timing tests, fixed locally.)
+  - Content:
+    - Run `make test lint` (with `-race`) on a matrix of Go 1.25 and 1.26.
+    - Save coverage as an artifact.
+    - Add a compat job that uses Python and uv (optional run, after P0-06).
+  - DoD: CI is green on a PR.
+- [x] **P0-05** API design spike and API decision — deps: P0-01 — agent: `design` (2026-12-23 done. User approval: C-1/C-2/C-3/C-13 use the recommended options. Decisions D-028 to D-032.)
+  - Content:
+    - Write a stub implementation (only types and signatures) of the API in CLAUDE.md §5.
+    - Write six representative tutorials in `examples/` and make them compile: first-steps, query-params-str-validations, body-multiple-params, dependencies-with-yield, security/oauth2-jwt, and bigger-applications.
+    - Verify the following:
+      - Inference of generics
+      - Ergonomics of the tags
+      - DI with types as keys
+      - Separation of option types
+      - Feasibility of the unified handler (REST / GraphQL / gRPC)
+    - Summarize the results in `docs/design/api.md`.
+  - DoD: `docs/design/api.md` is decided, CLAUDE.md §5 is updated, and the changes are recorded in the decision log.
+- [x] **P0-06** Skeleton of the compat differential test harness — deps: P0-02 — agent: `impl` (2026-12-23 done. Confirmed that `make compat` generates golden files and compares them. Registration of the Go-side app comes after the fastapi implementation.)
+  - Content:
+    - Put the following two items in `compat/`.
+      - A Python script (uv, pinning `fastapi==0.168.4`): runs a scenario (a sequence of requests) through a FastAPI app, and records status, headers (normalized), body, and openapi.json into `testdata/golden/<case>/`.
+      - Go-side comparison helper `compat/golden`: compares JSON semantically, and for OpenAPI also compares key order.
+    - Run first-steps through it as the first case.
+  - DoD: `make compat` passes generation and comparison of one golden case.
+- [x] **P0-07** Documentation skeleton — deps: P0-01 — agent: `docs` (2026-12-23 done. Handling of the 5 unassigned pages and of the pydantic v1 migration page (a non-goal) is decided later in compat.md.)
+  - Content:
+    - Create `docs/compat.md`: a list of all pages of the tutorial and advanced sections, a matrix mapping them to tasks, and a list of intentional differences.
+    - Create `docs/design/README.md`.
+    - Create `NOTICE`. List FastAPI / Starlette / uvicorn as design references.
+    - Write the first version of `README.md`.
+  - DoD: The compatibility matrix lists all pages in `.ref/fastapi/docs/en/docs/{tutorial,advanced,how-to}`.
+- [x] **P0-08** Reference retrieval and research for pydantic / pydantic-core — deps: P0-02 — agent: `design` (2026-12-23 done. Decisions D-024 to D-027. Whether to place the source of external crates (speedate/uuid/jiter/url) in `.ref` is undecided.)
+  - Content:
+    - Clone `.ref/pydantic` and `.ref/pydantic-core` at fixed commits (also add them to `make ref`).
+    - Summarize the following three points in `docs/reference/pydantic.md`.
+      - List of error types and msg templates (`src/errors/types.rs`)
+      - Type conversion rules for lax mode (bool / int / float / str / datetime / uuid, and others)
+      - JSON Schema generation rules (title, anyOf null, naming of `$defs`, generics, Input / Output split)
+  - DoD: Research notes exist, and can be referenced from P1-03, P1-05, and P1-07.

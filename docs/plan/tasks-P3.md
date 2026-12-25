@@ -1,56 +1,56 @@
-# P3 依存性注入（M2）
+# P3 Dependency injection (M2)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P3-01** プロバイダのレジストリ — deps: P2-05 — agent: `impl`（2026-12-23 完了。解決順序は型キー。レビュー待ち）
-  - 内容:
-    - `Provide(r, fn, opts...)`: シグネチャ（`(T, error)` / `(T, Cleanup, error)`）を検証する。
-    - 型をキーに解決する。順序は overrides → ルータ → app → struct 依存。
-    - struct 依存の `Resolve` / `Cleanup` フックを呼ぶ。
-  - DoD: 解決順序のテストが通る。不足しているプロバイダは `Build()` のエラーにまとめて出る。
-- [x] **P3-02** Dependant グラフの構築 — deps: P3-01 — agent: `impl`（2026-12-23 完了。循環検出・スコープ検証・グラフ API。P3-03 は compileGraph を generation ごとに呼ぶ）
-  - 内容:
-    - サブ依存を再帰的にたどる。
-    - route / router / include / app の各レベルの `Dependencies(Dep[T]())` を、名前なしで先頭に挿入する。
-    - 循環を検出する。
-    - スコープの検証（`DependencyScopeError` の規則）。
-  - DoD: グラフ構築と検証エラーのテストが通る。
-- [x] **P3-03** ソルバ — deps: P3-02, P2-06 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - リクエスト単位のキャッシュ（キーは型、scopes、scope）と `nocache`。
-    - エラーは全件集約する。キャッシュ済みの依存のエラーを重複して報告する FastAPI の挙動を再現するかは Q-02 で決める。
-    - 特殊な値の注入。
-  - DoD: dependencies/index・sub-dependencies の互換テストが通る。
-- [x] **P3-04** yield 依存のクリーンアップ — deps: P3-03, P1-11 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - `Cleanup` にハンドラのエラーを渡す。
-    - function スコープは送信前、request スコープは送信後に実行する。
-    - クリーンアップの順序（LIFO）と、例外の可視性・置き換えの規則。
-  - DoD: dependencies-with-yield の全ケースが一致する（順序ログで検証する）。
-- [x] **P3-05** lifespan スコープの依存 — deps: P3-04, P7-10 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-070）
-  - 内容:
-    - 起動時に全ルート（include 先を含む）から lifespan の依存ノードを集め、並列に解決する。
-    - 停止時に逆順でクリーンアップする。
-    - 起動前に設定した overrides を適用する。
-  - DoD: スコープ違反のエラーと共有を検証するテストが通る。
-- [x] **P3-06** 特殊型の注入 — deps: P3-03 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-070）
-  - 内容:
-    - `*Request`、`*WebSocket`、`HTTPConnection`、`*Response`（一時レスポンス）、`*BackgroundTasks`（遅延生成し、グラフ全体で共有する）、`SecurityScopes`（親から子へ蓄積し、重複を除き、順序を保つ）。
-  - DoD: 各型の共有と分離のテストが通る。
-- [x] **P3-07** dependency overrides — deps: P3-03 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-070）
-  - 内容: `Override[T]`、`ClearOverrides`。リクエストごとに置き換えるときの意味論は FastAPI に合わせる（親の scopes を継承する）。
-  - DoD: testing-dependencies の互換テストが通る。
-- [x] **P3-08** max_concurrency — deps: P3-03 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-070）
-  - 内容:
-    - プロバイダごとにセマフォを持たせる。獲得は ctx 対応にする。
-    - yield 依存ではクリーンアップまで保持する。キャッシュヒットではカウントしない。
-  - DoD: 並行上限のテストが通る（`synctest`）。
-- [x] **P3-09** 依存の並列解決（オプトイン） — deps: P3-04 — agent: `impl`（2026-12-23 完了。オプトイン。レビュー中（387 秒停止の件の確認）。Q-03: 既定は逐次。レビュー済み。指摘を修正済み（分岐 ctx の寿命ほか）。D-076）
-  - 内容:
-    - DAG の兄弟ノードを errgroup で並行に解決し、singleflight でキャッシュする。
-    - エラーとクリーンアップの順序は宣言順で決める。
-    - 逐次実行と並列実行をベンチマークで比べる。
-  - DoD: 決定性のテスト（エラー順序とクリーンアップ順序）が通る。ベンチマークの結果を記録し、Q-03 に結論を書く。
-- [x] **P3-10** チュートリアル互換テスト（DI） — deps: P3-07 — agent: `test`（2026-12-23 完了。DI チュートリアル 36 ケース・759 リクエストが実物の FastAPI と一致。バグなし）
-  - 内容: dependencies/*（index、classes-as-dependencies、sub-dependencies、dependencies-in-path-operation-decorators、global-dependencies、dependencies-with-yield）、advanced-dependencies、testing-dependencies。
-  - DoD: golden が一致する。
+- [x] **P3-01** Provider registry — deps: P2-05 — agent: `impl` (2026-12-23 done. The resolution order is by type key. Waiting for review.)
+  - Content:
+    - `Provide(r, fn, opts...)`: validate the signature (`(T, error)` or `(T, Cleanup, error)`).
+    - Resolve by type key. The order is overrides → router → app → struct dependencies.
+    - Call the `Resolve` and `Cleanup` hooks of struct dependencies.
+  - DoD: Tests for the resolution order pass. A missing provider appears in the aggregate error of `Build()`.
+- [x] **P3-02** Build the Dependant graph — deps: P3-01 — agent: `impl` (2026-12-23 done. Cycle detection, scope validation, and the graph API. P3-03 calls compileGraph for each generation.)
+  - Content:
+    - Follow sub-dependencies recursively.
+    - Insert the `Dependencies(Dep[T]())` of each level (route, router, include, app) at the head, without a name.
+    - Detect cycles.
+    - Validate scopes (the rules of `DependencyScopeError`).
+  - DoD: Tests for graph construction and validation errors pass.
+- [x] **P3-03** Solver — deps: P3-02, P2-06 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - Per-request cache (the key is type, scopes, and scope) and `nocache`.
+    - Aggregate all errors. Whether to reproduce FastAPI's behavior of reporting duplicate errors from cached dependencies is decided in Q-02.
+    - Inject special values.
+  - DoD: The compatibility tests of dependencies/index and sub-dependencies pass.
+- [x] **P3-04** Cleanup of yield dependencies — deps: P3-03, P1-11 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - Pass the handler's error to `Cleanup`.
+    - Run function-scope cleanup before sending, and request-scope cleanup after sending.
+    - The cleanup order (LIFO), and the rules for visibility and replacement of exceptions.
+  - DoD: All cases of dependencies-with-yield match (verified with an order log).
+- [x] **P3-05** Lifespan-scope dependencies — deps: P3-04, P7-10 — agent: `impl` (2026-12-23 done. Reviewed (approved). Findings fixed. D-070.)
+  - Content:
+    - At startup, collect the lifespan dependency nodes from all routes (including included ones), and resolve them in parallel.
+    - At shutdown, clean up in reverse order.
+    - Apply the overrides set before startup.
+  - DoD: Tests for scope violation errors and for sharing pass.
+- [x] **P3-06** Injection of special types — deps: P3-03 — agent: `impl` (2026-12-23 done. Reviewed (approved). Findings fixed. D-070.)
+  - Content:
+    - `*Request`, `*WebSocket`, `HTTPConnection`, `*Response` (temporary response), `*BackgroundTasks` (created lazily, and shared across the whole graph), and `SecurityScopes` (accumulated from parent to child, duplicates removed, order kept).
+  - DoD: Tests for the sharing and isolation of each type pass.
+- [x] **P3-07** Dependency overrides — deps: P3-03 — agent: `impl` (2026-12-23 done. Reviewed (approved). Findings fixed. D-070.)
+  - Content: `Override[T]` and `ClearOverrides`. The semantics for replacing per request follow FastAPI (the parent's scopes are inherited).
+  - DoD: The compatibility tests of testing-dependencies pass.
+- [x] **P3-08** max_concurrency — deps: P3-03 — agent: `impl` (2026-12-23 done. Reviewed (approved). Findings fixed. D-070.)
+  - Content:
+    - Give each provider its own semaphore. Acquisition supports ctx.
+    - For yield dependencies, hold the semaphore until cleanup. Do not count cache hits.
+  - DoD: Concurrency limit tests pass (`synctest`).
+- [x] **P3-09** Parallel resolution of dependencies (opt-in) — deps: P3-04 — agent: `impl` (2026-12-23 done. Opt-in. Under review (checking the 387-second stall). Q-03: the default is sequential. Reviewed. Findings fixed (lifetime of branch ctx, and others). D-076.)
+  - Content:
+    - Resolve sibling nodes of the DAG concurrently with errgroup, and cache with singleflight.
+    - Decide the order of errors and cleanup by declaration order.
+    - Compare sequential and parallel execution with benchmarks.
+  - DoD: Determinism tests (error order and cleanup order) pass. Record the benchmark results, and write the conclusion for Q-03.
+- [x] **P3-10** Tutorial compatibility tests (DI) — deps: P3-07 — agent: `test` (2026-12-23 done. 36 DI tutorial cases and 759 requests match the real FastAPI. No bugs.)
+  - Content: dependencies/* (index, classes-as-dependencies, sub-dependencies, dependencies-in-path-operation-decorators, global-dependencies, dependencies-with-yield), advanced-dependencies, and testing-dependencies.
+  - DoD: The golden matches.

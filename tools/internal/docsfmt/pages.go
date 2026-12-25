@@ -168,23 +168,29 @@ const (
 )
 
 // StatusKey maps the state written in docs/compat.md to a status key (the
-// table of docs/design/public-docs.md section 4.5). It returns "" for a value
-// that is not in the table.
+// table of docs/design/public-docs.md section 4.5). The words are Compatible,
+// Done, Approximate, Partial, Alternative, Unsupported (optionally followed by
+// a parenthesized reason) and Not started. Case and runs of white space do not
+// matter. It returns "" for a value that is not in the table.
 func StatusKey(state string) string {
-	s := strings.Join(strings.Fields(state), "")
-	s = strings.NewReplacer("(", "（", ")", "）").Replace(s)
+	s := strings.ToLower(strings.Join(strings.Fields(state), " "))
+	if rest, ok := strings.CutPrefix(s, "unsupported"); ok {
+		rest = strings.TrimSpace(rest)
+		if rest == "" || (strings.HasPrefix(rest, "(") && strings.HasSuffix(rest, ")")) {
+			return StatusUnsupported
+		}
+		return statusUnknownValue
+	}
 	switch s {
-	case "互換", "完了":
+	case "compatible", "done":
 		return StatusCompatible
-	case "一部近似":
+	case "approximate":
 		return StatusApprox
-	case "一部未対応":
+	case "partial":
 		return StatusPartial
-	case "代替":
+	case "alternative":
 		return StatusAlternative
-	case "非対応（理由付き）", "非対応":
-		return StatusUnsupported
-	case "未着手":
+	case "not started":
 		return StatusUnverified
 	}
 	return statusUnknownValue

@@ -20,7 +20,7 @@ commands:
   set <ID> <state> [--note TEXT] [--date YYYY-MM-DD] [--force] [--dry-run]
                               state: todo|doing|done|blocked|dropped; updates the marker and
                               completion date in the file that holds the task, and the progress
-                              summary and 最終更新 in PLAN.md
+                              summary and the last-updated line in PLAN.md
   lint                        check the structure of PLAN.md and the files it links (exit 1 on errors)
   summary [--json] [--write]  progress per phase, computed from the tasks; --write recomputes the
                               progress summary table in PLAN.md
@@ -259,19 +259,19 @@ func (c *cli) planShow(args []string) int {
 func (c *cli) planShowOther(p *Plan, id string) int {
 	for _, d := range p.Decisions {
 		if d.ID == id {
-			fmt.Fprintf(c.out, "%s  %s\nfile: %s:%d\n決定: %s\n理由: %s\n", d.ID, d.Date, d.File, d.Line+1, d.Decision, d.Rationale)
+			fmt.Fprintf(c.out, "%s  %s\nfile: %s:%d\ndecision: %s\nrationale: %s\n", d.ID, d.Date, d.File, d.Line+1, d.Decision, d.Rationale)
 			return 0
 		}
 	}
 	for _, q := range p.Questions {
 		if q.ID == id {
-			fmt.Fprintf(c.out, "%s\nfile: %s:%d\n質問: %s\n決める時期: %s\n現時点の方針: %s\n", q.ID, q.File, q.Line+1, q.Text, q.When, q.Policy)
+			fmt.Fprintf(c.out, "%s\nfile: %s:%d\nquestion: %s\nwhen to decide: %s\ncurrent policy: %s\n", q.ID, q.File, q.Line+1, q.Text, q.When, q.Policy)
 			return 0
 		}
 	}
 	for _, r := range p.Risks {
 		if r.ID == id {
-			fmt.Fprintf(c.out, "%s\nfile: %s:%d\nリスク: %s\n影響: %s\n対策: %s\n", r.ID, r.File, r.Line+1, r.Text, r.Impact, r.Mitigation)
+			fmt.Fprintf(c.out, "%s\nfile: %s:%d\nrisk: %s\nimpact: %s\nmitigation: %s\n", r.ID, r.File, r.Line+1, r.Text, r.Impact, r.Mitigation)
 			return 0
 		}
 	}
@@ -581,7 +581,7 @@ func (c *cli) planSummaryWrite(p *Plan, path string) int {
 }
 
 // decisionsAppendOnly compares the decision log with the one in HEAD (git show)
-// and warns about a decision that disappeared or whose "決定" text changed: the
+// and warns about a decision that disappeared or whose "Decision" text changed: the
 // log is append-only (docs/design/doc-structure.md section 5.2). Without git, or
 // when HEAD has no such file, there is nothing to compare and no warning.
 func (c *cli) decisionsAppendOnly(p *Plan, root string) []Issue {

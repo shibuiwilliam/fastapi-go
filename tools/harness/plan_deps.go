@@ -9,28 +9,28 @@ import (
 
 // Dependency tokens found in "deps:":
 //
-//	なし            no dependency
+//	none            no dependency
 //	P2-03           a task
-//	P5-01〜P5-08    an inclusive range within one phase
+//	P5-01~P5-08     an inclusive range within one phase
 //	P12-*           every task of a phase
 //	M3              a milestone: satisfied when every task of every phase whose
 //	                last milestone is <= M3 is finished
 var (
 	taskIDRe   = regexp.MustCompile(`^([A-Z]+\d*)-(\d+)$`)
-	depRangeRe = regexp.MustCompile(`^([A-Z]+\d*)-(\d+)[〜～~]([A-Z]+\d*)-(\d+)$`)
+	depRangeRe = regexp.MustCompile(`^([A-Z]+\d*)-(\d+)[~\x{301C}\x{FF5E}]([A-Z]+\d*)-(\d+)$`)
 	depWildRe  = regexp.MustCompile(`^([A-Z]+\d*)-\*$`)
 	depMileRe  = regexp.MustCompile(`^M(\d+)$`)
 	milestoneN = regexp.MustCompile(`M(\d+)`)
 )
 
 // DepTokens splits a raw deps string into tokens. It returns an empty slice for
-// "なし".
+// "none".
 func DepTokens(raw string) []string {
 	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "なし" {
+	if raw == "" || raw == "none" {
 		return nil
 	}
-	fields := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '、' || r == '，' })
+	fields := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' })
 	out := make([]string, 0, len(fields))
 	for _, f := range fields {
 		if f = strings.TrimSpace(f); f != "" {
@@ -257,10 +257,10 @@ func (p *Plan) Stats() []PhaseStat {
 func phaseState(s PhaseStat) string {
 	switch {
 	case s.Total > 0 && s.Done == s.Total:
-		return "完了"
+		return "Done"
 	case s.Done > 0 || s.Doing > 0 || s.Blocked > 0:
-		return "着手中"
+		return "In progress"
 	default:
-		return "未着手"
+		return "Not started"
 	}
 }

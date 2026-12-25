@@ -52,14 +52,14 @@ func statusFromMarker(m string) (Status, bool) {
 	return 0, false
 }
 
-// Task is one "- [ ] **ID** title — deps: ... — agent: `x`（note）" entry.
+// Task is one "- [ ] **ID** title — deps: ... — agent: `x` (note)" entry.
 type Task struct {
 	ID       string
 	Title    string
 	Status   Status
 	DepsRaw  string // text between "deps: " and " — agent:", verbatim
 	AgentRaw string // text inside the agent code span, e.g. "impl→docs"
-	Note     string // text inside the trailing full-width parentheses
+	Note     string // text inside the trailing parentheses
 	HasNote  bool
 	Phase    string    // "P0", "PH", "P12", ...
 	File     *PlanFile // the file holding the task (PLAN.md itself in a single-file plan)
@@ -72,7 +72,7 @@ func (t *Task) Agents() []string {
 	return strings.Split(t.AgentRaw, "→")
 }
 
-var doneDateRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}) 完了(?:。|$)`)
+var doneDateRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}) done(?:\.|$)`)
 
 // DoneDate returns the completion date recorded in the note ("" if none).
 func (t *Task) DoneDate() string {
@@ -94,7 +94,7 @@ type PhaseRow struct {
 	File      string `json:"-"` // path of the file holding the row
 }
 
-// TotalRow is the "合計" row of the progress summary table.
+// TotalRow is the "Total" row of the progress summary table.
 type TotalRow struct {
 	Done  int
 	Total int
@@ -135,7 +135,7 @@ type Risk struct {
 	File                         string
 }
 
-// LastUpdated is the "- 最終更新: YYYY-MM-DD（note）" line.
+// LastUpdated is the "- Last updated: YYYY-MM-DD (note)" line.
 type LastUpdated struct {
 	Date string
 	Note string
@@ -186,7 +186,7 @@ func (f *PlanFile) String() string {
 	return s
 }
 
-// PhaseFile is one row of the phase table in the index's "タスク一覧" section
+// PhaseFile is one row of the phase table in the index's "Task list" section
 // (split layout): a phase and the file holding its tasks.
 type PhaseFile struct {
 	Phase string
@@ -230,14 +230,14 @@ type Plan struct {
 
 var (
 	taskStartRe = regexp.MustCompile(`^- \[(.)\] \*\*([^*]+)\*\*`)
-	taskLineRe  = regexp.MustCompile("^- \\[(.)\\] \\*\\*([A-Z]+[0-9]*-[0-9]+)\\*\\* (.+?) — deps: (.*?) — agent: `([^`]+)`(（(.*)）)?\\s*$")
+	taskLineRe  = regexp.MustCompile("^- \\[(.)\\] \\*\\*([A-Z]+[0-9]*-[0-9]+)\\*\\* (.+?) — deps: (.*?) — agent: `([^`]+)`( *\\((.*)\\))?\\s*$")
 	phaseRowRe  = regexp.MustCompile(`^\| ([A-Z]+[0-9]*) \| (.+?) \| (\S+) \| (\d+) / (\d+) \| (.+?) \|\s*$`)
-	totalRowRe  = regexp.MustCompile(`^\| \*\*合計\*\* \| \| \| \*\*(\d+) / (\d+)\*\* \| \|\s*$`)
-	lastUpdRe   = regexp.MustCompile(`^- 最終更新: (\S+?)(?:（(.*)）)?\s*$`)
+	totalRowRe  = regexp.MustCompile(`^\| \*\*Total\*\* \| \| \| \*\*(\d+) / (\d+)\*\* \| \|\s*$`)
+	lastUpdRe   = regexp.MustCompile(`^- Last updated: (\S+?)(?: ?\((.*)\))?\s*$`)
 	milestoneRe = regexp.MustCompile(`^\| (M\d+) \| (.+?) \| `)
 	dateRe      = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	// phaseLinkRe matches a row of the phase table of the split index:
-	// "| P0 | 名称 | [`docs/plan/tasks-P0.md`](docs/plan/tasks-P0.md) |".
+	// "| P0 | Name | [`docs/plan/tasks-P0.md`](docs/plan/tasks-P0.md) |".
 	phaseLinkRe = regexp.MustCompile(`^\| ([A-Z]+\d*) \| (.+?) \| \[[^\]]*\]\(([^)\s]+)\)\s*\|\s*$`)
 	linkRe      = regexp.MustCompile(`\]\(([^)\s]+)\)`)
 	taskFileRe  = regexp.MustCompile(`^tasks-(.+)\.md$`)
@@ -250,7 +250,7 @@ var (
 func ParsePlan(text string) *Plan { return ParsePlanFS("PLAN.md", text, nil) }
 
 // ParsePlanFS parses the index file (named indexPath, with the given text) and,
-// when its "タスク一覧" section links phase files, the files it links, reading
+// when its "Task list" section links phase files, the files it links, reading
 // them through fs. Paths are relative to the directory of the index file. fs may
 // be nil (no other file can be read). It never fails; see ParsePlan.
 func ParsePlanFS(indexPath, text string, fs *planFS) *Plan {
@@ -409,9 +409,9 @@ func (p *Plan) addFile(fs *planFS, path string, indexLine int) *PlanFile {
 	return f
 }
 
-// parsePhaseLinks reads the phase table of the index's "タスク一覧" section.
+// parsePhaseLinks reads the phase table of the index's "Task list" section.
 func (p *Plan) parsePhaseLinks() []*PhaseFile {
-	s, e, ok := p.sectionRange("タスク一覧")
+	s, e, ok := p.sectionRange("Task list")
 	if !ok {
 		return nil
 	}
@@ -517,7 +517,7 @@ func (p *Plan) loadTasks(fs *planFS) {
 			case nIdx > 0 && len(p.Tasks) > before:
 				p.problemFile(path, "mixed layout: tasks are in both %s and this file", idx.Path)
 			default:
-				p.problemFile(path, "task file is not linked from the phase table in the \"タスク一覧\" section of %s", idx.Path)
+				p.problemFile(path, "task file is not linked from the phase table in the \"Task list\" section of %s", idx.Path)
 			}
 		}
 	}
@@ -600,9 +600,9 @@ func (p *Plan) sectionRange(key string) (int, int, bool) {
 }
 
 func (p *Plan) parseSummary() {
-	s, e, ok := p.sectionRange("進捗サマリ")
+	s, e, ok := p.sectionRange("Progress summary")
 	if !ok {
-		p.Problems = append(p.Problems, Problem{Msg: "section \"進捗サマリ\" not found"})
+		p.Problems = append(p.Problems, Problem{Msg: "section \"Progress summary\" not found"})
 		return
 	}
 	lines, path := p.idx().Lines, p.idxPath
@@ -624,14 +624,14 @@ func (p *Plan) parseSummary() {
 		p.Problems = append(p.Problems, Problem{Msg: "progress summary table has no phase rows"})
 	}
 	if p.Total == nil {
-		p.Problems = append(p.Problems, Problem{Msg: "progress summary table has no 合計 row"})
+		p.Problems = append(p.Problems, Problem{Msg: "progress summary table has no Total row"})
 	}
 }
 
 func (p *Plan) parseMilestones() {
-	s, e, ok := p.sectionRange("マイルストーン")
+	s, e, ok := p.sectionRange("Milestones")
 	if !ok {
-		p.Problems = append(p.Problems, Problem{Msg: "section \"マイルストーン\" not found"})
+		p.Problems = append(p.Problems, Problem{Msg: "section \"Milestones\" not found"})
 		return
 	}
 	for i := s; i < e; i++ {
@@ -681,11 +681,11 @@ func (p *Plan) rowFile(fs *planFS, key, rowPrefix, what string) (f *PlanFile, s,
 }
 
 func (p *Plan) parseDecisions(fs *planFS) {
-	if _, _, ok := p.sectionRange("決定ログ"); !ok {
-		p.Problems = append(p.Problems, Problem{Msg: "section \"決定ログ\" not found"})
+	if _, _, ok := p.sectionRange("Decision log"); !ok {
+		p.Problems = append(p.Problems, Problem{Msg: "section \"Decision log\" not found"})
 		return
 	}
-	f, s, e, ok := p.rowFile(fs, "決定ログ", "| D-", "decision")
+	f, s, e, ok := p.rowFile(fs, "Decision log", "| D-", "decision")
 	if !ok {
 		return
 	}

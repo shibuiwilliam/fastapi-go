@@ -1,62 +1,62 @@
-# P7 ミドルウェア・静的ファイル・テンプレート・lifespan（M3）
+# P7 Middleware, static files, templates, and lifespan (M3)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P7-01** ミドルウェア基盤 — deps: P2-09 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - `AddMiddleware`（後から追加したものほど外側）。
-    - スタックの構成順は CLAUDE.md §4.3 のとおり。
-    - `HTTPMiddleware`（BaseHTTPMiddleware 相当）: call_next、body キャッシュの意味論、レスポンスが無いときのエラー。
-  - DoD: tutorial/middleware と advanced/middleware が一致する。
-- [x] **P7-02** CORS — deps: P7-01 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正中）
-  - 内容:
-    - preflight の判定と、失敗理由を集めて返す 400。
-    - `Vary` の規則。credentials が有効なときはオリジンを明示的に返す。
-    - `allow_origin_regex`（完全一致）、`allow_private_network`、`*` の展開（QUERY メソッドを含む）。
-  - DoD: Starlette の CORS テスト相当が通る。
-- [x] **P7-03** GZip — deps: P7-01 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正中）
-  - 内容:
-    - minimum_size、圧縮レベル、除外する Content-Type の既定リスト。
-    - 206 と既存の Content-Encoding は素通しする。
-    - ストリーミングではチャンクごとに sync flush し、`Vary` を付ける。
-  - DoD: Starlette の GZip テスト相当が通る。
-- [x] **P7-04** TrustedHost / HTTPSRedirect — deps: P7-01 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正中）
-  - 内容: 厳密な Host パース、www へのリダイレクト、307 の規則。
-  - DoD: テストが通る。
-- [x] **P7-05** Sessions / Authentication — deps: P7-01 — agent: `impl`（2026-12-24 完了。レビュー済み（承認）。指摘を修正済み。Starlette と cookie が byte 互換。D-083）
-  - 内容:
-    - itsdangerous 互換の TimestampSigner（Starlette の Cookie と相互運用できること）。
-    - accessed / modified の追跡と `Vary: Cookie`。
-    - AuthenticationMiddleware と `Requires`（scopes、redirect）。
-  - DoD: Starlette で生成した Cookie を検証できる。
-- [x] **P7-06** ProxyHeaders ミドルウェア — deps: P7-01 — agent: `impl`（2026-12-24 完了。レビュー済み（承認）。指摘を修正済み。D-083）
-  - 内容: uvicorn の意味論を再現する（`docs/reference/uvicorn.md` §6）。対象は信頼するアドレス（IP、CIDR、リテラル、`*`）、XFF を右から走査する処理、X-Forwarded-Proto。uvicorn パッケージと共用する。
-  - DoD: uvicorn の proxy_headers テスト相当が通る。
-- [x] **P7-07** StaticFiles — deps: P5-04 — agent: `impl`（2026-12-23 完了。App.Mount 経由の統合テストは P2-12 後に自動で有効化（TestMountedInApp））
-  - 内容:
-    - `fs.FS` / `embed.FS` / ディレクトリを配信できる。
-    - html モード（index.html、末尾スラッシュへの 307、404.html）。
-    - 条件付き GET（304）。
-    - パストラバーサルを防ぐ。シンボリックリンクの扱いを選べる。
-  - DoD: Starlette の staticfiles テスト相当と static-files の互換テストが通る。
-- [x] **P7-08** `app.Frontend()`（SPA 配信） — deps: P7-07 — agent: `impl`（2026-12-24 完了。レビュー済み（承認）。Frontend。9 ケースの golden が一致。D-089）
-  - 内容: fallback（`404.html` / `index.html` / `auto` / なし）、Accept による判定、優先度の低いルート、ルータの依存の実行。
-  - DoD: tutorial/frontend が一致する。
-- [x] **P7-09** templating — deps: P2-02 — agent: `impl`（2026-12-23 完了。url_for は $ か request を明示。e2e テストはルーティング完成後（P7-12）。fastapitest が DebugReceiver を実装する（P2-13））
-  - 内容: `html/template` を使う。`TemplateResponse`、`url_for` 関数、context processor。TestClient から template と context を検査できるようにする。
-  - DoD: advanced/templates 相当が通る。
-- [x] **P7-10** lifespan と sub-applications — deps: P2-03 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - `Lifespan` オプション、State をリクエストへ shallow copy で渡す処理、ルータの lifespan のマージ（親のキーが優先）、起動失敗の扱い。
-    - `uvicorn.Lifespan` インタフェースを実装する。
-    - sub-applications: マウントしたアプリが独自の docs を持てるようにする。
-  - DoD: lifespan、sub-applications、testing-lifespan が一致する。
-- [x] **P7-11** settings パッケージ — deps: P1-03 — agent: `impl`（2026-12-23 完了。Secret 含有型の入力を伏せる。制約検証は P1-05 で schema に置き換え予定（TODO）。.env は Starlette 方言）
-  - 内容: `settings.Load[T]()`。環境変数と `.env` から読み込み、prefix を付けられる。検証は schema を使う。Starlette の Config の `.env` 規則に合わせる。
-  - DoD: advanced/settings 相当が通る。
-- [x] **P7-12** チュートリアル互換テスト（バッチ 3） — deps: P7-01〜P7-11 — agent: `test`（2026-12-24 完了。14 ページ・35 ケース・428 リクエストが一致。バグ（StaticFiles の 404・405）は P7-13）
-  - 内容: cors、static-files、templates、behind-a-proxy、using-request-directly、wsgi（http.Handler のマウントで代替）、how-to/custom-request-and-route（ルートクラスによる拡張の代替手段を設計して記録する）、how-to/general。
-  - DoD: golden が一致し、代替した箇所を compat.md に記録している。
-- [x] **P7-13** マウントした StaticFiles の 404・405 を app の例外ハンドラに渡す — deps: P7-07, P7-12 — agent: `impl`（2026-12-24 完了。fastapi.RaiseHTTPException。staticfiles の 404・405・401 が app の例外ハンドラで JSON に。skip 13 件を解消。D-090）
-  - 内容: P7-12 で見つかったバグ。`App.Mount("/static", staticfiles.New(...))` した `staticfiles.Handler` が 404 と 405 を text/plain で自分で返す。FastAPI（Starlette の `StaticFiles`）は `HTTPException` を投げ、app の例外ハンドラが `{"detail":"Not Found"}`（JSON）と 405 の `Allow: GET, HEAD` を書く。マウントされたハンドラから app の例外処理に `HTTPException` を渡す仕組み（例: `fastapi.RaiseHTTP(w, r, status, ...)` が `conninfo` の App のハンドラを使う。`staticfiles` は root `fastapi` だけを import する）を設計して実装し、`compat/cases/static-files/001`・`templates/001`・`templates/002` の skip（404・405 の 13 リクエスト）を外して golden が一致すること。`GET /static//sample.txt`（`//` を含むパス）は厳格なルールを保つ意図的な差として scenario に理由つきで残す。
-  - DoD: skip が外れ golden が一致する。
+- [x] **P7-01** Middleware foundation — deps: P2-09 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - `AddMiddleware` (the ones added later are outer).
+    - The stack order follows CLAUDE.md §4.3.
+    - `HTTPMiddleware` (equivalent to BaseHTTPMiddleware): call_next, the semantics of body caching, and the error when there is no response.
+  - DoD: tutorial/middleware and advanced/middleware match.
+- [x] **P7-02** CORS — deps: P7-01 — agent: `impl` (2026-12-23 done. Reviewed (approved). Findings being fixed.)
+  - Content:
+    - Preflight checks, and a 400 that collects and returns the reasons for failure.
+    - `Vary` rules. When credentials are enabled, return the origin explicitly.
+    - `allow_origin_regex` (full match), `allow_private_network`, and the expansion of `*` (including the QUERY method).
+  - DoD: The equivalent of Starlette's CORS tests passes.
+- [x] **P7-03** GZip — deps: P7-01 — agent: `impl` (2026-12-23 done. Reviewed (approved). Findings being fixed.)
+  - Content:
+    - minimum_size, compression level, and the default list of excluded Content-Types.
+    - Pass through 206 and an existing Content-Encoding.
+    - In streaming, sync flush per chunk, and add `Vary`.
+  - DoD: The equivalent of Starlette's GZip tests passes.
+- [x] **P7-04** TrustedHost and HTTPSRedirect — deps: P7-01 — agent: `impl` (2026-12-23 done. Reviewed (approved). Findings being fixed.)
+  - Content: Strict Host parsing, redirect to www, and the rules for 307.
+  - DoD: Tests pass.
+- [x] **P7-05** Sessions and Authentication — deps: P7-01 — agent: `impl` (2026-12-24 done. Reviewed (approved). Findings fixed. Byte-compatible with Starlette and cookies. D-083.)
+  - Content:
+    - TimestampSigner compatible with itsdangerous (interoperable with Starlette's Cookie).
+    - Tracking of accessed and modified, and `Vary: Cookie`.
+    - AuthenticationMiddleware and `Requires` (scopes, redirect).
+  - DoD: A Cookie generated by Starlette can be verified.
+- [x] **P7-06** ProxyHeaders middleware — deps: P7-01 — agent: `impl` (2026-12-24 done. Reviewed (approved). Findings fixed. D-083.)
+  - Content: Reproduce uvicorn's semantics (`docs/reference/uvicorn.md` §6). The targets are trusted addresses (IP, CIDR, literals, `*`), the processing that scans XFF from the right, and X-Forwarded-Proto. Shared with the uvicorn package.
+  - DoD: The equivalent of uvicorn's proxy_headers tests passes.
+- [x] **P7-07** StaticFiles — deps: P5-04 — agent: `impl` (2026-12-23 done. The integration test through App.Mount is enabled automatically after P2-12 (TestMountedInApp).)
+  - Content:
+    - Can serve `fs.FS`, `embed.FS`, and directories.
+    - html mode (index.html, a 307 redirect to a trailing slash, 404.html).
+    - Conditional GET (304).
+    - Prevent path traversal. The handling of symbolic links can be chosen.
+  - DoD: The equivalent of Starlette's staticfiles tests and the static-files compatibility tests pass.
+- [x] **P7-08** `app.Frontend()` (SPA serving) — deps: P7-07 — agent: `impl` (2026-12-24 done. Reviewed (approved). Frontend. Golden of 9 cases matches. D-089.)
+  - Content: fallback (`404.html` / `index.html` / `auto` / none), decisions by Accept, low-priority routes, and execution of router dependencies.
+  - DoD: tutorial/frontend matches.
+- [x] **P7-09** templating — deps: P2-02 — agent: `impl` (2026-12-23 done. url_for requires $ or request to be explicit. The e2e test comes after routing is complete (P7-12). fastapitest implements DebugReceiver (P2-13).)
+  - Content: Use `html/template`. `TemplateResponse`, the `url_for` function, and context processors. Make the template and context inspectable from TestClient.
+  - DoD: The equivalent of advanced/templates passes.
+- [x] **P7-10** lifespan and sub-applications — deps: P2-03 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - The `Lifespan` option, passing State to requests as a shallow copy, merging of router lifespans (the parent's keys take precedence), and handling of startup failure.
+    - Implement the `uvicorn.Lifespan` interface.
+    - Sub-applications: let a mounted app have its own docs.
+  - DoD: lifespan, sub-applications, and testing-lifespan match.
+- [x] **P7-11** settings package — deps: P1-03 — agent: `impl` (2026-12-23 done. Masks the input of Secret-containing types. Constraint validation will be replaced with schema in P1-05 (TODO). .env follows Starlette's dialect.)
+  - Content: `settings.Load[T]()`. Load from environment variables and `.env`, with an optional prefix. Validation uses schema. Follow the rules of Starlette's Config for `.env`.
+  - DoD: The equivalent of advanced/settings passes.
+- [x] **P7-12** Tutorial compatibility tests (batch 3) — deps: P7-01~P7-11 — agent: `test` (2026-12-24 done. 14 pages, 35 cases, and 428 requests match. Bugs (StaticFiles 404 and 405) are in P7-13.)
+  - Content: cors, static-files, templates, behind-a-proxy, using-request-directly, wsgi (replaced by mounting an http.Handler), how-to/custom-request-and-route (design and record an alternative to extension by route class), and how-to/general.
+  - DoD: The golden matches, and the replaced parts are recorded in compat.md.
+- [x] **P7-13** Pass the 404 and 405 of mounted StaticFiles to the app's exception handler — deps: P7-07, P7-12 — agent: `impl` (2026-12-24 done. fastapi.RaiseHTTPException. The 404, 405, and 401 of staticfiles reach JSON through the app's exception handlers. The skips of 13 cases are resolved. D-090.)
+  - Content: A bug found in P7-12. The `staticfiles.Handler` mounted with `App.Mount("/static", staticfiles.New(...))` returns 404 and 405 itself as text/plain. FastAPI (Starlette's `StaticFiles`) raises `HTTPException`, and the app's exception handler writes `{"detail":"Not Found"}` (JSON) and a 405 with `Allow: GET, HEAD`. Design and implement a mechanism that passes an `HTTPException` from the mounted handler to the app's exception handling (for example, `fastapi.RaiseHTTP(w, r, status, ...)` uses the App's handler from `conninfo`. `staticfiles` imports only the root `fastapi`). Remove the skips of `compat/cases/static-files/001`, `templates/001`, and `templates/002` (the 13 requests with 404 and 405), and make the golden match. Keep `GET /static//sample.txt` (a path that contains `//`) in the scenario as an intentional difference with a reason, to keep the strict rule.
+  - DoD: The skips are removed and the golden matches.

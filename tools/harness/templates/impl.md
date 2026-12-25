@@ -1,18 +1,18 @@
-## タスク
-PLAN.md の {{.ID}}: {{.Title}}（agent: {{.TaskAgent}}）
+## Task
+{{.ID}} in PLAN.md: {{.Title}} (agent: {{.TaskAgent}})
 
-担当: `{{.Subagent}}`（impl）。deps: {{.Deps}}
+Assignee: `{{.Subagent}}` (impl). deps: {{.Deps}}
 
-## 目的と DoD
+## Goal and DoD
 {{.Body}}
 
-## 参照
+## References
 {{template "refs" .}}
-## 範囲
+## Scope
 {{template "scope" .}}
-## 制約
-{{template "constraints" .}}- **テストを先に書く。** 期待値は参照実装（ソースとテスト）の挙動から導き、失敗を確認してから実装する。
-- `gofmt`、`go vet ./...`、`go test -race` を対象パッケージで通す。性能に関わる変更はベンチマークも実行する。
+## Constraints
+{{template "constraints" .}}- **Write the tests first.** Derive the expected values from the behaviour of the reference implementation (source and tests), confirm that they fail, then implement.
+- Make `gofmt`, `go vet ./...` and `go test -race` pass for the target packages. Run benchmarks too for changes that affect performance.
 
-## 報告してほしいこと
+## What to report
 {{template "report_author" .}}

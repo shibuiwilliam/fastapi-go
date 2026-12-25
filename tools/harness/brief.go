@@ -69,7 +69,7 @@ type briefMeta struct {
 }
 
 var (
-	bulletRe = regexp.MustCompile(`^ {2}- ([^:：]+)[:：]`)
+	bulletRe = regexp.MustCompile(`^ {2}- ([^:]+):`)
 	// Reference locations: reference sources, notes, design, harness and plan docs,
 	// the documentation index, and CLAUDE.md sections.
 	refRe = regexp.MustCompile(`(?:\.ref/|docs/(?:reference|design|harness|plan)/)[A-Za-z0-9_./-]*[A-Za-z0-9_]|docs/README\.md|CLAUDE\.md\s*§[0-9]+(?:\.[0-9]+)*`)
@@ -91,7 +91,7 @@ func splitTaskBody(p *Plan, t *Task) (body, content, dod string, refs []string) 
 	var cur []string
 	flush := func() {
 		switch label {
-		case "内容":
+		case "Content":
 			content = dedent(cur)
 		case "DoD":
 			dod = dedent(cur)

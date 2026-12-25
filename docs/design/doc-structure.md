@@ -1,120 +1,120 @@
-# 文書構造の設計（PH-09）
+# Document structure design (PH-09)
 
-- 状態: 確定（PH-09、2026-12-23）。**PH-13 完了（2026-12-23）**。§5（PLAN.md の分割）は実施済みで、現在の `PLAN.md` は索引、タスクは `docs/plan/`（§5.1 の構造）である。
-- 対象: `CLAUDE.md`、`PLAN.md`、`docs/` の構造と、必要な資料を必要なときにだけ読むための導線。
-- 関連: `CLAUDE.md` 冒頭の「ドキュメントの読み方」、[`../README.md`](../README.md)（索引）、決定ログへの追記案 D-033〜D-036（§7）。
+- Status: decided (PH-09, 2026-12-23). **PH-13 done (2026-12-23)**. §5 (splitting PLAN.md) has been carried out. The current `PLAN.md` is an index, and the tasks are in `docs/plan/` (the structure in §5.1).
+- Scope: the structure of `CLAUDE.md`, `PLAN.md`, and `docs/`, and the routes that let readers read the materials they need, only when they need them.
+- Related: "How to read the documents" at the top of `CLAUDE.md`, [`../README.md`](../README.md) (index), and the proposed additions to the decision log D-033 to D-036 (§7).
 
 ---
 
-## 1. 背景と目標
+## 1. Background and goals
 
-- `CLAUDE.md` は全サブエージェントが起動のたびに全文を自動で読み込む。分割前は 1,018 行あり、公式の目安（200 行程度）を大きく超えていた。コストが増え、重要な規則が埋もれる（R-12）。
-- `PLAN.md` も約 1,050 行あり、オーケストレータと harness CLI が毎回全体を読む。普段の作業に要るのは、索引（進捗・フォーカス）と担当タスクの数十行だけである。
-- 目標:
-  1. `CLAUDE.md` には**全員が毎回必要とする規則だけ**を置く。上限は 300 行とする（分割後 296 行）。
-  2. それ以外は**必要なときに該当ファイルの該当節だけ**を読む。導線は「依頼文の参照 → `docs/README.md` の索引」の 2 段にする。
-  3. 既存の「CLAUDE.md §N」という参照を壊さない（節番号の安定）。
-  4. 移動で情報を失わない（逐語の移動と、機械的な突き合わせ）。
+- `CLAUDE.md` is loaded in full, automatically, by every sub-agent each time it starts. Before the split it had 1,018 lines, well above the official guideline (about 200 lines). The cost grew, and important rules were buried (R-12).
+- `PLAN.md` is also about 1,050 lines, and the orchestrator and the harness CLI read all of it each time. Ordinary work needs only the index (progress and focus) and a few dozen lines for the assigned task.
+- Goals:
+  1. `CLAUDE.md` holds **only the rules that everyone needs every time**. The limit is 300 lines (296 lines after the split).
+  2. Everything else is read **only when needed, and only the relevant section of the relevant file**. The route has two steps: "references in the brief → index in `docs/README.md`".
+  3. Do not break existing references of the form "CLAUDE.md §N" (keep section numbers stable).
+  4. Do not lose information in the move (verbatim moves, and mechanical comparison).
 
-## 2. 方針
+## 2. Policy
 
-1. **スタブ方式で節番号を安定させる。**
-   - `CLAUDE.md` には番号付きの見出し（`## N.` と `### N.M`）をすべて残す。移動した節は、要点（必須規則だけ）と移動先へのリンクにする。
-   - 移動先の文書も元の節番号を使い、冒頭に「元 CLAUDE.md §N」と書く。
-   - これにより「CLAUDE.md §16.7」は、スタブを経由して `docs/harness/design.md` §16.7 に解決できる。リポジトリ内外（PLAN.md、コードのコメント、フックのメッセージ、テンプレート、依頼文）の既存の参照を書き換えずに済む。
-2. **移動は逐語で行う。** 書き換えや要約は `CLAUDE.md` 側のスタブにだけ書く。移動先で本文を改訂するのは、移動とは別の通常の変更として扱う。
-3. **各内容の正は 1 か所に置く。** 移動した本文の正は移動先にあり、スタブは要点の写しである。食い違えば移動先を正とし、スタブを直す。公開 API の正は `api.md` の本文（付録 A より本文が優先）。
-4. **`@` インポートは使わない。** `@path` で取り込むと全文が毎回読み込まれ、分割の意味がなくなる。Markdown のリンク（パス）だけを置き、エージェントが必要なときに読む。
-5. **読む順序を固定する。**
-   1. `CLAUDE.md`（自動）
-   2. 依頼文の「参照」に挙がった節
-   3. 足りなければ `docs/README.md` §1 の表
-   4. 該当ファイルの該当節（ファイル全体は読まない）
-   - 依頼文（`harness brief`）が参照箇所を具体的に書くほど、3 は不要になる。
+1. **Keep section numbers stable with stubs.**
+   - `CLAUDE.md` keeps all numbered headings (`## N.` and `### N.M`). A moved section becomes its key points (the required rules only) and a link to where it moved.
+   - The destination document also uses the original section number, and starts with "Originally CLAUDE.md §N".
+   - As a result, "CLAUDE.md §16.7" resolves to `docs/harness/design.md` §16.7 through the stub. Existing references inside and outside the repository (PLAN.md, code comments, hook messages, templates, briefs) do not need to be rewritten.
+2. **Moves are verbatim.** Rewriting and summarizing are written only in the stubs in `CLAUDE.md`. Revising the body at the destination is treated as an ordinary change, separate from the move.
+3. **Each piece of content has one authoritative place.** The authority for moved text is at its destination, and a stub is a copy of the key points. If they differ, the destination is authoritative, and the stub is corrected. The authority for the public API is the body of `api.md` (the body takes precedence over appendix A).
+4. **Do not use `@` imports.** Importing with `@path` loads the full text every time, and the split would lose its purpose. Only Markdown links (paths) are placed, and agents read them when needed.
+5. **Fix the reading order.**
+   1. `CLAUDE.md` (automatic)
+   2. The sections listed under "References" in the brief
+   3. If that is not enough, the table in `docs/README.md` §1
+   4. The relevant section of the relevant file (do not read whole files)
+   - The more specifically the brief (`harness brief`) names the places to read, the less step 3 is needed.
 
-## 3. 文書の役割と読むタイミング
+## 3. Document roles and when to read them
 
-| 文書 | 役割 | 誰が・いつ読むか | 編集する人 |
+| Document | Role | Who reads it, and when | Who edits it |
 |---|---|---|---|
-| `CLAUDE.md` | 目的の要約、参照実装の表、設計原則、互換性ポリシー、ワークフロー、規約、PLAN.md の運用、体制、報告契約。全節の見出しと要点 | 全員・毎回（自動） | オーケストレータ（設計の変更は design の案を受けて） |
-| `docs/README.md` | 索引（作業の種類 → 読むもの）、参照実装と調査ノートの一覧、文書一覧と元の節の移動先 | 依頼文の参照で足りないとき | オーケストレータ、docs |
-| `docs/design/doc-structure.md`（本書） | 文書構造の設計、保守の規則、PLAN.md の分割仕様 | 文書を追加・移動するとき、PH-13 | design |
-| `docs/design/README.md` | 設計文書の目次と状態 | 設計文書を探すとき | design、docs |
-| `docs/design/api.md` | 公開 API の正（P0-05）。付録 A は元 §5 の本文 | 公開 API・タグ・DI・レスポンス・例外を扱うとき | design（変更は決定ログとともに） |
-| `docs/design/architecture.md` | 元 §1・§4・§6・§7 | 層・構成・goroutine を扱うとき | design |
-| `docs/design/graphql.md`、`grpc.md` | 元 §8・§9（初期設計） | P10、P11 | design |
-| `docs/design/schema-naming.md`、`union.md` ほか | 個別の設計 | 該当タスク | design |
-| `docs/reference/*.md` | 参照実装の調査ノート | 該当機能の設計・実装の前（該当節だけ） | design |
-| `docs/compat.md` | 互換マトリクスと、意図的な非互換の記録 | 互換性の判断、test、docs | docs（事実はオーケストレータが渡す） |
-| `docs/harness/orchestration.md` | 元の冒頭（体制の要約）・§11 後半・§15.2〜§15.4 | オーケストレータがタスクを回すとき、サブエージェントが工程を確かめたいとき | オーケストレータ、design |
-| `docs/harness/design.md` | 元 §16（§16.6 以外） | PH タスク、ハーネスの仕様確認 | design、impl（PH） |
-| `docs/harness/README.md`（PH-12） | ハーネスの使い方 | 新しいセッション | docs |
-| `PLAN.md` | 計画の索引（運用の要点、担当区分、進捗サマリ、現在のフォーカス、マイルストーン、フェーズ一覧。PH-13 で分割） | オーケストレータ、harness | オーケストレータだけ |
-| `docs/plan/*`（PH-13 で作成済み） | フェーズ別のタスク（`tasks-<Phase>.md`）、決定ログ（`decisions.md`）、リスク（`risks.md`） | オーケストレータ、harness。サブエージェントは依頼文を経由して | オーケストレータだけ |
+| `CLAUDE.md` | Summary of the purpose, the table of reference implementations, design principles, the compatibility policy, the workflow, conventions, how PLAN.md is operated, the structure of the team, and the report contract. The headings and key points of all sections | Everyone, every time (automatic) | Orchestrator (design changes come from a proposal by design) |
+| `docs/README.md` | Index (type of work → what to read), the list of reference implementations and research notes, the list of documents and where the original sections moved | When the references in the brief are not enough | Orchestrator, docs |
+| `docs/design/doc-structure.md` (this document) | Document structure design, maintenance rules, the PLAN.md split specification | When adding or moving documents, and PH-13 | design |
+| `docs/design/README.md` | Table of contents and status of design documents | When looking for a design document | design, docs |
+| `docs/design/api.md` | Authority for the public API (P0-05). Appendix A is the body of the original §5 | When working on the public API, tags, DI, responses, or exceptions | design (changes are recorded in the decision log together with the change) |
+| `docs/design/architecture.md` | Original §1, §4, §6, §7 | When working on layers, structure, or goroutines | design |
+| `docs/design/graphql.md`, `grpc.md` | Original §8 and §9 (initial design) | P10, P11 | design |
+| `docs/design/schema-naming.md`, `union.md`, and others | Individual designs | The relevant task | design |
+| `docs/reference/*.md` | Research notes on the reference implementations | Before designing or implementing the relevant feature (only the relevant section) | design |
+| `docs/compat.md` | Compatibility matrix, and the record of intentional incompatibilities | Compatibility decisions, test, docs | docs (the facts are given by the orchestrator) |
+| `docs/harness/orchestration.md` | Original opening (summary of the structure), the second half of §11, §15.2 to §15.4 | When the orchestrator runs tasks, or when a sub-agent wants to check a step | Orchestrator, design |
+| `docs/harness/design.md` | Original §16 (except §16.6) | PH tasks, and checking the harness specification | design, impl (PH) |
+| `docs/harness/README.md` (PH-12) | How to use the harness | New sessions | docs |
+| `PLAN.md` | Index of the plan (key points of operation, owner roles, progress summary, current focus, milestones, phase list. Split in PH-13) | Orchestrator, harness | Orchestrator only |
+| `docs/plan/*` (created in PH-13) | Tasks by phase (`tasks-<Phase>.md`), the decision log (`decisions.md`), and risks (`risks.md`) | Orchestrator, harness. Sub-agents go through the brief | Orchestrator only |
 
-作業の種類ごとの「必読 / 必要に応じて」の表は、**`docs/README.md` §1 を唯一の置き場**とする（役割ごとの最小セットは §1.1、対象機能ごとの資料は §1.2）。本書に写しを置かないのは、2 か所に置くと食い違うためである。役割ごとの最小セットの考え方は次のとおり。
+The table of "must read / read as needed" for each type of work has **`docs/README.md` §1 as its only home** (the minimum set for each role is §1.1, and the materials for each target feature are §1.2). This document keeps no copy, because two copies would drift apart. The idea of the minimum set for each role is as follows.
 
-- **design**: 公開 API の正（`api.md`）と、判断の根拠になる参照実装（調査ノートと `.ref/`）は必読。`architecture.md` と `compat.md` は判断に迷ったときに読む。
-- **impl / test**: 依頼文の参照箇所が必読。依頼文が不足しているときだけ §1.2 の該当行を読む（文書全体は読まない）。test は互換性の正として `CLAUDE.md` §10 と `compat.md` を加える。
-- **review**: DoD と参照箇所、照合の基準（`CLAUDE.md` §3・§10・§12）。基準はすべて `CLAUDE.md` にあるので、追加で読むのは参照実装との照合に使う資料だけになる。
-- **docs**: 依頼文に書かれた事実だけを使う。設計文書は事実の確認にだけ使い、推測で補わない。
+- **design**: The authority for the public API (`api.md`) and the reference implementations that are the basis for decisions (research notes and `.ref/`) must be read. `architecture.md` and `compat.md` are read when a decision is unclear.
+- **impl / test**: The places referenced in the brief must be read. Read the relevant row in §1.2 only when the brief is not enough (do not read whole documents). For test, add `CLAUDE.md` §10 and `compat.md` as the authority on compatibility.
+- **review**: The DoD, the referenced places, and the criteria for checking (`CLAUDE.md` §3, §10, §12). All the criteria are in `CLAUDE.md`, so the only extra material to read is what is used to check against the reference implementations.
+- **docs**: Use only the facts written in the brief. Use design documents only to check facts, and do not fill gaps by guessing.
 
-## 4. CLAUDE.md の構成
+## 4. Structure of CLAUDE.md
 
-### 4.1 残すもの・移すものの基準
+### 4.1 Criteria for what stays and what moves
 
-- **残す**:
-  - ほぼ全タスクで全員が必要とするもの: §3 設計原則、§10 互換性ポリシー、§11 のコマンド、§12 規約と依存ポリシー、§14 注意事項、§15.1 体制、§16.6 報告契約。
-  - 違反の代償が大きく、ほかで強制されない規則: §2 の「実装の正は参照実装のソースとテスト」と参照実装の表、§1 の非目標。
-  - オーケストレータが毎回使う短い規則: §13。
-- **移す**: 特定の作業でだけ必要な詳細。API の詳細、アーキテクチャの図、Python との対応表、goroutine の各論、GraphQL・gRPC、オーケストレーションの手順、ハーネスの設計。
-- **要約だけを残す**: §1（目的と成功の定義は要約、非目標は逐語）、§2（後半の一覧）、§11（10 工程）、§15.2（サブエージェントに効く規則だけ）。
+- **Keep**:
+  - Things almost every task needs: §3 design principles, §10 compatibility policy, §11 commands, §12 conventions and dependency policy, §14 notes, §15.1 structure, §16.6 report contract.
+  - Rules where a violation is costly and nothing else enforces them: the "implementation authority is the source and tests of the reference implementation" in §2 with the table of reference implementations, and the non-goals in §1.
+  - Short rules the orchestrator uses every time: §13.
+- **Move**: details needed only for specific work. API details, architecture diagrams, the Python correspondence table, goroutine details, GraphQL and gRPC, orchestration procedures, and harness design.
+- **Keep only a summary**: §1 (the purpose and definition of success are summarized, the non-goals are verbatim), §2 (the list in the second half), §11 (the 10 stages), §15.2 (only the rules that affect sub-agents).
 
-### 4.2 スタブの書式
+### 4.2 Stub format
 
-- 移動した節（`## N.`）: 見出し、要点 3〜15 行（必須規則だけ）、「全文は <パス> §N」。
-- 移動した小節（`### N.M`）: `### N.M 見出し → <移動先> §N.M` の 1 行にする。見出しは消さない。要点は親の節にまとめる。
-- 移動先の冒頭には次を書く: 元の節番号、移動したタスクと日付、いつ読むか、本文中の「§N」が元 `CLAUDE.md` の番号であること。
-- 移動先で見出しを変える必要がある場合（`api.md` 付録の A.1〜A.7）は、見出しに「（元 §5.N）」を付ける。
+- Moved section (`## N.`): the heading, 3 to 15 lines of key points (required rules only), and "full text: <path> §N".
+- Moved subsection (`### N.M`): make it one line, `### N.M heading → <destination> §N.M`. Do not delete the heading. Put the key points in the parent section.
+- At the start of the destination, write: the original section number, the task and date of the move, when to read it, and that "§N" in the body is the number in the original `CLAUDE.md`.
+- If a heading must change at the destination (A.1 to A.7 in the `api.md` appendix), add "(original §5.N)" to the heading.
 
-### 4.3 元の節の移動先（対応表）
+### 4.3 Destinations of the original sections (mapping table)
 
-行番号は分割前の `CLAUDE.md`（最終変更は commit `07bf9ff`。`git show 07bf9ff:CLAUDE.md` で参照できる）のもの。
+Line numbers are from `CLAUDE.md` before the split (last changed in commit `07bf9ff`. You can view it with `git show 07bf9ff:CLAUDE.md`).
 
-| 元の節 | 見出し | `CLAUDE.md` に残したもの | 移動先（逐語） | 元の行 |
+| Original section | Heading | What stays in `CLAUDE.md` | Destination (verbatim) | Original lines |
 |---|---|---|---|---|
-| 冒頭 | — | 説明 3 行（逐語）、体制の 1 行要約、「ドキュメントの読み方」（新規） | 体制の要約 → `harness/orchestration.md` §0 | 1–12 |
-| §1 | 目的（成功の定義、非目標） | 冒頭 1 文（逐語）、目的と成功の定義の要約、非目標（逐語） | 全文 → `design/architecture.md` §1 | 16–52 |
-| §2 | 参照実装 | 規則と表（逐語）、要点 2 行 | 後半（取得手順、調査ノートの一覧）→ `README.md` §2 | 56–102 |
-| §3 | 設計原則 | 全文（逐語） | — | 106–143 |
-| §4 | アーキテクチャ（§4.1〜§4.3） | 見出しと要点 | 全文 → `design/architecture.md` §4 | 147–218 |
-| §5 | コア API 設計（§5.1〜§5.7） | 見出し、要点、各小節の対応先 | 全文 → `design/api.md` 付録 A（A.0〜A.7） | 222–485 |
-| §6 | Python → Go 対応表 | 要点 1 行 | 全文 → `design/architecture.md` §6 | 489–513 |
-| §7 | Goroutine の活用方針 | 必須規則 | 全文 → `design/architecture.md` §7 | 517–547 |
-| §8 | GraphQL の設計 | 要点 | 全文 → `design/graphql.md` | 551–579 |
-| §9 | gRPC の設計 | 要点 | 全文 → `design/grpc.md` | 581–600 |
-| §10 | 互換性ポリシー | 全文（逐語） | — | 604–624 |
-| §11 | 開発ワークフロー | コマンド（逐語）、「1 タスクの進め方」の要約 | 「1 タスクの進め方」→ `harness/orchestration.md` §11 | 628–662 |
-| §12 | コーディング規約（依存ポリシー） | 全文（逐語） | — | 666–706 |
-| §13 | PLAN.md の運用ルール | 全文（逐語）と、分割後の目標構造（追記） | — | 710–720 |
-| §14 | 注意事項 | 全文（逐語） | — | 722–727 |
-| §15.1 | 体制とモデルの割り当て | 全文（逐語） | — | 731–742 |
-| §15.2〜§15.4 | 規則、標準パイプライン、依頼テンプレート | 見出し、§15.2 の要点 | 全文 → `harness/orchestration.md` 同番号 | 744–823 |
-| §16.1〜§16.5 | 原則、構成、エージェント定義、パイプライン、CLI | 見出し、共通制限 | 全文 → `harness/design.md` 同番号 | 827–931 |
-| §16.6 | 報告契約 | 全文（逐語） | — | 933–962 |
-| §16.7〜§16.11 | フック、スキル、権限、記録、品質 | 見出し | 全文 → `harness/design.md` 同番号 | 964–1018 |
+| Opening | - | Three lines of description (verbatim), a one-line summary of the structure, "How to read the documents" (new) | Summary of the structure → `harness/orchestration.md` §0 | 1-12 |
+| §1 | Purpose (definition of success, non-goals) | The opening sentence (verbatim), a summary of the purpose and definition of success, the non-goals (verbatim) | Full text → `design/architecture.md` §1 | 16-52 |
+| §2 | Reference implementations | The rules and table (verbatim), two lines of key points | Second half (fetch steps, list of research notes) → `README.md` §2 | 56-102 |
+| §3 | Design principles | Full text (verbatim) | - | 106-143 |
+| §4 | Architecture (§4.1 to §4.3) | Headings and key points | Full text → `design/architecture.md` §4 | 147-218 |
+| §5 | Core API design (§5.1 to §5.7) | Headings, key points, and the destination of each subsection | Full text → `design/api.md` appendix A (A.0 to A.7) | 222-485 |
+| §6 | Python → Go mapping table | One line of key points | Full text → `design/architecture.md` §6 | 489-513 |
+| §7 | Goroutine usage policy | Required rules | Full text → `design/architecture.md` §7 | 517-547 |
+| §8 | GraphQL design | Key points | Full text → `design/graphql.md` | 551-579 |
+| §9 | gRPC design | Key points | Full text → `design/grpc.md` | 581-600 |
+| §10 | Compatibility policy | Full text (verbatim) | - | 604-624 |
+| §11 | Development workflow | Commands (verbatim), a summary of "How to run one task" | "How to run one task" → `harness/orchestration.md` §11 | 628-662 |
+| §12 | Coding conventions (dependency policy) | Full text (verbatim) | - | 666-706 |
+| §13 | PLAN.md operating rules | Full text (verbatim), and the target structure after the split (added) | - | 710-720 |
+| §14 | Notes | Full text (verbatim) | - | 722-727 |
+| §15.1 | Team structure and model assignment | Full text (verbatim) | - | 731-742 |
+| §15.2 to §15.4 | Rules, standard pipeline, brief template | Headings, key points of §15.2 | Full text → `harness/orchestration.md` same numbers | 744-823 |
+| §16.1 to §16.5 | Principles, structure, agent definitions, pipeline, CLI | Headings, common restrictions | Full text → `harness/design.md` same numbers | 827-931 |
+| §16.6 | Report contract | Full text (verbatim) | - | 933-962 |
+| §16.7 to §16.11 | Hooks, skills, permissions, records, quality | Headings | Full text → `harness/design.md` same numbers | 964-1018 |
 
-パスは `docs/` からの相対。区切り線（`---`）は移動先の構成に合わせて省いた。
+Paths are relative to `docs/`. Separator lines (`---`) are omitted to match the structure of the destinations.
 
-### 4.4 欠落がないことの確認
+### 4.4 Confirming that nothing is missing
 
-PH-09 では次の 3 点を機械的に確かめた。
+In PH-09, the following three points were checked mechanically.
 
-1. **行の存在**: 元の 1,018 行のうち、空行と区切り線を除く 850 行のそれぞれが、分割後の文書群（`CLAUDE.md`、`docs/README.md`、`docs/design/{architecture,api,graphql,grpc}.md`、`docs/harness/{orchestration,design}.md`）のどこかに完全一致で存在する。見出し行は、スタブで後ろに「→ 移動先」を付けたものと、付録 A の改題（`### A.N …（元 §5.N）`）も一致とみなした。結果: 欠落 0 行。
-2. **ブロックの連続性**: §4.3 の表の各範囲（31 ブロック）が、移動先に連続した塊として（順序を保って）存在する。結果: すべて一致。
-3. **見出しとコードブロック**: 番号付きの見出し 42 個がすべて同じ順序で `CLAUDE.md` に残っている。コードブロックのフェンス数は元 36 本、移動先と `CLAUDE.md` の合計も 36 本（重複なし）。
+1. **Lines present**: of the original 1,018 lines, each of the 850 lines other than blank lines and separator lines exists as an exact match somewhere in the documents after the split (`CLAUDE.md`, `docs/README.md`, `docs/design/{architecture,api,graphql,grpc}.md`, `docs/harness/{orchestration,design}.md`). Heading lines were also counted as matches when a stub adds "→ destination" after them, and when appendix A has a new title (`### A.N …（元 §5.N）`). Result: 0 lines missing.
+2. **Block continuity**: each range in the table in §4.3 (31 blocks) exists in the destination as a contiguous block (in the same order). Result: all match.
+3. **Headings and code blocks**: all 42 numbered headings remain in `CLAUDE.md` in the same order. The number of code block fences was 36 originally, and the total in the destinations and `CLAUDE.md` is also 36 (no duplicates).
 
-1 の再現手順（出力が空なら欠落なし）:
+Steps to reproduce check 1 (no output means nothing is missing):
 
 ```sh
 git show 07bf9ff:CLAUDE.md > /tmp/orig.md
@@ -129,196 +129,196 @@ grep -vxE '[[:space:]]*|---' /tmp/orig.md | sort -u | while IFS= read -r l; do
 done
 ```
 
-### 4.5 保守の規則
+### 4.5 Maintenance rules
 
-1. `CLAUDE.md` に書き足す前に「全員が毎回必要か」を問う。そうでなければ `docs/` に書き、`CLAUDE.md` には必要なら 1 行の導線だけを置く。
-2. `CLAUDE.md` の上限は 300 行とする。超えそうなら §4.1 の基準で移す。
-3. 節番号を付け替えない。新しい節は末尾に足す（§17 以降）。節をなくすときも見出しは残し、「（廃止。理由）」と書く。
-4. 移動先の本文を改訂したら、`CLAUDE.md` のスタブの要点と食い違わないかを確かめる。必須規則が変わったときだけスタブを直す。
-5. 新しい文書を作ったら、`docs/README.md`（§1 の表と §3 の一覧）に載せる。設計文書なら `docs/design/README.md` にも載せる。
-6. 新しく書く参照は、移動先を直接指す（例: `docs/design/architecture.md §4.3`）。既存の「CLAUDE.md §N」はスタブで解決できるので、急いで書き換えなくてよい。
-7. 依頼文（`harness brief`）の「参照」には、読むべき文書と節を具体的に書く。文書全体を読ませない。
+1. Before adding anything to `CLAUDE.md`, ask "does everyone need this every time?". If not, write it in `docs/`, and put only a one-line route in `CLAUDE.md` if one is needed.
+2. The limit for `CLAUDE.md` is 300 lines. If it is about to exceed that, move content using the criteria in §4.1.
+3. Do not renumber sections. Add new sections at the end (§17 onward). When removing a section, keep the heading and write "(removed. reason)".
+4. After revising the body at the destination, check that it does not contradict the key points in the `CLAUDE.md` stub. Update the stub only when a required rule changes.
+5. When you create a new document, list it in `docs/README.md` (the table in §1 and the list in §3). If it is a design document, list it in `docs/design/README.md` too.
+6. New references point directly to the destination (for example, `docs/design/architecture.md §4.3`). Existing "CLAUDE.md §N" references are resolved by the stubs, so they do not need to be rewritten in a hurry.
+7. The "References" in a brief (`harness brief`) name the documents and sections to read, specifically. Do not have the reader read whole documents.
 
-## 5. PLAN.md の分割設計（PH-13 で実施）
+## 5. Design of the PLAN.md split (carried out in PH-13)
 
-> 本節は PH-13 の仕様であり、PH-13（2026-12-23 完了）で実施済みである。以下の構造が現在の構造である（`CLAUDE.md` §13）。
+> This section is the PH-13 specification, and it was carried out in PH-13 (done 2026-12-23). The structure below is the current one (`CLAUDE.md` §13).
 
-### 5.1 目標構造
+### 5.1 Target structure
 
 ```
-PLAN.md                          索引（150 行以内）: 運用の要点、担当区分、進捗サマリ、現在のフォーカス、
-                                 マイルストーン、フェーズ一覧（各フェーズのファイルへのリンク）、
-                                 決定ログとリスクへのリンク
+PLAN.md                          Index (150 lines or fewer): key points of operation, owner roles, progress summary, current focus,
+                                 milestones, phase list (a link to each phase's file),
+                                 links to the decision log and risks
 docs/plan/
-├── tasks-P0.md … tasks-P13.md   フェーズ別のタスク（現在の「### P<n> …」節の本文をそのまま移す）
-├── tasks-PH.md                  開発ハーネスのタスク
-├── decisions.md                 決定ログ（D-xxx の表。追記専用）
-└── risks.md                     Open Questions（Q-xx）と Risks（R-xx）
+├── tasks-P0.md … tasks-P13.md   Tasks by phase (move the body of the current "### P<n> …" section as is)
+├── tasks-PH.md                  Development harness tasks
+├── decisions.md                 Decision log (table of D-xxx; append-only)
+└── risks.md                     Open Questions (Q-xx) and Risks (R-xx)
 ```
 
-- 索引の行数の見積もり: ヘッダと担当区分 約 30 行、進捗サマリと現在のフォーカス 約 30 行、マイルストーンと依存関係の図 約 25 行、フェーズ一覧 約 20 行、決定ログ・リスクへのリンクと区切り 約 15 行。合計 120 行前後。
-- 分割前の件数（2026-12-23）: タスク 152、決定 32（D-001〜D-032）、Open Questions 10、Risks 12。
+- Estimated lines of the index: header and owner roles about 30 lines, progress summary and current focus about 30 lines, milestones and the dependency diagram about 25 lines, phase list about 20 lines, links to the decision log and risks, and separators about 15 lines. Total about 120 lines.
+- Counts before the split (2026-12-23): 152 tasks, 32 decisions (D-001 to D-032), 10 Open Questions, 12 Risks.
 
-### 5.2 各ファイルの内容と書式
+### 5.2 Content and format of each file
 
-**PLAN.md（索引）**
+**PLAN.md (index)**
 
 ```markdown
-# PLAN.md — FastAPI Go 開発計画・タスク管理
+# PLAN.md — FastAPI Go development plan and task management
 
-本ファイルは計画の索引である。タスクは docs/plan/tasks-*.md、決定ログは docs/plan/decisions.md、
-Open Questions / Risks は docs/plan/risks.md にある。運用ルールは `CLAUDE.md` §13 を参照。
+This file is the index of the plan. Tasks are in docs/plan/tasks-*.md, the decision log is in docs/plan/decisions.md,
+Open Questions / Risks are in docs/plan/risks.md. For operating rules, see `CLAUDE.md` §13.
 
-- 状態マーカー: …（現在の行のまま）
-- 各タスクの書式: …（現在の行のまま）
-- 最終更新: YYYY-MM-DD（…）        ← harness が更新する。最初の "## " より前に 1 行だけ置く
+- Status markers: … (keep the current line)
+- Format of each task: … (keep the current line)
+- Last updated: YYYY-MM-DD (…)        ← the harness updates it. Put only one line before the first "## "
 
-### 担当区分（`agent:`）とモデル   ← 現在の表と注記のまま
+### Owner roles (`agent:`) and models   ← keep the current table and notes
 
-## 0. 進捗サマリ                    ← 表の書式は現在のまま（harness が更新する）
-### 現在のフォーカス
+## 0. Progress summary                    ← keep the current table format (the harness updates it)
+### Current focus
 
-## 1. マイルストーン                ← 表と依存関係の図のまま
+## 1. Milestones                ← keep the table and the dependency diagram
 
-## 2. タスク一覧
-| Phase | 名称 | ファイル |
+## 2. Task list
+| Phase | Name | File |
 |---|---|---|
-| P0 | プロジェクト基盤（M0） | [`docs/plan/tasks-P0.md`](docs/plan/tasks-P0.md) |
-| PH | 開発ハーネス（サブエージェント開発の基盤）（M0） | [`docs/plan/tasks-PH.md`](docs/plan/tasks-PH.md) |
-| …（進捗サマリと同じ順） | | |
+| P0 | Project foundation (M0) | [`docs/plan/tasks-P0.md`](docs/plan/tasks-P0.md) |
+| PH | Development harness (foundation for sub-agent development) (M0) | [`docs/plan/tasks-PH.md`](docs/plan/tasks-PH.md) |
+| … (same order as the progress summary) | | |
 
-## 3. 決定ログ（Decision Log）
-[`docs/plan/decisions.md`](docs/plan/decisions.md)（D-001 から。追記専用）
+## 3. Decision log
+[`docs/plan/decisions.md`](docs/plan/decisions.md) (from D-001. Append-only)
 
 ## 4. Open Questions / Risks
 [`docs/plan/risks.md`](docs/plan/risks.md)
 ```
 
-- 見出しの名前（「進捗サマリ」「マイルストーン」「タスク一覧」「決定ログ」「Open Questions / Risks」）と番号は変えない。harness の解析（`sectionRange`）と既存の参照（「PLAN.md の決定ログ」など）が依存している。
-- 「名称」の列は、現在の `### P<n> <名称>（<M>）` 見出しの文字列から `### ` と ID を除いたもの。
+- The heading names ("Progress summary", "Milestones", "Task list", "Decision log", "Open Questions / Risks") and their numbers do not change. The harness parser (`sectionRange`) and existing references (such as "the decision log in PLAN.md") depend on them.
+- The "Name" column is the text of the current `### P<n> <name> (<M>)` heading, with `### ` and the ID removed.
 
 **docs/plan/tasks-\<Phase\>.md**
 
 ```markdown
-# P1 基盤ライブラリ（M1）
+# P1 Foundation libraries (M1)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). For the format and operating rules, see `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-（フェーズの前書きがあれば、現在の節のとおりに置く）
+(If the phase has an introduction, put it as in the current section)
 
 - [ ] **P1-01** … — deps: … — agent: `impl`
-  - 内容: …
+  - Content: …
   - DoD: …
 ```
 
-- H1 は現在の `### ` 見出しの文字列をそのまま使う。ファイル名の `<Phase>` はタスク ID の接頭辞（`P0`〜`P13`、`PH`）。
-- タスク行と本文の書式、D-023 の解釈規則は現在と同じ。
+- The H1 uses the text of the current `### ` heading as it is. `<Phase>` in the file name is the prefix of the task ID (`P0` to `P13`, `PH`).
+- The format of task lines and body, and the interpretation rules of D-023, are the same as now.
 
 **docs/plan/decisions.md**
 
 ```markdown
-# 決定ログ（Decision Log）
+# Decision log
 
-索引は [`PLAN.md`](../../PLAN.md)。追記専用（既存の行の「決定」は書き換えない）。
+The index is [`PLAN.md`](../../PLAN.md). Append-only (do not rewrite the "Decision" cell of an existing row).
 
-| ID | 日付 | 決定 | 理由 / 備考 |
+| ID | Date | Decision | Rationale / notes |
 |---|---|---|---|
 | D-001 | 2026-12-23 | … | … |
 ```
 
-- 追記専用の運用: 暫定の決定（D-027 など）を確定・撤回するときは、新しい D-xxx を追記する。元の行には「理由 / 備考」の末尾に「→ D-yyy で確定」などの注記だけを足してよい。
+- Append-only practice: when a provisional decision (such as D-027) is decided or withdrawn, append a new D-xxx. In the original row, you may only add a note such as "→ decided in D-yyy" at the end of "Rationale / notes".
 
 **docs/plan/risks.md**
 
 ```markdown
 # Open Questions / Risks
 
-索引は [`PLAN.md`](../../PLAN.md)。
+The index is [`PLAN.md`](../../PLAN.md).
 
 ## Open Questions
-| ID | 質問 | 決める時期 | 現時点の方針 |
+| ID | Question | When to decide | Current policy |
 |---|---|---|---|
 
 ## Risks
-| ID | リスク | 影響 | 対策 |
+| ID | Risk | Impact | Mitigation |
 |---|---|---|---|
 ```
 
-### 5.3 不変条件（`plan lint` が検査する）
+### 5.3 Invariants (checked by `plan lint`)
 
-1. タスク ID は全タスクファイルを通して一意である。ID が `X-n` のタスクは `tasks-X.md` にある。
-2. 索引のフェーズ一覧（§2 の表）と進捗サマリの行は、同じフェーズを同じ順で持つ。リンク先のファイルは存在する。`docs/plan/tasks-*.md` に、索引から辿れないファイルはない。
-3. 索引にはタスク行・決定の行・Q / R の行を置かない。決定は `decisions.md` だけに、Q / R は `risks.md` だけに置く。
-4. 進捗サマリの値は、全タスクファイルの集計と一致する（現在の検査を全ファイルに広げる）。
-5. 決定・Q・R の ID は一意で、行は 4 セルである。決定の日付は YYYY-MM-DD である。
+1. Task IDs are unique across all task files. A task whose ID is `X-n` is in `tasks-X.md`.
+2. The phase list in the index (the table in §2) and the rows in the progress summary have the same phases in the same order. The linked files exist. No file in `docs/plan/tasks-*.md` is unreachable from the index.
+3. The index does not contain task lines, decision rows, or Q / R rows. Decisions go only in `decisions.md`, and Q / R go only in `risks.md`.
+4. The values in the progress summary match the totals of all task files (the current check is extended to all files).
+5. Decision, Q, and R IDs are unique, and each row has 4 cells. Decision dates are in YYYY-MM-DD.
 
-### 5.4 harness CLI の要件
+### 5.4 Requirements for the harness CLI
 
-MUST は PH-13 の DoD に含める。SHOULD は入れることを推奨し、入れない場合は理由を決定ログに書く。
+MUST items are included in the DoD of PH-13. SHOULD items are recommended. If one is not included, write the reason in the decision log.
 
-| # | 対象 | 要件 | 区分 |
+| # | Target | Requirement | Category |
 |---|---|---|---|
-| H1 | 読み込み | `PLAN.md` の場所の決め方は現在のまま（`--plan` / `HARNESS_PLAN` / `HARNESS_ROOT` / 上方探索）。ほかのファイルは `PLAN.md` のディレクトリからの相対パスで、索引のリンクから決める。glob の順序には頼らない（`tasks-P10.md` が `tasks-P2.md` より前に並ぶため）。タスクの順序は索引の表の順、ファイル内は出現順とする | MUST |
-| H2 | 読み込み | 単一ファイル形式（現在の `PLAN.md`）も読める。索引の「タスク一覧」にリンク表がなければ単一ファイル形式とみなす。索引と `docs/plan/` の両方にタスクがある混在状態は lint エラーにする | MUST（移行のため） |
-| H3 | モデル | `Task`・`Decision`・新設の `Question` と `Risk`・`Problem`・lint の `Issue` は、ファイル（リポジトリ相対パス）と行を持つ。メッセージは `docs/plan/tasks-P1.md:12: …` の形にする | MUST |
-| H4 | `plan list` / `next` / `summary` | 全タスクファイルを横断する。出力の形式は変えない | MUST |
-| H5 | `plan show <ID>` | タスク ID ならファイル・行範囲・本文を、`D-xxx` なら決定を、`Q-xx` / `R-xx` なら `risks.md` の行を表示する。`M<n>`（マイルストーンの行）も引ける | MUST（`M<n>` は SHOULD） |
-| H6 | `plan set` | タスク行（マーカー・完了日・注記）はそのタスクのファイルを、進捗サマリと「最終更新」は `PLAN.md` を更新する。内容が変わるファイルだけを書く。全ファイルの新しい内容をメモリ上で作り、再解析と lint でエラーが増えないことを確かめてから、ファイルごとに一時ファイルと rename で書く。途中で失敗したら、書き込み済みのファイルを元の内容に戻して報告する | MUST |
-| H7 | `plan lint` | 現在の検査を全ファイルに広げ、§5.3 の不変条件を加える。決定ログの追記専用は、`git show HEAD:docs/plan/decisions.md` と比べて、既存 ID の行が消えた場合と「決定」のセルが変わった場合に警告する（git を使えない環境では省く） | MUST（追記専用の検査は SHOULD） |
-| H8 | `plan summary --write`（新設） | 進捗サマリを全タスクから計算し直して `PLAN.md` に書く（手で編集した後の修復用） | SHOULD |
-| H9 | `plan split`（新設） | 単一ファイル形式の `PLAN.md` を §5.2 の形に分割する。`--dry-run` で出力先と行数を表示する。分割の前後で、タスク ID の集合と各タスクの本文、決定・Q・R の行が一致することを自分で検査し、一致しなければ書かない | SHOULD（オーケストレータが手作業で分割するなら不要） |
-| H10 | `brief` | タスク本文はタスクファイルから取る。参照の抽出（`refRe`）に `docs/harness/`、`docs/plan/`、`docs/README.md` を加える | MUST（`refRe` の拡張は SHOULD） |
-| H11 | 既存の挙動 | D-023 の解釈規則（`Mn` の展開、`[-]` の扱い、完了日の位置）は変えない | MUST |
-| H12 | テスト | 分割済みの fixture（例: `testdata/split/`）で golden テストを持つ。対象は parse、set（2 ファイルが更新されること）、lint（ファイルをまたぐ ID の重複、孤立ファイル、接頭辞の不一致、混在）、show（D / Q / R）。単一ファイル形式の既存テストもそのまま通る | MUST |
+| H1 | Reading | How the location of `PLAN.md` is found stays as it is (`--plan` / `HARNESS_PLAN` / `HARNESS_ROOT` / search upward). Other files are found by their paths relative to the directory of `PLAN.md`, and are determined from the links in the index. Do not rely on glob order (because `tasks-P10.md` sorts before `tasks-P2.md`). The order of tasks is the order of the table in the index, and within a file it is the order of appearance | MUST |
+| H2 | Reading | The single-file format (the current `PLAN.md`) can also be read. If the "Task list" in the index has no link table, it is treated as the single-file format. A mixed state, with tasks in both the index and `docs/plan/`, is a lint error | MUST (for migration) |
+| H3 | Model | `Task`, `Decision`, the new `Question` and `Risk`, `Problem`, and the lint `Issue` have a file (repository-relative path) and a line. Messages take the form `docs/plan/tasks-P1.md:12: …` | MUST |
+| H4 | `plan list` / `next` / `summary` | Covers all task files. The output format does not change | MUST |
+| H5 | `plan show <ID>` | For a task ID, shows the file, line range, and body. For `D-xxx`, shows the decision. For `Q-xx` / `R-xx`, shows the row in `risks.md`. `M<n>` (a milestone row) can also be looked up | MUST (`M<n>` is SHOULD) |
+| H6 | `plan set` | Task lines (marker, completion date, note) update the file of that task. The progress summary and "Last updated" update `PLAN.md`. Only write files whose content changes. Build the new content of all files in memory, and confirm by re-parsing and linting that no errors increase. Then write each file through a temporary file and rename. If a failure happens partway, restore the files already written to their original content, and report | MUST |
+| H7 | `plan lint` | Extends the current checks to all files, and adds the invariants in §5.3. The append-only check of the decision log compares against `git show HEAD:docs/plan/decisions.md`, and warns if a row with an existing ID disappears or if a "Decision" cell changes (omitted in an environment without git) | MUST (the append-only check is SHOULD) |
+| H8 | `plan summary --write` (new) | Recalculates the progress summary from all tasks and writes it to `PLAN.md` (for repair after manual edits) | SHOULD |
+| H9 | `plan split` (new) | Splits a single-file `PLAN.md` into the form in §5.2. `--dry-run` shows the output destinations and line counts. Before and after the split, it checks by itself that the set of task IDs, the body of each task, and the decision, Q, and R rows match, and it does not write if they do not | SHOULD (not needed if the orchestrator splits by hand) |
+| H10 | `brief` | The task body is taken from the task file. Adds `docs/harness/`, `docs/plan/`, and `docs/README.md` to the extraction of references (`refRe`) | MUST (extending `refRe` is SHOULD) |
+| H11 | Existing behavior | The interpretation rules of D-023 (expansion of `Mn`, handling of `[-]`, position of the completion date) do not change | MUST |
+| H12 | Tests | Has golden tests with split fixtures (for example, `testdata/split/`). The targets are parse, set (two files are updated), lint (duplicate IDs across files, orphan files, prefix mismatch, mixed state), and show (D / Q / R). Existing tests for the single-file format also pass as they are | MUST |
 
-### 5.5 フック・権限・scope の要件
+### 5.5 Requirements for hooks, permissions, and scope
 
-| # | 対象 | 要件 |
+| # | Target | Requirement |
 |---|---|---|
-| G1 | PreToolUse（Edit / Write） | サブエージェントによる `PLAN.md` と `docs/plan/**` の編集を拒否する。判定は現在の `PLAN.md` と同じにし、worktree 内のパス、`..` を含むパス、symlink の解決先も対象にする |
-| G2 | PreToolUse（Bash） | リダイレクト、`tee`、`sed -i`、`mv` / `cp` / `rm` などで `docs/plan/` 配下を書き換えるコマンドを、`PLAN.md` と同じく拒否する。サブエージェントによる `harness plan set` / `plan split` / `plan summary --write` の実行も拒否する |
-| G3 | fa-docwriter の許可 | 許可リスト（`docs/**` ほか）から `docs/plan/**` を除く。拒否を許可より優先する |
-| G4 | PostToolUse | `Edit(/PLAN.md)` に加えて `docs/plan/**` の Edit / Write でも `plan lint` を走らせる（`settings.json` の `if` 条件に加える） |
-| G5 | SessionStart / SubagentStart | 状態の要約は複数ファイルの plan から作る。SubagentStart の注意書き（「PLAN.md を編集しない」）を「PLAN.md と docs/plan/ を編集しない」に改める |
-| G6 | scope check | `PLAN.md` に加えて `docs/plan/**` の変更を違反にする（「only the orchestrator may edit it」） |
-| G7 | テスト | ガードのテーブルテストに、`docs/plan/**` に対する Edit・Bash・fa-docwriter のケースを加える。`docs/PLAN.md` が保護の対象外であるという既存のケースは残す |
+| G1 | PreToolUse (Edit / Write) | Rejects edits to `PLAN.md` and `docs/plan/**` by sub-agents. The decision is the same as for the current `PLAN.md`, and it also covers paths inside the worktree, paths containing `..`, and the resolved targets of symlinks |
+| G2 | PreToolUse (Bash) | Rejects, as for `PLAN.md`, commands that rewrite files under `docs/plan/` with redirects, `tee`, `sed -i`, `mv` / `cp` / `rm`, and similar. Also rejects sub-agents running `harness plan set` / `plan split` / `plan summary --write` |
+| G3 | Permissions for fa-docwriter | Removes `docs/plan/**` from the allow list (`docs/**` and others). Denial takes precedence over allowance |
+| G4 | PostToolUse | Runs `plan lint` also on Edit / Write of `docs/plan/**`, in addition to `Edit(/PLAN.md)` (added to the `if` condition in `settings.json`) |
+| G5 | SessionStart / SubagentStart | The status summary is built from the plan across multiple files. The SubagentStart note ("do not edit PLAN.md") is changed to "do not edit PLAN.md or docs/plan/" |
+| G6 | scope check | Treats changes to `docs/plan/**` as violations, in addition to `PLAN.md` ("only the orchestrator may edit it") |
+| G7 | Tests | Adds Edit, Bash, and fa-docwriter cases for `docs/plan/**` to the table test of the guards. Keeps the existing case that `docs/PLAN.md` is outside the protection |
 
-### 5.6 文書側の更新（PH-13 のチェックリスト）
+### 5.6 Document updates (PH-13 checklist)
 
-- `CLAUDE.md` §13: 「目標構造」と「現状（過渡期）」を現行の記述に改める。§16 のスタブの共通制限に `docs/plan/**` を加える。
-- `docs/harness/design.md`: §16.2（構成）、§16.3（共通制限、fa-docwriter の書き込み範囲）、§16.5（CLI）、§16.7（フック）、§16.9（PLAN.md の保護）を更新する。
-- `.claude/agents/*.md` の禁止事項と、`tools/harness/templates/_parts.md` の「触らないもの」に `docs/plan/` を加える。
-- `docs/README.md` §3 の `plan/` の行を作成済みにする。本書の冒頭の状態も更新する。
+- `CLAUDE.md` §13: change "Target structure" and "Current state (transition)" to the current description. Add `docs/plan/**` to the common restrictions in the §16 stub.
+- `docs/harness/design.md`: update §16.2 (structure), §16.3 (common restrictions, the write scope of fa-docwriter), §16.5 (CLI), §16.7 (hooks), and §16.9 (protection of PLAN.md).
+- Add `docs/plan/` to the prohibited items in `.claude/agents/*.md`, and to "Do not touch" in `tools/harness/templates/_parts.md`.
+- Mark the `plan/` row in §3 of `docs/README.md` as created. Also update the status at the top of this document.
 
-### 5.7 移行の手順
+### 5.7 Migration steps
 
-1. PH-13（impl）: 単一ファイル形式を壊さずに H1〜H12 と G1〜G7 を入れる（テスト先行）。
-2. オーケストレータ: `plan split --dry-run` で確かめてから実行する。H9 を入れない場合は、§5.2 の書式どおりに手作業で分割する。
-3. 検証:
-   - `plan lint` が通る。
-   - タスクの数、決定・Q・R の数、各タスクの本文が分割前と一致する。
-   - 元の `PLAN.md` の空行と区切り線を除く各行が、新しいファイル群に存在する（§4.4 と同じ方法）。置き換えた節の見出しと前書きだけを例外として列挙する。
-   - `make verify` が通る。
-4. §5.6 の文書を更新し、1 つのコミットにまとめる。
+1. PH-13 (impl): add H1 to H12 and G1 to G7 without breaking the single-file format (tests first).
+2. Orchestrator: check with `plan split --dry-run` and then run it. If H9 is not added, split by hand following the format in §5.2.
+3. Verification:
+   - `plan lint` passes.
+   - The number of tasks, the number of decisions, Q, and R, and the body of each task match those before the split.
+   - Each line of the original `PLAN.md` other than blank lines and separator lines exists in the new set of files (the same method as §4.4). List as exceptions only the headings and introductions of the sections that were replaced.
+   - `make verify` passes.
+4. Update the documents in §5.6, and combine them into one commit.
 
-### 5.8 採らなかった案
+### 5.8 Options not adopted
 
-- **完了したタスクだけを別ファイルに退避する**: 状態が変わるたびにタスクの所在が変わり、`plan set` がファイル間でタスクを動かす必要が出る。フェーズ単位なら、所在が ID から決まる。
-- **YAML / JSON のタスク DB**: harness には扱いやすいが、人とエージェントが読み書きする差分が読みにくくなる。現在の Markdown の書式と D-023 の規則を活かすほうが移行のコストが小さい。
-- **1 タスク 1 ファイル**: ファイル数が 150 を超え、フェーズの全体像が見えなくなる。
+- **Move only completed tasks to separate files**: the location of a task changes each time its state changes, and `plan set` would have to move tasks between files. With phase-based files, the location is determined by the ID.
+- **A YAML or JSON task database**: easy for the harness to handle, but the diffs that people and agents read and write become harder to read. Keeping the current Markdown format and the rules of D-023 costs less to migrate.
+- **One file per task**: the number of files would exceed 150, and the overall picture of the phases would be lost.
 
-## 6. 今後の課題
+## 6. Future work
 
-- `CLAUDE.md` の行数の上限と、「CLAUDE.md §N」という参照が見出しとして存在することを、harness の lint で検査する（新しいタスクの候補）。
-- 依頼文（`brief`）の参照に「CLAUDE.md §N」が出たとき、§4.3 の表から移動先を併記する（H10 の拡張。任意）。
+- Check, with the harness lint, the line limit of `CLAUDE.md` and that the references "CLAUDE.md §N" exist as headings (a candidate for a new task).
+- When "CLAUDE.md §N" appears in the references of a brief (`brief`), add the destination from the table in §4.3 next to it (an extension of H10. Optional).
 
-## 7. 決定ログへの追記案
+## 7. Proposed additions to the decision log
 
-（オーケストレータが PLAN.md に転記する。番号は転記時の空きに合わせる。）
+(The orchestrator copies these into PLAN.md. The numbers are set to the free slots at the time of copying.)
 
-| 案 | 決定 | 理由 / 備考 |
+| Proposed ID | Decision | Rationale / notes |
 |---|---|---|
-| D-033 | `CLAUDE.md` をスタブ方式で分割する。番号付きの見出しをすべて残し、移動した節は要点と移動先へのリンクにする。移動先も元の節番号を使い、本文は逐語で移す。`CLAUDE.md` の上限は 300 行とする | サブエージェントが毎回全文を読むコストを下げつつ、既存の「CLAUDE.md §N」参照を壊さないため。PH-09 で 1,018 行 → 296 行。欠落がないことは行単位・ブロック単位で機械的に確認した（本書 §4.4）。Q-08 を閉じ、R-12 に対応する |
-| D-034 | 文書の入口を `docs/README.md` とし、`@` インポートは使わない。読む順序は「CLAUDE.md（自動）→ 依頼文の参照 → `docs/README.md` §1 → 該当ファイルの該当節」とする | `@` は全文を毎回読み込むので分割の意味がなくなる。作業の種類ごとの必読の表は `docs/README.md` §1 だけに置き、食い違いを防ぐ |
-| D-035 | 移動先を次のとおりとする。§1 の全文・§4・§6・§7 → `docs/design/architecture.md`、§5 → `docs/design/api.md` 付録 A、§8 → `docs/design/graphql.md`、§9 → `docs/design/grpc.md`、§2 の後半 → `docs/README.md` §2、冒頭の体制の要約・§11 の後半・§15.2〜§15.4 → `docs/harness/orchestration.md`、§16（§16.6 以外）→ `docs/harness/design.md` | 読む人と時期で分けた（設計・実装は design/、オーケストレータとハーネスは harness/）。§16.6・§15.1・§3・§10・§12〜§14 は全員が毎回必要なので残した。PLAN.md の PH-09 にあった案（§15〜§16 → `docs/harness/README.md`）からは、運用ガイド（PH-12）と分けるために変えた |
-| D-036 | PLAN.md を索引と `docs/plan/`（`tasks-<Phase>.md`、`decisions.md`、`risks.md`）に分ける構造と、harness・フック・scope の要件を本書 §5 のとおりとする。`docs/plan/**` は `PLAN.md` と同じくオーケストレータだけが編集し、fa-docwriter の許可からも除く。決定ログは追記専用とし、暫定の決定の確定・撤回は新しい ID で記録する。物理的な分割は PH-13 で harness が対応してから行う | 普段の作業に要るのは索引と担当タスクだけで、ID からファイルが決まるフェーズ単位の分割がもっとも単純。harness の単一ファイル形式との両対応で、移行を 1 コミットで安全に行える |
+| D-033 | Split `CLAUDE.md` with the stub method. Keep all numbered headings, and make each moved section its key points and a link to its destination. The destination also uses the original section number, and the body moves verbatim. The limit for `CLAUDE.md` is 300 lines | Lowers the cost of sub-agents reading the full text every time, while not breaking existing "CLAUDE.md §N" references. In PH-09, 1,018 lines became 296 lines. The absence of missing content was checked mechanically, line by line and block by block (this document §4.4). Closes Q-08 and addresses R-12 |
+| D-034 | The entry point for documents is `docs/README.md`, and `@` imports are not used. The reading order is "CLAUDE.md (automatic) → references in the brief → `docs/README.md` §1 → the relevant section of the relevant file" | `@` loads the full text every time, so the split would lose its purpose. The table of must-read items for each type of work is kept only in `docs/README.md` §1, to prevent them from drifting apart |
+| D-035 | The destinations are as follows. Full text of §1, §4, §6, §7 → `docs/design/architecture.md`; §5 → `docs/design/api.md` appendix A; §8 → `docs/design/graphql.md`; §9 → `docs/design/grpc.md`; the second half of §2 → `docs/README.md` §2; the opening summary of the structure, the second half of §11, and §15.2 to §15.4 → `docs/harness/orchestration.md`; §16 (except §16.6) → `docs/harness/design.md` | Split by reader and timing (design and implementation are under design/, the orchestrator and harness are under harness/). §16.6, §15.1, §3, §10, and §12 to §14 stay in `CLAUDE.md`, because everyone needs them every time. The plan in PH-09 of PLAN.md (§15 to §16 → `docs/harness/README.md`) was changed, to separate it from the operating guide (PH-12) |
+| D-036 | Split PLAN.md into an index and `docs/plan/` (`tasks-<Phase>.md`, `decisions.md`, `risks.md`). The harness, hook, and scope requirements are as in §5 of this document. `docs/plan/**` is edited only by the orchestrator, as with `PLAN.md`, and is removed from the permissions of fa-docwriter. The decision log is append-only, and confirming or withdrawing a provisional decision is recorded with a new ID. The physical split is carried out after the harness supports it in PH-13 | Only the index and the tasks for the assigned work are needed in ordinary work, and a split by phase, where the ID determines the file, is the simplest. Dual support for the harness's single-file format lets the migration be done safely in one commit |

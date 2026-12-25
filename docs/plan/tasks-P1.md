@@ -1,135 +1,135 @@
-# P1 基盤ライブラリ（M1）
+# P1 Foundation libraries (M1)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P1-01** `internal/reflectx`: タグ解析と名前変換 — deps: P0-05 — agent: `impl`（2026-12-23 完了。schema 側の課題: json タグ無し body メンバの既定名（P1-02）、クロージャ既定名（P2 登録））
-  - 内容:
-    - source タグ（path / query / header / cookie / body / form / file / depends / security）とオプションの解析。
-    - 制約タグの解析。
-    - 名前変換: snake_case、kebab-case、Python の `str.title()` 互換の Title 化（`item2x` → `Item2X`）、`re.sub(r"\W","_")` 互換の処理。
-    - Go 関数名から name を導出する処理（`readItem` → `read_item`、クロージャの判定）。
-  - DoD: テーブルテストで、FastAPI の summary と operationId の導出と一致する。
-- [x] **P1-02** `schema`: 型モデルとコンパイルキャッシュ — deps: P1-01 — agent: `impl`（2026-12-23 完了。CompileWith/CompileField/Builder を追加。要素への制約タグ（list[Annotated[int, Field(ge=1)]] 相当）は P2-05 の設計課題）
-  - 内容:
-    - `Compile(reflect.Type)` を作り、`sync.Map` にキャッシュする。
-    - 対応する型:
-      - スカラー: bool、int / uint 系、float 系、string、`[]byte`
-      - 時刻: `time.Time`、`time.Duration`
-      - `schema.UUID`（stdlib に uuid がないので自前で用意する）、`netip.Addr` / `Prefix`、`url.URL`
-      - enum（`enum` タグ、または列挙インタフェース）
-      - コンテナ: slice / array / map、ネストした struct、埋め込み struct、ポインタ
-      - ジェネリック型、`Opt[T]`、`any`
-    - 再帰型を扱えるようにする。
-  - DoD: 全型のコンパイルテストが通り、再帰型でも無限ループしない。
-- [x] **P1-03** `schema`: 文字列からの lax 型変換 — deps: P1-02, P0-08 — agent: `impl`（2026-12-23 完了。naive datetime は NaiveLocation（D-045）、float32 NaN/Inf は受理（D-046）。date/time/decimal の Kind は後続）
-  - 内容:
-    - path / query / header / cookie / form の文字列を対象の型へ変換する。Pydantic の lax 規則に従う（例: bool は `true/1/yes/on/t/y` などを受け付ける）。
-    - 失敗時のエラー型は `int_parsing`、`bool_parsing`、`float_parsing`、`uuid_parsing`、`datetime_parsing` など。
-  - DoD: pydantic-core の規則表と一致するテーブルテストが通る。
-- [x] **P1-04** `schema`: JSON デコードとエラー集約 — deps: P1-02 — agent: `impl`（2026-12-23 完了。実物の pydantic と約 8300 件で一致。union の Kind は無い（設計課題）。制約検証の差し込み点は P1-05、Validate フックは P1-06）
-  - 内容:
-    - JSON から対象の型へデコードする。エラーは fail-fast にせず全件集める。
-    - loc 配列（`["body","items",0,"price"]`）を作る。
-    - 「欠損」と「ゼロ値」を区別する。
-    - エラー型: `missing`、`extra_forbidden`、型エラー各種、`json_invalid`（`ctx.error` を含む）、`model_attributes_type`。
-    - 最初は 2 パス方式（トークナイズしてから代入）で実装し、最適化は P13-02 で行う。
-  - DoD: エラーの loc / type / msg / input が Pydantic と一致する。
-- [x] **P1-05** `schema`: 制約の検証と Pydantic 互換のエラー文言 — deps: P1-04, P0-08 — agent: `impl`（2026-12-23 完了。約 6960 件の golden と一致。レビュー待ち。定義エラーは Decoder() で出る。レビュー指摘 11 件を修正済み。golden 7556 件、変異テスト 12 件すべて検出）
-  - 内容:
-    - 制約: gt、ge、lt、le、multiple_of、min_length / max_length（文字列とシーケンス）、pattern、enum。
-    - エラーの `ctx` を付ける。
-    - メッセージ表を一元管理する（例: `greater_than_equal` → "Input should be greater than or equal to 1"）。
-  - DoD: 全エラー型について文言が一致する（golden）。
-- [x] **P1-06** `schema`: モデルのフック — deps: P1-04 — agent: `impl`（2026-12-23 完了。Validate フック本実装。JSON Schema フック（JSONSchemaer/Extender）の接続は P1-07）
-  - 内容:
-    - `Validate() error`（after validator）。エラーは `value_error` として loc を付ける。
-    - `encoding.TextUnmarshaler`、`json.Unmarshaler` / `Marshaler` を尊重する。
-    - JSON Schema をカスタマイズするフックのインタフェースを定義する。
-  - DoD: 各フックのテストが通る。
-- [x] **P1-07** `schema`: JSON Schema 2020-12 の生成（Pydantic 互換） — deps: P1-05, P0-08 — agent: `impl`（2026-12-23 完了。pydantic 2.14.4 と byte 一致（単体 47 件 + 共有 defs 10 件）。FastAPI 側の後処理は P4。レビュー待ち。レビュー指摘を修正済み。pydantic と byte 一致、変異テストは生成器そのものを壊す形に）
-  - 内容:
-    - title の導出（モデル名、フィールド名の `"item_id"` → `"Item Id"`）。
-    - 任意型の `anyOf: [T, {"type":"null"}]` 表現。
-    - `$defs` / `$ref` の命名と重複解消（同名で別パッケージの型を区別する。generics は `Page_Item_`）。
-    - validation モードと serialization モードを分け、差分があれば `-Input` / `-Output` に分ける。
-    - enum、examples、description、format（uuid、date-time ほか）、`contentMediaType` / binary。
-  - DoD: P0-06 の golden（FastAPI が生成した components.schemas）と一致する。
-- [x] **P1-08** `schema`: シリアライザと JSONableEncoder — deps: P1-02 — agent: `impl`（2026-12-23 完了。3 経路（response_model/jsonable/response_class）を golden で検証。docs/compat.md に意図的差分を記録する）
-  - 内容:
-    - `json` タグ、`omitempty` / `omitzero` を扱う。
-    - `exclude_none` / `exclude_unset`（`Opt[T]`）/ `exclude_defaults`、include / exclude 集合、by_alias。
-    - jsonable_encoder の規則を再現する: 時刻 → ISO8601、Duration → 秒（float）、enum → 値、`[]byte` → 文字列化の規則、map のキーのエンコード。
-  - DoD: `docs/reference/fastapi-core.md` §8 の各規則に対応するテストが通る。
-- [x] **P1-09** `internal/jsonx`: JSON 層 — deps: P0-01 — agent: `impl`（2026-12-23 完了。4300 桁制限を実装。互換差分（surrogatepass、UTF-16/32、float 書式）は docs/compat.md へ要記録）
-  - 内容:
-    - コーデックの抽象を定義する。
-    - compact 形式で HTML エスケープしない（Starlette の JSONResponse と同じ）。NaN / Inf はエラーにする。
-    - キー順を保持するオブジェクト型を用意する（OpenAPI 用）。
-    - null の再帰的除去を行うエンコーダ。
-  - DoD: 出力がバイト単位で期待どおりになる。ベンチマークがある。
-- [x] **P1-10** `internal/routing`: パスのコンパイルとマッチャ — deps: P1-01 — agent: `impl`（2026-12-23 完了。実物の Starlette との差分で約 2.6 万件一致。knownDiff 3 件（int 4300 桁、repr 文言、Host の Unicode 折り畳み）+ uuid-as-int）
-  - 内容:
-    - Starlette の `compile_path` 互換にする。
-      - convertor: str、path、int、float、uuid、および独自登録。
-      - 1 セグメントに複数のパラメータを置ける（RE2 に lookahead がないので、自前のセグメントマッチャにする）。
-      - パラメータ名の重複はエラーにする。
-    - **登録順を優先**して FULL / PARTIAL を判定する（trie で候補を絞り、最小の登録インデックスを採用する）。
-    - Host パターン、`url_path_for`（パラメータ集合が完全一致すること、`to_string` の検証）を実装する。
-  - DoD: Starlette の routing テスト相当が通る。マッチのベンチマークで 0 alloc を目指す。
-- [x] **P1-11** `internal/exitstack`: LIFO クリーンアップスタック — deps: P0-01 — agent: `impl`（2026-12-23 完了）
-  - 内容: エラーを後続のクリーンアップに伝播し、クリーンアップ内で起きたエラーを集約する。panic 時にも実行する。
-  - DoD: 順序・エラー伝播・panic 時の挙動をテストで確認する。
-- [x] **P1-12** `internal/multipart`: 制限付き form パーサ — deps: P0-01 — agent: `impl`（2026-12-23 完了。python-multipart 0.0.37 対象（D-037）。fd 保持は max_files まで（doc 明記）。fastapi 層で *Error→400、form_limits の per-key マージ）
-  - 内容:
-    - multipart と urlencoded の両方をストリーミングで処理する。
-    - max_fields / max_files / max_part_size を守る。エラー文言は Starlette 互換（例: "Too many fields. Maximum number of fields is N."）。
-    - ファイルは 1 MiB までメモリに置き、超えたら一時ファイルに退避する。
-    - 名前は UTF-8 でデコードし、失敗したら latin-1 にフォールバックする。
-  - DoD: Starlette の formparsers テスト相当と fuzz テストが通る。
-- [x] **P1-13** 基盤のベンチマーク — deps: P1-04, P1-10 — agent: `test`（2026-12-23 完了。ベースラインは HEAD f7964e1 のスナップショットで計測（負荷の高い環境）。静かな環境で再計測が必要。FastAPI との比較数値は未取得（P13-01））
-  - 内容: schema のデコードと検証、およびルーティングのベンチマークを用意し、ベースラインを `docs/benchmarks.md` に記録する。
-  - DoD: `make bench` で計測でき、ベースラインが記録されている。
-- [x] **P1-14** 名前付き型・generics・埋め込み struct の schema 命名規則の決定 — deps: P1-07 — agent: `design`（2026-12-24 完了。D-091。`docs/design/schema-naming.md`、確認テスト 8 本。表示の差は P1-23）
-  - 内容: Go の型名（パッケージ名、型引数、無名 struct）から OpenAPI の component 名への写像規則を決め、衝突を解決する。
-  - DoD: 規則を `docs/design/schema-naming.md` に記録し、テストで確認する。
-- [x] **P1-15** スライス/マップの要素への制約タグ（`items_` プレフィックス） — deps: P1-05, P2-05 — agent: `impl`（2026-12-24 完了。レビュー済み。major（Punycode の計算量・Set の要素型）を修正済み）
-  - 内容:
-    - `list[Annotated[int, Field(ge=1)]]` や `list[Literal["a","b"]]` に相当する、要素への制約を書けるようにする。任意の制約キーに `items_` を付ける（`items_gt:"0"`、`items_min_length:"3"`、`items_enum:"a,b"`、`items_pattern:"..."`）。
-    - `reflectx` のタグ解析（`items_*` を `Tags.ItemConstraints` に）、`schema` の制約適用（スライス/配列/マップの要素ノードへ。ポインタを透過）、`LiteralNeverMatchesString` が要素型も見るようにする、JSON Schema の `items` への写像（P1-07 と接続）。
-    - エラーの `loc` には要素の添字が入る（既に `SetFromStrings` が生成する）。
-  - DoD: pydantic の `list[Annotated[...]]` の golden（P1-05 の方式）と一致する。`docs/design/api.md` §4 を更新する。
-- [x] **P1-16** ユニオン型の表現（`int | str`、`Union[A, B]`、discriminated union） — deps: P1-04 — agent: `design`（2026-12-23 完了。設計は union.md。公開 API は暫定（Q-11、D-051/D-055）。pydantic.md §3.16 の訂正が必要）
-  - 内容:
-    - Go には直和型が無いので、`schema` の型モデルにユニオンをどう表すかを決める（例: `schema.OneOf[A, B]` ジェネリクス型、interface + 登録、`any` + タグ）。pydantic の smart mode（完全一致を優先し、最初に成功したもの）、エラーの `loc` に付く型名のラベル、`discriminator` の扱い、OpenAPI の `anyOf` / `oneOf` への写像を含める。
-    - FastAPI のチュートリアルで使われる範囲（`Union[Item, ...]`、`Item | None`、`list[A | B]`、body の `Annotated[Union[A, B], Body(discriminator=...)]`）を実現できること。
-  - DoD: `docs/design/union.md` に設計を記録し、P1-04 のデコーダへの接続点を決める。ユーザー確認が必要な公開 API の変更なら決定ログに記録する。
-- [x] **P1-17** ユニオン型: 型・Compile・reflectx・エイリアス — deps: P1-16 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容: `docs/design/union.md` §3・§4 に従い、`schema.Union2..Union8`、`KindUnion`（Members / Discriminator / UnionMode）、`Compile` の検査（null・any・入れ子・重複メンバーは Build エラー）、`reflectx` のタグ（`discriminator`）、`fastapi.UnionN` エイリアスを実装する。**Q-11（公開 API の確認）が未了のうちは暫定仕様**。
-  - DoD: コンパイルテストと定義エラーのテストが通る。
-- [x] **P1-18** ユニオン型: 実物の pydantic の golden — deps: P1-17 — agent: `test`（2026-12-23 完了。golden 生成と pending タグ付きテスト。P1-19 のレビューと合わせて確認。JSON モードは FastAPI が Python モードで検証する（D-025）ため P1-19 で扱いを決める）
-  - 内容: union.md 付録 A と §5 の挙動（smart / left_to_right / 判別 union のエラー loc・type・msg、exactness、ラベル）の golden を pydantic 2.14.4 から生成する。
-  - DoD: golden が生成され、`make compat` 方式で再生成できる。
-- [x] **P1-19** ユニオン型: デコーダ — deps: P1-18, P1-05 — agent: `impl`（2026-12-24 完了。132 specs / 1571 ケースが実物の pydantic と一致。JSON モード（validate_json）は実装しない（D-085））
-  - 内容: union.md §5 のデコーダ接続（exactness の追跡、smart / left_to_right / 判別 union、文字列入力の経路）。
-  - DoD: P1-18 の golden と一致する。
-- [x] **P1-20** ユニオン型: エンコーダ — deps: P1-17, P1-08 — agent: `impl`（2026-12-24 完了。47 ケースが一致）
-  - 内容: 保持値の型でメンバーの encoder に振り分ける（union.md §6）。
-  - DoD: シリアライズのテストが通る。
-- [x] **P1-21** ユニオン型: JSON Schema — deps: P1-07, P1-17 — agent: `impl`（2026-12-24 完了。33 ケースの JSON Schema と 10 ルートの OpenAPI が byte 一致。format の件は誤診（Go は pydantic と同じ））
-  - 内容: `anyOf` の平坦化、`oneOf` + `discriminator.mapping`、null を最後にする方式（union.md §7）。
-  - DoD: FastAPI の components.schemas の golden と一致する。
-- [x] **P1-22** 追加の値型: `set`（uniqueItems）・`date`・`time`（時刻）・`EmailStr`・`HttpUrl` — deps: P1-09, P2-15 — agent: `impl`（2026-12-24 完了。Set・Date・TimeOfDay・Email・HTTPURL/AnyURL。実物の pydantic の golden に一致（Email の 2 入力を除く）。レビュー済み）
-  - 内容: P2-15 のチュートリアルで Go に対応する型が無く近似・skip になったもの。FastAPI/pydantic と同じ挙動にする。
-    - `set[T]`: 型（例 `schema.Set[T]`）、`uniqueItems: true`、重複の除去、エラー（`set_type`）、JSON のエンコード順（Python は不定なのでソート）。
-    - `date`（日付のみ）と `time`（時刻のみ）: 型、`format: date` / `time`、`date_from_datetime_inexact` などのエラー。
-    - `EmailStr`: `format: email`、`value_error` の文言（email-validator）。依存を足さず、検証を自前で書くなら決定ログに範囲を記録する。
-    - `HttpUrl`/`AnyUrl`: スキーム検査、正規化（末尾の `/`、ホストの小文字化）、`url_too_long`（`max_length` が `url.URL` にかかったときの誤ったエラー型 `too_long` の修正を含む）。
-  - DoD: `compat/cases/{body-nested-models,path-operation-configuration,extra-data-types,extra-models,response-model,query-param-models}` の skip / blocked が外れ、golden が一致する。
-- [x] **P1-23** schema 命名の表示差の修正（F1〜F4） — deps: P1-14 — agent: `impl`（2026-12-24 完了。F1〜F4・F6（pydantic 流の型引数表示、Body_ の PkgPath）。golden に差なし）
-  - 内容（`docs/design/schema-naming.md` §7・付録 A.4 に従う）:
-    - F1: 型引数の表示を pydantic に合わせる（`Opt[T]` → `Union[T, NoneType]`、`Set[T]` → `set[T]`、`Date`/`TimeOfDay`/`Email`/`HTTPURL`/`AnyURL` → `date`/`time`/`EmailStr`/`HttpUrl`/`AnyUrl`、ネストした `NoneType` を 1 つにまとめる）。
-    - F2: 関数内の型を型引数にしたとき、reflect の `·N` 接尾辞を Title と ShortName から除く（QualifiedName には残す）。
-    - F3: 無名 struct などの型リテラルを型引数にしたとき Title と ShortName では `struct` と表示し、`splitTypeArgs` は引用符の中を数えない。
-    - F4: 合成する `Body_` モデルに `PkgPath "fastapi._compat.v2"` を与える（`core/openapi_gen.go`）。
-    - F6: api.md §4.4、compat.md 4.25、`schema/jsonschema_namer.go` のコメントから暫定の記述を外し schema-naming.md を指す。
-  - DoD: schema-naming.md の付録 A の実測値が Go のテストで一致する。`compat/` の openapi golden に差が出ない。
+- [x] **P1-01** `internal/reflectx`: tag parsing and name conversion — deps: P0-05 — agent: `impl` (2026-12-23 done. Open issues on the schema side: the default name of body members without a json tag (P1-02), and the default name of closures (P2 registration).)
+  - Content:
+    - Parse source tags (path / query / header / cookie / body / form / file / depends / security) and their options.
+    - Parse constraint tags.
+    - Name conversion: snake_case, kebab-case, Title casing compatible with Python's `str.title()` (`item2x` -> `Item2X`), and processing compatible with `re.sub(r"\W","_")`.
+    - Derive a name from a Go function name (`readItem` -> `read_item`), and detect closures.
+  - DoD: With table tests, matches FastAPI's derivation of summary and operationId.
+- [x] **P1-02** `schema`: type model and compile cache — deps: P1-01 — agent: `impl` (2026-12-23 done. CompileWith, CompileField, and Builder added. Constraint tags on elements (equivalent to `list[Annotated[int, Field(ge=1)]]`) are a design issue for P2-05.)
+  - Content:
+    - Create `Compile(reflect.Type)` and cache it in a `sync.Map`.
+    - Supported types:
+      - Scalars: bool, int / uint kinds, float kinds, string, `[]byte`
+      - Times: `time.Time`, `time.Duration`
+      - `schema.UUID` (the standard library has no uuid, so we provide our own), `netip.Addr` / `Prefix`, `url.URL`
+      - enum (`enum` tag, or an enumeration interface)
+      - Containers: slice / array / map, nested struct, embedded struct, pointer
+      - Generic types, `Opt[T]`, `any`
+    - Make recursive types work.
+  - DoD: Compile tests pass for all types, and recursive types do not loop infinitely.
+- [x] **P1-03** `schema`: lax type conversion from strings — deps: P1-02, P0-08 — agent: `impl` (2026-12-23 done. Naive datetime uses NaiveLocation (D-045), and float32 NaN/Inf is accepted (D-046). The Kinds for date/time/decimal come later.)
+  - Content:
+    - Convert strings from path / query / header / cookie / form to the target type. Follow pydantic's lax rules (for example, bool accepts `true/1/yes/on/t/y`, and others).
+    - Error types on failure are `int_parsing`, `bool_parsing`, `float_parsing`, `uuid_parsing`, `datetime_parsing`, and so on.
+  - DoD: Table tests that match the pydantic-core rule table pass.
+- [x] **P1-04** `schema`: JSON decoding and error aggregation — deps: P1-02 — agent: `impl` (2026-12-23 done. Matches the actual pydantic on about 8,300 cases. There is no union Kind (a design issue). The hook for constraint validation is P1-05, and the Validate hook is P1-06.)
+  - Content:
+    - Decode JSON into the target type. Collect all errors rather than failing fast.
+    - Build loc arrays (`["body","items",0,"price"]`).
+    - Distinguish "missing" from "zero value".
+    - Error types: `missing`, `extra_forbidden`, various type errors, `json_invalid` (including `ctx.error`), `model_attributes_type`.
+    - Initially implement with a two-pass method (tokenize, then assign). Optimization is done in P13-02.
+  - DoD: loc / type / msg / input of errors match Pydantic.
+- [x] **P1-05** `schema`: constraint validation and pydantic-compatible error messages — deps: P1-04, P0-08 — agent: `impl` (2026-12-23 done. Matches about 6,960 golden cases. Awaiting review. Definition errors come out at Decoder(). Eleven review findings have been fixed. 7,556 golden cases; all 12 mutation tests detected.)
+  - Content:
+    - Constraints: gt, ge, lt, le, multiple_of, min_length / max_length (strings and sequences), pattern, enum.
+    - Attach `ctx` to errors.
+    - Manage the message table in one place (for example: `greater_than_equal` -> "Input should be greater than or equal to 1").
+  - DoD: Messages match for all error types (golden).
+- [x] **P1-06** `schema`: model hooks — deps: P1-04 — agent: `impl` (2026-12-23 done. The Validate hook is fully implemented. Connection of the JSON Schema hooks (JSONSchemaer/Extender) is P1-07.)
+  - Content:
+    - `Validate() error` (after validator). Errors are `value_error` with loc attached.
+    - Respect `encoding.TextUnmarshaler`, and `json.Unmarshaler` / `Marshaler`.
+    - Define the interface for hooks that customize JSON Schema.
+  - DoD: Tests for each hook pass.
+- [x] **P1-07** `schema`: JSON Schema 2020-12 generation (pydantic-compatible) — deps: P1-05, P0-08 — agent: `impl` (2026-12-23 done. Byte-identical to pydantic 2.14.4 (47 unit cases and 10 shared-defs cases). The FastAPI-side post-processing is in P4. Awaiting review. Review findings fixed. Byte-identical with pydantic; the mutation tests were changed to break the generator itself.)
+  - Content:
+    - Title derivation (model name, field name `"item_id"` -> `"Item Id"`).
+    - Expression of optional types as `anyOf: [T, {"type":"null"}]`.
+    - Naming and deduplication of `$defs` / `$ref` (distinguish same-named types from different packages; generics become `Page_Item_`).
+    - Separate validation mode and serialization mode, and split into `-Input` / `-Output` if they differ.
+    - enum, examples, description, format (uuid, date-time, and others), `contentMediaType` / binary.
+  - DoD: Matches the golden in P0-06 (components.schemas generated by FastAPI).
+- [x] **P1-08** `schema`: serializer and JSONableEncoder — deps: P1-02 — agent: `impl` (2026-12-23 done. Three paths (response_model / jsonable / response_class) verified with golden files. Intentional differences are recorded in docs/compat.md.)
+  - Content:
+    - Handle `json` tags, `omitempty` / `omitzero`.
+    - `exclude_none` / `exclude_unset` (`Opt[T]`) / `exclude_defaults`, include / exclude sets, by_alias.
+    - Reproduce the jsonable_encoder rules: times -> ISO8601, Duration -> seconds (float), enum -> value, `[]byte` -> string conversion rules, and encoding of map keys.
+  - DoD: Tests pass for each rule in `docs/reference/fastapi-core.md` §8.
+- [x] **P1-09** `internal/jsonx`: JSON layer — deps: P0-01 — agent: `impl` (2026-12-23 done. 4,300-digit limit implemented. Compatibility differences (surrogatepass, UTF-16/32, float formatting) must be recorded in docs/compat.md.)
+  - Content:
+    - Define the codec abstraction.
+    - Compact form without HTML escaping (same as Starlette's JSONResponse). NaN / Inf become errors.
+    - Provide an object type that preserves key order (for OpenAPI).
+    - An encoder that recursively removes nulls.
+  - DoD: Output matches the expected bytes exactly. A benchmark exists.
+- [x] **P1-10** `internal/routing`: path compilation and matcher — deps: P1-01 — agent: `impl` (2026-12-23 done. Matches about 26,000 cases in the differential test against the actual Starlette. Three knownDiffs (int with 4,300 digits, repr wording, and Unicode folding in Host) + uuid-as-int.)
+  - Content:
+    - Make it compatible with Starlette's `compile_path`.
+      - Convertors: str, path, int, float, uuid, and custom registrations.
+      - Allow multiple parameters in one segment (RE2 has no lookahead, so use a custom segment matcher).
+      - Duplicate parameter names are an error.
+    - Determine FULL / PARTIAL with **registration order taking priority** (narrow candidates with a trie, and take the smallest registration index).
+    - Implement Host patterns and `url_path_for` (the set of parameters must match exactly, and `to_string` is validated).
+  - DoD: Tests equivalent to Starlette's routing tests pass. Aim for 0 allocs in matching benchmarks.
+- [x] **P1-11** `internal/exitstack`: LIFO cleanup stack — deps: P0-01 — agent: `impl` (2026-12-23 done.)
+  - Content: Propagate errors to subsequent cleanups, and aggregate errors that occur inside cleanups. Also run during a panic.
+  - DoD: Confirm ordering, error propagation, and behavior during a panic with tests.
+- [x] **P1-12** `internal/multipart`: restricted form parser — deps: P0-01 — agent: `impl` (2026-12-23 done. Targets python-multipart 0.0.37 (D-037). File descriptors are held up to max_files (stated in the doc). In the fastapi layer, *Error -> 400, and per-key merging of form_limits.)
+  - Content:
+    - Handle both multipart and urlencoded in a streaming manner.
+    - Enforce max_fields / max_files / max_part_size. Error messages are Starlette-compatible (for example: "Too many fields. Maximum number of fields is N.").
+    - Keep files in memory up to 1 MiB, and spill to a temporary file beyond that.
+    - Decode names as UTF-8, and fall back to latin-1 if decoding fails.
+  - DoD: Tests equivalent to Starlette's formparsers tests and a fuzz test pass.
+- [x] **P1-13** Benchmarks for the foundation — deps: P1-04, P1-10 — agent: `test` (2026-12-23 done. The baseline was measured on a snapshot at HEAD f7964e1 (under heavy load). Re-measurement in a quiet environment is needed. Comparison numbers with FastAPI are not yet obtained (P13-01).)
+  - Content: Prepare benchmarks for schema decoding and validation, and for routing, and record the baseline in `docs/benchmarks.md`.
+  - DoD: `make bench` measures, and the baseline is recorded.
+- [x] **P1-14** Decide naming rules for named types, generics, and embedded structs in schema — deps: P1-07 — agent: `design` (2026-12-24 done. D-091. `docs/design/schema-naming.md`, 8 confirmation tests. Display differences are P1-23.)
+  - Content: Decide the mapping from Go type names (package name, type arguments, unnamed struct) to OpenAPI component names, and resolve collisions.
+  - DoD: Record the rules in `docs/design/schema-naming.md`, and confirm them with tests.
+- [x] **P1-15** Constraint tags for slice/map elements (`items_` prefix) — deps: P1-05, P2-05 — agent: `impl` (2026-12-24 done. Reviewed. Major findings (Punycode computational cost and the element type of Set) fixed.)
+  - Content:
+    - Make it possible to write constraints on elements, equivalent to `list[Annotated[int, Field(ge=1)]]` or `list[Literal["a","b"]]`. Prefix any constraint key with `items_` (`items_gt:"0"`, `items_min_length:"3"`, `items_enum:"a,b"`, `items_pattern:"..."`).
+    - Tag parsing in `reflectx` (`items_*` goes to `Tags.ItemConstraints`), application of constraints in `schema` (to slice/array/map element nodes; pointers are transparent), make `LiteralNeverMatchesString` also check the element type, and map to the JSON Schema `items` (connected to P1-07).
+    - The `loc` of errors contains the element index (already generated by `SetFromStrings`).
+  - DoD: Matches the golden in pydantic for `list[Annotated[...]]` (the method of P1-05). Update `docs/design/api.md` §4.
+- [x] **P1-16** Representation of union types (`int | str`, `Union[A, B]`, discriminated union) — deps: P1-04 — agent: `design` (2026-12-23 done. Design in union.md. The public API is provisional (Q-11, D-051/D-055). A correction to pydantic.md §3.16 is needed.)
+  - Content:
+    - Since Go has no sum types, decide how unions are represented in the `schema` type model (for example: a `schema.OneOf[A, B]` generic type, an interface with registration, or `any` with tags). Include pydantic's smart mode (prefer exact matches, otherwise the first that succeeds), the type-name labels attached to `loc` in errors, handling of `discriminator`, and mapping to OpenAPI `anyOf` / `oneOf`.
+    - Make the range used in FastAPI tutorials achievable (`Union[Item, ...]`, `Item | None`, `list[A | B]`, and body `Annotated[Union[A, B], Body(discriminator=...)]`).
+  - DoD: Record the design in `docs/design/union.md`, and decide the connection point to the P1-04 decoder. If a public API change requires user confirmation, record it in the decision log.
+- [x] **P1-17** Union types: type, Compile, reflectx, alias — deps: P1-16 — agent: `impl` (2026-12-23 done. Awaiting review. Review findings fixed.)
+  - Content: Following §3 and §4 of `docs/design/union.md`, implement `schema.Union2..Union8`, `KindUnion` (Members / Discriminator / UnionMode), the `Compile` checks (null, any, nesting, and duplicate members are Build errors), the `reflectx` tag (`discriminator`), and the `fastapi.UnionN` alias. **Until Q-11 (confirmation of the public API) is done, the spec is provisional.**
+  - DoD: Compile tests and definition-error tests pass.
+- [x] **P1-18** Union types: golden files from the actual pydantic — deps: P1-17 — agent: `test` (2026-12-23 done. Golden generation and tests with a pending tag. Confirm together with the review of P1-19. JSON mode is handled by FastAPI in Python mode (D-025), so P1-19 decides how to treat it.)
+  - Content: Generate golden files from pydantic 2.14.4 for the behavior in union.md appendix A and §5 (smart / left_to_right / discriminated union errors: loc, type, msg; exactness; labels).
+  - DoD: Golden files are generated, and can be regenerated with the `make compat` method.
+- [x] **P1-19** Union types: decoder — deps: P1-18, P1-05 — agent: `impl` (2026-12-24 done. 132 specs / 1,571 cases match the actual pydantic. JSON mode (validate_json) is not implemented (D-085).)
+  - Content: Connect the decoder per union.md §5 (exactness tracking, smart / left_to_right / discriminated unions, and the string-input path).
+  - DoD: Matches the golden in P1-18.
+- [x] **P1-20** Union types: encoder — deps: P1-17, P1-08 — agent: `impl` (2026-12-24 done. 47 cases match.)
+  - Content: Dispatch to the member's encoder by the type of the held value (union.md §6).
+  - DoD: Serialization tests pass.
+- [x] **P1-21** Union types: JSON Schema — deps: P1-07, P1-17 — agent: `impl` (2026-12-24 done. 33 JSON Schema cases and OpenAPI for 10 routes match byte for byte. The format item was a misdiagnosis (Go matches pydantic).)
+  - Content: Flatten `anyOf`, `oneOf` + `discriminator.mapping`, and the scheme of putting null last (union.md §7).
+  - DoD: Matches the golden of FastAPI's components.schemas.
+- [x] **P1-22** Additional value types: `set` (uniqueItems), `date`, `time` (time of day), `EmailStr`, `HttpUrl` — deps: P1-09, P2-15 — agent: `impl` (2026-12-24 done. Set, Date, TimeOfDay, Email, HTTPURL/AnyURL. Matches the actual pydantic golden files (except the 2 Email inputs). Reviewed.)
+  - Content: Items for which the P2-15 tutorials had no Go equivalent type and were approximated or skipped. Make them behave the same as FastAPI/pydantic.
+    - `set[T]`: type (for example `schema.Set[T]`), `uniqueItems: true`, removal of duplicates, error (`set_type`), and JSON encoding order (Python is undefined, so sorted).
+    - `date` (date only) and `time` (time only): type, `format: date` / `time`, errors such as `date_from_datetime_inexact`.
+    - `EmailStr`: `format: email`, `value_error` messages (email-validator). If we write the validation ourselves without adding a dependency, record the scope in the decision log.
+    - `HttpUrl`/`AnyUrl`: scheme checks, normalization (trailing `/`, lowercase host), `url_too_long` (including the fix for the wrong error type `too_long` when `max_length` applies to `url.URL`).
+  - DoD: Skip / blocked status is removed for `compat/cases/{body-nested-models,path-operation-configuration,extra-data-types,extra-models,response-model,query-param-models}`, and the golden files match.
+- [x] **P1-23** Fix display differences in schema naming (F1 to F4) — deps: P1-14 — agent: `impl` (2026-12-24 done. F1 to F4 and F6 (pydantic-style display of type arguments; PkgPath of Body_). No differences in the golden files.)
+  - Content (following §7 and appendix A.4 of `docs/design/schema-naming.md`):
+    - F1: Make the display of type arguments match pydantic (`Opt[T]` -> `Union[T, NoneType]`, `Set[T]` -> `set[T]`, `Date`/`TimeOfDay`/`Email`/`HTTPURL`/`AnyURL` -> `date`/`time`/`EmailStr`/`HttpUrl`/`AnyUrl`, and merge nested `NoneType` into one).
+    - F2: When a type declared inside a function is used as a type argument, remove the reflect `·N` suffix from Title and ShortName (keep it in QualifiedName).
+    - F3: When a type literal such as an unnamed struct is used as a type argument, display it as `struct` in Title and ShortName, and `splitTypeArgs` does not count inside quotes.
+    - F4: Give the synthesized `Body_` model `PkgPath "fastapi._compat.v2"` (`core/openapi_gen.go`).
+    - F6: Remove the provisional descriptions from api.md §4.4, compat.md 4.25, and the comments of `schema/jsonschema_namer.go`, and point them to schema-naming.md.
+  - DoD: The measured values in appendix A of schema-naming.md match in Go tests. No differences appear in the openapi golden files of `compat/`.

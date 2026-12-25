@@ -188,14 +188,14 @@ func TestSplitRefusals(t *testing.T) {
 		mutate func(string) string
 		want   string
 	}{
-		{"no tasks section", func(s string) string { return strings.Replace(s, "## 2. タスク一覧", "## 2. 一覧", 1) }, "タスク一覧"},
-		{"no decisions section", func(s string) string { return strings.Replace(s, "## 3. 決定ログ", "## 3. ログ", 1) }, "決定ログ"},
-		{"no risks section", func(s string) string { return strings.Replace(s, "## 4. Open Questions / Risks", "## 4. 質問", 1) }, "Open Questions"},
+		{"no tasks section", func(s string) string { return strings.Replace(s, "## 2. Task list", "## 2. List", 1) }, "Task list"},
+		{"no decisions section", func(s string) string { return strings.Replace(s, "## 3. Decision log", "## 3. Log", 1) }, "Decision log"},
+		{"no risks section", func(s string) string { return strings.Replace(s, "## 4. Open Questions / Risks", "## 4. Questions", 1) }, "Open Questions"},
 		{"phase heading without a phase", func(s string) string {
-			return strings.Replace(s, "### P1 ライブラリ（M1）", "### ライブラリ（M1）", 1)
+			return strings.Replace(s, "### P1 Library (M1)", "### Library (M1)", 1)
 		}, "not \"### <Phase> <name>\""},
 		{"phase twice", func(s string) string {
-			return strings.Replace(s, "### PH ハーネス（M0）", "### P0 ハーネス（M0）", 1)
+			return strings.Replace(s, "### PH Harness (M0)", "### P0 Harness (M0)", 1)
 		}, "appears twice"},
 		{"task of another phase", func(s string) string {
 			return strings.Replace(s, "- [ ] **PH-02**", "- [ ] **P1-09**", 1)
@@ -228,19 +228,19 @@ func TestVerifySplitDetectsLoss(t *testing.T) {
 		path   string
 		want   string
 	}{
-		{"task body line lost", func(f *splitFile) { f.Text = strings.Replace(f.Text, "  - DoD: 動く。\n", "", 1) }, "docs/plan/tasks-P0.md", "differs"},
-		{"decision row changed", func(f *splitFile) { f.Text = strings.Replace(f.Text, "理由 2", "理由 3", 1) }, "docs/plan/decisions.md", "decision D-002"},
+		{"task body line lost", func(f *splitFile) { f.Text = strings.Replace(f.Text, "  - DoD: It works.\n", "", 1) }, "docs/plan/tasks-P0.md", "differs"},
+		{"decision row changed", func(f *splitFile) { f.Text = strings.Replace(f.Text, "Reason 2", "Reason 3", 1) }, "docs/plan/decisions.md", "decision D-002"},
 		{"decision row lost", func(f *splitFile) {
-			f.Text = strings.Replace(f.Text, "| D-001 | 2026-12-19 | 何かを決めた | 理由 |\n", "", 1)
+			f.Text = strings.Replace(f.Text, "| D-001 | 2026-12-19 | Decided something | Reason |\n", "", 1)
 		}, "docs/plan/decisions.md", "decisions/questions/risks"},
-		{"question row lost", func(f *splitFile) { f.Text = strings.Replace(f.Text, "| Q-01 | 何か | P1 | 方針 |\n", "", 1) }, "docs/plan/risks.md", "decisions/questions/risks"},
+		{"question row lost", func(f *splitFile) { f.Text = strings.Replace(f.Text, "| Q-01 | Something | P1 | Policy |\n", "", 1) }, "docs/plan/risks.md", "decisions/questions/risks"},
 		{"milestone changed", func(f *splitFile) {
-			f.Text = strings.Replace(f.Text, "| M1 | Hello | 動く |", "| M1 | Hello | 動かない |", 1)
+			f.Text = strings.Replace(f.Text, "| M1 | Hello | It runs |", "| M1 | Hello | It does not run |", 1)
 		}, "PLAN.md", "milestone M1"},
 		{"summary changed", func(f *splitFile) {
-			f.Text = strings.Replace(f.Text, "| P0 | 基盤 | M0 | 1 / 3 | 着手中 |", "| P0 | 基盤 | M0 | 2 / 3 | 着手中 |", 1)
+			f.Text = strings.Replace(f.Text, "| P0 | Foundation | M0 | 1 / 3 | In progress |", "| P0 | Foundation | M0 | 2 / 3 | In progress |", 1)
 		}, "PLAN.md", "progress summary row P0"},
-		{"other line lost", func(f *splitFile) { f.Text = strings.Replace(f.Text, "- 例\n", "", 1) }, "PLAN.md", "is lost"},
+		{"other line lost", func(f *splitFile) { f.Text = strings.Replace(f.Text, "- Example\n", "", 1) }, "PLAN.md", "is lost"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -370,17 +370,17 @@ func TestDecisionsAppendOnly(t *testing.T) {
 	orig := readFile(t, path)
 
 	// A new decision: fine. A note added to the rationale: fine.
-	write(t, root, "docs/plan/decisions.md", strings.Replace(orig, "| 理由 2 |", "| 理由 2 → D-003 で確定 |", 1)+"| D-003 | 2026-12-21 | 追加 | 理由 |\n")
+	write(t, root, "docs/plan/decisions.md", strings.Replace(orig, "| Reason 2 |", "| Reason 2 -> settled in D-003 |", 1)+"| D-003 | 2026-12-21 | Added | Reason |\n")
 	if code, msg := lint(); code != 0 || strings.Contains(msg, "append-only") {
 		t.Errorf("append: exit %d\n%s", code, msg)
 	}
 	// Changing the decision text: a warning (exit stays 0).
-	write(t, root, "docs/plan/decisions.md", strings.Replace(orig, "何かを決めた", "別の決定", 1))
+	write(t, root, "docs/plan/decisions.md", strings.Replace(orig, "Decided something", "Another decision", 1))
 	if code, msg := lint(); code != 0 || !strings.Contains(msg, "warning: docs/plan/decisions.md:") || !strings.Contains(msg, "D-001") || !strings.Contains(msg, "append-only") {
 		t.Errorf("changed: exit %d\n%s", code, msg)
 	}
 	// Removing a row: a warning.
-	write(t, root, "docs/plan/decisions.md", strings.Replace(orig, "| D-001 | 2026-12-19 | 何かを決めた | 理由 |\n", "", 1))
+	write(t, root, "docs/plan/decisions.md", strings.Replace(orig, "| D-001 | 2026-12-19 | Decided something | Reason |\n", "", 1))
 	if code, msg := lint(); code != 0 || !strings.Contains(msg, "D-001 was in HEAD but is gone") {
 		t.Errorf("removed: exit %d\n%s", code, msg)
 	}

@@ -1,32 +1,32 @@
-# リリース手順
+# Release procedure
 
-最初のタグ（v0.1.0。P13-08）とそれ以降のリリースの手順。互換性の約束は [`design/api.md`](design/api.md) §14・§15、決定は D-092・D-093・D-109(f)。**タグを打つ・push するのは、ユーザーが明示した場合だけ**（オーケストレータは自分では打たない）。
+The procedure for the first tag (v0.1.0, P13-08) and later releases. For the compatibility promise, see [`design/api.md`](design/api.md) §14 and §15. For decisions, see D-092, D-093, and D-109(f). **Tagging and pushing are done only when the user explicitly asks** (the orchestrator does not tag on its own).
 
-## 1. モジュールの構成とタグの対応
+## 1. Module layout and tags
 
-| モジュール | パス | タグ | 備考 |
+| Module | Path | Tag | Notes |
 |---|---|---|---|
-| ルート | `github.com/shibuiwilliam/fastapi-go` | `vX.Y.Z` | `cmd/fastapi-go`（CLI）、`graphql`、`grpcx`、`telemetry` を含む単一モジュール（D-092） |
-| vet | `github.com/shibuiwilliam/fastapi-go/cmd/fastapi-go-vet` | `cmd/fastapi-go-vet/vX.Y.Z` | 別モジュール（D-093。`golang.org/x/tools` が要る） |
-| 例（sqlite） | `examples/sql-databases-sqlite` | タグを打たない | 開発用。`replace` を残す |
+| Root | `github.com/shibuiwilliam/fastapi-go` | `vX.Y.Z` | A single module that includes `cmd/fastapi-go` (CLI), `graphql`, `grpcx`, and `telemetry` (D-092) |
+| vet | `github.com/shibuiwilliam/fastapi-go/cmd/fastapi-go-vet` | `cmd/fastapi-go-vet/vX.Y.Z` | A separate module (D-093. Requires `golang.org/x/tools`) |
+| Example (sqlite) | `examples/sql-databases-sqlite` | No tag is created | For development. Keeps `replace` |
 
-`cmd/fastapi-go-vet/go.mod` には開発中だけ `replace github.com/shibuiwilliam/fastapi-go => ../..` がある。`go install …/cmd/fastapi-go-vet@vX.Y.Z` は `replace` を持つモジュールを拒否するので、**タグを打つ版では外す**。
+`cmd/fastapi-go-vet/go.mod` has `replace github.com/shibuiwilliam/fastapi-go => ../..` only during development. `go install …/cmd/fastapi-go-vet@vX.Y.Z` rejects a module that has `replace`, so **remove it in the version that gets a tag**.
 
-## 2. リリース前の確認（ルートのタグの前）
+## 2. Checks before release (before the root tag)
 
-1. `docs/plan/` の P13 のタスクが `[x]`、または理由つきで見送りになっている（`./scripts/harness plan next`）。
-2. `docs/plan/risks.md` の Open Questions のうち、公開 API に関わるもの（Q-15・Q-16・Q-17）にユーザーの回答がある。暫定のままなら、`api.md` §14・§15 の「暫定」を外す前にユーザーに確認する。
-3. `make verify` が通る（gofmt、vet、build、`go test -race`、lint、`make vet-module`、`make examples-modules`、docs-check、plan lint）。`make fuzz-short` も通す。
-4. `main` の最新のコミットで CI（`ci.yml`）が緑。
-5. `CHANGELOG.md` の `Unreleased` を `X.Y.Z - YYYY-MM-DD` にして、Breaking changes（v0.x では minor で壊しうる）を確認する。`docs/compat.md` の記録と食い違っていない。
-6. `docs/benchmarks.md` の数値は、測定した環境と日付つきのまま。**10 倍などの倍率を README・サイトに書かない**（D-110。静かな Linux での再測定が済むまで）。
-7. `NOTICE`・`LICENSE` が最新（移植した資産の出典）。
+1. The P13 tasks in `docs/plan/` are `[x]`, or are deferred with a reason (`./scripts/harness plan next`).
+2. The Open Questions in `docs/plan/risks.md` that affect the public API (Q-15, Q-16, Q-17) have answers from the user. If they are still provisional, confirm with the user before removing "provisional" from §14 and §15 of `api.md`.
+3. `make verify` passes (gofmt, vet, build, `go test -race`, lint, `make vet-module`, `make examples-modules`, docs-check, plan lint). `make fuzz-short` also passes.
+4. `make verify` and `make fuzz-short` pass locally on the latest commit of `main`. CI is not required to pass (D-124; the workflows are manual-only). If the repository is public by then, run `ci.yml` once by hand on the commit to be tagged.
+5. Change `Unreleased` in `CHANGELOG.md` to `X.Y.Z - YYYY-MM-DD`, and check the Breaking changes (in v0.x, a minor version may break compatibility). Confirm that they do not contradict the records in `docs/compat.md`.
+6. The numbers in `docs/benchmarks.md` stay with the environment and date they were measured in. **Do not write multipliers such as 10x in the README or the site** (D-110, until re-measurement on a quiet Linux machine is complete).
+7. `NOTICE` and `LICENSE` are up to date (sources of ported assets).
 
-## 3. タグを打つ順序
+## 3. Tagging order
 
-1. ルートにタグを打つ: `git tag -a vX.Y.Z -m "vX.Y.Z"`、`git push origin vX.Y.Z`。
-2. proxy に載るのを待つ（`GOPROXY=direct` なら待たなくてよい）。
-3. `cmd/fastapi-go-vet` を直す（別のコミット）:
+1. Tag the root: `git tag -a vX.Y.Z -m "vX.Y.Z"`, then `git push origin vX.Y.Z`.
+2. Wait until the proxy has the module (you do not need to wait if `GOPROXY=direct`).
+3. Update `cmd/fastapi-go-vet` (in a separate commit):
    ```sh
    cd cmd/fastapi-go-vet
    GOFLAGS=-mod=mod GOPROXY=direct go get github.com/shibuiwilliam/fastapi-go@vX.Y.Z
@@ -34,10 +34,10 @@
    GOPROXY=direct go mod tidy
    go build ./... && go vet ./... && go test ./...
    ```
-4. そのコミットに `git tag -a cmd/fastapi-go-vet/vX.Y.Z -m "fastapi-go-vet vX.Y.Z"`、`git push origin main cmd/fastapi-go-vet/vX.Y.Z`。
-5. 開発に戻る: ルートの隣で開発するため、`go work init . ./cmd/fastapi-go-vet`（`go.work` は gitignore 済み）を使う。`make vet-module` は `go.work` が無いと、`replace` を外した `go.mod` ではルートの最新を取れない。**`replace` を戻すコミットを別に作るか、`go.work` で開発する**かを、リリースの都度ユーザーと決める（既定は `go.work`）。
+4. Tag that commit with `git tag -a cmd/fastapi-go-vet/vX.Y.Z -m "fastapi-go-vet vX.Y.Z"`, then run `git push origin main cmd/fastapi-go-vet/vX.Y.Z`.
+5. Return to development: to develop next to the root, use `go work init . ./cmd/fastapi-go-vet` (`go.work` is in .gitignore). Without `go.work`, `make vet-module` cannot get the latest root with a `go.mod` that has `replace` removed. **Decide with the user for each release whether to make a separate commit that restores `replace`, or to develop with `go.work`** (the default is `go.work`).
 
-## 4. 公開後の確認
+## 4. Checks after publishing
 
 ```sh
 d=$(mktemp -d)
@@ -46,15 +46,15 @@ GOBIN=$d GOPROXY=direct go install github.com/shibuiwilliam/fastapi-go/cmd/fasta
 $d/fastapi-go --help && $d/fastapi-go-vet -h
 ```
 
-新しい空のモジュールで、`go get github.com/shibuiwilliam/fastapi-go@vX.Y.Z` と `docs/` の「はじめに」のコードがそのまま動くことも確かめる。pkg.go.dev に出るまで数分かかる。
+In a new empty module, also confirm that `go get github.com/shibuiwilliam/fastapi-go@vX.Y.Z` works, and that the code in the "Getting started" page of `docs/` runs as it is. It takes a few minutes to appear on pkg.go.dev.
 
-## 5. パッチ版・minor 版
+## 5. Patch and minor versions
 
-- patch: 互換性を壊さない修正だけ。`CHANGELOG.md` に Fixed を足す。
-- minor（v0.x）: 公開 API の改名や削除がありうる。安定トラックの改名は `Deprecated:` を付けて 1 minor 残す（`api.md` §15.3）。`CHANGELOG.md` の Breaking changes に移行の手順を書く。
-- どの版でも、ルートを先に、vet を後にタグ付けする。
+- patch: only fixes that do not break compatibility. Add to Fixed in `CHANGELOG.md`.
+- minor (v0.x): renaming or removing public APIs is possible. Keep a rename on the stable track for one minor release, with a `Deprecated:` note (`api.md` §15.3). Write the migration steps in Breaking changes in `CHANGELOG.md`.
+- In every version, tag the root first, then vet.
 
-## 6. 失敗したとき
+## 6. When something fails
 
-- タグを打って push したあとの取り消しは、proxy にキャッシュされるため**できない**（同じ版を作り直さない）。誤りは次の patch 版で直す。
-- vet のタグを打つ前に `go install` の確認で失敗したら、タグは打たず、`go.mod` を直して別のコミットにする。
+- After a tag is pushed, it cannot be undone, because the proxy caches it. **Do not recreate the same version.** Fix mistakes in the next patch version.
+- If the `go install` check fails before the vet tag is created, do not create the tag. Fix `go.mod` in a separate commit.

@@ -26,7 +26,7 @@ nav:
   - compatibility/matrix.md
 `
 
-const compatMD = "## 3. m\n\n### 3.1 tutorial\n\n| No | ページ | 対応タスク | 状態 | 備考 |\n|---|---|---|---|---|\n| 1 | `tutorial/body.md` | P2-15 | 完了 | n |\n| 2 | `tutorial/stub.md` | P2-15 | 未着手 | n |\n\n## 4. x\n"
+const compatMD = "## 3. m\n\n### 3.1 tutorial\n\n| No | Page | Tasks | Status | Notes |\n|---|---|---|---|---|\n| 1 | `tutorial/body.md` | P2-15 | Done | n |\n| 2 | `tutorial/stub.md` | P2-15 | Not started | n |\n\n## 4. x\n"
 
 const bodyGo = "package main\n\n//docs:start item\ntype Item struct{}\n\n//docs:end item\n"
 

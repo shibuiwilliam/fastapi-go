@@ -1,19 +1,19 @@
-## タスク
-PLAN.md の {{.ID}}: {{.Title}}（agent: {{.TaskAgent}}）
+## Task
+{{.ID}} in PLAN.md: {{.Title}} (agent: {{.TaskAgent}})
 
-担当: `{{.Subagent}}`（docs）。deps: {{.Deps}}
+Assignee: `{{.Subagent}}` (docs). deps: {{.Deps}}
 
-## 目的と DoD
+## Goal and DoD
 {{.Body}}
 
-## 参照
+## References
 {{template "refs" .}}
-## 範囲
+## Scope
 {{template "scope" .}}
-## 制約
-{{template "constraints" .}}- API のシグネチャ・既定値・挙動などの事実は、この依頼文または既存のコード・文書に書かれたものだけを使う。推測で書かない。
-- `docs/`・`README.md`・`CHANGELOG.md`・`NOTICE`・`examples/**/README.md` の外は編集しない。
-- `CLAUDE.md`・`PLAN.md`・`docs/` は日本語で書く。
+## Constraints
+{{template "constraints" .}}- Use only facts (API signatures, default values, behaviour) that appear in this brief or in existing code and documents. Do not guess.
+- Do not edit anything outside `docs/`, `README.md`, `CHANGELOG.md`, `NOTICE` and `examples/**/README.md`.
+- Write `CLAUDE.md`, `PLAN.md` and `docs/` in English.
 
-## 報告してほしいこと
+## What to report
 {{template "report_author" .}}

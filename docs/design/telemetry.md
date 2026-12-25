@@ -1,93 +1,94 @@
-# telemetry の設計（P12-01）
+# Design of telemetry (P12-01)
 
-FastAPI 0.168 の組み込み OpenTelemetry 統合（`fastapi/telemetry/{_api,_asgi,_runtime}.py`、`docs/en/docs/advanced/opentelemetry.md`、`tests/test_telemetry/`）を Go に移す。仕様の正は参照実装のソースで、調査ノートは `docs/reference/fastapi-core.md` §9。決定は D-092（otel の依存はルートの go.mod に置き、コアは otel を import しない）。
+This document ports FastAPI 0.168's built-in OpenTelemetry integration (`fastapi/telemetry/{_api,_asgi,_runtime}.py`, `docs/en/docs/advanced/opentelemetry.md`, `tests/test_telemetry/`) to Go. The authority for the specification is the source of the reference implementation. The research notes are in `docs/reference/fastapi-core.md` §9. The decision is D-092 (the otel dependency goes in the root go.mod, and the core does not import otel).
 
-## 1. 方針
+## 1. Policy
 
-- **コアは otel を知らない。** `core` は小さなインタフェース 2 つ（`Instrumentation`、`RequestObserver`）と呼び出し点だけを持つ。実装は `telemetry` パッケージ（otel の api・sdk に依存）。`go list -deps ./core/... .` に `go.opentelemetry.io` が現れないことを検査する。
-- **無効時は何も払わない。** `Telemetry` オプションの無い App はレイヤを足さず、呼び出し点は「`conninfo.Info.Observer` が nil か」の比較 1 回で、確保はゼロ（`observeOp` は `obs == nil` のとき `f(ctx)` を呼ぶだけ。`core/instrument_bench_test.go` が `Hello` と同じ allocs/op を固定する）。
-- **観測の主体はリクエストごとの `RequestObserver`。** `Instrumentation.Wrap` が返す最外層がリクエストを観測するかを決め、観測するなら `core.ObserveRequest(r, obs)` でコンテキストと `conninfo.Info` に observer を入れる。FastAPI の `scope["fastapi.telemetry"]` に当たる。マウントされた子 App は observer を見つけると二重に観測しない。`exclude` されたリクエストには「何もしない」observer を入れ、子 App が観測しないようにする（FastAPI は `scope["fastapi.telemetry"] = None`）。
+- **The core does not know otel.** `core` has only two small interfaces (`Instrumentation`, `RequestObserver`) and the call points. The implementation is the `telemetry` package (it depends on the otel api and sdk). Check that `go.opentelemetry.io` does not appear in `go list -deps ./core/... .`.
+- **Nothing is paid when disabled.** An App without the `Telemetry` option adds no layer. A call point is one comparison of whether `conninfo.Info.Observer` is nil, and it allocates nothing (`observeOp` only calls `f(ctx)` when `obs == nil`. `core/instrument_bench_test.go` fixes the same allocs/op as `Hello`).
+- **The observer of each request is a `RequestObserver`.** The outermost layer returned by `Instrumentation.Wrap` decides whether to observe the request. If it does, `core.ObserveRequest(r, obs)` puts the observer into the context and `conninfo.Info`. This corresponds to FastAPI's `scope["fastapi.telemetry"]`. A mounted child App does not observe twice when it finds an observer. A request that is `exclude`d gets a no-op observer, so that the child App does not observe it (FastAPI sets `scope["fastapi.telemetry"] = None`).
 
-## 2. コアの形（`core/instrument.go`）
+## 2. Shape of the core (`core/instrument.go`)
 
-| 要素 | 内容 |
+| Element | Content |
 |---|---|
-| `Instrumentation` | `Wrap(next http.Handler) http.Handler`、`Startup(ctx)`、`Shutdown(ctx)`。`Telemetry(inst)`（AppOption。FastAPI の `telemetry=`）で渡す。`Wrap` は**最外層**（server-error 層の外）に入るので、500 に化けたあとのステータスが見える。`Startup` は `App.Startup` で lifespan 関数の前、`Shutdown` は `App.Shutdown` で lifespan の終了後に呼ぶ（FastAPI の lifespan ラッパ） |
-| `RequestObserver` | `Operation(ctx, op, function) (ctx, end func(err))`、`RouteSelected(route, mount)`、`ValidationFailed(ctx, err)`、`Exception(ctx, err, stack)`、`Data() *TelemetryData` |
-| `TelemetryOperation` | `dependencies` / `endpoint` / `serialization` / `background_task`（スパン名は `fastapi.<op>`） |
-| `TelemetryData` | `Request`、`WebSocket`、`Body`、`Values`（入力 struct へのポインタ）、`Errors`。FastAPI の `TelemetryData` と同じ時点で埋める |
-| `ObserveRequest(r, obs)` / `IsObserved(r)` / `RequestObserverFromContext(ctx)` | `Wrap` の実装者が使う。`ObserveRequest` は背景タスクのフック（`internal/afterresp.TaskHook`）も入れる |
+| `Instrumentation` | `Wrap(next http.Handler) http.Handler`, `Startup(ctx)`, `Shutdown(ctx)`. Passed with `Telemetry(inst)` (an AppOption. FastAPI's `telemetry=`). `Wrap` enters the **outermost** layer (outside the server-error layer), so the status after it has become 500 is visible. `Startup` is called by `App.Startup` before the lifespan function, and `Shutdown` is called by `App.Shutdown` after the lifespan ends (FastAPI's lifespan wrapper) |
+| `RequestObserver` | `Operation(ctx, op, function) (ctx, end func(err))`, `RouteSelected(route, mount)`, `ValidationFailed(ctx, err)`, `Exception(ctx, err, stack)`, `Data() *TelemetryData` |
+| `TelemetryOperation` | `dependencies` / `endpoint` / `serialization` / `background_task` (span names are `fastapi.<op>`) |
+| `TelemetryData` | `Request`, `WebSocket`, `Body`, `Values` (a pointer to the input struct), `Errors`. Filled at the same points as FastAPI's `TelemetryData` |
+| `ObserveRequest(r, obs)` / `IsObserved(r)` / `RequestObserverFromContext(ctx)` | Used by implementers of `Wrap`. `ObserveRequest` also installs the background task hook (`internal/afterresp.TaskHook`) |
 
-呼び出し点（FastAPI の `_operation`・`_route_selected`・`_validation_failed`・`ExceptionTelemetryMiddleware`・`get_telemetry_data` に対応）:
+Call points (these correspond to FastAPI's `_operation`, `_route_selected`, `_validation_failed`, `ExceptionTelemetryMiddleware`, and `get_telemetry_data`):
 
-- **dependencies**: `routePlan.buildInput`（HTTP）と `buildWebSocketInput`（WebSocket）。Go ではボディの読み取りと検証も束縛と同じ呼び出しの中にあるので、`dependencies` スパンはボディ読み取りを含む（FastAPI はボディ読み取りの後）。ボディが読めない・大きすぎる・クライアントが切れた、は 4xx にする失敗でスパンのエラーにしない（`opError`）。
-- **endpoint**: ハンドラ呼び出し。**serialization**: 結果を response model で検証してシリアライズする部分（JSON・テキスト・カスタムクラス）。`Responder` を返すルートとストリームには無い（FastAPI も Response を返すと無い）。
-- **background_task**: `responses.runTask`。`afterresp.TaskHook` が observer を引くので、`BackgroundTasks` の各タスクが 1 スパンになる。タスクはレスポンスの後に動くので、server span の長さに含まれない（FastAPI と同じ）。
-- **RouteSelected**: ルータが一致させたとき（完全一致、405 になる部分一致、`redirect_slashes` のリダイレクト先、Frontend）に呼ぶ。`route` は `pattern.Format()`（`/items/{item_id}`、マウントは `/sub/{path}`）。マウントの接頭辞の積み上げは observer がする（FastAPI の `_mount_prefix`）。マウントされた子 App が `Telemetry` を持たなくても、親が観測していれば子のルートが報告される。
-- **ValidationFailed**: 422 になる検証エラーを作った所（`ServeHTTP`、`fail` の JSON エラー、WebSocket）。
-- **Exception**: `exceptionTelemetryLayer`。server-error 層の内側で、どのハンドラも答えなかったエラー（panic）を observer に渡して再 panic する。`http.ErrAbortHandler` は渡さない。
+- **dependencies**: `routePlan.buildInput` (HTTP) and `buildWebSocketInput` (WebSocket). In Go, reading and validating the body is in the same call as binding, so the `dependencies` span includes body reading (in FastAPI, it comes after body reading). A body that cannot be read, is too large, or whose client disconnected results in a 4xx, and it is not made a span error (`opError`).
+- **endpoint**: The handler call. **serialization**: The part that validates the result with the response model and serializes it (JSON, text, custom classes). It does not exist for routes that return a `Responder` or for streams (FastAPI also has none when a Response is returned).
+- **background_task**: `responses.runTask`. `afterresp.TaskHook` looks up the observer, so each `BackgroundTasks` task becomes one span. Tasks run after the response, so they are not included in the length of the server span (same as FastAPI).
+- **RouteSelected**: Called when the router matches (an exact match, a partial match that becomes 405, the redirect target of `redirect_slashes`, Frontend). `route` is `pattern.Format()` (`/items/{item_id}`, and `/sub/{path}` for a mount). The observer accumulates the mount prefixes (FastAPI's `_mount_prefix`). Even if a mounted child App has no `Telemetry`, the child's routes are reported when the parent observes.
+- **ValidationFailed**: Where a validation error that results in 422 is created (`ServeHTTP`, the JSON error of `fail`, WebSocket).
+- **Exception**: `exceptionTelemetryLayer`. Inside the server-error layer, it passes an error that no handler answered (a panic) to the observer, and then panics again. It does not pass `http.ErrAbortHandler`.
 
-差（`docs/compat.md` に記録する）: スパン名・属性・メトリクス名・ログのイベント名は FastAPI と同じ。`code.function.name` は Go の関数シンボル（`pkg/path.Func`）、`error.type` は `pkgpath.TypeName`、例外ログの `exception.stacktrace` は Go のスタック。サーバスパンの終了は「ハンドラが戻ったとき」（ASGI の最後のボディ送信ではない）。
+Differences (recorded in `docs/compat.md`): Span names, attributes, metric names, and log event names are the same as FastAPI. `code.function.name` is the Go function symbol (`pkg/path.Func`), `error.type` is `pkgpath.TypeName`, and `exception.stacktrace` in the exception log is the Go stack. The server span ends "when the handler returns" (not at the final body send of ASGI).
 
-## 3. `telemetry` パッケージ
+## 3. The `telemetry` package
 
 ```go
 tel := telemetry.New(
-    telemetry.WithTracerProvider(tp),  // 省略するとグローバルの otel.GetTracerProvider()
+    telemetry.WithTracerProvider(tp),  // If omitted, uses the global otel.GetTracerProvider()
     telemetry.WithMeterProvider(mp),
-    telemetry.WithLoggerProvider(lp),  // 省略すると otel/log/global
+    telemetry.WithLoggerProvider(lp),  // If omitted, otel/log/global
     telemetry.Tracing(true), telemetry.Metrics(true), telemetry.Logs(true),
     telemetry.OperationSpans(true),
-    telemetry.AutoConfigure(true),     // 省略すると環境変数 FASTAPI_OTEL_AUTO_CONFIGURE=true
+    telemetry.AutoConfigure(true),     // If omitted, the env var FASTAPI_OTEL_AUTO_CONFIGURE=true
     telemetry.Exclude(func(r *http.Request) bool { return r.URL.Path == "/health" }),
 )
 app := fastapi.New(fastapi.Telemetry(tel))
-data := telemetry.GetTelemetryData(ctx) // ログプロセッサの record の context からも引ける
+data := telemetry.GetTelemetryData(ctx) // Also works from the context of a record in a log processor
 ```
 
-| FastAPI（`TelemetryConfig`） | Go |
+| FastAPI (`TelemetryConfig`) | Go |
 |---|---|
 | `tracer_provider` / `meter_provider` / `logger_provider` | `WithTracerProvider` / `WithMeterProvider` / `WithLoggerProvider` |
-| `tracing` / `metrics` / `logs` / `operation_spans`（既定 True） | `Tracing` / `Metrics` / `Logs` / `OperationSpans` |
-| `auto_configure`（既定は環境変数。明示値が環境変数に勝つ） | `AutoConfigure`（同じ） |
+| `tracing` / `metrics` / `logs` / `operation_spans` (default True) | `Tracing` / `Metrics` / `Logs` / `OperationSpans` |
+| `auto_configure` (default is the environment variable. An explicit value overrides the environment variable) | `AutoConfigure` (same) |
 | `exclude(scope)` | `Exclude(func(*http.Request) bool)` |
 | `get_telemetry_data(context)` | `GetTelemetryData(ctx)` |
-| （グローバルの propagator） | `WithPropagator`。既定は `otel.GetTextMapPropagator()`。何も設定されていない（`Fields()` が空）ときは TraceContext + Baggage（Python の既定と同じ） |
-| `OTEL_INSTRUMENTATION_HTTP_KNOWN_METHODS` | 同じ環境変数を `New` が読む |
+| (global propagator) | `WithPropagator`. The default is `otel.GetTextMapPropagator()`. When nothing is set (`Fields()` is empty), it is TraceContext + Baggage (same as the Python default) |
+| `OTEL_INSTRUMENTATION_HTTP_KNOWN_METHODS` | `New` reads the same environment variable |
 
-**有効の判定**（FastAPI の `NativeTelemetry.enabled` / `__call__`）: 有効にしたシグナルのうち、明示したプロバイダがあるか、グローバルのプロバイダが「未設定」（otel の遅延プロキシ、または noop）でないものが 1 つでもあれば観測する。判定はリクエストごと（グローバルは後から設定されうる）で、プロバイダごとの結果をキャッシュする。1 つも無ければ observer を入れずに素通しする。
+**Deciding whether it is enabled** (FastAPI's `NativeTelemetry.enabled` / `__call__`): It observes if at least one of the enabled signals has an explicitly given provider, or has a global provider that is not "unset" (otel's lazy proxy or noop). The check is made per request (a global may be set later), and the result is cached per provider. If there is none, it passes through without putting in an observer.
 
-**サーバスパン**: 名前は初め `"{METHOD}"`（未知のメソッドは `HTTP`、WebSocket は `WS`）、ルートが決まると `"{METHOD} {http.route}"` に更新する。親は `traceparent` / `baggage` ヘッダから取り出す（`baggage` が複数あれば `,` で連結）。属性: `url.scheme`、`url.path`、`url.query`（`X-Amz-Signature` `X-Amz-Credential` `X-Amz-Security-Token` `sig` `X-Goog-Signature` の値を `REDACTED` にする）、`http.request.method`（未知なら `_OTHER` と `http.request.method_original`）、`network.protocol.version`、`server.address` / `server.port`（Host ヘッダ。なければ接続のアドレス。ポートが無ければスキームの既定）、`http.route`、`http.response.status_code`、`error.type`。WebSocket は `network.protocol.name=websocket` で `url.path` を付けない。ステータス 5xx・応答が始まらない・panic・クライアント切断はスパンをエラーにする。WebSocket は panic で抜けたときだけ。HTTPException と検証エラーはエラーにしない。
+**Server span**: The name is first `"{METHOD}"` (an unknown method gives `HTTP`, and WebSocket gives `WS`). When the route is decided, it is updated to `"{METHOD} {http.route}"`. The parent is taken from the `traceparent` / `baggage` headers (if there are several `baggage` headers, they are joined with `,`). Attributes: `url.scheme`, `url.path`, `url.query` (the values of `X-Amz-Signature`, `X-Amz-Credential`, `X-Amz-Security-Token`, `sig`, and `X-Goog-Signature` are replaced with `REDACTED`), `http.request.method` (for an unknown method, `_OTHER` and `http.request.method_original`), `network.protocol.version`, `server.address` / `server.port` (from the Host header; if absent, the connection address; if there is no port, the default for the scheme), `http.route`, `http.response.status_code`, `error.type`. WebSocket uses `network.protocol.name=websocket` and does not set `url.path`. A 5xx status, no response started, a panic, or a client disconnect makes the span an error. For WebSocket, only when it exits by a panic. HTTPException and validation errors do not make it an error.
 
-**メトリクス**（HTTP のみ）: ヒストグラム `http.server.request.duration`（単位 s、境界 0.005 から 10）、up/down カウンタ `http.server.active_requests`。
+**Metrics** (HTTP only): histogram `http.server.request.duration` (unit s, bounds from 0.005 to 10), and up/down counter `http.server.active_requests`.
 
-**ログ**: `fastapi.validation.failed`（WARN。属性はエラー数と `http.route` だけ。入力値は載せない）、`http.server.request.exception` / `fastapi.websocket.exception`（ERROR。`exception.type` / `exception.message` / `exception.stacktrace`）。サーバスパンがサンプリングされなくても出す。WebSocket の正常な切断（1000 / 1001）は出さない。
+**Logs**: `fastapi.validation.failed` (WARN. Attributes are only the error count and `http.route`. Input values are not included), `http.server.request.exception` / `fastapi.websocket.exception` (ERROR. `exception.type` / `exception.message` / `exception.stacktrace`). They are emitted even if the server span is not sampled. A normal WebSocket close (1000 / 1001) is not emitted.
 
-**gRPC の呼び出し**（P11-08。`telemetry/rpc.go`）: `Wrap` は `POST` で `Content-Type` が `application/grpc`（`+subtype`・`;params` つき、`application/grpc-web`・`grpc-web-text` も）のリクエストを HTTP ではなく **rpc の規約**で記録する。telemetry は grpc を import せず、Content-Type・応答のヘッダ・`RouteSelected` だけで判断する。スキーマは HTTP と同じ 1.44.0 の新しい rpc 規約（`rpc.system.name` ほか。旧来の `rpc.system`・`rpc.service`・`rpc.grpc.status_code`・`rpc.server.duration`（ms）は使わない）。
-- スパン名: `pkg.Service/Method`（`rpc.method`）。grpcx が `RouteSelected("/pkg.Service/Method", false)` を呼ぶまでは `grpc`、呼ばれない（サーバに無いメソッド）ままなら `grpc` のまま。親は HTTP と同じく `traceparent` から（メタデータは HTTP/2 のヘッダ）。
-- 属性: `rpc.system.name=grpc`、`rpc.method`（呼ばれなければ `_OTHER` と `rpc.method_original`）、`rpc.response.status_code`（`OK`・`NOT_FOUND` などコードの名前）、`error.type`（失敗のときだけ。同じ名前）、`server.address` / `server.port`、`network.peer.address` / `network.peer.port`（接続のアドレス）。`http.*`・`url.*` は付けない。メタデータ（`authorization` を含む）とメッセージは一切載せない。
-- コード: 応答の `Grpc-Status`（トレーラ、Trailers-Only ならヘッダ。レスポンスライターのヘッダのマップから、ハンドラが戻った後に読む。`http.TrailerPrefix` つきも見る）。無ければ HTTP ステータスを gRPC 仕様の対応表で写す（400 Internal、401 Unauthenticated、403 PermissionDenied、404 Unimplemented、429・502・503・504 Unavailable、他は Unknown）。応答が完了していない（200 でトレーラ無し）・値が不正なら `UNKNOWN`、panic は `INTERNAL`。
-- 失敗: `UNKNOWN`・`DEADLINE_EXCEEDED`・`UNIMPLEMENTED`・`INTERNAL`・`UNAVAILABLE`・`DATA_LOSS` はスパンのステータスを Error にし `error.type` を付ける。ほかのコードはクライアントに答えたものとして Unset。
-- メトリクス: ヒストグラム `rpc.server.call.duration`（単位 s、境界は HTTP と同じ）。属性は `rpc.system.name`・`rpc.method`（未知は `_OTHER`。呼び出し側が選べる無制限の名前は載せない）・`rpc.response.status_code`・`error.type`。HTTP のメトリクス（`http.server.*`）は出さず、アクティブ数のカウンタも無い。`rpc.server.request.size` / `response.size` は未実装。
-- ログ: `fastapi.validation.failed`（WARN。`rpc.method` とエラー数）、`rpc.server.call.exception`（ERROR。`rpc.method`・`exception.*`）。
-- operation span（`fastapi.dependencies` / `endpoint` / `serialization`）は grpcx が `RequestObserver.Operation` で報告する（grpc.md §9.12）。除外（`Exclude`）・各シグナルの有効／無効は HTTP と同じ。
+**gRPC calls** (P11-08. `telemetry/rpc.go`): `Wrap` records a request that is `POST` and has a `Content-Type` of `application/grpc` (with `+subtype` or `;params`, and also `application/grpc-web` and `grpc-web-text`) using the **rpc conventions**, not HTTP. Telemetry does not import grpc. It decides only from the Content-Type, the response headers, and `RouteSelected`. The schema is the newer rpc conventions of 1.44.0, the same version as HTTP (`rpc.system.name` and others. The older `rpc.system`, `rpc.service`, `rpc.grpc.status_code`, and `rpc.server.duration` (ms) are not used).
+- Span name: `pkg.Service/Method` (`rpc.method`). Until grpcx calls `RouteSelected("/pkg.Service/Method", false)`, it is `grpc`. If it is never called (a method the server does not have), it stays `grpc`. The parent is taken from `traceparent`, as with HTTP (the metadata is HTTP/2 headers).
+- Attributes: `rpc.system.name=grpc`, `rpc.method` (if not called, `_OTHER` and `rpc.method_original`), `rpc.response.status_code` (the code name, such as `OK` or `NOT_FOUND`), `error.type` (only on failure. Same names), `server.address` / `server.port`, `network.peer.address` / `network.peer.port` (the connection address). `http.*` and `url.*` are not set. Metadata (including `authorization`) and messages are never included.
+- Code: The response's `Grpc-Status` (in the trailer, or in the headers for Trailers-Only. It is read from the response writer's header map after the handler returns. Also checks the ones with `http.TrailerPrefix`). If there is none, the HTTP status is mapped with the gRPC specification's table (400 Internal, 401 Unauthenticated, 403 PermissionDenied, 404 Unimplemented, 429, 502, 503, and 504 Unavailable, others Unknown). If the response is not complete (200 with no trailer) or the value is invalid, the code is `UNKNOWN`. A panic gives `INTERNAL`.
+- Failure: `UNKNOWN`, `DEADLINE_EXCEEDED`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, and `DATA_LOSS` set the span status to Error and add `error.type`. Other codes are treated as answered to the client, and the status is Unset.
+- Metrics: histogram `rpc.server.call.duration` (unit s, bounds the same as HTTP). Attributes are `rpc.system.name`, `rpc.method` (unknown is `_OTHER`. Unlimited names that the caller can choose are not included), `rpc.response.status_code`, and `error.type`. HTTP metrics (`http.server.*`) are not emitted, and there is no active-count counter. `rpc.server.request.size` / `response.size` are not implemented.
+- Logs: `fastapi.validation.failed` (WARN. `rpc.method` and the error count), `rpc.server.call.exception` (ERROR. `rpc.method` and `exception.*`).
+- Operation spans (`fastapi.dependencies` / `endpoint` / `serialization`) are reported by grpcx through `RequestObserver.Operation` (grpc.md §9.12). Exclusion (`Exclude`) and enabling or disabling each signal are the same as HTTP.
 
-**自動設定**（`Startup`）: `AutoConfigure` が真で `OTEL_SDK_DISABLED` が真でないとき、シグナルごとに `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT`（無ければ `OTEL_EXPORTER_OTLP_ENDPOINT` に `/v1/<signal>`）を調べ、OTLP **http/protobuf** のエクスポータを足す。`OTEL_{signal}_EXPORTER` は `otlp`（既定）か `none`、プロトコルは `http/protobuf` だけ。ほかは警告して設定しない（FastAPI はエラー文を出すが起動は止めない）。プロバイダが明示されていればそこにプロセッサ / リーダを足し、無ければ SDK のプロバイダを作ってグローバルに登録する（既に設定済みならそこに足す）。足したものは `Shutdown` で `ForceFlush`、`Close(ctx)` で停止する。同じプロバイダには 1 度しか足さない。
-- 追加した依存: `go.opentelemetry.io/otel` 系（api・sdk・sdk/metric・log・sdk/log・OTLP/HTTP の 3 エクスポータ・テスト用の `sdk/trace/tracetest`）。`go.opentelemetry.io/otel` は 1.46.0 を使う（1.47 以降は go 1.26 を要求し、`go.mod` の `go 1.25` と合わない。1.46.0 は 2026-08-25 公開）。OTLP エクスポータは推移的に protobuf と gRPC に依存する。
+**Automatic configuration** (`Startup`): When `AutoConfigure` is true and `OTEL_SDK_DISABLED` is not true, for each signal it checks `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT` (if absent, `OTEL_EXPORTER_OTLP_ENDPOINT` with `/v1/<signal>`), and adds an OTLP **http/protobuf** exporter. `OTEL_{signal}_EXPORTER` is `otlp` (default) or `none`. The only protocol is `http/protobuf`. Others are warned about and not configured (FastAPI prints an error message but does not stop startup). If a provider is given explicitly, processors or readers are added to it. If not, an SDK provider is created and registered globally (if one is already set, it is added to that). What was added is flushed with `ForceFlush` and stopped with `Close(ctx)` in `Shutdown`. Each provider gets an addition only once.
 
-## 4. GraphQL の operation（P10-10。`telemetry/graphql.go`）
+- Added dependencies: the `go.opentelemetry.io/otel` family (api, sdk, sdk/metric, log, sdk/log, the three OTLP/HTTP exporters, and `sdk/trace/tracetest` for tests). `go.opentelemetry.io/otel` uses 1.46.0. (1.47 and later require go 1.26, which does not match `go 1.25` in `go.mod`. 1.46.0 was released on 2026-08-25.) The OTLP exporters depend on protobuf and gRPC transitively.
 
-`graphql.Mount` したスキーマの operation は、HTTP のサーバ span（`POST /graphql`）の下の operation span として出る。`reqState` が `graphql.TraceObserver` の 2 つのメソッド（`GraphQLOperation`・`GraphQLField`。基本型だけ）を実装するので、`telemetry` は `graphql` を import しない。連携の全体は `docs/design/graphql.md` §8.6.10。
+## 4. GraphQL operations (P10-10. `telemetry/graphql.go`)
 
-OpenTelemetry の GraphQL のセマンティック規約（`graphql.*`。この版のスキーマ 1.44.0 でも stability は development）に合わせる:
+Operations of a schema mounted with `graphql.Mount` appear as operation spans under the HTTP server span (`POST /graphql`). `reqState` implements the two methods of `graphql.TraceObserver` (`GraphQLOperation` and `GraphQLField`, using basic types only), so `telemetry` does not import `graphql`. For the whole integration, see `docs/design/graphql.md` §8.6.10.
 
-| 対象 | span 名 | 属性 |
+Follows the OpenTelemetry semantic conventions for GraphQL (`graphql.*`. In this version, the schema 1.44.0 still has stability development):
+
+| Target | Span name | Attributes |
 |---|---|---|
-| operation | `{graphql.operation.type} {graphql.operation.name}`（無名なら `{type}`、operation を選ぶ前に失敗したら `graphql`） | `graphql.operation.type`（`query`・`mutation`・`subscription`）、`graphql.operation.name`（名前があるとき）、`graphql.document`（`GraphQLDocument(true)` のときだけ）。失敗のとき `error.type` と status Error |
-| 文書のコンパイル | `fastapi.graphql.parse`・`fastapi.graphql.validate`（キャッシュに無かった要求だけ。operation の子） | なし（`code.function.name` も付けない） |
-| リゾルバ（`graphql.FieldSpans(true)`） | スキーマ座標（`Query.item`） | `graphql.field.coordinate`・`graphql.field.name`・`graphql.field.type`（戻り値の型）・`graphql.field.path`（`items.0.name`）。規約にフィールドの span は無いので、名前は OpenTelemetry の JavaScript の GraphQL 計装に揃えた。失敗のとき `error.type` と status Error |
+| operation | `{graphql.operation.type} {graphql.operation.name}` (if anonymous, `{type}`; if it fails before an operation is selected, `graphql`) | `graphql.operation.type` (`query`, `mutation`, `subscription`), `graphql.operation.name` (when there is a name), `graphql.document` (only when `GraphQLDocument(true)`). On failure, `error.type` and status Error |
+| Document compilation | `fastapi.graphql.parse` and `fastapi.graphql.validate` (only for requests that were not in the cache. Children of the operation) | None (`code.function.name` is not set either) |
+| Resolver (`graphql.FieldSpans(true)`) | Schema coordinate (`Query.item`) | `graphql.field.coordinate`, `graphql.field.name`, `graphql.field.type` (the return type), `graphql.field.path` (`items.0.name`). The conventions have no span for fields, so the names follow OpenTelemetry's JavaScript GraphQL instrumentation. On failure, `error.type` and status Error |
 
-- kind は INTERNAL（HTTP のサーバ span が親にある）。規約は SERVER を想定するが、この位置では INTERNAL が正しい（gRPC の operation span と同じ）。
-- **operation の span は `OperationSpans(false)`・`Tracing(false)`・`Exclude` に従う**（他の operation span と同じ `opTracer`）。`GraphQLDocument` は既定 false: 文書はクライアントが書いたとおりの文字列で、リテラルに機密が入りうる。変数の値はどの設定でも出さない。
-- 失敗の定義は graphql.md §8.6.10 のとおり: 答え（`*graphql.Error`、500 未満の `HTTPException`）と要求の誤り（構文・検証・変数・制約タグ）は失敗でなく、operation の span を Error にしない。要求の誤りと引数の検証エラーは `fastapi.validation.failed`（WARN、件数と `http.route`）、答えのないエラーは `http.server.request.exception`（ERROR。`exception.*`）を出し、**HTTP のサーバ span も Error になる**（REST の 500 と同じ扱い。HTTP のステータスは 200 のまま）。
-- subscription は operation 全体で 1 span（WebSocket・SSE。接続の終了かクライアントの `complete` で終わる）。イベントごとの span は作らない。バッチは operation ごとに 1 span。
+- The kind is INTERNAL (the HTTP server span is the parent). The conventions assume SERVER, but INTERNAL is correct in this position (same as the gRPC operation span).
+- **Operation spans follow `OperationSpans(false)`, `Tracing(false)`, and `Exclude`** (the same `opTracer` as other operation spans). `GraphQLDocument` defaults to false. The document is the string exactly as the client wrote it, and literals may contain secrets. Variable values are never output, under any setting.
+- The definition of failure is as in graphql.md §8.6.10. An answer (`*graphql.Error`, and an `HTTPException` below 500) and a request error (syntax, validation, variables, constraint tags) are not failures, and they do not make the operation span an Error. Request errors and argument validation errors emit `fastapi.validation.failed` (WARN, with the count and `http.route`). An error with no answer emits `http.server.request.exception` (ERROR. `exception.*`), and **the HTTP server span also becomes an Error** (same handling as a REST 500. The HTTP status stays 200).
+- A subscription is one span for the whole operation (WebSocket and SSE. It ends when the connection ends or when the client sends `complete`). It does not create a span per event. A batch gets one span per operation.

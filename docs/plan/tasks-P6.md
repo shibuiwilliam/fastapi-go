@@ -1,31 +1,31 @@
-# P6 セキュリティ（M3）
+# P6 Security (M3)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P6-01** セキュリティ基盤 — deps: P3-03 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容: OpenAPI の scheme メタデータを持つプロバイダ（scheme_name、description、auto_error）と、`get_authorization_scheme_param` 相当の関数。
-  - DoD: OpenAPI の securitySchemes と operation の security に反映される。
-- [x] **P6-02** APIKey — deps: P6-01 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー済み（承認）。指摘を修正済み（Validate・秘密の伏せ字・ConstantTimeCompare の注意））
-  - 内容: APIKeyQuery / Header / Cookie。空文字は欠損として扱う。失敗時は 401 と `WWW-Authenticate: APIKey`。
-  - DoD: 挙動のテストが通る。
-- [x] **P6-03** HTTP スキーム — deps: P6-01 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー済み（承認）。指摘を修正済み）
-  - 内容:
-    - HTTPBasic: realm を付けられる。base64 は寛容にデコードする。デコードに失敗したら auto_error=False でも 401。
-    - HTTPBearer、HTTPDigest。
-    - 認証情報の型。
-  - DoD: http-basic-auth の互換テストが通る。
-- [x] **P6-04** OAuth2 / OpenID Connect — deps: P6-01 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー済み（承認）。指摘を修正済み）
-  - 内容:
-    - OAuth2、OAuth2PasswordBearer（scheme が bearer でなければ 401、`Bearer` だけなら空文字を返す）、OAuth2AuthorizationCodeBearer、OpenIdConnect。
-    - SecurityScopes の蓄積。
-    - OAuth2PasswordRequestForm と Strict 版（form model として実装する）。
-  - DoD: security/* と oauth2-scopes の互換テストが通る。
-- [x] **P6-05** security と OpenAPI の統合 — deps: P6-04, P4-02 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-073）
-  - 内容: DFS で scheme を収集し、scopes をマージ・重複除去して、operation ごとに security を出す。
-  - DoD: OpenAPI の golden が一致する。
-- [x] **P6-06** チュートリアル互換テスト（security） — deps: P6-05 — agent: `test`（2026-12-24 完了。security の 7 ページ・15 ケースが実物の FastAPI と一致。JWT は PyJWT と byte 一致、Argon2 は SHA-256 で代替）
-  - 内容: security/first-steps、get-current-user、simple-oauth2、oauth2-jwt（JWT ライブラリは examples 側の go.mod に置く）、advanced/security/*、how-to/authentication-error-status-code。
-  - DoD: golden が一致する。
-- [x] **P6-07** HTTPBearer / HTTPDigest の資格情報を型パラメータにする（Q-12 案 A） — deps: P6-03 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-073）
-  - 内容: `HTTPBearer[T ~struct{Scheme, Credentials string}]` と `HTTPDigest[T …]` にして `*T` を供給する（D-073）。これで同じ scope に別名の `HTTPBearer` を複数置け、`HTTPBearer` と `HTTPDigest` も registry で衝突しない。P6-03 の `HTTPDigestCredentials`（案 B）は取り除き、`HTTPAuthorizationCredentials` を既定の `T` として残す（型引数の既定がない言語なので、例と godoc に `security.HTTPBearer[security.HTTPAuthorizationCredentials]{}` の書き方を載せる）。秘密の伏せ字（`LogValue` ほか）・`Validate` は `T` に対応させる（`T` が埋め込む型を想定）。
-  - DoD: golden（実物の FastAPI との 1706 リクエスト）が不変で通る。同じ App に別名の `HTTPBearer` を 2 つ登録するテストが通る。`docs/design/api.md` §2.3・§12、`docs/compat.md` §4.44 の `HTTPDigestCredentials` の記述を更新している。レビュー済み。
+- [x] **P6-01** Security foundation — deps: P3-03 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content: Providers with OpenAPI scheme metadata (scheme_name, description, auto_error), and a function equivalent to `get_authorization_scheme_param`.
+  - DoD: Reflected in the OpenAPI securitySchemes and in the operation's security.
+- [x] **P6-02** APIKey — deps: P6-01 — agent: `impl` (2026-12-23 done. Waiting for review. Reviewed (approved). Findings fixed (Validate, masking of secrets, notes on ConstantTimeCompare).)
+  - Content: APIKeyQuery, Header, and Cookie. Treat an empty string as missing. On failure, return 401 and `WWW-Authenticate: APIKey`.
+  - DoD: Behavior tests pass.
+- [x] **P6-03** HTTP schemes — deps: P6-01 — agent: `impl` (2026-12-23 done. Waiting for review. Reviewed (approved). Findings fixed.)
+  - Content:
+    - HTTPBasic: a realm can be set. Decode base64 leniently. If decoding fails, return 401 even with auto_error=False.
+    - HTTPBearer and HTTPDigest.
+    - Credential types.
+  - DoD: The compatibility tests of http-basic-auth pass.
+- [x] **P6-04** OAuth2 / OpenID Connect — deps: P6-01 — agent: `impl` (2026-12-23 done. Waiting for review. Reviewed (approved). Findings fixed.)
+  - Content:
+    - OAuth2, OAuth2PasswordBearer (returns 401 if the scheme is not bearer, and returns an empty string if the value is only `Bearer`), OAuth2AuthorizationCodeBearer, and OpenIdConnect.
+    - Accumulation of SecurityScopes.
+    - OAuth2PasswordRequestForm and its Strict version (implemented as form models).
+  - DoD: The compatibility tests of security/* and oauth2-scopes pass.
+- [x] **P6-05** Integration of security and OpenAPI — deps: P6-04, P4-02 — agent: `impl` (2026-12-23 done. Reviewed (approved). Findings fixed. D-073.)
+  - Content: Collect schemes with DFS, merge and deduplicate scopes, and output security per operation.
+  - DoD: The OpenAPI golden matches.
+- [x] **P6-06** Tutorial compatibility tests (security) — deps: P6-05 — agent: `test` (2026-12-24 done. 15 cases on the 7 security pages match the real FastAPI. JWT matches PyJWT byte for byte. Argon2 is replaced by SHA-256.)
+  - Content: security/first-steps, get-current-user, simple-oauth2, oauth2-jwt (the JWT library goes in the go.mod on the examples side), advanced/security/*, and how-to/authentication-error-status-code.
+  - DoD: The golden matches.
+- [x] **P6-07** Make the credentials of HTTPBearer and HTTPDigest type parameters (Q-12 option A) — deps: P6-03 — agent: `impl` (2026-12-23 done. Reviewed (approved). Findings fixed. D-073.)
+  - Content: Make them `HTTPBearer[T ~struct{Scheme, Credentials string}]` and `HTTPDigest[T …]`, supplying `*T` (D-073). This allows several `HTTPBearer` instances with different names in the same scope, and `HTTPBearer` and `HTTPDigest` do not collide in the registry. Remove `HTTPDigestCredentials` from P6-03 (option B), and keep `HTTPAuthorizationCredentials` as the default `T` (the language has no default type arguments, so show how to write `security.HTTPBearer[security.HTTPAuthorizationCredentials]{}` in the examples and godoc). Make the masking of secrets (`LogValue` and others) and `Validate` correspond to `T` (assuming `T` embeds the type).
+  - DoD: The golden (1706 requests against the real FastAPI) passes unchanged. A test that registers two `HTTPBearer` instances with different names in the same App passes. `docs/design/api.md` §2.3 and §12, and the `HTTPDigestCredentials` description in `docs/compat.md` §4.44, are updated. Reviewed.

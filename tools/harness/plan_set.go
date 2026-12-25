@@ -9,25 +9,25 @@ import (
 
 // SetOptions control Plan.SetStatus.
 type SetOptions struct {
-	Date  string // YYYY-MM-DD used for the completion date and 最終更新
+	Date  string // YYYY-MM-DD used for the completion date and the last-updated line
 	Note  string // reason (blocked / dropped) or extra remark
 	Force bool   // allow doing while dependencies are unfinished
 }
 
 // Reason prefixes written into the task note for non-done terminal-ish states.
 const (
-	blockedPrefix = "ブロック: "
-	droppedPrefix = "取りやめ: "
+	blockedPrefix = "blocked: "
+	droppedPrefix = "dropped: "
 )
 
-var datePrefixRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} 完了(?:。|$)`)
+var datePrefixRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} done(?:\.|$)`)
 
-var stateLabels = [...]string{"未着手に戻す", "着手", "完了", "ブロック", "取りやめ"}
+var stateLabels = [...]string{"reopened", "started", "done", "blocked", "dropped"}
 
 // SetStatus changes the state of a task and keeps the derived parts of the plan
 // consistent (the task line is changed in the file that holds the task, the rest
 // in the index PLAN.md): the marker, the completion date in the task note, the progress
-// summary table (every row and the total) and the "最終更新" line. It returns
+// summary table (every row and the total) and the "Last updated" line. It returns
 // false when nothing changed. The receiver is not modified; the result is a new
 // plan, and Texts of both tell which files changed.
 func (p *Plan) SetStatus(id string, to Status, opt SetOptions) (*Plan, bool, error) {
@@ -59,11 +59,11 @@ func (p *Plan) SetStatus(id string, to Status, opt SetOptions) (*Plan, bool, err
 	texts[t.File.Path] = (&PlanFile{Lines: lines, TrailingNL: t.File.TrailingNL}).String()
 
 	// 2. Re-parse so that the statistics reflect the new state; the progress
-	// summary and 最終更新 live in the index (PLAN.md).
+	// summary and the last-updated line live in the index (PLAN.md).
 	q := p.reparse(texts)
 	q.updateSummary()
 
-	// 3. 最終更新.
+	// 3. Last updated.
 	if err := q.updateLastUpdated(id, to, opt.Date); err != nil {
 		return nil, false, err
 	}
@@ -79,13 +79,13 @@ func (p *Plan) SetStatus(id string, to Status, opt SetOptions) (*Plan, bool, err
 func renderTaskLine(t *Task, st Status, note string) string {
 	line := fmt.Sprintf("- [%s] **%s** %s — deps: %s — agent: `%s`", st.Marker(), t.ID, t.Title, t.DepsRaw, t.AgentRaw)
 	if note != "" {
-		line += "（" + note + "）"
+		line += " (" + note + ")"
 	}
 	return line
 }
 
-// rewriteNote computes the trailing （...） text of the task after the change.
-// The note is composed as [date prefix] + remarks [+ "。" + reason prefix + reason].
+// rewriteNote computes the trailing (...) text of the task after the change.
+// The note is composed as [date prefix] + remarks [+ ". " + reason prefix + reason].
 // The reason of a blocked / dropped task is removed as a whole when the task
 // moves to another state, so a stale reason never outlives the state it explains.
 func rewriteNote(t *Task, to Status, opt SetOptions) string {
@@ -108,7 +108,7 @@ func rewriteNote(t *Task, to Status, opt SetOptions) string {
 
 	switch to {
 	case StatusDone:
-		return joinNote(date+" 完了", joinNote(rest, opt.Note))
+		return joinNote(date+" done", joinNote(rest, opt.Note))
 	case StatusBlocked, StatusDropped:
 		if sameState {
 			return joinNote(rest, opt.Note) // the reason is already part of rest
@@ -122,14 +122,14 @@ func rewriteNote(t *Task, to Status, opt SetOptions) string {
 	return joinNote(rest, opt.Note)
 }
 
-// stripReason removes a "ブロック: ..." / "取りやめ: ..." reason, which always
+// stripReason removes a "blocked: ..." / "dropped: ..." reason, which always
 // runs to the end of the note, together with the separator before it.
 func stripReason(note string) string {
 	for _, p := range []string{blockedPrefix, droppedPrefix} {
 		if strings.HasPrefix(note, p) {
 			return ""
 		}
-		if i := strings.Index(note, "。"+p); i >= 0 {
+		if i := strings.Index(note, ". "+p); i >= 0 {
 			return note[:i]
 		}
 	}
@@ -145,7 +145,7 @@ func joinNote(a, b string) string {
 	case b == "":
 		return a
 	}
-	return strings.TrimSuffix(a, "。") + "。" + b
+	return strings.TrimSuffix(a, ".") + ". " + b
 }
 
 // updateSummary rewrites every phase row and the total row from the tasks.
@@ -165,17 +165,17 @@ func (p *Plan) updateSummary() {
 		p.idx().Lines[r.Line] = fmt.Sprintf("| %s | %s | %s | %d / %d | %s |", r.Phase, r.Name, r.Milestone, s.Done, s.Total, s.State)
 	}
 	if p.Total != nil {
-		p.idx().Lines[p.Total.Line] = fmt.Sprintf("| **合計** | | | **%d / %d** | |", totalDone, totalAll)
+		p.idx().Lines[p.Total.Line] = fmt.Sprintf("| **Total** | | | **%d / %d** | |", totalDone, totalAll)
 	}
 }
 
-// updateLastUpdated rewrites "- 最終更新: DATE（ID 完了）". Changes of the same
-// kind on the same day are merged: "（A・B 完了）". On a day that already lists
+// updateLastUpdated rewrites "- Last updated: DATE (ID done)". Changes of the same
+// kind on the same day are merged: "(A, B done)". On a day that already lists
 // completions, other state changes leave the line as it is.
 func (p *Plan) updateLastUpdated(id string, to Status, date string) error {
 	lu := p.LastUpdated
 	if lu == nil {
-		return errors.New("no \"- 最終更新: ...\" line in the PLAN.md header")
+		return errors.New("no \"- Last updated: ...\" line in the PLAN.md header")
 	}
 	label := stateLabels[to]
 	// Only a completion extends the list of tasks completed today. Any other
@@ -186,7 +186,7 @@ func (p *Plan) updateLastUpdated(id string, to Status, date string) error {
 	}
 	note := id + " " + label
 	if lu.Date == date && strings.HasSuffix(lu.Note, " "+label) {
-		ids := strings.Split(strings.TrimSuffix(lu.Note, " "+label), "・")
+		ids := strings.Split(strings.TrimSuffix(lu.Note, " "+label), ", ")
 		found := false
 		for _, x := range ids {
 			found = found || x == id
@@ -194,8 +194,8 @@ func (p *Plan) updateLastUpdated(id string, to Status, date string) error {
 		if !found {
 			ids = append(ids, id)
 		}
-		note = strings.Join(ids, "・") + " " + label
+		note = strings.Join(ids, ", ") + " " + label
 	}
-	p.idx().Lines[lu.Line] = fmt.Sprintf("- 最終更新: %s（%s）", date, note)
+	p.idx().Lines[lu.Line] = fmt.Sprintf("- Last updated: %s (%s)", date, note)
 	return nil
 }

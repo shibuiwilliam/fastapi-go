@@ -25,8 +25,8 @@ nav:
     - about/glossary.md
 `
 
-const baseCompat = "# compat\n\n## 3. matrix\n\n### 3.1 tutorial（2 ページ）\n\n| No | ページ | 対応タスク | 状態 | 備考 |\n|---|---|---|---|---|\n" +
-	"| 1 | `tutorial/body.md` | P2-15 | 完了 | 一致 |\n| 2 | `tutorial/index.md` | — | 完了 | 目次 |\n\n## 4. next\n"
+const baseCompat = "# compat\n\n## 3. matrix\n\n### 3.1 tutorial (2 pages)\n\n| No | Page | Tasks | Status | Notes |\n|---|---|---|---|---|\n" +
+	"| 1 | `tutorial/body.md` | P2-15 | Done | Matches |\n| 2 | `tutorial/index.md` | — | Done | Contents |\n\n## 4. next\n"
 
 const baseAppendix = "# design\n\n<!-- docscheck:pages:begin -->\n" +
 	"| ID | Path | FastAPI | Examples | Facts | Differences | Depends | Task |\n|---|---|---|---|---|---|---|---|\n" +

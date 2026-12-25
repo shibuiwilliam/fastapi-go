@@ -1,52 +1,52 @@
-# WebSocket の適合性（Autobahn TestSuite）
+# WebSocket conformance (Autobahn TestSuite)
 
-`internal/wsproto`（フレームの読み書き、permessage-deflate、close ハンドシェイク）と、その上の `core` の WebSocket、`uvicorn.Run` を、Autobahn TestSuite の fuzzingclient で確かめた結果を記録する。HTTP サーバ側の適合性は [`conformance.md`](conformance.md)、互換性の差異は [`compat.md`](compat.md) にある。
+Records the results of checking `internal/wsproto` (frame reading and writing, permessage-deflate, and the close handshake), the WebSocket layer in `core` built on it, and `uvicorn.Run` with the fuzzingclient of Autobahn TestSuite. The conformance of the HTTP server side is in [`conformance.md`](conformance.md), and the differences in compatibility are in [`compat.md`](compat.md).
 
-関連: PLAN の P9-07。
+Related: P9-07 in PLAN.
 
-## 1. 結論
+## 1. Conclusion
 
-fuzzingclient の `full` 仕様（ケース 1〜7、9、10、12、13。permessage-deflate を含む）の **517 ケースがすべて OK、NON-STRICT、INFORMATIONAL** だった（FAILED、UNIMPLEMENTED、WRONG CODE などは 0 件）。内訳は OK が 507、NON-STRICT が 7、INFORMATIONAL が 3 である。本体の修正は 1 件で、`internal/wsproto` のデコーダが text フレームの UTF-8 を、フレーム全体が届くのを待たずに検証するようにした（§5。6.4.3 と 6.4.4 が NON-STRICT から OK になった）。NON-STRICT と INFORMATIONAL の 10 ケースは §5 に理由を書く。
+All 517 cases of the fuzzingclient `full` spec (cases 1 to 7, 9, 10, 12, and 13, including permessage-deflate) were **OK, NON-STRICT, or INFORMATIONAL** (0 FAILED, UNIMPLEMENTED, WRONG CODE, and so on). The breakdown is 507 OK, 7 NON-STRICT, and 3 INFORMATIONAL. There was one change to the main code: the decoder in `internal/wsproto` now validates the UTF-8 of text frames without waiting for the whole frame to arrive (§5. 6.4.3 and 6.4.4 changed from NON-STRICT to OK). The reasons for the 10 NON-STRICT and INFORMATIONAL cases are given in §5.
 
-## 2. しくみ
+## 2. How it works
 
-| ファイル | 役割 |
+| File | Role |
 |---|---|
-| `compat/autobahn/main.go` | エコーサーバ。`fastapi.WebSocketRoute` で `/` を受け、text と binary をそのまま返す。`uvicorn.Run`（permessage-deflate は既定で有効）で配信する |
-| `compat/autobahn/fuzzingclient.json` | `full` 仕様。ケース 1〜10、12、13（`11.*` は Autobahn に無い） |
-| `compat/autobahn/fuzzingclient-quick.json` | `quick` 仕様。`full` から 9（大きなメッセージ）と 12.4、12.5、13.4〜13.7 を除いた 355 ケース。約 3 分で終わる |
-| `compat/autobahn/check/` | `reports/clients/index.json` を読み、`behavior` と `behaviorClose` が OK、NON-STRICT、INFORMATIONAL 以外のケースがあれば失敗にする。実行すべき件数も検査する（後述） |
-| `scripts/autobahn.sh` | エコーサーバをビルドして docker で動かし、`crossbario/autobahn-testsuite` の `wstest -m fuzzingclient` を実行し、`check` で判定する |
-| `make autobahn` | `scripts/autobahn.sh` を呼ぶ（`AUTOBAHN_SPEC=quick` で `quick` 仕様）。`make verify` には含まれない |
-| `.github/workflows/autobahn.yml` | `workflow_dispatch`（`full` か `quick` を選ぶ）と週次の schedule だけ。レポートを artifact に上げる |
+| `compat/autobahn/main.go` | Echo server. It handles `/` with `fastapi.WebSocketRoute` and returns text and binary messages as they are. It is served by `uvicorn.Run` (permessage-deflate is enabled by default) |
+| `compat/autobahn/fuzzingclient.json` | `full` spec. Cases 1 to 10, 12, and 13 (`11.*` does not exist in Autobahn) |
+| `compat/autobahn/fuzzingclient-quick.json` | `quick` spec. The 355 cases of `full` without 9 (large messages), 12.4, 12.5, and 13.4 to 13.7. It finishes in about 3 minutes |
+| `compat/autobahn/check/` | Reads `reports/clients/index.json` and fails if any case has a `behavior` or `behaviorClose` other than OK, NON-STRICT, or INFORMATIONAL. It also checks the number of cases that should have run (see below) |
+| `scripts/autobahn.sh` | Builds the echo server, runs it under docker, runs `wstest -m fuzzingclient` from `crossbario/autobahn-testsuite`, and judges the result with `check` |
+| `make autobahn` | Calls `scripts/autobahn.sh` (`AUTOBAHN_SPEC=quick` selects the `quick` spec). Not included in `make verify` |
+| `.github/workflows/autobahn.yml` | Only `workflow_dispatch` (choose `full` or `quick`) and a weekly schedule. Uploads the report as an artifact |
 
-エコーサーバに必要だったため、`*fastapi.WebSocket` に `ReceiveMessage(ctx) (data []byte, binary bool, err error)` を足した（Starlette の `receive()` に相当。型を問わず次のメッセージを返す）。`ReceiveText` と `ReceiveBytes` は他方の型のメッセージを捨ててエラーにするので、型を決め打ちできないエコーやプロキシには使えない。公開 API の追加なので、レビューと `docs/design/api.md` への反映が要る（§7）。
+To make the echo server work, `*fastapi.WebSocket` gained `ReceiveMessage(ctx) (data []byte, binary bool, err error)` (equivalent to Starlette's `receive()`. It returns the next message of any type). `ReceiveText` and `ReceiveBytes` discard messages of the other type and return an error, so they cannot be used for echoes or proxies where the type cannot be fixed in advance. Because this adds to the public API, it requires review and an entry in `docs/design/api.md` (§7).
 
-### 実行時の注意
+### Notes on running
 
-- **エコーサーバもコンテナで動かす。** 最初はホストでサーバを動かし、コンテナからは `host.docker.internal` で接続していた。Docker Desktop（macOS）ではこの経路が実行中にランダムに止まり、wstest が `Connection to ... failed (User timeout caused connection failure.)` を出して**そこで打ち切る**。打ち切られた位置は実行ごとに違い（6.1.2、9.1.3、9.7.2、12.1.15 などで再現）、サーバのログには何も出ない。サーバ側の不具合ではない。同じバイナリを linux のコンテナに入れ、同じ docker ネットワークでテストスイートと接続すると、517 ケースが一度も切れずに通る。`host.docker.internal` を使う別経路を作らず、スクリプトは常にこの構成で動かす。
-- **打ち切りを見逃さない。** wstest は接続に失敗しても終了コード 0 で、そこまでに走ったケースだけの `index.json` を書く。この状態で「全件 OK」と判定しないよう、スクリプトは wstest の出力の `Cases = [...]` から実行すべき件数を数え、`check -expected N` で `index.json` の件数と一致することを確かめる（`check` のテストが件数不足の失敗を押さえている）。
-- イメージは linux/amd64 だけで、arm64 のホストではエミュレーションで動く。そのため `full` 仕様は 5〜6 分かかる（ケースの所要時間の合計は 325 秒で、12 と 13 の permessage-deflate が 300 秒弱を占める）。
+- **Run the echo server in a container too.** At first the server ran on the host, and the container connected through `host.docker.internal`. On Docker Desktop (macOS) this path randomly stopped during a run, and wstest printed `Connection to ... failed (User timeout caused connection failure.)` and **stopped there**. The position where it stopped differed from run to run (it was reproduced at 6.1.2, 9.1.3, 9.7.2, 12.1.15, and so on), and nothing appeared in the server log. This is not a server bug. When the same binary runs in a linux container and the test suite connects to it on the same docker network, all 517 cases pass without a single disconnect. Rather than creating another path that uses `host.docker.internal`, the script always runs in this configuration.
+- **Do not miss an early stop.** wstest exits with code 0 even when the connection fails, and it writes an `index.json` that contains only the cases that ran up to that point. So that this state is not judged as "all OK", the script counts the cases that should have run from `Cases = [...]` in the wstest output, and confirms that the count matches the number of entries in `index.json` with `check -expected N` (a test of `check` covers the failure for too few cases).
+- The image is linux/amd64 only, and on an arm64 host it runs under emulation. For that reason, the `full` spec takes 5 to 6 minutes (the total case duration is 325 seconds, and cases 12 and 13 with permessage-deflate take just under 300 seconds of it).
 
-## 3. 実行環境
+## 3. Execution environment
 
-| 項目 | 値 |
+| Item | Value |
 |---|---|
-| 実施日 | 2026-12-24 |
-| CPU / OS | Apple M5 Max、macOS 27.2（arm64） |
-| Go | go1.26.2 darwin/arm64（サーバは同じソースを `GOOS=linux GOARCH=arm64` でビルド） |
-| テストスイート | `crossbario/autobahn-testsuite:latest`（`sha256:b0475418d42a…`、wstest。linux/amd64 のエミュレーション） |
+| Date run | 2026-12-24 |
+| CPU / OS | Apple M5 Max, macOS 27.2 (arm64) |
+| Go | go1.26.2 darwin/arm64 (the server is built from the same source with `GOOS=linux GOARCH=arm64`) |
+| Test suite | `crossbario/autobahn-testsuite:latest` (`sha256:b0475418d42a…`, wstest. Emulated linux/amd64) |
 | docker | Docker Desktop 29.9.3 |
-| 対象 | 作業ツリー（P9-06 まで。コミット前の変更を含む） |
-| サーバの設定 | `uvicorn.Config{LogLevel: "warning", NoAccessLog: true, WSMaxSize: 64 MiB}`。ほかは既定（permessage-deflate 有効、ping 間隔 20 秒） |
+| Target | Working tree (up to P9-06. Includes changes not yet committed) |
+| Server settings | `uvicorn.Config{LogLevel: "warning", NoAccessLog: true, WSMaxSize: 64 MiB}`. Everything else uses the defaults (permessage-deflate enabled, ping interval 20 seconds) |
 
-`WSMaxSize` を 64 MiB にしたのは、ケース 9 が 16 MiB のメッセージを送るためである（既定の 16 MiB でも通る大きさだが、余裕を持たせた）。
+`WSMaxSize` is set to 64 MiB because case 9 sends a 16 MiB message. (The default of 16 MiB is also large enough, but a margin was added.)
 
-## 4. 結果
+## 4. Results
 
-`make autobahn`（`full`）の結果:
+Results of `make autobahn` (`full`):
 
-| グループ | 内容 | ケース数 | OK | NON-STRICT | INFORMATIONAL |
+| Group | Content | Cases | OK | NON-STRICT | INFORMATIONAL |
 |---|---|---:|---:|---:|---:|
 | 1 | Framing | 16 | 16 | 0 | 0 |
 | 2 | Pings / Pongs | 11 | 11 | 0 | 0 |
@@ -55,38 +55,38 @@ fuzzingclient の `full` 仕様（ケース 1〜7、9、10、12、13。permessag
 | 5 | Fragmentation | 20 | 19 | 1 | 0 |
 | 6 | UTF-8 handling | 145 | 145 | 0 | 0 |
 | 7 | Close handling | 37 | 34 | 0 | 3 |
-| 9 | Limits / performance（最大 16 MiB） | 54 | 54 | 0 | 0 |
+| 9 | Limits / performance (up to 16 MiB) | 54 | 54 | 0 | 0 |
 | 10 | Auto-Fragmentation | 1 | 1 | 0 | 0 |
-| 12 | WebSocket compression（permessage-deflate、ペイロード） | 90 | 90 | 0 | 0 |
-| 13 | WebSocket compression（permessage-deflate、パラメータの組み合わせ） | 126 | 126 | 0 | 0 |
-| 合計 | | 517 | 507 | 7 | 3 |
+| 12 | WebSocket compression (permessage-deflate, payload) | 90 | 90 | 0 | 0 |
+| 13 | WebSocket compression (permessage-deflate, combinations of parameters) | 126 | 126 | 0 | 0 |
+| Total | | 517 | 507 | 7 | 3 |
 
-`behaviorClose`（close ハンドシェイクの判定）は、全ケースで OK か INFORMATIONAL だった。`quick` 仕様は 355 ケースで、デコーダの修正の前に実行して OK が 343、NON-STRICT が 9、INFORMATIONAL が 3 だった（修正後に OK になる 6.4.3 と 6.4.4 を含む。`full` と同じケースが対象）。
+`behaviorClose` (the judgment of the close handshake) was OK or INFORMATIONAL in every case. The `quick` spec has 355 cases. When it was run before the decoder fix, the result was 343 OK, 9 NON-STRICT, and 3 INFORMATIONAL (this includes 6.4.3 and 6.4.4, which become OK after the fix. The cases are the same as in `full`).
 
-## 5. NON-STRICT と INFORMATIONAL のケース
+## 5. NON-STRICT and INFORMATIONAL cases
 
-Autobahn は NON-STRICT を「RFC の読み方としては正しいが、最も厳格な挙動ではない」、INFORMATIONAL を「仕様が結果を定めない」と説明している。どれも失敗として扱わない。
+Autobahn describes NON-STRICT as "correct as a reading of the RFC, but not the strictest behavior", and INFORMATIONAL as "the specification does not define the result". None of them are treated as failures.
 
-| ケース | 判定 | 内容と理由 |
+| Case | Judgment | Content and reason |
 |---|---|---|
-| 3.2、3.3 | NON-STRICT | 小さい text メッセージのあとに RSV ≠ 0 のフレームを送る。接続は 1002 で閉じる（正しい）が、OK の条件である「最初のメッセージのエコーが届く」前に切れ、エコーは届かなかった |
-| 4.1.3、4.1.4、4.2.3、4.2.4 | NON-STRICT | 同じ形で、予約済みの opcode（データ 5・6、制御 11・14 など）を使う。1002 で閉じ、最初のメッセージのエコーは届かない |
-| 5.15 | NON-STRICT | 続きの無い continuation フレーム。1002 で閉じる。先行する分割メッセージのエコーは届かない |
-| 7.1.6 | INFORMATIONAL | 256 KiB のメッセージの直後に close を送る。close を先に処理し、メッセージのエコーを返さなかった（実装定義と明記されている） |
-| 7.13.1、7.13.2 | INFORMATIONAL | 範囲外の close コード（7.13.1 は 5000、7.13.2 は 65535）。仕様は挙動を定めない。サーバは 1002 で閉じた |
+| 3.2, 3.3 | NON-STRICT | Sends a frame with RSV ≠ 0 after a small text message. The connection closes with 1002 (correct), but it closes before "the first message's echo arrives", which is a condition for OK, so the echo did not arrive |
+| 4.1.3, 4.1.4, 4.2.3, 4.2.4 | NON-STRICT | The same pattern, using reserved opcodes (data 5 and 6, control 11 and 14, and so on). It closes with 1002, and the echo of the first message does not arrive |
+| 5.15 | NON-STRICT | A continuation frame with no preceding message. It closes with 1002. The echo of the preceding fragmented message does not arrive |
+| 7.1.6 | INFORMATIONAL | Sends close right after a 256 KiB message. It processed the close first and did not return the message echo (the spec says this is implementation-defined) |
+| 7.13.1, 7.13.2 | INFORMATIONAL | Close codes out of range (5000 for 7.13.1, and 65535 for 7.13.2). The spec does not define the behavior. The server closed with 1002 |
 
-3.2 から 5.15 の NON-STRICT は、サーバがプロトコル違反のフレームを読んだ時点で接続を失敗させ、ハンドラがまだ送っていない先行メッセージのエコーを待たないことによる。RFC 6455 §7.1.7 は、違反を検出したらただちに接続を失敗させる（Fail the WebSocket Connection）ことを求めており、先行メッセージの配送は求めていない。
+The NON-STRICT results for 3.2 to 5.15 come from the server failing the connection as soon as it reads a frame that violates the protocol, without waiting for the echo of earlier messages that the handler has not yet sent. RFC 6455 §7.1.7 requires that a violation be detected and the connection be failed immediately (Fail the WebSocket Connection). It does not require delivery of earlier messages.
 
-## 6. 再実行の方法
+## 6. How to run again
 
 ```sh
-make autobahn                       # full（5〜6 分。docker が要る）
-AUTOBAHN_SPEC=quick make autobahn   # quick（約 3 分）
+make autobahn                       # full (5 to 6 minutes. Requires docker)
+AUTOBAHN_SPEC=quick make autobahn   # quick (about 3 minutes)
 ```
 
-HTML のレポートは `compat/autobahn/reports/clients/index.html`（`AUTOBAHN_REPORTS` で変えられる。`.gitignore` 済み）。環境変数は `scripts/autobahn.sh` の冒頭に書いてある。GitHub Actions では Actions タブの「Autobahn」を `workflow_dispatch` で実行する（週次の schedule でも走る）。
+The HTML report is at `compat/autobahn/reports/clients/index.html` (it can be changed with `AUTOBAHN_REPORTS`. Already in `.gitignore`). The environment variables are described at the top of `scripts/autobahn.sh`. On GitHub Actions, run "Autobahn" from the Actions tab with `workflow_dispatch` (it also runs on the weekly schedule).
 
-## 7. 補足と引き継ぎ
+## 7. Notes and handoff
 
-- `WebSocket.ReceiveMessage` は公開 API の追加である。`docs/design/api.md` への記載（WebSocket の節）と、`examples/` に使う例を入れるかの判断をオーケストレータにお願いする。`tools/facadegen/surface.txt` には 1 行を足してあり、`go run ./tools/facadegen` の出力と一致することを確かめた。
-- 6.4.3 と 6.4.4 は、最初の実行では NON-STRICT だった。原因は `internal/wsproto/decoder.go` の `readPayload` が、フレームのペイロード（最大 1 MiB ずつ）を `io.ReadFull` で読み切ってから UTF-8 を検証していたことで、1 つのフレームを分割して送るクライアントの 2 つめの断片（不正なバイト列）に、残りが届くまで反応しなかった。text フレーム（圧縮なし）では、届いた分ごとに読んで検証するようにした（`TestDecoderUTF8FailsFastInsideFrame`。修正を外すと失敗する）。`FuzzDecoder` ほか wsproto の fuzz を各 5 秒回し、`go test -race ./internal/wsproto` が通ることを確かめた。このデコーダの変更はレビューの対象にしてほしい。
+- `WebSocket.ReceiveMessage` is an addition to the public API. We ask the orchestrator to decide on the entry in `docs/design/api.md` (WebSocket section) and on whether to include an example in `examples/`. One line was added to `tools/facadegen/surface.txt`, and we confirmed that it matches the output of `go run ./tools/facadegen`.
+- 6.4.3 and 6.4.4 were NON-STRICT in the first run. The cause was that `readPayload` in `internal/wsproto/decoder.go` read the whole frame payload (up to 1 MiB at a time) with `io.ReadFull` before validating UTF-8. For a client that sends one frame in pieces, the decoder did not react to the second piece (the invalid bytes) until the rest arrived. For text frames (without compression), the decoder now reads and validates each part as it arrives (`TestDecoderUTF8FailsFastInsideFrame`. It fails if the fix is removed). We ran `FuzzDecoder` and the other wsproto fuzz tests for 5 seconds each, and confirmed that `go test -race ./internal/wsproto` passes. The change to this decoder should be reviewed.

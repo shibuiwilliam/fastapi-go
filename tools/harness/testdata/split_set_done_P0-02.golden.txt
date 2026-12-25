@@ -1,62 +1,62 @@
 === docs/plan/tasks-P0.md ===
-# P0 基盤（M0）
+# P0 Foundation (M0)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+Index: [`PLAN.md`](../../PLAN.md). Format and operating rules: `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P0-01** 骨格 — deps: なし — agent: `impl`（2026-12-19 完了。メモ（括弧入り）あり）
-  - 内容:
-    - 骨格を作る。
-  - DoD: ビルドが通る。
-- [x] **P0-02** Makefile — deps: P0-01 — agent: `impl`（2026-12-21 完了）
-  - 内容: ターゲットを作る。
-  - DoD: 動く。
-- [ ] **P0-03** 設計 — deps: P0-01, PH-01 — agent: `design`（並列可）
-  - 内容: 設計する。
-  - DoD: 文書がある。
+- [x] **P0-01** Skeleton — deps: none — agent: `impl` (2026-12-19 done. Has a note (with parentheses))
+  - Content:
+    - Create the skeleton.
+  - DoD: The build passes.
+- [x] **P0-02** Makefile — deps: P0-01 — agent: `impl` (2026-12-21 done)
+  - Content: Create the targets.
+  - DoD: It works.
+- [ ] **P0-03** Design — deps: P0-01, PH-01 — agent: `design` (parallel OK)
+  - Content: Design it.
+  - DoD: The document exists.
 
 === PLAN.md ===
 # PLAN.md — Fixture plan
 
-- 最終更新: 2026-12-21（P0-02 完了）
+- Last updated: 2026-12-21 (P0-02 done)
 
 ---
 
-## 0. 進捗サマリ
+## 0. Progress summary
 
-| Phase | 名称 | Milestone | 完了 / 総数 | 状態 |
+| Phase | Name | Milestone | Done / Total | Status |
 |---|---|---|---|---|
-| P0 | 基盤 | M0 | 2 / 3 | 着手中 |
-| PH | ハーネス | M0 | 0 / 2 | 未着手 |
-| P1 | ライブラリ | M1 | 0 / 3 | 未着手 |
-| **合計** | | | **2 / 8** | |
+| P0 | Foundation | M0 | 2 / 3 | In progress |
+| PH | Harness | M0 | 0 / 2 | Not started |
+| P1 | Library | M1 | 0 / 3 | Not started |
+| **Total** | | | **2 / 8** | |
 
-### 現在のフォーカス
-- 例
+### Current focus
+- Example
 
 ---
 
-## 1. マイルストーン
+## 1. Milestones
 
-| ID | 名称 | 完了条件（Exit Criteria） |
+| ID | Name | Exit Criteria |
 |---|---|---|
-| M0 | 基盤整備 | 基盤が揃う |
-| M1 | Hello | 動く |
+| M0 | Foundation ready | The foundation is in place |
+| M1 | Hello | It runs |
 
 ---
 
-## 2. タスク一覧
+## 2. Task list
 
-| Phase | 名称 | ファイル |
+| Phase | Name | File |
 |---|---|---|
-| P0 | 基盤（M0） | [`docs/plan/tasks-P0.md`](docs/plan/tasks-P0.md) |
-| PH | ハーネス（M0） | [`docs/plan/tasks-PH.md`](docs/plan/tasks-PH.md) |
-| P1 | ライブラリ（M1） | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |
+| P0 | Foundation (M0) | [`docs/plan/tasks-P0.md`](docs/plan/tasks-P0.md) |
+| PH | Harness (M0) | [`docs/plan/tasks-PH.md`](docs/plan/tasks-PH.md) |
+| P1 | Library (M1) | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |
 
 ---
 
-## 3. 決定ログ（Decision Log）
+## 3. Decision log
 
-[`docs/plan/decisions.md`](docs/plan/decisions.md)（D-001 から。追記専用）
+[`docs/plan/decisions.md`](docs/plan/decisions.md) (from D-001; append-only)
 
 ---
 

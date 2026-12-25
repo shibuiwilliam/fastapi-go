@@ -1,107 +1,107 @@
-# サーバの適合性と負荷テスト
+# Server conformance and load testing
 
-`uvicorn/` のサーバ（`uvicorn.Run`）について、プロトコルの適合性（h2spec）、slowloris などの低速・大量接続への耐性、負荷下の graceful shutdown を確認した結果を記録する。ベンチマークは [`benchmarks.md`](benchmarks.md)、互換性の差異は [`compat.md`](compat.md) にある。
+Records the results of checking the server in `uvicorn/` (`uvicorn.Run`) for protocol conformance (h2spec), resistance to slow and high-volume connections (such as slowloris), and graceful shutdown under load. Benchmarks are in [`benchmarks.md`](benchmarks.md), and the differences in compatibility are in [`compat.md`](compat.md).
 
-関連: PLAN の P8-12（本書）。
+Related: P8-12 in PLAN (this document).
 
-## 1. 実行環境
+## 1. Execution environment
 
-| 項目 | 値 |
+| Item | Value |
 |---|---|
-| 実施日 | 2026-12-24 |
-| CPU / OS | Apple M5 Max（18 コア）、macOS 27.2（Darwin 27.2.0、arm64） |
+| Date run | 2026-12-24 |
+| CPU / OS | Apple M5 Max (18 cores), macOS 27.2 (Darwin 27.2.0, arm64) |
 | Go | go1.26.2 darwin/arm64 |
-| 対象 | 作業ツリー（P8-11 まで。コミット前の変更を含む） |
-| h2spec | `summerwind/h2spec:latest`、h2spec 2.6.0（docker。イメージは linux/amd64 で、arm64 のホストではエミュレーションで動く） |
+| Target | Working tree (up to P8-11. Includes changes not yet committed) |
+| h2spec | `summerwind/h2spec:latest`, h2spec 2.6.0 (docker. The image is linux/amd64, so it runs under emulation on an arm64 host) |
 | docker | Docker Desktop 29.9.3 |
-| 負荷テストのソケット | テストが作ったリスナ（バックログはカーネルの `kern.ipc.somaxconn` = 128） |
+| Sockets for load tests | The listener created by the test. Its backlog is limited by the kernel's `kern.ipc.somaxconn` = 128 |
 
-絶対値（応答時間など）は開発機のものである。ここで確かめたのは「切れる」「受け付けない」「完了する」といった性質であり、性能の主張ではない。
+The absolute values (such as response times) are from the development machine. What was checked here is properties such as "is cut off", "does not accept", and "completes". These are not performance claims.
 
-## 2. 再現方法
+## 2. How to reproduce
 
 ```sh
-# 負荷・slowloris・shutdown（docker 不要。約 15 秒、-race 付きで約 30 秒）
+# Load, slowloris, and shutdown (no docker needed. About 15 seconds, about 30 seconds with -race)
 go test -race -count=1 -run 'TestConformance' -v ./uvicorn/
 
-# h2spec（docker が必要。約 45 秒）
+# h2spec (requires docker. About 45 seconds)
 ./scripts/h2spec.sh        # = go test -tags conformance -run '^TestH2Spec$' ./uvicorn/
 ```
 
-- `-short` を付けると `TestConformance*` は skip する（数百本のソケットを開き、数秒かかるため）。h2spec は build tag `conformance` の裏にあり、通常の `go test` では動かない。docker が無い・動いていない場合は skip する。
-- h2spec の生出力は `H2SPEC_OUT`（既定 `.harness/h2spec`）に `<名前>.<mode>.txt` として保存する。
-- テストの置き場所: `uvicorn/conformance_test.go`（プロセス内）、`uvicorn/conformance_process_unix_test.go`（実プロセスに SIGTERM を送る。unix のみ）、`uvicorn/h2spec_conformance_test.go`（h2spec）。
+- `-short` makes `TestConformance*` skip (they open hundreds of sockets and take several seconds). h2spec is behind the build tag `conformance` and does not run with a plain `go test`. If docker is missing or not running, it skips.
+- The raw output of h2spec is saved to `H2SPEC_OUT` (default `.harness/h2spec`) as `<name>.<mode>.txt`.
+- Test locations: `uvicorn/conformance_test.go` (in-process), `uvicorn/conformance_process_unix_test.go` (sends a real SIGTERM to a process. Unix only), and `uvicorn/h2spec_conformance_test.go` (h2spec).
 
-## 3. h2spec（HTTP/2 の適合性）
+## 3. h2spec (HTTP/2 conformance)
 
-`uvicorn.Run` を `Config{HTTP2: true}` で起動し、h2spec をコンテナから `host.docker.internal` 経由で当てた。
+`uvicorn.Run` was started with `Config{HTTP2: true}`, and h2spec was run from a container through `host.docker.internal`.
 
-| モード | コマンド（要点） | 結果 |
+| Mode | Command (key points) | Result |
 |---|---|---|
-| h2c（事前合意、平文） | `docker run --rm summerwind/h2spec -h host.docker.internal -p <port> -o 5` | 146 件中 141 件成功、5 件失敗 |
-| TLS（ALPN h2、自己署名 CA） | 上に `-t -k` | 146 件中 142 件成功、4 件失敗 |
+| h2c (prior knowledge, plaintext) | `docker run --rm summerwind/h2spec -h host.docker.internal -p <port> -o 5` | 141 of 146 cases passed, 5 failed |
+| TLS (ALPN h2, self-signed CA) | Same as above with `-t -k` | 142 of 146 cases passed, 4 failed |
 
-### 既知の失敗と理由
+### Known failures and their causes
 
-**失敗はすべて標準ライブラリ（`net/http` の HTTP/2 実装）由来である。** 確認として、`uvicorn/` を介さない素の `http.Server`（`http.Protocols` で h2c を有効にしただけ）に同じ h2spec を当てたところ、同じ 5 件（h2c）が失敗した。`uvicorn/` の設定やコードに原因があるものは見つからなかった。
+**All failures come from the standard library (the HTTP/2 implementation of `net/http`).** To confirm this, the same h2spec was run against a plain `http.Server` that does not go through `uvicorn/` (only `http.Protocols` enabled for h2c), and the same 5 cases (h2c) failed. No cause was found in the settings or code of `uvicorn/`.
 
-| h2spec の項目 | モード | 実際の挙動 | 理由・扱い |
+| h2spec item | Mode | Actual behavior | Cause and handling |
 |---|---|---|---|
-| 3.5/2 Sends invalid connection preface | h2c のみ | GOAWAY を送らずに接続を閉じる | 平文ではプリフェイスで始まらない接続を HTTP/1 として読む。TLS では ALPN で決まるので成功する |
-| 4.2/3 Sends a large size HEADERS frame that exceeds the SETTINGS_MAX_FRAME_SIZE | 両方 | 応答を返す（FRAME_SIZE_ERROR を返さない） | `http2MaxReadFrameSize` を `net/http` の既定の 1 MiB にしており、SETTINGS で 1 MiB を通知する。h2spec は 16 KiB を前提にしている。大きなフレームを許す設計判断（`uvicorn/http2.go`）で、プロトコル違反ではない（通知した上限の範囲内） |
-| 6.5.3/1 Sends multiple values of SETTINGS_INITIAL_WINDOW_SIZE | 両方 | 接続を閉じる（SETTINGS の ACK を返さない） | `net/http` の挙動。素の `net/http` でも同じ |
-| 8.1.2.2/1 …connection-specific header field | 両方 | リクエストを処理して 200 を返す（PROTOCOL_ERROR を返さない） | `net/http` の挙動。素の `net/http` でも同じ |
-| 8.1.2.2/2 …TE header field with any value other than "trailers" | TLS は常に、h2c は実行ごとに成功・失敗が変わる | 同上 | `net/http` の挙動。素の `net/http` でも同じ。h2c では成功する回があり、タイミング依存と見られる |
+| 3.5/2 Sends invalid connection preface | h2c only | Closes the connection without sending GOAWAY | In plaintext, a connection that does not start with the preface is read as HTTP/1. With TLS, the protocol is decided by ALPN, so it passes |
+| 4.2/3 Sends a large size HEADERS frame that exceeds the SETTINGS_MAX_FRAME_SIZE | Both | Returns a response (does not return FRAME_SIZE_ERROR) | `http2MaxReadFrameSize` is set to `net/http`'s default of 1 MiB, and SETTINGS advertises 1 MiB. h2spec assumes 16 KiB. This is a design decision to allow large frames (`uvicorn/http2.go`), and it is not a protocol violation (it is within the advertised limit) |
+| 6.5.3/1 Sends multiple values of SETTINGS_INITIAL_WINDOW_SIZE | Both | Closes the connection (does not return a SETTINGS ACK) | `net/http` behavior. Same with plain `net/http` |
+| 8.1.2.2/1 …connection-specific header field | Both | Processes the request and returns 200 (does not return PROTOCOL_ERROR) | `net/http` behavior. Same with plain `net/http` |
+| 8.1.2.2/2 …TE header field with any value other than "trailers" | TLS always, h2c varies between runs | Same as above | `net/http` behavior. Same with plain `net/http`. In h2c it succeeds on some runs, which appears to be timing-dependent |
 
-テスト（`TestH2Spec`）は、この表にある失敗は記録して通し、表にない失敗が 1 件でもあれば fail する。`h2specKnownFailures` が表に当たる。**Go のリリースで挙動が直ったら、表から外す。** 今回の実行ではそれ以外の項目（h2c 141 件、TLS 142 件。HPACK、フロー制御、ストリーム状態、GOAWAY、PING、PRIORITY、HTTP メッセージ交換）はすべて成功した。
+The test (`TestH2Spec`) records the failures in this table and lets them pass, and it fails if there is even one failure that is not in the table. `h2specKnownFailures` matches the table. **When a Go release fixes the behavior, remove it from the table.** In this run, all other items (h2c 141 and TLS 142; HPACK, flow control, stream states, GOAWAY, PING, PRIORITY, and HTTP message exchange) passed.
 
-## 4. slowloris と大量接続
+## 4. slowloris and high-volume connections
 
-すべてプロセス内（`startRun`）で、実ソケットを使う。数値は 1 回の実行（`go test`、race なし）の例。許容値は閾値より十分に厳しく設定してある。
+All of these run in-process (`startRun`) with real sockets. Numbers are from one run (`go test`, no race). The allowed values are set well stricter than the thresholds.
 
-| テスト | 条件 | 結果 |
+| Test | Condition | Result |
 |---|---|---|
-| `TestConformanceSlowlorisFlood` | 300 接続が 50ms に 1 バイトずつヘッダを送る（完了まで約 1 分かかる速さ）。`ReadHeaderTimeout` 400ms。並行して別クライアント 4 本が新規接続で GET を繰り返す | 300 接続すべてが約 400ms で切断。健全なリクエスト 596 件、失敗 0、最悪 1.7ms |
-| `TestConformanceHeldConnections`（idle） | 500 接続を何も送らずに保持、`ReadHeaderTimeout` 500ms | 500 接続すべてが約 500ms で解放。健全なリクエスト 761 件、最悪 2ms |
-| `TestConformanceHeldConnections`（held） | 500 接続を保持、`ReadHeaderTimeout` を無効化（-1）。8 本が 1 秒間 GET を繰り返す | 健全なリクエスト 2993 件、失敗 0、最悪 4.3ms。保持した接続は 1 秒後も使える（勝手に切られない） |
-| `TestConformanceSlowBodyDoesNotBlockOthers` | 100 接続がボディを途中まで送って止まる（`ReadHeaderTimeout` 200ms の 2 倍以上待つ） | ヘッダ完了後はタイムアウトの対象外（ボディの遅さは別の問題）。他のリクエスト 20 件はすべて 200 |
-| `TestConformanceLimitConcurrencyWithHeldConnections` | `LimitConcurrency` 8。アイドル 200 接続とヘッダ途中 100 接続を保持した状態で 8 リクエストをハンドラ内に留める | アイドル・ヘッダ途中の接続は上限を消費しない（8 件すべてがハンドラに入る）。9 件目以降 20 件はすべて 503。ハンドラが終わると 200 に戻る |
-| `TestConformanceTLSHandshakeStall` | TLS ポートに 50 接続して ClientHello を送らない、および ClientHello の途中で止まる接続。`ReadHeaderTimeout` 300ms | すべて約 300ms で切断。その後の HTTPS リクエストは成功 |
+| `TestConformanceSlowlorisFlood` | 300 connections each send one byte of headers every 50 ms (a speed that takes about 1 minute to finish). `ReadHeaderTimeout` 400 ms. At the same time, 4 other clients repeat GET on new connections | All 300 connections were disconnected at about 400 ms. 596 healthy requests, 0 failed, worst 1.7 ms |
+| `TestConformanceHeldConnections` (idle) | 500 connections held without sending anything, `ReadHeaderTimeout` 500 ms | All 500 connections were released at about 500 ms. 761 healthy requests, worst 2 ms |
+| `TestConformanceHeldConnections` (held) | 500 connections held, `ReadHeaderTimeout` disabled (-1). 8 clients repeat GET for 1 second | 2993 healthy requests, 0 failed, worst 4.3 ms. Held connections remain usable after 1 second (they are not cut off on their own) |
+| `TestConformanceSlowBodyDoesNotBlockOthers` | 100 connections send part of the body and then stop (the test waits more than twice the 200 ms `ReadHeaderTimeout`) | After headers are complete, timeouts do not apply (a slow body is a separate issue). The other 20 requests all returned 200 |
+| `TestConformanceLimitConcurrencyWithHeldConnections` | `LimitConcurrency` 8. With 200 idle connections and 100 partial-header connections held, 8 requests are kept inside the handler | Idle and partial-header connections do not use up the limit (all 8 enter the handler). The 20 requests from the 9th onward all got 503. When the handler finishes, the server returns to 200 |
+| `TestConformanceTLSHandshakeStall` | 50 connections to the TLS port send no ClientHello, plus connections that stop partway through ClientHello. `ReadHeaderTimeout` 300 ms | All were disconnected at about 300 ms. HTTPS requests after that succeed |
 
-- **同時接続数の上限は、接続数としては存在しない。** 上限として働くのは `LimitConcurrency`（処理中のリクエスト数。超えた分は 503）だけで、これは uvicorn の `--limit-concurrency` と同じ目的である（数え方の違いは `compat.md`）。接続自体の上限は uvicorn にも無く、本実装でも設けていない。500 接続の保持で他のリクエストが影響を受けないことは確認した。それ以上の規模（数万接続）は、ファイルディスクリプタの上限（`ulimit -n`）と `ReadHeaderTimeout` で決まる。必要なら前段のプロキシで制限する。
-- テストが作ったリスナのバックログは macOS の `somaxconn`（128）に制限されるため、テストの接続は accept キューが溢れたとき再試行する。`uvicorn.Run` が自分でリスナを作る場合は `Config.Backlog`（既定 2048）を使う（実際の値は OS の上限で決まる。ここでは未確認）。
+- **There is no limit on the number of concurrent connections as such.** The only limit that works is `LimitConcurrency` (requests in progress; those beyond the limit get 503), which serves the same purpose as uvicorn's `--limit-concurrency` (the difference in how they are counted is in `compat.md`). uvicorn has no connection limit either, and this implementation does not add one. Holding 500 connections did not affect other requests. Larger scales (tens of thousands of connections) are determined by the file descriptor limit (`ulimit -n`) and `ReadHeaderTimeout`. If needed, limit connections with a proxy in front.
+- The listener created by the test has its backlog capped at macOS `somaxconn` (128), so the test connections retry when the accept queue overflows. When `uvicorn.Run` creates its own listener, use `Config.Backlog` (default 2048). The actual value is limited by the OS maximum (not verified here).
 
-## 5. graceful shutdown（負荷下）
+## 5. Graceful shutdown (under load)
 
-### プロセス内（`Config.Signals` に SIGTERM を送る）
+### In-process (sends SIGTERM through `Config.Signals`)
 
-`TestConformanceGracefulShutdownUnderLoad`: 64 本のクライアントが 100ms かかるリクエストを連続して送っている最中（300 件がハンドラに到達した時点）に SIGTERM を送る。h1、h2c、TLS+h1、TLS+h2 の 4 モードで確認した。
+`TestConformanceGracefulShutdownUnderLoad`: While 64 clients keep sending requests that take 100 ms each (after 300 requests have reached the handler), SIGTERM is sent. This was checked in four modes: h1, h2c, TLS+h1, and TLS+h2.
 
-検証した性質:
-1. ハンドラに到達したリクエストは**すべて完全な 200 応答**を受け取る（途中切断・リセット・空応答は 0 件）。
-2. シャットダウン開始後の新規接続は、拒否される（接続エラー）か、応答なしで閉じられる。TLS ではハンドシェイクが完了しない。
-3. `Run` は nil を返し、約 140ms（処理中のリクエストの残り時間）で戻る。`TimeoutGracefulShutdown`（10 秒）の満了を待たない。ログに `Cancel` は出ない。
-4. 戻った後はポートが接続を拒否する。
+Properties checked:
+1. Every request that reached the handler gets a **complete 200 response** (0 cases of mid-stream disconnects, resets, or empty responses).
+2. New connections made after shutdown starts are refused (connection error) or closed without a response. With TLS, the handshake does not complete.
+3. `Run` returns nil and returns in about 140 ms (the remaining time of requests in progress). It does not wait for `TimeoutGracefulShutdown` (10 seconds) to expire. No `Cancel` appears in the log.
+4. After it returns, the port refuses connections.
 
-結果（4 モードとも）: 約 320 件が完了、64 件（クライアントの worker 数）は閉じた後の接続エラーで終了、`Run` は 136〜143ms で戻った。
+Result (all four modes): about 320 requests completed. The 64 clients (the number of client workers) ended with connection errors after their connections were closed. `Run` returned in 136 to 143 ms.
 
-### 実プロセス（テストバイナリを `Main` を呼ぶプログラムとして起動し、本物の SIGTERM を送る）
+### Real process (runs the test binary as a program that calls `Main`, and sends a real SIGTERM)
 
-- `TestConformanceProcessSIGTERMUnderLoad`: 48 本のクライアントが 300ms のリクエストを連続して送る最中に SIGTERM。完了 288 件、**途中で壊れた応答 0 件**、プロセスは約 540ms で終了し、SIGTERM で死んだ（uvicorn と同じく、シャットダウン後に SIGTERM を再送出する）。ログに `Shutting down` と `Finished server process [` があり、`Cancel` は無い。終了後はポートが接続を拒否する。
-- `TestConformanceProcessGracefulTimeoutUnderLoad`: 終わらないリクエスト 50 件を保持して `--timeout-graceful-shutdown 1` で SIGTERM。500ms 経過時点ではまだ終了せず、**SIGTERM から 1.004 秒後**に終了し、ログに `ERROR:    Cancel 50 running task(s), timeout graceful shutdown exceeded` が出る。
+- `TestConformanceProcessSIGTERMUnderLoad`: While 48 clients keep sending 300 ms requests, SIGTERM is sent. 288 requests completed, **0 responses were broken midway**, and the process exited in about 540 ms, killed by SIGTERM (as uvicorn does, it re-sends SIGTERM after shutdown). The log contains `Shutting down` and `Finished server process [`, and no `Cancel`. After exit, the port refuses connections.
+- `TestConformanceProcessGracefulTimeoutUnderLoad`: 50 requests that never finish are held, and SIGTERM is sent with `--timeout-graceful-shutdown 1`. The process had not exited at 500 ms. It exited **1.004 seconds after SIGTERM**, and the log contains `ERROR:    Cancel 50 running task(s), timeout graceful shutdown exceeded`.
 
-### 打ち切りと lame duck
+### Cutoff and lame duck
 
-- `TestConformanceGracefulShutdownTimeoutUnderLoad`: 終わらないリクエスト 100 件、`TimeoutGracefulShutdown` 500ms。`Run` は SIGTERM の 501ms 後に戻り、100 件すべてのリクエストコンテキストがキャンセルされ、ログに `Cancel 100 running task(s)…` が出る。
-- `TestConformanceLameDuckUnderLoad`: `TimeoutLameDuck` 500ms の間、16 本のクライアントが連続してリクエストを送る。ハンドラに到達した 466 件はすべて完全な応答を受け取った（`Connection: close` で接続を張り替えながら処理が続く）。期間後に閉じたリスナへの接続 16 件が拒否された。
+- `TestConformanceGracefulShutdownTimeoutUnderLoad`: 100 requests that never finish, `TimeoutGracefulShutdown` 500 ms. `Run` returned 501 ms after SIGTERM. The request contexts of all 100 requests were cancelled, and the log contains `Cancel 100 running task(s)…`.
+- `TestConformanceLameDuckUnderLoad`: For `TimeoutLameDuck` 500 ms, 16 clients keep sending requests in sequence. All 466 requests that reached the handler got complete responses (processing continued while connections were re-established with `Connection: close`). After the period, 16 connections to the closed listener were refused.
 
-## 6. 本体の不具合
+## 6. Defects in the main code
 
-今回の範囲で、`uvicorn/` の不具合は見つからなかった。TLS ハンドシェイクが止まった接続は、`http.Server` が `ReadTimeout` / `WriteTimeout` にしか従わない場合に無期限に残る懸念があったので専用のテストを置いたが、`ReadHeaderTimeout` だけで約 300ms で切断された（現在の Go の `net/http` の挙動）。
+No defects in `uvicorn/` were found in this scope. The TLS handshake stall case was given a dedicated test because of a concern that connections might remain indefinitely if `http.Server` honored only `ReadTimeout` and `WriteTimeout`. However, `ReadHeaderTimeout` alone disconnected them after about 300 ms (the current Go `net/http` behavior).
 
-## 7. 未実施・今後
+## 7. Not done and future work
 
-- Autobahn（WebSocket）は本タスクの範囲外（P9 系）。
-- 数万接続の保持、`ulimit -n` を超える接続、IPv6 / UDS での負荷は未確認。
-- h2spec の HTTP/2 の項目は、Go のリリースを上げたときに再実行して、既知の失敗の表を更新する。
-- h2spec のイメージが amd64 で、ホストが arm64 のためエミュレーションで動く。結果に影響は見られないが、時間制限の厳しい項目で偽の失敗が出る可能性はある（今回は無かった）。
+- Autobahn (WebSocket) is outside the scope of this task (P9 series).
+- Holding tens of thousands of connections, connections beyond `ulimit -n`, and load over IPv6 or UDS are not verified.
+- The HTTP/2 items of h2spec should be re-run when the Go release is upgraded, and the table of known failures updated.
+- The h2spec image is amd64 and the host is arm64, so it runs under emulation. No effect has been seen, but false failures from time-limited items are possible (none occurred this time).

@@ -1,207 +1,207 @@
-# 目的とアーキテクチャ（元 CLAUDE.md §1・§4・§6・§7）
+# Purpose and architecture (original CLAUDE.md §1, §4, §6, and §7)
 
-元 `CLAUDE.md` の §1（目的）、§4（アーキテクチャ）、§6（Python → Go 対応表）、§7（goroutine の活用方針）を、PH-09（2026-12-23）で逐語のまま移した文書である。`CLAUDE.md` の同じ番号の節には要点だけを残している。
+This document moves over, word for word in PH-09 (2026-12-23), the original `CLAUDE.md` §1 (Purpose), §4 (Architecture), §6 (Python to Go mapping), and §7 (Goroutine usage policy). The sections with the same numbers in `CLAUDE.md` keep only the key points.
 
-- **節番号は元 `CLAUDE.md` の番号をそのまま使う。** 「CLAUDE.md §4.3」「CLAUDE.md §7」という参照は、本書の §4.3・§7 を指す。
-- **いつ読むか**: パッケージの置き場所やリクエスト処理の層を決める・実装するとき（P1・P2・P3・P7 など）、goroutine を使う設計をするとき、Python の概念の Go での対応を確かめるとき、成功の定義や非目標の細部を確かめるとき。
-- **正の所在**: 公開 API の正は [`api.md`](api.md)、設計判断の履歴は `PLAN.md` の決定ログ。本書と食い違う場合はそちらを正とし、本書を直す（直すときは `CLAUDE.md` の要点も合わせる）。§1 の冒頭の 1 文と「非目標」は `CLAUDE.md` §1 にも逐語で残しているので、変えるときは両方を直す。
-- 本文中の「§N」は、特に断りがなければ元 `CLAUDE.md` の節番号である。§2・§3・§10〜§14 は `CLAUDE.md`（§2 の後半は [`../README.md`](../README.md) §2）、§5 は [`api.md`](api.md) 付録 A、§8・§9 は [`graphql.md`](graphql.md)・[`grpc.md`](grpc.md)、§15・§16 は [`../harness/`](../harness/) にある。
+- **Section numbers are the same as in the original `CLAUDE.md`.** References such as "CLAUDE.md §4.3" and "CLAUDE.md §7" point to §4.3 and §7 of this document.
+- **When to read it**: when deciding or implementing where packages go and which layers request handling uses (P1, P2, P3, P7, and so on), when designing something that uses goroutines, when checking how a Python concept maps to Go, and when checking the details of the definition of success or the non-goals.
+- **Where the authority lies**: the authority for the public API is [`api.md`](api.md). The history of design decisions is the decision log in `PLAN.md`. If this document differs from them, they win, and this document is fixed (when you fix it, also update the key points in `CLAUDE.md`). The first sentence of §1 and the "Non-goals" are also kept word for word in `CLAUDE.md` §1, so when you change them, fix both.
+- Unless noted otherwise, "§N" in the text is a section number of the original `CLAUDE.md`. §2, §3, and §10 to §14 are in `CLAUDE.md` (the second half of §2 is in [`../README.md`](../README.md) §2). §5 is in Appendix A of [`api.md`](api.md). §8 and §9 are in [`graphql.md`](graphql.md) and [`grpc.md`](grpc.md). §15 and §16 are in [`../harness/`](../harness/).
 
 ---
 
-## 1. 目的
+## 1. Purpose
 
-FastAPI Go は、Python の **FastAPI**（とその土台の Starlette・Pydantic）と ASGI サーバ **uvicorn** を Go で再実装した REST API フレームワークである。
+FastAPI Go is a REST API framework that reimplements, in Go, Python's **FastAPI** (with its base, Starlette and Pydantic) and the ASGI server **uvicorn**.
 
-- **FastAPI と同等の機能・拡張性・インターフェイス・開発体験**を提供する。型を宣言するだけで、次のものが手に入る。
-  - リクエストのパースと検証
-  - 依存性注入（DI）
-  - OpenAPI 3.1 の自動生成
+- Provides **the same features, extensibility, interfaces, and developer experience as FastAPI**. Just by declaring types, you get the following.
+  - Request parsing and validation
+  - Dependency injection (DI)
+  - Automatic OpenAPI 3.1 generation
   - Swagger UI / ReDoc
-- **Go の利点を最大限に活かす。**
-  - GIL がないので goroutine で真に並列に処理できる。
-  - 静的型とジェネリクスで型安全にする。
-  - 起動時に全体をコンパイルし、リクエスト処理のオーバーヘッドを小さくする。
-  - 単一バイナリで配布できる。
-- **uvicorn 相当のサーバ**を `uvicorn` パッケージとして同梱する。設定項目、ライフサイクル、運用時の挙動を再現する。
-  - 再現する運用挙動: graceful shutdown、proxy headers、ワーカー、リロード、アクセスログ。
-- **GraphQL と gRPC を標準搭載する。** REST と同じモデル定義・同じ DI・同じ検証エンジンで動かす。
+- **Make the most of Go's strengths.**
+  - With no GIL, goroutines can process work truly in parallel.
+  - Static types and generics make it type safe.
+  - Compiles everything at startup, and keeps the overhead of request handling small.
+  - Can be distributed as a single binary.
+- Bundles a **server equivalent to uvicorn** as the `uvicorn` package. It reproduces uvicorn's settings, lifecycle, and runtime behavior.
+  - Runtime behaviors reproduced: graceful shutdown, proxy headers, workers, reload, and access log.
+- **Includes GraphQL and gRPC as standard.** They run on the same model definitions, the same DI, and the same validation engine as REST.
 
-### 成功の定義
-1. FastAPI 公式ドキュメント（`docs/en/docs/tutorial`、`advanced`）の各ページ相当のサンプルを FastAPI Go で書ける。同じリクエストに対して、次のものが一致する。
-   - ステータスコード
-   - JSON（バリデーションエラーの形式を含む）
-   - 主要なヘッダ
-   - 同等の OpenAPI ドキュメント
-2. FastAPI + uvicorn と比べて、スループットとレイテンシが大幅に良い。代表的なベンチマークで 10 倍以上を目標にする。
-3. Go 開発者にとって自然である。具体的には次の点を満たす。
-   - `net/http` と互換
-   - `context.Context` を受け取る
-   - エラーは `error` で返す
-   - 標準ツール（`go build` / `go test`）だけで完結する
+### Definition of success
+1. Samples equivalent to each page of the official FastAPI documentation (`docs/en/docs/tutorial`, `advanced`) can be written in FastAPI Go. For the same request, the following match.
+   - Status code
+   - JSON (including the format of validation errors)
+   - Main headers
+   - An equivalent OpenAPI document
+2. Throughput and latency are much better than FastAPI + uvicorn. The target is 10x or more on representative benchmarks.
+3. It feels natural to Go developers. Specifically, it meets the following points.
+   - Compatible with `net/http`
+   - Accepts `context.Context`
+   - Returns errors as `error`
+   - Complete with only the standard tools (`go build` / `go test`)
 
-### 非目標
-- Python コードとのソース互換、および Python 実行環境との相互運用。
-- ASGI プロトコルそのものの再現。Go では `http.Handler` が ASGI の役割を担う。
-- Pydantic v1 互換。
-- FastAPI / Starlette の deprecated API（`on_event`、`example=`、`regex=`、`ORJSONResponse`、`routes=` など）。
-- Python 固有の実装上の工夫の模倣（threadpool、anyio、ContextVar のトリックなど）。
+### Non-goals
+- Source compatibility with Python code, and interoperability with the Python runtime.
+- Reproducing the ASGI protocol itself. In Go, `http.Handler` plays the role of ASGI.
+- Pydantic v1 compatibility.
+- Deprecated APIs of FastAPI and Starlette (`on_event`, `example=`, `regex=`, `ORJSONResponse`, `routes=`, and so on).
+- Imitating implementation tricks specific to Python (threadpool, anyio, ContextVar tricks, and so on).
 
 ---
 
-## 4. アーキテクチャ
+## 4. Architecture
 
-### 4.1 レイヤ対応
+### 4.1 Layer mapping
 
 ```
  Python                          Go (FastAPI Go)
  ─────────────────────────────── ───────────────────────────────────────────────────────
- uvicorn (ASGI server)       →   uvicorn/        net/http.Server ベースのサーバ・CLI・supervisor
+ uvicorn (ASGI server)       →   uvicorn/        net/http.Server-based server, CLI, supervisor
  ASGI (scope/receive/send)   →   net/http        http.Handler / ResponseWriter / Hijacker / context
- Starlette (toolkit)         →   core/（Request/WebSocket、レスポンス、データ構造）, internal/routing,
+ Starlette (toolkit)         →   core/ (Request/WebSocket, responses, data structures), internal/routing,
                                  middleware/, staticfiles/, templating/
- Pydantic                    →   schema/         検証・型変換・シリアライズ・JSON Schema
- FastAPI                     →   core/（App、APIRouter、DI、例外）, openapi/, security/, fastapitest/
-                                 （公開名はすべてルート fastapi のファサード。fastapi/__init__.py と同じ役割。
-                                  core/ の下への分割（datastructures、responses、exceptions、di）と internal/ への
-                                  切り出し（conninfo、params、depgraph）は完了。配置は layout.md §3.2）
- (拡張)                      →   graphql/, grpcx/, telemetry/, settings/, cmd/fastapi-go/
+ Pydantic                    →   schema/         validation, type conversion, serialization, JSON Schema
+ FastAPI                     →   core/ (App, APIRouter, DI, exceptions), openapi/, security/, fastapitest/
+                                 (all public names come from the facade in the root fastapi. The role is the same as fastapi/__init__.py.
+                                  The split under core/ (datastructures, responses, exceptions, di) and the move into internal/
+                                  (conninfo, params, depgraph) are done. See layout.md §3.2)
+ (extensions)                →   graphql/, grpcx/, telemetry/, settings/, cmd/fastapi-go/
 ```
 
-### 4.2 ディレクトリ構成（目標）
+### 4.2 Directory layout (target)
 
 ```
 fastapi-go/                      module github.com/shibuiwilliam/fastapi-go
-├── doc.go                       package fastapi: 公開 API のファサード（手書きはパッケージ文書だけ）
-├── app.go di.go requests.go     tools/facadegen が tools/facadegen/api.txt から生成する
-│   responses.go                 型エイリアス・関数ラッパ（DO NOT EDIT）
-├── core/                        実装パッケージ（公開だが互換性は保証しない。利用者は import しない）
-│   ├── *.go                     package core: App, APIRouter, オプション, ルート登録・解決・include・Mount,
-│   │                            Request, WebSocket, パイプライン, lifespan, 例外ハンドラ, Provide/Override,
-│   │                            encoders, ルートの依存グラフの組み立て（di_graph.go）
-│   ├── datastructures/          Headers, QueryParams, FormData, URL, URLPath, UploadFile, State（Starlette の datastructures）
-│   ├── responses/               Responder、各レスポンスクラス、Cookie、BackgroundTasks、ストリーム（Starlette の responses・background）
-│   ├── exceptions/              HTTPException ほかの例外型、BuildError（FastAPI の exceptions）
-│   ├── di/                      DI の宣言型（Scope、Cleanup、Dependency、Dep、Security、ProvideOption ほか）
-│   └── testdata/                golden（bind・response・mount）と生成スクリプト
-├── schema/                      Pydantic 相当（公開パッケージ。単体でも使える）
-├── openapi/                     OpenAPI 3.1 モデル（順序保持）・生成器・Swagger UI/ReDoc
+├── doc.go                       package fastapi: facade of the public API (only the package doc is handwritten)
+├── app.go di.go requests.go     generated by tools/facadegen from tools/facadegen/api.txt
+│   responses.go                 type aliases and function wrappers (DO NOT EDIT)
+├── core/                        implementation package (public, but compatibility is not guaranteed. Users do not import it)
+│   ├── *.go                     package core: App, APIRouter, options, route registration, resolution, include, Mount,
+│   │                            Request, WebSocket, pipeline, lifespan, exception handlers, Provide/Override,
+│   │                            encoders, building of the route dependency graph (di_graph.go)
+│   ├── datastructures/          Headers, QueryParams, FormData, URL, URLPath, UploadFile, State (Starlette's datastructures)
+│   ├── responses/               Responder, each response class, Cookie, BackgroundTasks, streams (Starlette's responses and background)
+│   ├── exceptions/              HTTPException and other exception types, BuildError (FastAPI's exceptions)
+│   ├── di/                      DI declaration types (Scope, Cleanup, Dependency, Dep, Security, ProvideOption, and others)
+│   └── testdata/                golden files (bind, response, mount) and generator scripts
+├── schema/                      Equivalent to Pydantic (public package. Can be used on its own)
+├── openapi/                     OpenAPI 3.1 model (order preserved), generator, Swagger UI/ReDoc
 ├── security/                    APIKey*, HTTPBasic/Bearer/Digest, OAuth2*, OpenIDConnect
 ├── middleware/                  cors, gzip, trustedhost, httpsredirect, sessions,
 │                                authentication, proxyheaders, bodylimit
-├── staticfiles/  templating/    StaticFiles（fs.FS / embed.FS 対応）, html/template
-├── fastapitest/                 TestClient（in-process, WebSocket, lifespan）
-├── settings/                    pydantic-settings / Starlette Config 相当
-├── telemetry/                   OpenTelemetry 統合（依存: go.opentelemetry.io/otel）
-├── uvicorn/                     サーバ本体・Config・CLI フラグ・ログ・supervisor（workers/reload）
-├── graphql/                     コードファースト GraphQL（依存: gqlparser）
-├── grpcx/                       gRPC 統合（依存: google.golang.org/grpc, protobuf）
+├── staticfiles/  templating/    StaticFiles (supports fs.FS / embed.FS), html/template
+├── fastapitest/                 TestClient (in-process, WebSocket, lifespan)
+├── settings/                    Equivalent to pydantic-settings / Starlette Config
+├── telemetry/                   OpenTelemetry integration (dependency: go.opentelemetry.io/otel)
+├── uvicorn/                     server core, Config, CLI flags, logs, supervisor (workers/reload)
+├── graphql/                     code-first GraphQL (dependency: gqlparser)
+├── grpcx/                       gRPC integration (dependencies: google.golang.org/grpc, protobuf)
 ├── internal/
-│   ├── conninfo/                接続ごとの情報（ASGI の scope 相当）と URL の導出
-│   ├── params/                  入力 struct の解析（Dependant）と束縛（path・query・header・cookie・body）
-│   ├── depgraph/                プロバイダ、override 表、依存グラフのコンパイル、プロバイダ不足の検査
-│   ├── reflectx/                タグ解析・名前変換・フィールドプラン
-│   ├── routing/                 パスコンパイル・convertor・マッチャ・url_path_for
-│   ├── wsproto/                 RFC 6455 / RFC 7692 の実装
-│   ├── multipart/               制限付きストリーミング form パーサ
-│   ├── jsonx/                   JSON コーデック抽象・順序付きオブジェクト
-│   ├── urlx/                    URL（分割と結合）
-│   ├── respx/                   Cookie・quote などの部品
-│   ├── srverr/                  server error（panic の回収）の部品
-│   ├── afterresp/               送信後の処理（BackgroundTasks、cleanup）
-│   └── exitstack/               LIFO クリーンアップスタック
+│   ├── conninfo/                per-connection information (equivalent to the ASGI scope) and URL derivation
+│   ├── params/                  parsing of input structs (Dependant) and binding (path, query, header, cookie, body)
+│   ├── depgraph/                providers, override table, dependency graph compilation, checks for missing providers
+│   ├── reflectx/                tag parsing, name conversion, field plans
+│   ├── routing/                 path compilation, convertors, matchers, url_path_for
+│   ├── wsproto/                 implementation of RFC 6455 / RFC 7692
+│   ├── multipart/               form parser with streaming and limits
+│   ├── jsonx/                   JSON codec abstraction, ordered objects
+│   ├── urlx/                    URL (splitting and joining)
+│   ├── respx/                   parts such as Cookie and quote
+│   ├── srverr/                  parts for server errors (panic recovery)
+│   ├── afterresp/               processing after sending (BackgroundTasks, cleanup)
+│   └── exitstack/               LIFO cleanup stack
 ├── cmd/fastapi-go/              CLI: dev / run / openapi / proto / sdl / new
-├── examples/                    公式チュートリアル各ページの移植（1 ページ 1 ディレクトリ）
-├── compat/                      Python FastAPI との差分テストハーネス（開発専用）
-├── docs/                        design/, reference/, harness/, compat.md（意図的な非互換の一覧）
-├── tools/facadegen/             ルートのファサードの生成器（api.txt から生成。公開面は surface.txt）
-├── tools/harness/               開発ハーネスの CLI（stdlib のみ。§16）
-├── scripts/harness              ハーネス CLI のラッパー（ビルドをキャッシュする）
-├── .claude/                     agents/（fa-*）, skills/, workflows/, settings.json（§16）
-├── .harness/                    ハーネスの実行記録と引き継ぎ（gitignore）
-└── .ref/                        参照実装の clone（gitignore）
+├── examples/                    ports of each official tutorial page (one page, one directory)
+├── compat/                      differential test harness against Python FastAPI (for development only)
+├── docs/                        design/, reference/, harness/, compat.md (list of intentional incompatibilities)
+├── tools/facadegen/             generator for the root facade (generated from api.txt. The public surface is surface.txt)
+├── tools/harness/               CLI of the development harness (stdlib only. §16)
+├── scripts/harness              wrapper for the harness CLI (caches the build)
+├── .claude/                     agents/ (fa-*), skills/, workflows/, settings.json (§16)
+├── .harness/                    harness run records and handoffs (gitignore)
+└── .ref/                        clone of the reference implementations (gitignore)
 ```
 
-公開名はすべて `fastapi.*` で、Starlette 層を利用者向けの別パッケージにはしない。Go では `net/http` が Starlette の多くを担う。実装は `core/`（とその下の `core/datastructures`・`core/responses`・`core/exceptions`・`core/di`）と `internal/` に置き、ルートはそれを再公開するファサードにする（D-059・D-060）。`core/datastructures`・`core/responses`・`core/exceptions`・`core/di`（S2）と `internal/conninfo`・`internal/params`・`internal/depgraph`（S3〜S5）への分割は完了した。`internal/dispatch`（S6。任意）は未実施で、`dispatch.go`・`url_path.go`・`mount.go` は `core/` に残っている。配置と段階は [`layout.md`](layout.md) §3・§5・§6 にある。
+All public names are under `fastapi.*`. The Starlette layer is not made into a separate package for users. In Go, `net/http` takes on much of Starlette's role. The implementation lives in `core/` (with `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di` under it) and in `internal/`. The root is a facade that re-exports them (D-059, D-060). The split into `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di` (S2), and into `internal/conninfo`, `internal/params`, and `internal/depgraph` (S3-S5), is done. `internal/dispatch` (S6, optional) has not been done. `dispatch.go`, `url_path.go`, and `mount.go` remain in `core/`. For the layout and the stages, see [`layout.md`](layout.md) §3, §5, and §6.
 
-### 4.3 リクエストの流れ
+### 4.3 Request flow
 
 ```
-uvicorn.Server   接続追跡 / limit_concurrency / proxy headers / default headers / アクセスログ
+uvicorn.Server   connection tracking / limit_concurrency / proxy headers / default headers / access log
  └→ App.ServeHTTP
-     ServerError        panic 回収, 500 ハンドラ, debug 時はトレースバックページ（最外層）
-     ExceptionTelemetry telemetry 有効時のみ
-     AppBodyLimit       max_body_size（app レベル）
-     user middlewares   AddMiddleware で後から追加したものほど外側（FastAPI と同じ）
+     ServerError        panic recovery, 500 handler, traceback page in debug mode (outermost layer)
+     ExceptionTelemetry only when telemetry is enabled
+     AppBodyLimit       max_body_size (app level)
+     user middlewares   middleware added later with AddMiddleware is outer (the same as FastAPI)
      Exception          HTTPException / RequestValidationError / ExceptionHandler[E]
-     ExitStack          UploadFile の close など
-     Router             FULL 一致 → PARTIAL(405) → redirect_slashes(307) → frontend → 404
+     ExitStack          closing of UploadFile, and so on
+     Router             FULL match → PARTIAL (405) → redirect_slashes (307) → frontend → 404
       └→ Route          BodyLimit(route) → request handler:
-           body 読み取り → 依存解決（function / request スコープのクリーンアップスタック）
-           → ハンドラ実行 → シリアライズ（response model / JSONL / SSE / Responder 素通し）
-           → function スコープのクリーンアップ（送信前）→ レスポンス送信
-           → BackgroundTasks → request スコープのクリーンアップ（送信後。タスクがあるときは最後のタスクの後。api.md §5.2.3）
+           read body → dependency resolution (function / request scope cleanup stacks)
+           → handler execution → serialization (response model / JSONL / SSE / Responder pass-through)
+           → function-scope cleanup (before sending) → response sent
+           → BackgroundTasks → request-scope cleanup (after sending. If there are tasks, after the last task. api.md §5.2.3)
 ```
 
 ---
 
-## 6. Python → Go 対応表
+## 6. Python to Go mapping
 
 | FastAPI / Starlette / Pydantic / uvicorn | FastAPI Go |
 |---|---|
-| `async def` / `def` エンドポイント | 通常の関数。リクエストごとに goroutine で動くので区別は不要 |
-| threadpool（`run_in_threadpool`） | 不要（goroutine） |
-| 型ヒント・`Annotated[...]` | struct タグ + ジェネリクス（`In` / `Out` 型パラメータ） |
-| `BaseModel` / `Field()` | struct + タグ（`schema` パッケージ） |
-| `model_validator` / `field_validator` | `Validate() error` / 独自型の `UnmarshalText` |
-| `Depends(func)` / クラス依存 | `fastapi.Provide(r, fn)` / struct 依存（`depends:""`） |
-| `yield` 依存 | `fastapi.Cleanup` / `Cleanup(ctx, err)` フック |
-| `AsyncExitStack` | `internal/exitstack`（function / request の 2 段） |
+| `async def` / `def` endpoints | A plain function. Each request runs in its own goroutine, so no distinction is needed |
+| threadpool (`run_in_threadpool`) | Not needed (goroutines) |
+| Type hints and `Annotated[...]` | struct tags + generics (`In` / `Out` type parameters) |
+| `BaseModel` / `Field()` | struct + tags (`schema` package) |
+| `model_validator` / `field_validator` | `Validate() error` / `UnmarshalText` on a custom type |
+| `Depends(func)` / class dependencies | `fastapi.Provide(r, fn)` / struct dependencies (`depends:""`) |
+| `yield` dependencies | `fastapi.Cleanup` / `Cleanup(ctx, err)` hook |
+| `AsyncExitStack` | `internal/exitstack` (two levels: function and request) |
 | `app.dependency_overrides[f] = g` | `fastapi.Override[T](app, g)` |
 | `raise HTTPException(...)` | `return ..., fastapi.NewHTTPException(...)` |
 | `@app.exception_handler(E)` | `fastapi.ExceptionHandler[E](app, fn)` |
-| ジェネレータ（`yield` で JSONL / SSE） | `iter.Seq[T]` / `iter.Seq2[T, error]` |
+| Generators (`yield` for JSONL / SSE) | `iter.Seq[T]` / `iter.Seq2[T, error]` |
 | ContextVar | `context.Context` |
-| ASGI scope | `*http.Request` + context の値（route、root_path、state） |
+| ASGI scope | `*http.Request` + values in the context (route, root_path, state) |
 | `lifespan` async context manager | `fastapi.Lifespan(func(...) (State, ShutdownFunc, error))` |
 | `TestClient` | `fastapitest.New(t, app)` |
 | `jsonable_encoder` | `fastapi.JSONableEncoder` |
-| `UploadFile`（SpooledTemporaryFile） | `*fastapi.UploadFile`（1 MiB を超えたら一時ファイルへ退避） |
+| `UploadFile` (SpooledTemporaryFile) | `*fastapi.UploadFile` (moved to a temporary file once it exceeds 1 MiB) |
 | `uvicorn main:app --port 80` | `uvicorn.Main(app)` + `go run . --port 80` |
 | `uvicorn --reload` / `fastapi dev` | `fastapi-go dev` |
-| WSGIMiddleware | 任意の `http.Handler` を `app.Mount` |
+| WSGIMiddleware | Any `http.Handler` with `app.Mount` |
 
 ---
 
-## 7. Goroutine の活用方針（Go ならではの価値）
+## 7. How to use goroutines (value specific to Go)
 
-1. **リクエストレベルの並列性。**
-   - net/http は接続（HTTP/2 ではストリーム）ごとに goroutine を割り当てるので、1 プロセスで全コアを使える。
-   - sync / async の区別や threadpool の上限（anyio の既定 40）による律速がない。
-   - uvicorn の `--workers` は「マルチコア活用」のためではなく、プロセス分離や長時間稼働時のリサイクルのためのオプションになる。
-2. **依存の並列解決（オプトイン）。**
-   - 依存 DAG の中で互いに依存しない兄弟ノードを `errgroup` で並行に解決する。リクエスト単位のキャッシュは singleflight で 1 回だけ実行する。
-   - エラーとクリーンアップの順序は**宣言順**で確定させ、決定性を保つ。
-   - 有効にする方法は 2 つ。
-     - app / router / route に `fastapi.ParallelDependencies(true)` を指定する（bool を取る。api.md §14 の R-5）。
-     - プロバイダに `fastapi.Concurrent(true)` を付ける（I/O を伴う依存）。
-   - **既定は逐次**（Q-03: ベンチマークで、依存が CPU だけのときは並列が不利になり、I/O を待つときだけ有利になることを確認した。オプトインにする）。詳細は api.md §5.2.6。
-   - 並列にしてよいのは連続する兄弟の使用で、`*Response` / `*BackgroundTasks` を触る部分木、`nocache` を含む部分木、`max_concurrency` と cleanup を持つ使用は元の位置で逐次に解く。応答、422 の並び、報告されるエラー（辺の順で最初の失敗）、cleanup の順序（解決順の逆）は逐次と同じにする。
-3. **lifespan 依存は起動時に並列で解決する**（DB プール、キャッシュクライアントなどの初期化を短縮する）。
-4. **`max_concurrency`** は依存ごとのセマフォ（`chan struct{}`）で実装する。獲得は ctx 対応にする。
+1. **Parallelism at the request level.**
+   - net/http assigns a goroutine to each connection (to each stream in HTTP/2), so one process can use all cores.
+   - There is no throttling from the sync / async distinction or from a threadpool limit (anyio's default of 40).
+   - uvicorn's `--workers` is not for "using multiple cores". It becomes an option for process isolation and for recycling during long-running operation.
+2. **Parallel dependency resolution (opt-in).**
+   - Sibling nodes in the dependency DAG that do not depend on each other are resolved concurrently with `errgroup`. A per-request cache runs once, using singleflight.
+   - The order of errors and cleanups is fixed in **declaration order** to keep it deterministic.
+   - There are two ways to enable it.
+     - Set `fastapi.ParallelDependencies(true)` on the app, router, or route (takes a bool. R-5 in api.md §14).
+     - Add `fastapi.Concurrent(true)` to a provider (for dependencies that do I/O).
+   - **The default is sequential** (Q-03: a benchmark confirmed that when dependencies are CPU-bound only, parallel is a disadvantage, and it helps only when waiting on I/O. So it is opt-in). For details, see api.md §5.2.6.
+   - What may run in parallel is a set of consecutive sibling uses. Subtrees that touch `*Response` / `*BackgroundTasks`, subtrees that include `nocache`, and uses that have `max_concurrency` and a cleanup are resolved sequentially in their original position. The response, the order of 422 errors, the reported error (the first failure in edge order), and the cleanup order (reverse of resolution order) are the same as in sequential resolution.
+3. **lifespan dependencies are resolved in parallel at startup** (this shortens initialization of things such as DB pools and cache clients).
+4. **`max_concurrency`** is implemented with a semaphore per dependency (`chan struct{}`). Acquisition respects the ctx.
 5. **BackgroundTasks**
-   - レスポンス完了後に goroutine で実行する。1 リクエスト内の順序は FastAPI と同じく逐次にする。
-   - app のタスクレジストリで追跡し、graceful shutdown で完了を待つ。
-   - 上限付きワーカープールもオプションで用意する。
-6. **ストリーミング**
-   - producer goroutine とバッファ 1 の channel で背圧をかける。
-   - SSE の keepalive には ticker を使う。
-   - クライアントが切断したら ctx を cancel して、producer を確実に止める。
-7. **GraphQL**: クエリの兄弟フィールドを並列に解決する（上限付き）。mutation は仕様どおり直列にする。N+1 は DataLoader の batch window で解消する。
-8. **gRPC**: ストリームごとに goroutine を使う。REST と同じポートで HTTP/2 多重化する。
-9. **並行安全のルール**
-   - `Build()` 後の App は不変にする（ルート追加はコピーオンライトで atomic に差し替える）。
-   - リクエスト状態は共有しない。
-   - キャッシュは `sync.Map` / `atomic` を使う。
-   - **すべての goroutine に所有者と終了経路を持たせる**。
-   - CI では `-race` を必須とする。
+   - Runs in a goroutine after the response completes. The order within one request is sequential, the same as FastAPI.
+   - Tracked in the app's task registry, and graceful shutdown waits for completion.
+   - A worker pool with a limit is also provided as an option.
+6. **Streaming**
+   - Backpressure comes from a producer goroutine and a channel with buffer 1.
+   - A ticker is used for the SSE keepalive.
+   - When the client disconnects, cancel the ctx so that the producer is reliably stopped.
+7. **GraphQL**: sibling fields of a query are resolved in parallel (with a limit). Mutations run serially, as the spec requires. N+1 is resolved with the batch window of DataLoader.
+8. **gRPC**: uses a goroutine per stream. HTTP/2 multiplexing runs on the same port as REST.
+9. **Rules for concurrency safety**
+   - The App is immutable after `Build()` (adding routes swaps in a new copy atomically, copy-on-write).
+   - Request state is not shared.
+   - Caches use `sync.Map` / `atomic`.
+   - **Every goroutine has an owner and an exit path.**
+   - `-race` is required in CI.

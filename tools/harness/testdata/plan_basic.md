@@ -1,87 +1,87 @@
 # PLAN.md — Fixture plan
 
-- 最終更新: 2026-12-20（A-01 完了）
+- Last updated: 2026-12-20 (A-01 done)
 
 ---
 
-## 0. 進捗サマリ
+## 0. Progress summary
 
-| Phase | 名称 | Milestone | 完了 / 総数 | 状態 |
+| Phase | Name | Milestone | Done / Total | Status |
 |---|---|---|---|---|
-| P0 | 基盤 | M0 | 1 / 3 | 着手中 |
-| PH | ハーネス | M0 | 0 / 2 | 未着手 |
-| P1 | ライブラリ | M1 | 0 / 3 | 未着手 |
-| **合計** | | | **1 / 8** | |
+| P0 | Foundation | M0 | 1 / 3 | In progress |
+| PH | Harness | M0 | 0 / 2 | Not started |
+| P1 | Library | M1 | 0 / 3 | Not started |
+| **Total** | | | **1 / 8** | |
 
-### 現在のフォーカス
-- 例
+### Current focus
+- Example
 
 ---
 
-## 1. マイルストーン
+## 1. Milestones
 
-| ID | 名称 | 完了条件（Exit Criteria） |
+| ID | Name | Exit Criteria |
 |---|---|---|
-| M0 | 基盤整備 | 基盤が揃う |
-| M1 | Hello | 動く |
+| M0 | Foundation ready | The foundation is in place |
+| M1 | Hello | It runs |
 
 ---
 
-## 2. タスク一覧
+## 2. Task list
 
-### P0 基盤（M0）
+### P0 Foundation (M0)
 
-- [x] **P0-01** 骨格 — deps: なし — agent: `impl`（2026-12-19 完了。メモ（括弧入り）あり）
-  - 内容:
-    - 骨格を作る。
-  - DoD: ビルドが通る。
+- [x] **P0-01** Skeleton — deps: none — agent: `impl` (2026-12-19 done. Has a note (with parentheses))
+  - Content:
+    - Create the skeleton.
+  - DoD: The build passes.
 - [ ] **P0-02** Makefile — deps: P0-01 — agent: `impl`
-  - 内容: ターゲットを作る。
-  - DoD: 動く。
-- [ ] **P0-03** 設計 — deps: P0-01, PH-01 — agent: `design`（並列可）
-  - 内容: 設計する。
-  - DoD: 文書がある。
+  - Content: Create the targets.
+  - DoD: It works.
+- [ ] **P0-03** Design — deps: P0-01, PH-01 — agent: `design` (parallel OK)
+  - Content: Design it.
+  - DoD: The document exists.
 
-### PH ハーネス（M0）
+### PH Harness (M0)
 
-- [ ] **PH-01** エージェント — deps: なし — agent: `main`
-  - 内容: 作る。
-  - DoD: 動く。
+- [ ] **PH-01** Agents — deps: none — agent: `main`
+  - Content: Build them.
+  - DoD: It works.
 - [ ] **PH-02** CLI — deps: P0-01 — agent: `impl→docs`
-  - 内容: 作る。
-  - DoD: テストが通る。
+  - Content: Build it.
+  - DoD: The tests pass.
 
-### P1 ライブラリ（M1）
+### P1 Library (M1)
 
-- [ ] **P1-01** 型 — deps: P0-02 — agent: `impl`
-  - 内容: 型を作る。
-  - DoD: 通る。
-- [ ] **P1-02** 型その 2 — deps: P1-01 — agent: `impl`
-  - 内容: 続き。
-  - DoD: 通る。
-- [ ] **P1-03** 統合テスト — deps: P1-01〜P1-02, M0 — agent: `test`
-  - 内容: テスト。
-  - DoD: 通る。
+- [ ] **P1-01** Types — deps: P0-02 — agent: `impl`
+  - Content: Build the types.
+  - DoD: It passes.
+- [ ] **P1-02** Types part 2 — deps: P1-01 — agent: `impl`
+  - Content: The rest.
+  - DoD: It passes.
+- [ ] **P1-03** Integration tests — deps: P1-01~P1-02, M0 — agent: `test`
+  - Content: Tests.
+  - DoD: It passes.
 
 ---
 
-## 3. 決定ログ（Decision Log）
+## 3. Decision log
 
-| ID | 日付 | 決定 | 理由 / 備考 |
+| ID | Date | Decision | Rationale / notes |
 |---|---|---|---|
-| D-001 | 2026-12-19 | 何かを決めた | 理由 |
-| D-002 | 2026-12-20 | 別のこと<br>二行目 | 理由 2 |
+| D-001 | 2026-12-19 | Decided something | Reason |
+| D-002 | 2026-12-20 | Another thing<br>second line | Reason 2 |
 
 ---
 
 ## 4. Open Questions / Risks
 
 ### Open Questions
-| ID | 質問 | 決める時期 | 現時点の方針 |
+| ID | Question | When to decide | Current policy |
 |---|---|---|---|
-| Q-01 | 何か | P1 | 方針 |
+| Q-01 | Something | P1 | Policy |
 
 ### Risks
-| ID | リスク | 影響 | 対策 |
+| ID | Risk | Impact | Mitigation |
 |---|---|---|---|
-| R-01 | 何か | 大 | 対策 |
+| R-01 | Something | High | Mitigation |

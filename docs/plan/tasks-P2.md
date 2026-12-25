@@ -1,157 +1,157 @@
-# P2 コア: App・Router・パラメータ・レスポンス（M1–M2）
+# P2 Core: App, Router, parameters, and responses (M1–M2)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P2-01** Request とデータ構造 — deps: P1-09 — agent: `impl`（2026-12-23 完了。multipart 接続は P5、WebSocket 側の HTTPConnection 実装は P9-04）
-  - 内容:
-    - `Request` / `HTTPConnection` に次のものを持たせる。
-      - `URL()`（Starlette の URL 構築規則）、`BaseURL()`
-      - `Headers()`、`QueryParams()`（get は最後の値を返す）、`Cookies()`（寛容なパーサ）
-      - `Client()`、`State()`、`PathParams()`
-      - `Body()` / `JSON()` / `Form()`（キャッシュする）、`Stream()`、`IsDisconnected()`（ctx を使う）
-    - データ構造: `Headers`、`QueryParams`、`URL`、`Address`、`State`、`FormData`、`UploadFile`。
-  - DoD: Starlette の requests / datastructures テスト相当が通る。
-- [x] **P2-02** Responder とレスポンスクラス — deps: P1-09 — agent: `impl`（2026-12-23 完了。compat 記録待ち: 205 空ボディ、status 検証、Cookie の差、JSON の float/キー順。BackgroundError は App 層で log のみ）
-  - 内容:
-    - `Responder` インタフェースを定義する。
-    - レスポンスクラス: `Response`、`JSONResponse`、`HTMLResponse`、`PlainTextResponse`、`RedirectResponse`（URL の quote 規則、307）。
-    - ヘッダ初期化の規則: content-length を付けない条件（status < 200、204、304）、`text/*` には charset を付ける。
-    - `SetCookie` / `DeleteCookie`: SimpleCookie 互換の書式（属性をソートし、特殊文字があればクォートする）、`samesite`、`partitioned`。
-  - DoD: Starlette の responses テスト相当（FileResponse と Streaming 以外）が通る。
-- [x] **P2-03** App と AppOption — deps: P2-01, P2-02 — agent: `impl`（2026-12-23 完了。ミドルウェア骨格・ServerError 層まで。ルーティング/例外/ExitStack は後続。BuildError は *BuildError）
-  - 内容:
-    - `fastapi.New` で FastAPI の全コンストラクタ引数に対応する（deprecated なものは除く）。
-    - `Build()`: 定義エラーを集約し、冪等にする。初回の `ServeHTTP` で自動実行する。
-    - `ServeHTTP`、`App.State`、debug フラグ。
-  - DoD: 全オプションの単体テストが通る。
-- [x] **P2-04** APIRouter とルート登録 — deps: P2-03, P1-10 — agent: `impl`（2026-12-23 完了。決定 D-048。P2-10 で entry.call を置換、P2-11 は resolveAs(resolveIncluded) を使う）
-  - 内容:
-    - `NewRouter(RouterOption...)`。
-    - 登録関数: `Get` / `Post` / `Put` / `Patch` / `Delete` / `Options` / `Head` / `Trace` / `APIRoute(methods)`（ジェネリクス）。
-    - RouteOption を全部実装する: response_model 関連、status_code、tags、summary、description、response_description、responses、deprecated、operation_id、include_in_schema、response_class、name、callbacks、openapi_extra、generate_unique_id、max_body_size、form_limits、strict_content_type。
-    - name と unique_id を導出する。
-  - DoD: 登録とメタデータ導出のテストが通る。
-- [x] **P2-05** パラメータ解析（`analyze_param` 相当） — deps: P2-04, P1-02 — agent: `impl`（2026-12-23 完了。Dependant 解析は Build で集約エラー。*UploadFile の既定必須化（D-049）は後続で反映）
-  - 内容:
-    - 入力 struct を解析して Dependant を作る（path / query / header / cookie / body / form / file / 特殊型）。
-    - 登録時に検出するエラー: path の不一致、path パラメータが非スカラー、不正なタグの組み合わせ。
-    - param model（query / header / cookie / form）を扱う。
-  - DoD: 分類規則のテーブルテストが通る。エラーメッセージで原因のフィールドを特定できる。
-- [x] **P2-06** パラメータの抽出と検証 — deps: P2-05, P1-03, P1-05 — agent: `impl`（2026-12-23 完了。golden 2925 リクエストが実物の FastAPI 0.168.4 と一致。レビュー待ち）
-  - 内容:
-    - `request_params_to_args` 相当を実装する。
-      - 複数値（getlist）を扱う。header は大文字小文字を区別しない。
-      - form では空文字を欠損として扱う。
-    - param model では extra（`extra_forbidden`）を判定し、loc を書き換える（header は実際のヘッダ名にする）。
-    - 必須 / 任意 / 既定値の規則（CLAUDE.md §5.2）を実装する。
-  - DoD: 422 の detail が FastAPI と一致する（golden）。
-- [x] **P2-07** body の処理 — deps: P2-06, P1-04 — agent: `impl`（2026-12-23 完了。multipart は P5-01 で接続（暫定で 400）。R-13 の件数上限は未実装（followup））
-  - 内容:
-    - `strict_content_type` を実装する（Content-Type がなければ JSON としてパースしない）。
-    - JSON とみなす Content-Type は `application/json` と `application/*+json`。それ以外は生のバイト列として扱う。
-    - 埋め込み規則（`_should_embed_body_fields`）。
-    - エラー:
-      - JSON の構文エラー → `json_invalid`
-      - パースの失敗 → 400 "There was an error parsing the body"
-      - body が object でない場合の `missing`
-  - DoD: body 系の golden が一致する。
-- [x] **P2-08** リクエストハンドラのパイプライン — deps: P2-07 — agent: `impl`（2026-12-23 完了。hello world 8 allocs/op。golden 93 リクエストが実物の FastAPI と一致。例外の公開型は P2-09 で差し替え）
-  - 内容:
-    - ハンドラを実行し、シリアライズする（response model、Responder の素通し、`any`）。
-    - ステータスの優先順位と、注入した `*Response` のヘッダと Cookie のマージを実装する。
-    - 1xx / 204 / 205 / 304 ではボディを空にする。
-    - 制約タグがある型では戻り値を検証し、違反は `ResponseValidationError` にする。
-    - 制約がない型では検証を省いてコストをゼロにする。
-  - DoD: response-model と response-status-code の互換テストが通る。
-- [x] **P2-09** 例外とハンドラ — deps: P2-08 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - 例外型: `HTTPException`（detail の既定値は reason phrase、headers）、`RequestValidationError`（422）、`ResponseValidationError`（500）、`WebSocketException`、`FastAPIError`、`DependencyScopeError`。
-    - `ExceptionHandler[E]` の照合順: ステータス別 → 型別。
-    - 既定のハンドラ。
-    - ServerError 層: panic の回収、500 ハンドラ、debug 時のトレースバック（HTML またはプレーンテキスト。Accept で切り替える）。
-  - DoD: handling-errors の互換テストが通る。
-- [x] **P2-10** ルータのディスパッチ意味論 — deps: P2-04 — agent: `impl`（2026-12-23 完了。FULL>405>307>404。Host ルート・Mount・例外層は P2-09/P2-11/P2-12）
-  - 内容:
-    - FULL を優先し、PARTIAL なら 405 を返す（`Allow` はソート済み、JSON の detail を付ける）。
-    - redirect_slashes: 絶対 URL への 307。クエリは維持する。
-    - 404 の JSON を返す。
-    - API ルートでは HEAD を自動追加しない（FastAPI と同じ）。
-    - 低レベルの `app.AddRoute(path, http.Handler)` を用意する（Starlette の Route 相当で、こちらは HEAD を自動追加する）。
-  - DoD: Starlette の routing と FastAPI の 405 / 307 のテスト相当が通る。
-- [x] **P2-11** include_router のマージ — deps: P2-10 — agent: `impl`（2026-12-23 完了。live inclusion は COW + watch + invalidate。レビュー待ち。P3-02 は routerWalk のスタックを使うこと）
-  - 内容:
-    - prefix、tags、dependencies、responses、callbacks をマージする。
-    - deprecated は OR、include_in_schema は AND で合成する。
-    - response_class、unique id 関数、strict_content_type、max_body_size、form_limits の優先順位チェーンを実装する。
-    - 循環を検出する。
-    - live inclusion: 子ルータにルートを後から追加しても反映する（routes version とコピーオンライトの atomic 差し替え）。
-  - DoD: `docs/reference/fastapi-core.md` §2 の各規則に対応するテストが通る。
-- [x] **P2-12** Mount・Host・URL 生成 — deps: P2-10 — agent: `impl`（2026-12-23 完了。golden は Starlette a82d635。URLPathFor は (URLPath, error) を返す（string では host/protocol を運べない））
-  - 内容:
-    - `app.Mount(path, http.Handler)`: `/sub` は 307 で `/sub/` にリダイレクトする。root_path と app_root_path を伝播する。
-    - Host ルーティング。
-    - 名前付きの `URLPathFor` / `Request.URLFor`。名前は `mount:child` の階層形式にする。
-  - DoD: Starlette の Mount / Host テスト相当が通る。
-- [x] **P2-13** TestClient（基本） — deps: P2-08 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - `fastapitest.New(t, app)`: in-process の RoundTripper で動かす。
-    - base_url `http://testserver`、Cookie の保持、follow_redirects、サーバ例外の再送出、ストリーミングボディ。
-    - アサーション用のヘルパー。
-  - DoD: 以降の全互換テストの基盤として使える。
-- [x] **P2-14** 最小の `uvicorn.Run` — deps: P2-03 — agent: `impl`（2026-12-23 完了。最小版。DoD の go run ./examples/first-steps は P2-04/P2-08 後に確認。未実装オプションは P8 で（Run は not implemented エラー））
-  - 内容: `http.Server` を起動し、SIGINT / SIGTERM で基本的な graceful shutdown を行い、起動ログを出す。本実装は P8 で行う。
-  - DoD: `go run ./examples/first-steps` が動く。
-- [x] **P2-15** チュートリアル互換テスト（バッチ 1） — deps: P2-09, P2-11, P2-13, P0-06 — agent: `test`（2026-12-23 完了。24 ページ・152 バリアント・1133 リクエストを実物の FastAPI と比較。レビュー済み・指摘を修正済み。残差分は P1-22・P2-27 で追跡）
-  - 内容: 次のページを `examples/` に移植し、golden と比較する。
-    - first-steps、path-params、query-params
-    - query-params-str-validations、path-params-numeric-validations
-    - body、body-multiple-params、body-fields、body-nested-models、body-updates
-    - extra-data-types、extra-models
-    - header-params、header-param-models、cookie-params、cookie-param-models、query-param-models
-    - response-model、response-status-code、handling-errors、path-operation-configuration
-    - encoder、metadata、bigger-applications
-  - DoD: 全ページの golden が一致し、`docs/compat.md` のマトリクスを更新している。
-- [x] **P2-16** `fastapi.Opt[T]` と部分更新 — deps: P1-08, P2-07 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容: 三状態の値（unset / null / value）を body-updates（PATCH）と `response_model_exclude_unset` で使えるようにする。
-  - DoD: body-updates の互換テストが通る。
-- [x] **P2-17** パラメータ/form の union モデルと examples — deps: P1-19, P2-07 — agent: `impl`（2026-12-24 完了。form の union モデル・union-types の例・extra-models/003。OpenAPI と ctx の順も一致）
-  - 内容: query/form の union 値、`Union[A, B]` の body、`list[A | B]`、判別 union の body を扱い、チュートリアルの該当ページ相当を `examples/` に置く（union.md §8）。
-  - DoD: union を使うチュートリアルの互換テストが通る。
-- [x] **P2-18** ルートパッケージの分割: 配置の設計 — deps: P2-08 — agent: `design`（2026-12-23 完了。docs/design/layout.md。D-059〜D-062）
-  - 内容: ルートに Go ファイルが 103 個（非テスト 58 個、約 1.5 万行）あり読みにくい。ユーザーの指示（2026-12-23）で、ルートに置く Go ファイルを最小にする。`github.com/shibuiwilliam/fastapi-go`（`fastapi.Get(app, ...)` などの公開 API）の import パスと API は維持し、実装を責務ごとのパッケージ（`internal/` 配下など）へ移す。依存の層、ルートに残すもの（型エイリアスとジェネリック関数のラッパ）、godoc の見え方、`examples/`・`middleware/`・`staticfiles/`・`fastapitest/` などの依存元への影響、移行手順（段階とコミット単位）を決める。
-  - DoD: `docs/design/layout.md` に設計を記録し、決定ログに記録し、CLAUDE.md §4.2 の更新案と実行タスク（P2-19 以降）の分割案を出す。
-- [x] **P2-19** ルートの整理 S0: `tools/facadegen`（生成器と検査） — deps: P2-18 — agent: `impl`（2026-12-23 完了。tools/facadegen: 生成器と 4 つの検査。api.txt が空の間は実リポジトリの検査を skip（P2-20 で有効化））
-  - 内容: `docs/design/layout.md` §2.4・§6 に従い、一覧 `api.txt` からエイリアスと関数ラッパを生成し、`-check`（生成物の一致、ルートの Go ファイルが 5 個だけ、公開識別子の分類、公開面のスナップショット）を持つ生成器を作る。一覧はまだ書かない。標準ライブラリのみ。
-  - DoD: フィクスチャ（ジェネリック型・制約付き型パラメータ・func 型・封印 interface・定数ブロック・引数名とパッケージ名の衝突ほか）で生成結果が期待どおりで、出力が決定的である。
-- [x] **P2-20** ルートの整理 S1: 実装を `core/` へ移し、ファサードを生成する — deps: P2-19 — agent: `impl`（2026-12-23 完了。ルートは doc.go + 生成 4 ファイル。公開識別子の名前の集合は移動の前後で同一（213）。テスト 1803→1809。hello 8 allocs/op のまま）
-  - 内容: ルートの `doc.go` 以外の `*.go` と `testdata/` を `core/` へ `git mv` する（`layout.md` §6）。`api.txt` を書き `go generate` する。`reflectx.TypeString` を足してメッセージを直す。Makefile（`generate`、`facade-check`）、`scripts/verify-quick`、`.golangci.yml` の depguard（`core`、`facade-only`）を直す。**排他（他の Go のタスクを止める）**。
-  - DoD: `go build ./... && go vet ./... && go test -race ./...` と `go run ./tools/facadegen -check` が通る。ルートの公開識別子の名前の集合が前後で同じ。`examples/`・`security/`・`staticfiles/` などを変更せずにコンパイルできる。テスト数とホットパスの allocs/op が変わらない。
-- [x] **P2-21** ルートの整理 S2: `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` を切り出す — deps: P2-20 — agent: `impl`（2026-12-23 完了。core/datastructures・core/responses・core/exceptions・core/di を切り出し。//fastapi:internal は 14 個。公開名 213 は不変。テスト 1809→1814）
-  - 内容: `layout.md` §3.2 の L1 の 4 パッケージ。アクセサと受け渡し用の struct は `export.go`。P2-09（例外）の前に行う。**排他**。
-  - DoD: P2-20 と同じ。
-- [x] **P2-22** ルートの整理 S3: `internal/conninfo` を切り出す — deps: P2-21 — agent: `impl`（2026-12-23 完了。internal/conninfo。Info.App/Route は any。公開名 213 不変。テスト 1814→1824）
-  - 内容: `request_conn.go` を移す。`Info.App` / `Info.Route` を `any` にする。**排他**。
-  - DoD: P2-20 と同じ。
-- [x] **P2-23** ルートの整理 S4: `internal/params` を切り出す — deps: P2-22 — agent: `impl`（2026-12-23 完了。internal/params。束縛の golden/fuzz/bench は実 Request が要るので core に残した（layout §5.3）。公開化 約 68 個。テスト 1824→1825）
-  - 内容: `params*.go`・`bind*.go` を移す。`params.Request` interface、注入値の `any` 化、`FlattenErrors` を入れる。P5-01（form と file）より前。**排他**。
-  - DoD: P2-20 と同じ。
-- [x] **P2-24** ルートの整理 S5: `internal/depgraph` を切り出す — deps: P2-23 — agent: `impl`（2026-12-23 完了。internal/depgraph。depgraph.Route（T3）、CompileGraph/Check は関数。公開化 約 44（見積 20 より多い）。テスト 1825→1830）
-  - 内容: `provider*.go`・`graph.go`・`app_overrides.go` を移す。`depgraph.Route` を入れる。P3-03（ソルバ）より前。**排他**。
-  - DoD: P2-20 と同じ。
-- [ ] **P2-25** ルートの整理 S6（任意）: `internal/dispatch` を切り出す — deps: P2-22 — agent: `impl`
-  - 内容: `dispatch.go`・`url_path.go` を移す。`core` がまだ大きいと感じたときだけ行う。**排他**。
-  - DoD: P2-20 と同じ。
-- [x] **P2-26** ルートの整理: 文書の追従 — deps: P2-20 — agent: `docs`（2026-12-23 完了。S1 時点のパスで追従。S2 以降の移動に合わせた api.md の定義元列の更新は各段階で）
-  - 内容: `docs/design/layout.md` §7 の差分を反映する（architecture.md §4、api.md の冒頭と §2.1 のファイル参照、compat.md、docs/README.md の索引、README.md）。CLAUDE.md はオーケストレータが直した。以降の段階でも api.md の定義元の列を追従させる。
-  - DoD: 文書内のファイル名・パッケージ名の参照が実際のレイアウトと一致する。
-- [x] **P2-27** 順序付きオブジェクトの jsonable エンコードと header model のエラー入力のキー — deps: P2-15 — agent: `impl`（2026-12-24 完了。Object の jsonable・header model の input キー・Set の default JSON Schema）
-  - 内容: P2-15 のレビューで見つかった製品側のバグの修正。
-    - `*schema.Object`（順序付き dict）の値が `any` の結果としてエンコードされるとき、`map[string]any` と同じ jsonable の規則（`time.Time` は ISO8601（`+00:00`）、`time.Duration` は秒の浮動小数、`*float64` は `0.0`）を通す。ポート側の `schema.JSONable` による事前変換を外す（`examples/extra-data-types`・`examples/body`・`examples/handling-errors`）。
-    - header model の `missing` エラーの `input` のキーを、ヘッダ名（`x-client-name`）でなくメンバー名（`x_client_name`）にする（`.ref/fastapi/fastapi/dependencies/utils.py:1031-1038`）。`compat/cases/header-param-models/004` の `only-name`・`only-version` の skip を外す。
-    - （`*string` + `format` の位置は P1-21 で直す。`TimeOfDay` の導入で extra-data-types の差は既に消えた。）
-    - `Set` フィールドの `default` タグが JSON Schema に出ない（`schema/encode_default.go` の `parseDefault` が `Set` を `json.Unmarshal` に渡して失敗する）。`Set` の場合を `setFromText` で扱い、`compat/cases/body-nested-models` 003〜007 と `path-operation-configuration` 001〜005 の `known_openapi_diffs`（`Item.properties.tags.default`）を外す。
-  - DoD: 該当の skip と `known_openapi_diffs` が無くなり、golden が一致する。
+- [x] **P2-01** Request and data structures — deps: P1-09 — agent: `impl` (2026-12-23 done. The multipart connection is P5. The HTTPConnection implementation on the WebSocket side is P9-04.)
+  - Content:
+    - Give `Request` / `HTTPConnection` the following.
+      - `URL()` (the URL construction rules of Starlette), `BaseURL()`
+      - `Headers()`, `QueryParams()` (get returns the last value), `Cookies()` (lenient parser)
+      - `Client()`, `State()`, `PathParams()`
+      - `Body()` / `JSON()` / `Form()` (cached), `Stream()`, `IsDisconnected()` (uses ctx)
+    - Data structures: `Headers`, `QueryParams`, `URL`, `Address`, `State`, `FormData`, `UploadFile`.
+  - DoD: The equivalents of Starlette's requests and datastructures tests pass.
+- [x] **P2-02** Responder and response classes — deps: P1-09 — agent: `impl` (2026-12-23 done. Records pending for compat: 205 empty body, status validation, Cookie differences, JSON float and key order. BackgroundError only logs at the App layer.)
+  - Content:
+    - Define the `Responder` interface.
+    - Response classes: `Response`, `JSONResponse`, `HTMLResponse`, `PlainTextResponse`, and `RedirectResponse` (URL quoting rules, 307).
+    - Header initialization rules: do not add content-length when status < 200, 204, or 304; add a charset to `text/*`.
+    - `SetCookie` / `DeleteCookie`: format compatible with SimpleCookie (sort attributes; quote when special characters are present), `samesite`, `partitioned`.
+  - DoD: The equivalents of Starlette's responses tests pass (except FileResponse and Streaming).
+- [x] **P2-03** App and AppOption — deps: P2-01, P2-02 — agent: `impl` (2026-12-23 done. Up to the middleware skeleton and the ServerError layer. Routing, exceptions, and ExitStack come later. BuildError is *BuildError.)
+  - Content:
+    - `fastapi.New` supports all FastAPI constructor arguments (deprecated ones excluded).
+    - `Build()`: aggregate definition errors, and make it idempotent. Run it automatically on the first `ServeHTTP`.
+    - `ServeHTTP`, `App.State`, and the debug flag.
+  - DoD: Unit tests for all options pass.
+- [x] **P2-04** APIRouter and route registration — deps: P2-03, P1-10 — agent: `impl` (2026-12-23 done. Decision D-048. P2-10 replaced entry.call, and P2-11 uses resolveAs(resolveIncluded).)
+  - Content:
+    - `NewRouter(RouterOption...)`.
+    - Registration functions: `Get` / `Post` / `Put` / `Patch` / `Delete` / `Options` / `Head` / `Trace` / `APIRoute(methods)` (generic).
+    - Implement all RouteOptions: response_model related, status_code, tags, summary, description, response_description, responses, deprecated, operation_id, include_in_schema, response_class, name, callbacks, openapi_extra, generate_unique_id, max_body_size, form_limits, and strict_content_type.
+    - Derive name and unique_id.
+  - DoD: Tests for registration and metadata derivation pass.
+- [x] **P2-05** Parameter analysis (equivalent to `analyze_param`) — deps: P2-04, P1-02 — agent: `impl` (2026-12-23 done. Dependant analysis aggregates errors at Build. The mandatory default for *UploadFile (D-049) is reflected later.)
+  - Content:
+    - Analyze the input struct and create a Dependant (path, query, header, cookie, body, form, file, and special types).
+    - Errors detected at registration: mismatch of path, path parameters that are not scalars, and invalid tag combinations.
+    - Handle param models (query, header, cookie, form).
+  - DoD: Table tests for the classification rules pass. Error messages identify the field that caused the error.
+- [x] **P2-06** Parameter extraction and validation — deps: P2-05, P1-03, P1-05 — agent: `impl` (2026-12-23 done. Golden of 2925 requests matches the real FastAPI 0.168.4. Waiting for review.)
+  - Content:
+    - Implement the equivalent of `request_params_to_args`.
+      - Handle multiple values (getlist). Header names are case-insensitive.
+      - In forms, treat an empty string as missing.
+    - In param models, check extra (`extra_forbidden`), and rewrite loc (for header, use the actual header name).
+    - Implement the rules for required, optional, and default values (CLAUDE.md §5.2).
+  - DoD: The 422 detail matches FastAPI (golden).
+- [x] **P2-07** Body handling — deps: P2-06, P1-04 — agent: `impl` (2026-12-23 done. The multipart connection is made in P5-01 (provisionally 400). The count limit of R-13 is not implemented (follow-up).)
+  - Content:
+    - Implement `strict_content_type` (if there is no Content-Type, do not parse as JSON).
+    - Content types treated as JSON are `application/json` and `application/*+json`. Others are treated as raw bytes.
+    - Embedding rule (`_should_embed_body_fields`).
+    - Errors:
+      - JSON syntax error → `json_invalid`
+      - Parse failure → 400 "There was an error parsing the body"
+      - `missing` when the body is not an object
+  - DoD: The body golden tests match.
+- [x] **P2-08** Request handler pipeline — deps: P2-07 — agent: `impl` (2026-12-23 done. hello world 8 allocs/op. Golden of 93 requests matches the real FastAPI. The public type of exceptions is replaced in P2-09.)
+  - Content:
+    - Run the handler and serialize the result (response model, pass-through of a Responder, `any`).
+    - Implement status precedence, and the merge of headers and Cookies from an injected `*Response`.
+    - For 1xx, 204, 205, and 304, empty the body.
+    - For types with constraint tags, validate the return value; violations become `ResponseValidationError`.
+    - For types without constraints, skip validation so that the cost is zero.
+  - DoD: The compatibility tests for response-model and response-status-code pass.
+- [x] **P2-09** Exceptions and handlers — deps: P2-08 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - Exception types: `HTTPException` (the default of detail is the reason phrase; headers), `RequestValidationError` (422), `ResponseValidationError` (500), `WebSocketException`, `FastAPIError`, and `DependencyScopeError`.
+    - Match order for `ExceptionHandler[E]`: by status first, then by type.
+    - Default handlers.
+    - ServerError layer: recover panics, the 500 handler, and the traceback in debug mode (HTML or plain text, switched by Accept).
+  - DoD: The compatibility tests for handling-errors pass.
+- [x] **P2-10** Router dispatch semantics — deps: P2-04 — agent: `impl` (2026-12-23 done. FULL > 405 > 307 > 404. Host routes, Mount, and the exception layer are P2-09/P2-11/P2-12.)
+  - Content:
+    - Prefer FULL. If the match is PARTIAL, return 405 (`Allow` is sorted, and a JSON detail is added).
+    - redirect_slashes: 307 to an absolute URL. Keep the query.
+    - Return the 404 JSON.
+    - Do not add HEAD automatically for API routes (the same as FastAPI).
+    - Provide a low-level `app.AddRoute(path, http.Handler)` (equivalent to Starlette's Route; this one adds HEAD automatically).
+  - DoD: The equivalents of Starlette's routing tests and FastAPI's 405 and 307 tests pass.
+- [x] **P2-11** Merge for include_router — deps: P2-10 — agent: `impl` (2026-12-23 done. Live inclusion uses COW + watch + invalidate. Waiting for review. P3-02 must use the routerWalk stack.)
+  - Content:
+    - Merge prefix, tags, dependencies, responses, and callbacks.
+    - Combine deprecated with OR, and include_in_schema with AND.
+    - Implement the precedence chain for response_class, the unique ID function, strict_content_type, max_body_size, and form_limits.
+    - Detect cycles.
+    - Live inclusion: routes added to a child router later are also reflected (with a routes version and an atomic replacement by copy-on-write).
+  - DoD: Tests for each rule in §2 of `docs/reference/fastapi-core.md` pass.
+- [x] **P2-12** Mount, Host, and URL generation — deps: P2-10 — agent: `impl` (2026-12-23 done. The golden is Starlette a82d635. URLPathFor returns (URLPath, error) (a string cannot carry host and protocol).)
+  - Content:
+    - `app.Mount(path, http.Handler)`: `/sub` redirects with 307 to `/sub/`. Propagate root_path and app_root_path.
+    - Host routing.
+    - Named `URLPathFor` and `Request.URLFor`. Names use the hierarchical form `mount:child`.
+  - DoD: The equivalents of Starlette's Mount and Host tests pass.
+- [x] **P2-13** TestClient (basic) — deps: P2-08 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - `fastapitest.New(t, app)`: runs with an in-process RoundTripper.
+    - base_url `http://testserver`, Cookie persistence, follow_redirects, re-raising of server exceptions, and streaming bodies.
+    - Helpers for assertions.
+  - DoD: It can be used as the base for all following compatibility tests.
+- [x] **P2-14** Minimal `uvicorn.Run` — deps: P2-03 — agent: `impl` (2026-12-23 done. Minimal version. The DoD `go run ./examples/first-steps` is checked after P2-04 and P2-08. Unimplemented options come in P8 (Run returns a "not implemented" error).)
+  - Content: Start `http.Server`, perform a basic graceful shutdown on SIGINT and SIGTERM, and print a startup log. The full implementation is done in P8.
+  - DoD: `go run ./examples/first-steps` runs.
+- [x] **P2-15** Tutorial compatibility tests (batch 1) — deps: P2-09, P2-11, P2-13, P0-06 — agent: `test` (2026-12-23 done. 24 pages, 152 variants, and 1133 requests compared with the real FastAPI. Reviewed, and findings fixed. Remaining differences are tracked in P1-22 and P2-27.)
+  - Content: Port the following pages to `examples/`, and compare them with golden.
+    - first-steps, path-params, query-params
+    - query-params-str-validations, path-params-numeric-validations
+    - body, body-multiple-params, body-fields, body-nested-models, body-updates
+    - extra-data-types, extra-models
+    - header-params, header-param-models, cookie-params, cookie-param-models, query-param-models
+    - response-model, response-status-code, handling-errors, path-operation-configuration
+    - encoder, metadata, bigger-applications
+  - DoD: The golden of all pages matches, and the matrix in `docs/compat.md` is updated.
+- [x] **P2-16** `fastapi.Opt[T]` and partial updates — deps: P1-08, P2-07 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content: Make three-state values (unset, null, value) usable with body-updates (PATCH) and `response_model_exclude_unset`.
+  - DoD: The compatibility tests for body-updates pass.
+- [x] **P2-17** Union models for parameters and forms, and examples — deps: P1-19, P2-07 — agent: `impl` (2026-12-24 done. Union models for forms, the union-types example, and extra-models/003. The order of OpenAPI and ctx also matches.)
+  - Content: Handle union values in query and form, `Union[A, B]` bodies, `list[A | B]`, and discriminated union bodies. Place the equivalents of the corresponding tutorial pages in `examples/` (union.md §8).
+  - DoD: The compatibility tests of the tutorial pages that use union types pass.
+- [x] **P2-18** Splitting the root package: placement design — deps: P2-08 — agent: `design` (2026-12-23 done. docs/design/layout.md. D-059 to D-062.)
+  - Content: The root has 103 Go files (58 non-test files, about 15,000 lines), which are hard to read. By the user's instruction (2026-12-23), minimize the Go files placed in the root. Keep the import path `github.com/shibuiwilliam/fastapi-go` and the APIs (public APIs such as `fastapi.Get(app, ...)`), and move the implementation into packages by responsibility (under `internal/` and so on). Decide the layers of dependencies, what stays in the root (type aliases and wrappers of generic functions), how the godoc looks, the impact on dependents such as `examples/`, `middleware/`, `staticfiles/`, and `fastapitest/`, and the migration steps (stages and commit units).
+  - DoD: The design is recorded in `docs/design/layout.md`, and in the decision log. A proposed update to CLAUDE.md §4.2 and a split of the execution tasks (P2-19 and later) are presented.
+- [x] **P2-19** Root cleanup S0: `tools/facadegen` (generator and checks) — deps: P2-18 — agent: `impl` (2026-12-23 done. tools/facadegen: the generator and four checks. While api.txt is empty, the checks on the real repository are skipped (enabled in P2-20).)
+  - Content: Following `docs/design/layout.md` §2.4 and §6, create a generator that produces aliases and function wrappers from the list `api.txt`, with `-check` (the generated output matches; only 5 Go files in the root; classification of public identifiers; snapshot of the public surface). Do not write the list yet. Standard library only.
+  - DoD: With fixtures (generic types, constrained type parameters, func types, sealed interfaces, const blocks, collisions between argument names and package names, and others), the generated results are as expected, and the output is deterministic.
+- [x] **P2-20** Root cleanup S1: move the implementation to `core/` and generate the facade — deps: P2-19 — agent: `impl` (2026-12-23 done. The root is doc.go plus 4 generated files. The set of public identifier names is the same before and after the move (213). Tests 1803 to 1809. hello stays at 8 allocs/op.)
+  - Content: Move the `*.go` files in the root other than `doc.go`, and `testdata/`, to `core/` with `git mv` (`layout.md` §6). Write `api.txt` and run `go generate`. Add `reflectx.TypeString` and fix the messages. Fix the Makefile (`generate`, `facade-check`), `scripts/verify-quick`, and the depguard rules in `.golangci.yml` (`core`, `facade-only`). **Exclusive (blocks other Go tasks).**
+  - DoD: `go build ./... && go vet ./... && go test -race ./...` and `go run ./tools/facadegen -check` pass. The set of public identifier names in the root is the same before and after. `examples/`, `security/`, `staticfiles/`, and others compile without changes. The number of tests and the allocs/op of hot paths do not change.
+- [x] **P2-21** Root cleanup S2: split out `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di` — deps: P2-20 — agent: `impl` (2026-12-23 done. Split out core/datastructures, core/responses, core/exceptions, and core/di. //fastapi:internal is used in 14 places. Public names stay at 213. Tests 1809 to 1814.)
+  - Content: The four L1 packages in `layout.md` §3.2. Put accessors and pass-through structs in `export.go`. Do this before P2-09 (exceptions). **Exclusive.**
+  - DoD: The same as P2-20.
+- [x] **P2-22** Root cleanup S3: split out `internal/conninfo` — deps: P2-21 — agent: `impl` (2026-12-23 done. internal/conninfo. Info.App and Info.Route are any. Public names stay at 213. Tests 1814 to 1824.)
+  - Content: Move `request_conn.go`. Make `Info.App` and `Info.Route` `any`. **Exclusive.**
+  - DoD: The same as P2-20.
+- [x] **P2-23** Root cleanup S4: split out `internal/params` — deps: P2-22 — agent: `impl` (2026-12-23 done. internal/params. The golden, fuzz, and bench of binding need a real Request, so they stay in core (layout §5.3). About 68 items are made public. Tests 1824 to 1825.)
+  - Content: Move `params*.go` and `bind*.go`. Add the `params.Request` interface, convert injected values to `any`, and add `FlattenErrors`. Do this before P5-01 (form and file). **Exclusive.**
+  - DoD: The same as P2-20.
+- [x] **P2-24** Root cleanup S5: split out `internal/depgraph` — deps: P2-23 — agent: `impl` (2026-12-23 done. internal/depgraph. depgraph.Route (T3), and CompileGraph and Check are functions. About 44 items are made public (more than the estimate of 20). Tests 1825 to 1830.)
+  - Content: Move `provider*.go`, `graph.go`, and `app_overrides.go`. Add `depgraph.Route`. Do this before P3-03 (solver). **Exclusive.**
+  - DoD: The same as P2-20.
+- [ ] **P2-25** Root cleanup S6 (optional): split out `internal/dispatch` — deps: P2-22 — agent: `impl`
+  - Content: Move `dispatch.go` and `url_path.go`. Do this only when `core` still feels large. **Exclusive.**
+  - DoD: The same as P2-20.
+- [x] **P2-26** Root cleanup: follow-up in the documents — deps: P2-20 — agent: `docs` (2026-12-23 done. Followed the paths at S1. Update the definition-location column of api.md to match the moves in S2 and later, at each stage.)
+  - Content: Reflect the differences in `docs/design/layout.md` §7 (architecture.md §4, the top of api.md and the file references in §2.1, compat.md, the index in docs/README.md, and README.md). CLAUDE.md was fixed by the orchestrator. In later stages, keep the definition-location column of api.md up to date.
+  - DoD: File and package name references in the documents match the actual layout.
+- [x] **P2-27** Jsonable encoding of ordered objects and error input keys for header models — deps: P2-15 — agent: `impl` (2026-12-24 done. jsonable for Object, the input key for header models, and the default JSON Schema for Set.)
+  - Content: Fix the product bugs found in the review of P2-15.
+    - When the value of `*schema.Object` (an ordered dict) is encoded as the result of `any`, go through the same jsonable rules as `map[string]any` (`time.Time` as ISO 8601 (`+00:00`), `time.Duration` as a float of seconds, and `*float64` as `0.0`). Remove the pre-conversion by `schema.JSONable` on the port side (`examples/extra-data-types`, `examples/body`, `examples/handling-errors`).
+    - Change the `input` key of the header model `missing` error from the header name (`x-client-name`) to the member name (`x_client_name`) (`.ref/fastapi/fastapi/dependencies/utils.py:1031-1038`). Remove the skips of `only-name` and `only-version` in `compat/cases/header-param-models/004`.
+    - (The position of `*string` + `format` is fixed in P1-21. The extra-data-types difference is already gone with the introduction of `TimeOfDay`.)
+    - The `default` tag of a `Set` field does not appear in JSON Schema (`parseDefault` in `schema/encode_default.go` passes `Set` to `json.Unmarshal`, which fails). Handle the `Set` case with `setFromText`, and remove the `known_openapi_diffs` (`Item.properties.tags.default`) in `compat/cases/body-nested-models` 003 to 007 and `path-operation-configuration` 001 to 005.
+  - DoD: The related skips and `known_openapi_diffs` are removed, and the golden matches.
 
-- [x] **P2-28** `Request.State` の並行書き込み対策と分岐 panic のスタック — deps: P3-09 — agent: `impl`（2026-12-24 完了。RequestState（mutex 付き）と分岐 panic のスタック。D-087）
-  - 内容: P3-09 のレビューで見つかった 2 点。(1) `Request.State()` が素の `map` で、`ParallelDependencies(true)` の兄弟依存が同時に書くと回復できない `fatal error: concurrent map writes` になる。`sync.Mutex` 付きの `State` 型（`Get`・`Set`・`Delete`・`Range`・互換のための `Map()`）にするか、並列分岐で `State` への書き込みを検出して分かりやすく失敗させる。API の影響（`request.state.user = ...` 相当の書き方）を api.md に反映。(2) `handleServerError`（`core/app_stack.go`）が既にキャプチャ済みの `*srverr.PanicError` を受け取り、並列分岐の panic の元のスタックを 500 のレポートに出す。
-  - DoD: 並列の兄弟が `State` に書いても fatal にならないテストが通る（`-race`）。分岐の panic のスタックがレポートに出るテストが通る。
+- [x] **P2-28** Concurrent writes to `Request.State` and the stack for panics in branches — deps: P3-09 — agent: `impl` (2026-12-24 done. RequestState (with a mutex) and the stack for a panic in a branch. D-087.)
+  - Content: Two points found in the review of P3-09. (1) `Request.State()` is a plain `map`, so when sibling dependencies with `ParallelDependencies(true)` write at the same time, it causes an unrecoverable `fatal error: concurrent map writes`. Either make it a `State` type with `sync.Mutex` (`Get`, `Set`, `Delete`, `Range`, and `Map()` for compatibility), or detect writes to `State` in parallel branches and fail with a clear message. Reflect the API impact (how to write the equivalent of `request.state.user = ...`) in api.md. (2) `handleServerError` (`core/app_stack.go`) receives a `*srverr.PanicError` that has already been captured, and the 500 report should show the original stack of the panic in the parallel branch.
+  - DoD: A test in which parallel siblings write to `State` passes without a fatal error (`-race`). A test that the stack of a panic in a branch appears in the report passes.

@@ -1,66 +1,66 @@
-# P5 リクエスト / レスポンス拡張（M3）
+# P5 Request and response extensions (M3)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P5-01** form と file — deps: P2-07, P1-12 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - Form フィールドと form model（extra、form model の union）。
-    - `*UploadFile` / `[]*UploadFile` / `[]byte`。空のファイル入力は欠損として扱う。
-    - ExitStack で close する。
-    - form_limits の継承（キーごとに独立して継承する）。
-    - 制限を超えたら 400。
-  - DoD: request-forms、request-files、request-forms-and-files、request-form-models が一致する。
-- [x] **P5-02** body limits — deps: P2-11 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - max_body_size を app / router / include / route で指定できる。最も内側の指定が勝つ。
-    - Content-Length で早期に拒否する。chunked の場合は読んだバイト数で判定する。
-    - ハンドラが body を読まなかった場合でも、送信開始時に 413 へ差し替える。
-    - 413 の JSON を返す。マウント先のアプリも制限を継承する。
-  - DoD: request-body-limits の全ケースが一致する。
-- [x] **P5-03** StreamingResponse — deps: P2-02 — agent: `impl`（2026-12-23 完了。Background は afterresp.Sink で App 層が実行（D-043、P2-08 で実装）。切断後も実行（D-044））
-  - 内容: `iter.Seq[[]byte]` や `io.Reader` を受け付け、チャンクごとに Flush する。切断は ctx で検知して停止する。
-  - DoD: stream-data の互換テストが通る。
-- [x] **P5-04** FileResponse — deps: P2-02 — agent: `impl`（2026-12-23 完了。StaticFiles(P7)は FileResponse{Stat}・IsNotModified を使う。App の ResponseWriter ラッパーは ReadFrom を転送すること。close 検査テストは後続）
-  - 内容:
-    - ヘッダ: `etag`（mtime と size の md5）、`last-modified`、RFC 5987 の content-disposition、`accept-ranges`。
-    - Range: 単一範囲と複数範囲（`multipart/byteranges`）、マージ、上限 100、416 / 400 の各条件、If-Range（弱い ETag は無効）、GET / HEAD のみ対象、status=200 のときのみ。
-    - `http.ServeContent` は挙動が異なるので使わない。
-  - DoD: Starlette の FileResponse テスト相当と、Range ヘッダの fuzz テストが通る。
-- [x] **P5-05** JSON Lines のストリーミング — deps: P2-08 — agent: `impl`（2026-12-23 完了。レビュー済み。指摘を修正済み（SSE ルートは P5-06 まで要求時に 500。Build は通す。D-083））
-  - 内容:
-    - `iter.Seq[T]` / `iter.Seq2[T, error]` / `<-chan T` を受け付ける。
-    - 型付きのアイテムは compact で出す。型なしは jsonable で、Python の `json.dumps` 互換の区切り文字にし、NaN は null にする。
-    - アイテムごとに Flush し、producer goroutine で背圧をかける。
-  - DoD: stream-json-lines が一致する。
-- [x] **P5-06** Server-Sent Events — deps: P5-05 — agent: `impl`（2026-12-24 完了。レビュー済み（承認）。指摘を修正済み。SSE のワイヤ形式は実物の FastAPI と byte 一致）
-  - 内容:
-    - `EventSourceResponse`、`ServerSentEvent`（event / id の単一行検証、retry ≥ 0、data と raw_data は排他）、`FormatSSEEvent`。
-    - keepalive: 15 秒ごとに `": ping\n\n"` を送る。
-    - バッファ 1 の channel で背圧をかける。ヘッダは `Cache-Control: no-cache` と `X-Accel-Buffering: no`。
-  - DoD: server-sent-events が一致する（ワイヤ形式の golden）。
-- [x] **P5-07** BackgroundTasks — deps: P2-08 — agent: `impl`（2026-12-23 完了。レビュー済み。指摘を修正済み（SSE ルートは P5-06 まで要求時に 500。Build は通す。D-083））
-  - 内容:
-    - レスポンス完了後に逐次実行する。途中でエラーが起きたら残りのタスクを止めてログを出す。
-    - ctx は `context.WithoutCancel` でリクエストから切り離す。
-    - app のタスクレジストリで追跡し、shutdown 時に完了を待つ（P8-04 と連携）。
-    - 上限付きワーカープールをオプションで用意する。
-  - DoD: background-tasks が一致する。shutdown 時に待機することをテストで確認する。
-- [x] **P5-08** レスポンス操作 — deps: P2-08 — agent: `impl`（2026-12-23 完了。レビュー済み。指摘を修正済み（SSE ルートは P5-06 まで要求時に 500。Build は通す。D-083））
-  - 内容:
-    - 注入した `*Response` で Cookie・ヘッダ・ステータスを変更する。
-    - additional-status-codes、response-directly。
-    - custom-response: default_response_class、HTMLResponse などで非 Responder の値を描画する。
-  - DoD: 各 advanced ページが一致する。
-- [x] **P5-09** チュートリアル互換テスト（バッチ 2） — deps: P5-01〜P5-08 — agent: `test`（2026-12-24 完了。バッチ 2: 8 ページ・36 ケース・585 リクエスト。request-form-models 006/007 は P2-17 待ち）
-  - 内容: 次のページを `examples/` に移植し、golden と比較する。
-    - request-forms、request-files、request-forms-and-files、request-form-models
-    - background-tasks、stream-json-lines、server-sent-events
-    - custom-response、response-cookies、response-headers、response-change-status-code
-    - request-body-limits、strict-content-type、stream-data、json-base64-bytes
-  - DoD: golden が一致する。
-- [x] **P5-10** `[]byte` の base64 JSON 表現 — deps: P1-08 — agent: `impl`（2026-12-24 完了。レビュー済み。major（Punycode の計算量・Set の要素型）を修正済み）
-  - 内容: Pydantic の `val_json_bytes` / `ser_json_bytes` に相当するタグ（`format:"base64"`）を実装し、schema に `contentEncoding` を出す。
-  - DoD: json-base64-bytes が一致する。
-- [x] **P5-11** `SafeLimits()`（opt-in の安全な上限） — deps: P5-02, P5-01 — agent: `impl`（2026-12-23 完了。レビュー済み（承認）。指摘を修正済み。D-073）
-  - 内容: `fastapi.SafeLimits()` を `App` のオプションとして提供する（D-073）。既定（FastAPI と同じ無制限）は変えない。設定する値の案: `MaxBodySize` 100 MiB、`MaxFormFiles`/`MaxFormFields` の引き下げ、1 パートあたりのサイズ。`schema`・`core` のどの上限に効くかを一覧にして `docs/design/api.md` に記載する。アップロードの例（`examples/`）に `SafeLimits()` の使い方を載せ、`docs/compat.md` に「FastAPI にない拡張」として記録する。
-  - DoD: 上限を超えたときの応答（413・422 の形）が FastAPI の既存の上限（P5-02）と同じ形式でテストされている。`SafeLimits()` を使わないときの挙動が変わらない（golden 不変）。レビュー済み。
+- [x] **P5-01** form and file — deps: P2-07, P1-12 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - Form fields and form models (extra, and union of form models).
+    - `*UploadFile` / `[]*UploadFile` / `[]byte`. Treat an empty file input as missing.
+    - Close with ExitStack.
+    - Inheritance of form_limits (each key is inherited independently).
+    - Return 400 when a limit is exceeded.
+  - DoD: request-forms, request-files, request-forms-and-files, and request-form-models match.
+- [x] **P5-02** body limits — deps: P2-11 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - max_body_size can be specified on app, router, include, and route. The innermost setting wins.
+    - Reject early with Content-Length. For chunked bodies, decide by the number of bytes read.
+    - Even if the handler did not read the body, replace the response with 413 when sending starts.
+    - Return the 413 JSON. Mounted apps inherit the limit.
+  - DoD: All cases of request-body-limits match.
+- [x] **P5-03** StreamingResponse — deps: P2-02 — agent: `impl` (2026-12-23 done. Background is run by the App layer through afterresp.Sink (D-043, implemented in P2-08). It runs even after disconnect (D-044).)
+  - Content: Accept `iter.Seq[[]byte]` and `io.Reader`, and Flush per chunk. Detect disconnect with ctx and stop.
+  - DoD: The compatibility tests of stream-data pass.
+- [x] **P5-04** FileResponse — deps: P2-02 — agent: `impl` (2026-12-23 done. StaticFiles (P7) uses FileResponse{Stat} and IsNotModified. The App's ResponseWriter wrapper must forward ReadFrom. Close-check tests come later.)
+  - Content:
+    - Headers: `etag` (md5 of mtime and size), `last-modified`, content-disposition per RFC 5987, and `accept-ranges`.
+    - Range: single and multiple ranges (`multipart/byteranges`), merging, a limit of 100, the conditions for 416 and 400, If-Range (a weak ETag is invalid), GET and HEAD only, and only when status=200.
+    - Do not use `http.ServeContent`, because its behavior differs.
+  - DoD: The equivalents of Starlette's FileResponse tests and a fuzz test for the Range header pass.
+- [x] **P5-05** JSON Lines streaming — deps: P2-08 — agent: `impl` (2026-12-23 done. Reviewed. Findings fixed (SSE routes return 500 on request until P5-06. Build still passes. D-083).)
+  - Content:
+    - Accept `iter.Seq[T]`, `iter.Seq2[T, error]`, and `<-chan T`.
+    - Typed items are output compactly. Untyped items use jsonable, with separators compatible with Python's `json.dumps`, and NaN becomes null.
+    - Flush per item, and apply backpressure with a producer goroutine.
+  - DoD: stream-json-lines matches.
+- [x] **P5-06** Server-Sent Events — deps: P5-05 — agent: `impl` (2026-12-24 done. Reviewed (approved). Findings fixed. The SSE wire format matches the real FastAPI byte for byte.)
+  - Content:
+    - `EventSourceResponse`, `ServerSentEvent` (single-line validation of event and id, retry ≥ 0, data and raw_data are mutually exclusive), and `FormatSSEEvent`.
+    - Keepalive: send `": ping\n\n"` every 15 seconds.
+    - Apply backpressure with a channel of buffer 1. The headers are `Cache-Control: no-cache` and `X-Accel-Buffering: no`.
+  - DoD: server-sent-events matches (golden of the wire format).
+- [x] **P5-07** BackgroundTasks — deps: P2-08 — agent: `impl` (2026-12-23 done. Reviewed. Findings fixed (SSE routes return 500 on request until P5-06. Build still passes. D-083).)
+  - Content:
+    - Run sequentially after the response completes. If an error occurs in the middle, stop the remaining tasks and log it.
+    - Detach ctx from the request with `context.WithoutCancel`.
+    - Track tasks in the app's task registry, and wait for completion at shutdown (works with P8-04).
+    - Optionally provide a worker pool with an upper limit.
+  - DoD: background-tasks matches. Confirm with a test that shutdown waits for them.
+- [x] **P5-08** Response operations — deps: P2-08 — agent: `impl` (2026-12-23 done. Reviewed. Findings fixed (SSE routes return 500 on request until P5-06. Build still passes. D-083).)
+  - Content:
+    - Change Cookies, headers, and status with an injected `*Response`.
+    - additional-status-codes and response-directly.
+    - custom-response: default_response_class, and rendering of non-Responder values with HTMLResponse and the like.
+  - DoD: Each advanced page matches.
+- [x] **P5-09** Tutorial compatibility tests (batch 2) — deps: P5-01~P5-08 — agent: `test` (2026-12-24 done. Batch 2: 8 pages, 36 cases, 585 requests. request-form-models 006 and 007 wait for P2-17.)
+  - Content: Port the following pages to `examples/`, and compare them with golden.
+    - request-forms, request-files, request-forms-and-files, request-form-models
+    - background-tasks, stream-json-lines, server-sent-events
+    - custom-response, response-cookies, response-headers, response-change-status-code
+    - request-body-limits, strict-content-type, stream-data, json-base64-bytes
+  - DoD: The golden matches.
+- [x] **P5-10** base64 JSON representation of `[]byte` — deps: P1-08 — agent: `impl` (2026-12-24 done. Reviewed. Major findings (computational cost of Punycode, element type of Set) fixed.)
+  - Content: Implement a tag (`format:"base64"`) equivalent to Pydantic's `val_json_bytes` and `ser_json_bytes`, and output `contentEncoding` in the schema.
+  - DoD: json-base64-bytes matches.
+- [x] **P5-11** `SafeLimits()` (opt-in safe limits) — deps: P5-02, P5-01 — agent: `impl` (2026-12-23 done. Reviewed (approved). Findings fixed. D-073.)
+  - Content: Provide `fastapi.SafeLimits()` as an option of `App` (D-073). The default (unlimited, the same as FastAPI) does not change. Candidate values: `MaxBodySize` of 100 MiB, lower `MaxFormFiles` and `MaxFormFields`, and a per-part size. List which limits in `schema` and `core` each value affects, and record the list in `docs/design/api.md`. Add an example of how to use `SafeLimits()` to the upload example (`examples/`), and record it in `docs/compat.md` as an extension that FastAPI does not have.
+  - DoD: Tests show that the response when a limit is exceeded (the shape of 413 and 422) uses the same format as FastAPI's existing limits (P5-02). The behavior without `SafeLimits()` does not change (golden unchanged). Reviewed.

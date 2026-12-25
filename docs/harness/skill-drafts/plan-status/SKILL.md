@@ -1,50 +1,50 @@
 ---
 name: plan-status
-description: 計画の進捗を要約する（フェーズ別の進捗、着手中とブロック中のタスク、plan lint の結果、.harness の最近の実行記録、最近のコミット）。「進捗は」「今どうなっている」「計画の状態」を聞かれたときに使う。読み取り専用で、計画もファイルも変えない。
+description: Summarizes the progress of the plan (progress by phase, tasks in progress and blocked, the result of plan lint, recent execution records in .harness, recent commits). Use when asked "how is the progress", "where do things stand now", or "what is the state of the plan". Read-only: does not change the plan or files.
 argument-hint: "[task-id]"
 disable-model-invocation: false
 ---
 
-# /plan-status: 進捗の要約
+# /plan-status: summary of progress
 
-**読み取り専用。** `plan set` や `plan summary --write` を実行しない、ファイルを編集しない、サブエージェントを起動しない。
+**Read-only.** Does not run `plan set` or `plan summary --write`, does not edit files, and does not start sub-agents.
 
-## スキルの起動時点の状態
+## State when the skill starts
 
-フェーズ別の進捗:
+Progress by phase:
 
 !`./scripts/harness plan summary`
 
-着手中:
+In progress:
 
 !`./scripts/harness plan list --status doing`
 
-ブロック中:
+Blocked:
 
 !`./scripts/harness plan list --status blocked`
 
-最近のコミットと作業ツリー:
+Recent commits and the working tree:
 
 !`git log --oneline -n 8`
 
 !`git status --short --branch`
 
-## 手順
+## Steps
 
-1. `./scripts/harness plan lint` を実行し、エラーの数と主な警告を拾う（終了コード 1 はエラーあり）。
-2. `./scripts/harness metrics | tail -n 25` で、最近の実行記録（task、role、status / verdict、重大度別の指摘数、ゲートの差し戻し回数）と、役割別の合計を読む。
-3. 着手中の各タスクについて `./scripts/harness metrics --task <ID>` を見て、どの工程まで進んだか（担当の報告の有無、レビューの verdict、`needs_design` のまま、など）を判断する。
-4. 引数（`$ARGUMENTS`）にタスク ID があれば、そのタスクについて `./scripts/harness plan show <ID>` と `./scripts/harness report show <ID> --all` も読み、詳しく示す。
-5. `.harness/handoff.md` があれば、前のセッションからの引き継ぎとして要点を 1〜3 行で添える（中身は SessionStart でも表示される）。
+1. Run `./scripts/harness plan lint`, and pick up the number of errors and the main warnings (exit code 1 means there are errors).
+2. Run `./scripts/harness metrics | tail -n 25` to read the recent execution records (task, role, status / verdict, number of findings by severity, number of gate send-backs), and the totals by role.
+3. For each task in progress, look at `./scripts/harness metrics --task <ID>` and judge how far it has advanced (whether the owner has reported, the review verdict, whether it is still at `needs_design`, and so on).
+4. If there is a task ID in the arguments (`$ARGUMENTS`), also read `./scripts/harness plan show <ID>` and `./scripts/harness report show <ID> --all` for that task, and show it in detail.
+5. If `.harness/handoff.md` exists, add its key points as the handoff from the previous session, in one to three lines (its contents are also shown by SessionStart).
 
-## 出力
+## Output
 
-日本語で短く次を返す。
+Return the following briefly, in the user's language:
 
-- 全体: 完了数 / 総数と、着手中・完了でないフェーズ（表は進行中のフェーズだけでよい）
-- 着手中のタスク: ID、担当、進んだ工程、次の一手
-- ブロック中のタスクと理由
-- `plan lint`: エラーと警告の数（エラーがあれば内容）
-- 最近の実行: 差し戻しや `request_changes` の多いタスク、`needs_design` で止まっているもの
-- 作業ツリー: 未コミットの変更の有無と、push していないコミットの数（ユーザーの個人ファイル `.vscode/`・`IDEATION.md` は対象外として扱う）
-- 次の作業の提案は `/next` に任せ、ここでは 1 行で案内するだけにする
+- Overall: number of completed / total, and the phases that are in progress or not complete (the table may cover only the phases in progress)
+- Tasks in progress: ID, owner, steps advanced, next step
+- Blocked tasks and their reasons
+- `plan lint`: number of errors and warnings (the content if there are errors)
+- Recent runs: tasks with many send-backs or `request_changes`, and those stopped at `needs_design`
+- Working tree: whether there are uncommitted changes, and the number of commits not pushed (the user's personal files `.vscode/` and `IDEATION.md` are treated as outside the scope)
+- Next work: leave the proposals to `/next`, and only guide the user here in one line

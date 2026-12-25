@@ -45,7 +45,7 @@ func splitPlan(p *Plan) ([]splitFile, error) {
 		head, s, e int
 	}
 	var sects []sect
-	for _, key := range []string{"タスク一覧", "決定ログ", "Open Questions"} {
+	for _, key := range []string{"Task list", "Decision log", "Open Questions"} {
 		s, e, ok := p.sectionRange(key)
 		if !ok {
 			return nil, fmt.Errorf("the %q section is missing", key)
@@ -61,7 +61,7 @@ func splitPlan(p *Plan) ([]splitFile, error) {
 	}
 
 	indexRef := "../../" + p.idxPath
-	intro := "索引は [`" + p.idxPath + "`](" + indexRef + ")。"
+	intro := "Index: [`" + p.idxPath + "`](" + indexRef + ")."
 	var files []splitFile
 	replacement := map[string][]string{}
 
@@ -75,11 +75,11 @@ func splitPlan(p *Plan) ([]splitFile, error) {
 			}
 		}
 		if len(heads) == 0 {
-			return nil, errors.New("no \"### <Phase> ...\" headings in the タスク一覧 section")
+			return nil, errors.New("no \"### <Phase> ...\" headings in the \"Task list\" section")
 		}
 		var pre []string
 		pre = append(pre, trimBlock(lines[t.s:heads[0]])...)
-		table := []string{"| Phase | 名称 | ファイル |", "|---|---|---|"}
+		table := []string{"| Phase | Name | File |", "|---|---|---|"}
 		seen := map[string]bool{}
 		for k, h := range heads {
 			m := phaseHeadingRe.FindStringSubmatch(lines[h])
@@ -101,7 +101,7 @@ func splitPlan(p *Plan) ([]splitFile, error) {
 			}
 			path := planDir + "/tasks-" + phase + ".md"
 			text := "# " + strings.TrimPrefix(lines[h], "### ") + "\n\n" +
-				intro + "書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。\n\n" +
+				intro + " Format and operating rules: `CLAUDE.md` §13. Only the orchestrator edits this file.\n\n" +
 				strings.Join(body, "\n") + "\n"
 			files = append(files, splitFile{path, text})
 			table = append(table, fmt.Sprintf("| %s | %s | [`%s`](%s) |", phase, name, path, path))
@@ -122,12 +122,12 @@ func splitPlan(p *Plan) ([]splitFile, error) {
 			body = trimBlock(body[:n-1])
 		}
 		path := planDir + "/decisions.md"
-		files = append(files, splitFile{path, "# 決定ログ（Decision Log）\n\n" + intro + "追記専用（既存の行の「決定」は書き換えない）。\n\n" + strings.Join(body, "\n") + "\n"})
+		files = append(files, splitFile{path, "# Decision log\n\n" + intro + " Append-only (never rewrite the Decision text of an existing row).\n\n" + strings.Join(body, "\n") + "\n"})
 		first := "D-001"
 		if len(p.Decisions) > 0 {
 			first = p.Decisions[0].ID
 		}
-		replacement[d.key] = []string{fmt.Sprintf("[`%s`](%s)（%s から。追記専用）", path, path, first)}
+		replacement[d.key] = []string{fmt.Sprintf("[`%s`](%s) (from %s; append-only)", path, path, first)}
 	}
 
 	// Open Questions / Risks: the sub-headings become sections of their own file.
@@ -251,7 +251,7 @@ func verifySplit(old *Plan, files []splitFile) error {
 		}
 	}
 	if (old.LastUpdated == nil) != (q.LastUpdated == nil) || old.LastUpdated != nil && newL[q.LastUpdated.Line] != oldL[old.LastUpdated.Line] {
-		return errors.New("the 最終更新 line changed")
+		return errors.New("the Last updated line changed")
 	}
 	// Every other line survives somewhere.
 	have := map[string]bool{}

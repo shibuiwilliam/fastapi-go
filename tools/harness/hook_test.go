@@ -138,13 +138,13 @@ func TestHookRecoversFromPanic(t *testing.T) {
 }
 
 func TestHookSessionStart(t *testing.T) {
-	plan := briefPlan + "\n- [~] **P1-03** 着手中 — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n"
+	plan := briefPlan + "\n- [~] **P1-03** In flight — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n"
 	c, out, errw, root := newEnvCLI(t, plan)
 	code, stdout, stderr := runHook(t, c, out, errw, "session-start", map[string]any{"hook_event_name": "SessionStart", "source": "startup", "cwd": root})
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	for _, want := range []string{"P1-03", "着手中", "P1-01", "型システム"} {
+	for _, want := range []string{"P1-03", "In flight", "P1-01", "Type system"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, stdout)
 		}
@@ -313,7 +313,7 @@ func TestHookPostEditPlanLint(t *testing.T) {
 	if code, stderr := post(filepath.Join(root, "PLAN.md")); code != 0 {
 		t.Fatalf("clean plan: exit %d: %s", code, stderr)
 	}
-	broken := valid + "\n- [ ] **P0-02** 重複 — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n"
+	broken := valid + "\n- [ ] **P0-02** Duplicate — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n"
 	write(t, root, "PLAN.md", broken)
 	code, stderr := post(filepath.Join(root, "PLAN.md"))
 	if code != 2 || !strings.Contains(stderr, "duplicate task ID P0-02") {

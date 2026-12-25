@@ -1,19 +1,19 @@
-## タスク
-PLAN.md の {{.ID}}: {{.Title}}（agent: {{.TaskAgent}}）
+## Task
+{{.ID}} in PLAN.md: {{.Title}} (agent: {{.TaskAgent}})
 
-担当: `{{.Subagent}}`（design）。deps: {{.Deps}}
+Assignee: `{{.Subagent}}` (design). deps: {{.Deps}}
 
-## 目的と DoD
+## Goal and DoD
 {{.Body}}
 
-## 参照
+## References
 {{template "refs" .}}
-## 範囲
+## Scope
 {{template "scope" .}}
-## 制約
-{{template "constraints" .}}- 挙動の細部は `.ref/` の原典で確認する。調査ノートは要約でしかない。
-- 公開 API や互換性方針に関わる判断は、選択肢・トレードオフ・推奨を明記し、`decisions_needed` に挙げる。
-- 決定ログへの記録は `PLAN.md` を編集できるオーケストレータが行う。
+## Constraints
+{{template "constraints" .}}- Check the details of behaviour in the originals under `.ref/`. The research notes are only summaries.
+- For a decision that affects the public API or the compatibility policy, state the options, the trade-offs and a recommendation, and list it in `decisions_needed`.
+- Recording in the decision log is done by the orchestrator, who can edit `PLAN.md`.
 
-## 報告してほしいこと
+## What to report
 {{template "report_author" .}}

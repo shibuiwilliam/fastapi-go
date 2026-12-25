@@ -268,7 +268,7 @@ func TestReportedViolationsHarnessConfig(t *testing.T) {
 func TestHookPostEditPlanLintIgnoresCase(t *testing.T) {
 	valid := readFile(t, filepath.Join("testdata", "plan_basic.md"))
 	c, out, errw, root := newEnvCLI(t, valid)
-	write(t, root, "PLAN.md", valid+"\n- [ ] **P0-02** dup — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n")
+	write(t, root, "PLAN.md", valid+"\n- [ ] **P0-02** dup — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n")
 	// A path in another letter case still names PLAN.md on a case-insensitive file system.
 	alt := filepath.Join(root, "plan.md")
 	if _, err := os.Stat(alt); err != nil {

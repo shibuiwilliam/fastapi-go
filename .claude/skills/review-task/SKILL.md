@@ -1,47 +1,47 @@
 ---
 name: review-task
-description: 指定したタスクの差分（既定は作業ツリーの未コミットの変更、またはリビジョン範囲）を、作成者とは独立した fa-reviewer が読み取り専用でレビューし、harness-report（review 形式）で返す。ユーザーが /review-task で明示的に起動したときだけ使う。
-argument-hint: "<task-id> [rev-range] [重点観点...]"
+description: Has fa-reviewer, which is independent of the author, review read-only the diff of the specified task (by default the uncommitted changes in the working tree, or a revision range), and return the result as a harness-report (review format). Use only when the user explicitly starts it with /review-task.
+argument-hint: "<task-id> [rev-range] [focus...]"
 disable-model-invocation: true
 context: fork
 agent: fa-reviewer
 background: false
 ---
 
-# タスク $0 の独立レビュー
+# Independent review of task $0
 
-あなたは作成者とは別のインスタンスとして、PLAN.md のタスク `$0` の差分を独立にレビューする。作成者の結論や自己申告は渡されない。差分と一次情報（タスクの DoD、参照実装、テスト）だけから判断する。ファイルは編集しない。
+You review the diff of task `$0` in PLAN.md independently, as an instance separate from the author. The author's conclusions and self-reports are not passed to you. Judge only from the diff and the primary sources (the task's DoD, the reference implementation, and the tests). Do not edit files.
 
-- 起動時の引数: `$ARGUMENTS`
-  - 最初の語がタスク ID。これが `P1-03` や `PH-07` の形でなければ、レビューせずに「タスク ID を指定してください（例: /review-task P2-25）」とだけ返して終える。
-  - `..` を含む語（`HEAD~1..HEAD`、`main..topic` など）があれば、それをレビューするリビジョン範囲とする。無ければ作業ツリーの未コミットの変更をレビューする。
-  - 残りの語は、依頼者が指定した重点観点として扱う。
-- メイン作業ツリー: `${CLAUDE_PROJECT_DIR}`
-- 参照実装: `${CLAUDE_PROJECT_DIR}/.ref`（読み取り専用。SubagentStart フックが注入するパスがあればそちらを使う）
+- Arguments at startup: `$ARGUMENTS`
+  - The first word is the task ID. If it is not in the form `P1-03` or `PH-07`, do not review. Reply only with "Please specify a task ID (e.g. /review-task P2-25)" and end.
+  - If any word contains `..` (such as `HEAD~1..HEAD` or `main..topic`), that is the revision range to review. If there is none, review the uncommitted changes in the working tree.
+  - The remaining words are the focus points specified by the requester, and are treated as such.
+- Main working tree: `${CLAUDE_PROJECT_DIR}`
+- Reference implementation: `${CLAUDE_PROJECT_DIR}/.ref` (read-only. If a path injected by the SubagentStart hook exists, use that one)
 
-## 1. タスクを読む
+## 1. Read the task
 
-- `./scripts/harness plan show $0` で、タイトル・内容・DoD・deps・参照箇所を読む。
-- タスク行の末尾の備考（完了日やメモ）と、`./scripts/harness report show` で見られる過去の報告は、作成者側の結論を含む。判断の根拠にしないため、読まない。
+- Use `./scripts/harness plan show $0` to read the title, content, DoD, deps, and reference locations.
+- The notes at the end of the task line (completion date and memo), and past reports viewable with `./scripts/harness report show`, contain the author's conclusions. Do not read them, so that they are not the basis of your judgment.
 
-## 2. 差分を集める
+## 2. Collect the diff
 
-- リビジョン範囲があるとき: `git log --stat <範囲>` と `git diff <範囲>`。
-- 無いとき: `git status --porcelain` と `git diff HEAD`。未追跡（`??`）のファイルは Read で全文を読む。
-- 作業ツリーに他のタスクの変更が混ざっているときは、DoD と参照箇所に関係するファイルに絞る。どれがこのタスクの変更か判断できなければ、その旨を所見に書く。
+- When there is a revision range: `git log --stat <range>` and `git diff <range>`.
+- When there is none: `git status --porcelain` and `git diff HEAD`. Read untracked (`??`) files in full with Read.
+- When changes of other tasks are mixed into the working tree, limit the review to the files related to the DoD and the reference locations. If you cannot tell which changes belong to this task, say so in the findings.
 
-## 3. 確かめる
+## 3. Check
 
-観点は fa-reviewer の定義の順（正しさ、互換性、並行安全性、規約、テスト、docs の事実）。依頼者が重点観点を指定していれば、そこを優先する。
+The viewpoints follow the order in the definition of fa-reviewer (correctness, compatibility, concurrency safety, conventions, tests, facts in docs). If the requester specified focus points, give them priority.
 
-- 互換性は `.ref/` の原典とテストで確かめ、食い違いには該当する file:line を `ref` に書く。
-- 実行してよいのは読み取り・検証のコマンドだけ。例: `go test -race -count=1 <pkg>`、`go vet <pkg>`、`./scripts/verify-quick <files...>`、`gofmt -l <files...>`、`golangci-lint run <pkg>`。全件テスト・長い fuzz・ベンチマークは行わない。
-- 指摘には、該当する file:line、問題、失敗するシナリオ（入力 → 誤った結果）を付ける。推測だけの指摘や好みの問題は `nit` にとどめる。
+- Check compatibility against the original sources and tests in `.ref/`, and for any discrepancy write the relevant file:line in `ref`.
+- Only read-only and verification commands may be run. Examples: `go test -race -count=1 <pkg>`, `go vet <pkg>`, `./scripts/verify-quick <files...>`, `gofmt -l <files...>`, `golangci-lint run <pkg>`. Do not run full test runs, long fuzzing, or benchmarks.
+- For each finding, give the relevant file:line, the problem, and a failing scenario (input → wrong result). Findings that are only speculation or matters of taste are kept to `nit`.
 
-## 4. 報告する
+## 4. Report
 
-- 指摘の一覧（severity: blocker / major / minor / nit）と、全体の所見を書く。
-- 最後に `harness-report` ブロックを 1 つ出す（CLAUDE.md §16.6 のレビュー形式）。`task` は `"$0"`、`role` は `"review"`。blocker か major が 1 件でもあれば `verdict` は `request_changes`、無ければ `approve`。
+- Write the list of findings (severity: blocker / major / minor / nit) and the overall conclusions.
+- Finally, output one `harness-report` block (the review format of CLAUDE.md §16.6). `task` is `"$0"`, and `role` is `"review"`. If there is at least one blocker or major, `verdict` is `request_changes`; otherwise `approve`.
 
 ```harness-report
 {"task":"$0","role":"review","verdict":"approve|request_changes",

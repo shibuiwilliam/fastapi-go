@@ -2,12 +2,12 @@
   "Tasks": [
     {
       "ID": "P0-01",
-      "Title": "骨格",
+      "Title": "Skeleton",
       "Status": "done",
       "Phase": "P0",
       "Agent": "impl",
-      "Deps": "なし",
-      "Note": "2026-12-19 完了。メモ（括弧入り）あり",
+      "Deps": "none",
+      "Note": "2026-12-19 done. Has a note (with parentheses)",
       "DoneDate": "2026-12-19",
       "Agents": [
         "impl"
@@ -32,12 +32,12 @@
     },
     {
       "ID": "P0-03",
-      "Title": "設計",
+      "Title": "Design",
       "Status": "todo",
       "Phase": "P0",
       "Agent": "design",
       "Deps": "P0-01, PH-01",
-      "Note": "並列可",
+      "Note": "parallel OK",
       "DoneDate": "",
       "Agents": [
         "design"
@@ -47,11 +47,11 @@
     },
     {
       "ID": "PH-01",
-      "Title": "エージェント",
+      "Title": "Agents",
       "Status": "todo",
       "Phase": "PH",
       "Agent": "main",
-      "Deps": "なし",
+      "Deps": "none",
       "Note": "",
       "DoneDate": "",
       "Agents": [
@@ -78,7 +78,7 @@
     },
     {
       "ID": "P1-01",
-      "Title": "型",
+      "Title": "Types",
       "Status": "todo",
       "Phase": "P1",
       "Agent": "impl",
@@ -93,7 +93,7 @@
     },
     {
       "ID": "P1-02",
-      "Title": "型その 2",
+      "Title": "Types part 2",
       "Status": "todo",
       "Phase": "P1",
       "Agent": "impl",
@@ -108,11 +108,11 @@
     },
     {
       "ID": "P1-03",
-      "Title": "統合テスト",
+      "Title": "Integration tests",
       "Status": "todo",
       "Phase": "P1",
       "Agent": "test",
-      "Deps": "P1-01〜P1-02, M0",
+      "Deps": "P1-01~P1-02, M0",
       "Note": "",
       "DoneDate": "",
       "Agents": [
@@ -125,29 +125,29 @@
   "Summary": [
     {
       "Phase": "P0",
-      "Name": "基盤",
+      "Name": "Foundation",
       "Milestone": "M0",
       "Done": 1,
       "Total": 3,
-      "State": "着手中",
+      "State": "In progress",
       "Line": 10
     },
     {
       "Phase": "PH",
-      "Name": "ハーネス",
+      "Name": "Harness",
       "Milestone": "M0",
       "Done": 0,
       "Total": 2,
-      "State": "未着手",
+      "State": "Not started",
       "Line": 11
     },
     {
       "Phase": "P1",
-      "Name": "ライブラリ",
+      "Name": "Library",
       "Milestone": "M1",
       "Done": 0,
       "Total": 3,
-      "State": "未着手",
+      "State": "Not started",
       "Line": 12
     }
   ],
@@ -159,7 +159,7 @@
   "Milestones": [
     {
       "ID": "M0",
-      "Name": "基盤整備",
+      "Name": "Foundation ready",
       "Line": 24
     },
     {
@@ -172,21 +172,21 @@
     {
       "ID": "D-001",
       "Date": "2026-12-19",
-      "Decision": "何かを決めた",
-      "Rationale": "理由",
+      "Decision": "Decided something",
+      "Rationale": "Reason",
       "Line": 71
     },
     {
       "ID": "D-002",
       "Date": "2026-12-20",
-      "Decision": "別のこと<br>二行目",
-      "Rationale": "理由 2",
+      "Decision": "Another thing<br>second line",
+      "Rationale": "Reason 2",
       "Line": 72
     }
   ],
   "LastUpdated": {
     "Date": "2026-12-20",
-    "Note": "A-01 完了",
+    "Note": "A-01 done",
     "Line": 2
   }
 }

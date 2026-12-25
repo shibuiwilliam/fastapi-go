@@ -1,75 +1,75 @@
-# `fastapi-go vet` アナライザの設計（P12-03）
+# Design of the `fastapi-go vet` analyzer (P12-03)
 
-- **状態**: 実装済み（`cmd/fastapi-go-vet/`）。決定 D-093 に従う。
-- **対象**: 入力 struct のタグと、ルート登録（`fastapi.Get` など）を、`Build()` が走る前に静的に検査する `go/analysis` アナライザ。
-- **FastAPI との対応**: 対応する機能はない。FastAPI では同じ誤りが import 時の Python 例外や assertion になる。Go では `go vet` の時点で見つけられる。
+- **Status**: implemented (`cmd/fastapi-go-vet/`). Follows decision D-093.
+- **Scope**: a `go/analysis` analyzer that statically checks input struct tags and route registrations (`fastapi.Get` and similar) before `Build()` runs.
+- **Correspondence to FastAPI**: there is no corresponding feature. In FastAPI the same mistakes become Python exceptions or assertions at import time. In Go they can be found at the time of `go vet`.
 
-## 1. 配置と使い方
+## 1. Placement and usage
 
-- **別モジュール**: `cmd/fastapi-go-vet/` は独自の `go.mod` を持つ（`golang.org/x/tools` が要るため。ルートの `go.mod` には何も足さない。`replace github.com/shibuiwilliam/fastapi-go => ../..`）。`golang.org/x/tools` は公開から 14 日以上経った版（v0.49.0、go 1.25）に固定した。
-- **構成**:
-  - `analyzer/`（`analyzer.Analyzer`）: 解析器本体。他のドライバ（golangci-lint のプラグインなど）からも使える。
-  - `main.go`: `singlechecker.Main`。単独実行と `go vet -vettool=` の両方に使える。
-- **使い方**:
+- **Separate module**: `cmd/fastapi-go-vet/` has its own `go.mod` (because it needs `golang.org/x/tools`. Nothing is added to the root `go.mod`. `replace github.com/shibuiwilliam/fastapi-go => ../..`). `golang.org/x/tools` is pinned to a version released more than 14 days ago (v0.49.0, go 1.25).
+- **Structure**:
+  - `analyzer/` (`analyzer.Analyzer`): the analyzer body. Other drivers (such as a golangci-lint plugin) can also use it.
+  - `main.go`: `singlechecker.Main`. Works both standalone and with `go vet -vettool=`.
+- **Usage**:
   ```sh
-  go build -o bin/fastapi-go-vet ./cmd/fastapi-go-vet   # cmd/fastapi-go-vet の中で
-  fastapi-go-vet ./...                                   # 単独
-  go vet -vettool=$(pwd)/bin/fastapi-go-vet ./...        # go vet と一緒に
+  go build -o bin/fastapi-go-vet ./cmd/fastapi-go-vet   # inside cmd/fastapi-go-vet
+  fastapi-go-vet ./...                                   # standalone
+  go vet -vettool=$(pwd)/bin/fastapi-go-vet ./...        # together with go vet
   ```
-- **フラグ**: `-root`（fastapi-go モジュールの import パス。既定は `github.com/shibuiwilliam/fastapi-go`）。
-- **対象パッケージ**: fastapi-go（ルートか、その下のパッケージ）を import しているパッケージだけを検査する。フレームワーク自身のパッケージは検査しない。
+- **Flags**: `-root` (the import path of the fastapi-go module. The default is `github.com/shibuiwilliam/fastapi-go`).
+- **Target packages**: only packages that import fastapi-go (the root or packages below it) are checked. The framework's own packages are not checked.
 
-## 2. 検出するもの
+## 2. What is detected
 
-診断の位置は、タグの検査ならフィールドのタグリテラル、ルートの検査なら登録の呼び出しである。
+The position of a diagnostic is the tag literal of the field for tag checks, and the registration call for route checks.
 
-| 区分 | 例 | 規則の出どころ |
+| Category | Example | Source of the rule |
 |---|---|---|
-| タグの typo | `maxlength`、`gte`、`item_gt`、`quer`、`descripton` | `internal/reflectx` の `checkTypos`（編集距離 2、短いキーは 1、4 文字以上の接頭辞）。他のライブラリのキー（`db`、`validate`、`xml`、`pb` ほか）は報告しない |
-| ソースタグ | 1 フィールドに複数のソースタグ、未知のオプション（`query:"a,embed"`、`file:"f,required"`、`depends:"nocach"`）、`scope=` や `max_concurrency=` の値 | `reflectx.parseSourceTag` |
-| 値の誤り | 数値でない `gt`、負の長さ、コンパイルできない `pattern`、真偽値でないブール系タグ、JSON 配列でない `examples`、`required` と `default` の併用、`union_mode` の値、`enum` の空・不正なエスケープ・重複 | `reflectx.ParseFieldTags`、`schema.parseLiteral` |
-| 制約の型不整合 | 文字列だけの `min_length` / `max_length` / `pattern` を数値に、`gt` 系を文字列・bool・スライスに、`items_*` をスカラーに、`enum` と他の制約の併用、整数に小数の境界（`ge:"1.5"`）、`min_length` > `max_length`、型に合わない `enum` のメンバー | `schema.checkConstraints`（pydantic の `constraint_schema_pairings`）、`buildIntPlan` |
-| 文字列ソースの `enum` | `path` / `query` / `header` / `cookie` / `form` の整数・浮動小数・bool に付けた `enum`（値がテキストなので常に `literal_error`） | `schema.LiteralNeverMatchesString`、api.md §4.2 |
-| path パラメータ | `path` フィールドの名前が登録パスの `{...}` に無い、`query` / `form` / `file` / `body` のフィールドが `{...}` と同名（FastAPI の assertion）、`path` に ポインタ・`Opt`・`default`・struct | `core/route_params.go`、`reflectx.newField` |
-| `pb` タグ | 番号が範囲外（1〜536870911 の外）、予約域（19000〜19999）、数値でない、同じ struct 内で重複、一部のフィールドにだけ `pb` がある、gRPC 登録（`grpcx.Unary` など）の入出力 struct に `pb` が一つも無い | `docs/design/grpc.md` §9（暫定。§5 参照） |
+| Tag typo | `maxlength`, `gte`, `item_gt`, `quer`, `descripton` | `checkTypos` in `internal/reflectx` (edit distance 2; 1 for short keys; a prefix of 4 or more characters). Keys of other libraries (`db`, `validate`, `xml`, `pb`, and others) are not reported |
+| Source tags | more than one source tag on one field; unknown options (`query:"a,embed"`, `file:"f,required"`, `depends:"nocach"`); values of `scope=` and `max_concurrency=` | `reflectx.parseSourceTag` |
+| Wrong values | non-numeric `gt`; negative length; a `pattern` that does not compile; a non-boolean value for a boolean tag; `examples` that is not a JSON array; `required` combined with `default`; the value of `union_mode`; an `enum` that is empty, has invalid escapes, or has duplicates | `reflectx.ParseFieldTags`, `schema.parseLiteral` |
+| Constraint type mismatch | `min_length` / `max_length` / `pattern` (string-only) on numbers; `gt` family on strings, bools, or slices; `items_*` on scalars; `enum` combined with other constraints; decimal bounds on integers (`ge:"1.5"`); `min_length` > `max_length`; `enum` members that do not match the type | `schema.checkConstraints` (pydantic's `constraint_schema_pairings`), `buildIntPlan` |
+| `enum` on string sources | `enum` on integer, float, or bool fields in `path` / `query` / `header` / `cookie` / `form` (the value is text, so it always gives `literal_error`) | `schema.LiteralNeverMatchesString`, api.md §4.2 |
+| path parameters | a `path` field whose name is not in the `{...}` of the registered path; `query` / `form` / `file` / `body` fields with the same name as a `{...}` (FastAPI's assertion); `path` with a pointer, `Opt`, `default`, or a struct | `core/route_params.go`, `reflectx.newField` |
+| `pb` tags | number outside 1 to 536870911; reserved range (19000 to 19999); not a number; duplicated within the same struct; `pb` on only some fields; no `pb` at all in the input or output struct of a gRPC registration (such as `grpcx.Unary`) | `docs/design/grpc.md` §9 (provisional. See §5) |
 
-### 2.1 path パラメータの検査の範囲
+### 2.1 Scope of the path parameter check
 
-- `fastapi.Get(app, "/items/{item_id}", h)` のように、パスが**定数**（定数式の連結を含む）の呼び出しだけを見る。入力 struct の型は呼び出しの型引数 `In` から取る。
-- 名前は `path:"name"` の `name`。省略時は `reflectx.SnakeCase` と同じ規則でフィールド名から導く（`ItemID` → `item_id`）。タグのない埋め込み struct は展開する。依存（`depends`）の中の `path` は見ない（依存は複数のルートで使われうる）。
-- **「`path` フィールドに `{...}` が無い」は、登録先が `*App` のときだけ**報告する。`*APIRouter` や `Registrar` は prefix を足すので、全体のパスは静的には分からない。「`query` などが `{...}` と同名」は、prefix が付いても変わらないので、どの登録先でも報告する。
-- パスの中に `{...}` があって対応する `path` フィールドが無いのは、誤りではない（FastAPI も許す）。
+- It looks only at calls whose path is a **constant** (including concatenations of constant expressions), such as `fastapi.Get(app, "/items/{item_id}", h)`. The input struct type is taken from the type argument `In` of the call.
+- The name is the `name` in `path:"name"`. If it is omitted, it is derived from the field name by the same rule as `reflectx.SnakeCase` (`ItemID` → `item_id`). Embedded structs without tags are expanded. `path` inside dependencies (`depends`) is not checked (a dependency may be used by several routes).
+- "`path` field has no `{...}`" is reported **only when the registration target is `*App`**. `*APIRouter` and `Registrar` add a prefix, so the full path cannot be known statically. "`query` and similar have the same name as a `{...}`" does not change with a prefix, so it is reported for any registration target.
+- A `{...}` in the path with no matching `path` field is not an error (FastAPI also allows it).
 
-## 3. 偽陽性を避ける方針
+## 3. Policy to avoid false positives
 
-確信できるものだけを報告する。
+Report only what can be confirmed.
 
-- **型の分類**は、**組み込み型と無名のコンテナ**、およびメソッドの影響を受けない自パッケージ・外部パッケージの名前付き型だけで行う。次のものは分類しない（診断を出さない）。
-  - 標準ライブラリの型（`time.Time` と `time.Duration` を除く）、フレームワークの型（`Date`、`Email`、`UnionN` など）。
-  - `UnmarshalText` か `EnumValues` を持つ名前付き型（text 型・enum 型は schema が別の種類として扱う）。
-  - インタフェース、型パラメータ。
-- ポインタと `Opt[T]` は透過して中の型を見る（制約は値の型にかかる）。
-- `go vet` の `structtag` が報告する文法エラーは報告しない。重複キーだけは（`structtag` が json と xml 以外を見ないので）報告する。
-- 文字列でないパスや prefix のあるパスなど、静的に決まらないものは検査しない。
-- 型の判定に使う Go 側の規則は、`checkConstraints` のとおりで、配列には `min_length` / `max_length` が効かない（スライス・map・`[]byte`・文字列だけ）。
+- **Type classification** is done only for **built-in types and unnamed containers**, and for named types of the own package and external packages whose methods do not affect the result. The following are not classified (no diagnostic is produced):
+  - Standard library types (except `time.Time` and `time.Duration`) and framework types (`Date`, `Email`, `UnionN`, and others).
+  - Named types that have `UnmarshalText` or `EnumValues` (text types and enum types are treated by schema as a different kind).
+  - Interfaces and type parameters.
+- Pointers and `Opt[T]` are transparent, and the type inside them is examined (constraints apply to the value's type).
+- Syntax errors reported by `go vet`'s `structtag` are not reported. Only duplicate keys are reported (because `structtag` checks only json and xml).
+- Paths that are not strings, paths with a prefix, and anything else that is not statically known are not checked.
+- The Go-side rules for determining types are those of `checkConstraints`: `min_length` / `max_length` have no effect on arrays (only on slices, maps, `[]byte`, and strings).
 
-## 4. 規則の同期
+## 4. Keeping the rules in sync
 
-タグの解釈は、ルートの公開 API に頼らず、`internal/reflectx` と同じ規則を解析器の中に持つ（D-093）。解析器は `internal/` を import しない。代わりに、**テストで同期を保つ**。
+The interpretation of tags does not rely on the public API of the route. The analyzer keeps the same rules as `internal/reflectx` in its own code (D-093). The analyzer does not import `internal/`. Instead, **tests keep them in sync**.
 
-- `analyzer/sync_test.go`: 約 90 のタグと型の組み合わせについて、解析器が報告するかどうかが `params.DependantOf`（実行時の入力 struct の解析。`reflectx` と `schema` の検査を含む）がエラーにするかどうかと一致することを確かめる。
-- `analyzer/sync_names_test.go`: `snakeCase` が `reflectx.SnakeCase` と、`placeholders` が `internal/routing` の `Pattern.ParamNames` と一致することを確かめる。
-- `internal/` の import は import パスの規則（`…/fastapi-go/` の下）で許されるため、このテストだけがこれらを import できる。ランタイム側の規則を変えたらこのテストが落ちる。
+- `analyzer/sync_test.go`: for about 90 combinations of tags and types, it checks that whether the analyzer reports matches whether `params.DependantOf` returns an error (run-time parsing of the input struct, including the checks of `reflectx` and `schema`).
+- `analyzer/sync_names_test.go`: checks that `snakeCase` matches `reflectx.SnakeCase`, and that `placeholders` matches `Pattern.ParamNames` of `internal/routing`.
+- Importing `internal/` is allowed for import paths under the `…/fastapi-go/` rule, so only this test can import them. If the runtime rules change, this test fails.
 
-テストの本体は `analysistest`（`analyzer/testdata/src/` に `// want` コメント付きの正例・負例。`tags`、`paths`、`clean`、`noimport`、`pbtags`、`pbgrpc`）と、コマンドを実際にビルドして単独実行と `go vet -vettool=` の両方で動かす `main_test.go`（`-short` で飛ばす）である。`testdata/src/github.com/shibuiwilliam/fastapi-go/` にあるのは、解析器が見る形だけを持つ**スタブ**のフレームワークである。
+The main tests are `analysistest` (positive and negative cases with `// want` comments in `analyzer/testdata/src/`: `tags`, `paths`, `clean`, `noimport`, `pbtags`, `pbgrpc`), and `main_test.go`, which actually builds the command and runs it both standalone and with `go vet -vettool=` (skipped with `-short`). What is in `testdata/src/github.com/shibuiwilliam/fastapi-go/` is a **stub** of the framework that has only the shapes the analyzer looks at.
 
-## 5. 暫定の部分と今後
+## 5. Provisional parts and the future
 
-- **`pb` の規則は暫定**である。gRPC のコードファースト（P11）はまだ実装されていない。次の点は `grpc.md` に基づいて仮定した。P11 で確定したら `analyzer/structs.go`（`pbTagError`、`pbCandidate`）と `analyzer/routes.go`（`grpcFuncs`）を直す。
-  - タグは `pb:"N"`（先頭の要素が番号。後ろのオプションは検査しない）。
-  - フィールドを外す印は `pb:"-"`（`json:"-"` のフィールドも外す）。
-  - 登録関数は `grpcx` パッケージの `Unary`、`ServerStream`、`ClientStream`、`Bidi`（呼び出しの型引数から入出力の型をたどる）。
-  - `depends` / `security` / `metadata` のタグを持つフィールドと、フレームワークの注入型（`*Request` など）は、メッセージのフィールドではない。
-  - 他パッケージで宣言された struct は、その場所では検査できない（そのパッケージを検査したときに、`pb` が一部にある struct として報告される）。
-- 検査していないもの: `default` の値が型に合うか、`format` の値、判別子付き union、依存 struct の中の `path`、`APIRouter` の prefix を含めた完全なパス（prefix が定数のときに追跡すれば、`*APIRouter` への登録でも「`path` に `{...}` が無い」を報告できる）。
-- ルートの `Makefile` や CI への組み込み（`make vet-fastapi` など）は、オーケストレータが行う。`cmd/fastapi-go`（P12-02）の `vet` サブコマンドはこのバイナリを呼ぶ（D-093）。
+- **The `pb` rules are provisional.** Code-first gRPC (P11) is not yet implemented. The following points are assumed based on `grpc.md`. When P11 is settled, fix `analyzer/structs.go` (`pbTagError`, `pbCandidate`) and `analyzer/routes.go` (`grpcFuncs`).
+  - The tag is `pb:"N"` (the first element is the number. Later options are not checked).
+  - The mark to exclude a field is `pb:"-"` (fields with `json:"-"` are also excluded).
+  - The registration functions are `Unary`, `ServerStream`, `ClientStream`, and `Bidi` in the `grpcx` package (the input and output types are traced from the type arguments of the call).
+  - Fields with `depends` / `security` / `metadata` tags, and framework-injected types (such as `*Request`), are not message fields.
+  - A struct declared in another package cannot be checked at that location (it is reported as a struct with `pb` on only some fields when that package is checked).
+- Not checked: whether `default` values fit the type, the `format` value, tagged unions, `path` inside dependency structs, and the complete path including the `APIRouter` prefix (if a constant prefix is tracked, "`path` has no `{...}`" could also be reported for registrations to `*APIRouter`).
+- Adding it to the root `Makefile` or CI (for example `make vet-fastapi`) is done by the orchestrator. The `vet` subcommand of `cmd/fastapi-go` (P12-02) calls this binary (D-093).

@@ -59,8 +59,8 @@ const responsesJSON = `[
 
 const openapiJSON = `{"components":{"schemas":{"Item":{"type":"object","properties":{"tags":{"default":[]},"name":{"type":"string"}}},"Other":{"type":"string"}}}}`
 
-const compatMD = "# compat\n\n## 3. matrix\n\n### 3.1 tutorial（2 ページ）\n\n| No | ページ | 対応タスク | 状態 | 備考 |\n|---|---|---|---|---|\n" +
-	"| 1 | `tutorial/body.md` | P2-15 | 完了 | note |\n| 2 | `tutorial/index.md` | — | 未着手 | |\n\n### 3.2 advanced（1 ページ）\n\n| No | ページ | 対応タスク | 状態 | 備考 |\n|---|---|---|---|---|\n| 1 | `advanced/odd.md` | — | 謎 | |\n\n## 4. next\n"
+const compatMD = "# compat\n\n## 3. matrix\n\n### 3.1 tutorial (2 pages)\n\n| No | Page | Tasks | Status | Notes |\n|---|---|---|---|---|\n" +
+	"| 1 | `tutorial/body.md` | P2-15 | Done | note |\n| 2 | `tutorial/index.md` | — | Not started | |\n\n### 3.2 advanced (1 page)\n\n| No | Page | Tasks | Status | Notes |\n|---|---|---|---|---|\n| 1 | `advanced/odd.md` | — | Mystery | |\n\n## 4. next\n"
 
 func fixtureRepo(t *testing.T) *Repo {
 	return mkRepo(t, map[string]string{
@@ -290,7 +290,7 @@ func TestExpandBuiltins(t *testing.T) {
 	if _, err := expand(t, r, "learn/go-types.md", `{* @fastapi *}`); err == nil || !strings.Contains(err.Error(), "not in the compatibility matrix") {
 		t.Errorf("non-matrix page: %v", err)
 	}
-	if _, err := expand(t, r, "advanced/odd.md", `{* @fastapi *}`); err == nil || !strings.Contains(err.Error(), `unknown state "謎" for A01`) {
+	if _, err := expand(t, r, "advanced/odd.md", `{* @fastapi *}`); err == nil || !strings.Contains(err.Error(), `unknown state "Mystery" for A01`) {
 		t.Errorf("unknown state: %v", err)
 	}
 	if _, err := expand(t, r, "tutorial/body.md", `{* @fastapi hl[1] *}`); err == nil {
@@ -300,7 +300,7 @@ func TestExpandBuiltins(t *testing.T) {
 
 func TestExpandMatrix(t *testing.T) {
 	t.Parallel()
-	r := mkRepo(t, map[string]string{"docs/compat.md": strings.ReplaceAll(compatMD, "謎", "代替")})
+	r := mkRepo(t, map[string]string{"docs/compat.md": strings.ReplaceAll(compatMD, "Mystery", "Alternative")})
 	x, err := expand(t, r, "compatibility/matrix.md", `{* @matrix *}`)
 	if err != nil {
 		t.Fatal(err)

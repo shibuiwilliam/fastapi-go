@@ -1,52 +1,52 @@
-# P10 GraphQL（M5）
+# P10 GraphQL (M5)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P10-01** GraphQL の設計を確定する — deps: P3-10, P0-05 — agent: `design`（2026-12-24 完了。D-094。`docs/design/graphql.md` §8.0〜§8.11。公開 API の判断 G-1〜G-5 は Q-15 で暫定進行）
-  - 内容: `docs/design/graphql.md` に API、型の対応表、実行モデル、トランスポートを書く。gqlparser を採用する理由を ADR として残す。
-  - DoD: 設計を確定し、決定ログ D-007 を更新している。
-- [x] **P10-02** スキーマビルダ — deps: P10-01, P1-02 — agent: `impl`（2026-12-24 完了。graphql/ スキーマビルダ・SDL（graphql-core で往復一致）。gqlparser v2.5.64）
-  - 内容:
-    - Go の型を GraphQL の型に写像する: object、input、enum、scalar（ID、DateTime、JSON、Upload）、interface、union。
-    - nullability の規則、description、deprecation。
-    - SDL を生成し、gqlparser でロードする。
-    - go.mod に `github.com/vektah/gqlparser/v2`（v2.5.64 以降で公開から 14 日以上経った版）を追加し、NOTICE に追記する（D-007 の更新は D-094 で記録済み）。
-  - DoD: SDL の golden が一致する。graphql.md §8.3.9 の書式と一致する。
-- [x] **P10-03** リゾルバの登録 — deps: P10-02 — agent: `impl`（2026-12-24 完了。graphql.Query/Mutation/Subscription/Field/Method/MethodArgs、入力 struct の解析、G-1 の検査）
-  - 内容:
-    - Query / Mutation / Subscription のルートフィールドを、引数 struct（`arg` タグ、制約タグ、`depends`）で定義できるようにする。
-    - フィールドリゾルバ（メソッドまたは `Field[T]`）。
-  - DoD: 登録時の検証テストが通る。
-- [x] **P10-04** 実行器 — deps: P10-03 — agent: `impl`（2026-12-24 完了。graphql/internal/exec（実行器）。レビュー中。GraphQL 実行器 + レビュー指摘（指数時間の解析・複雑度のオーバーフロー・panic の回収）を修正。再現テストを先に書いて失敗を確認）
-  - 内容:
-    - CollectFields、フラグメント、ディレクティブ（@skip / @include / @deprecated）、変数の型変換、null 伝播、エラーの path / locations / extensions。
-    - クエリは上限付きで並列実行し、mutation は直列に実行する。
-    - Loader 用のスケジューラの会計（running の数。graphql.md §8.4）。
-  - DoD: 仕様の例（graphql-js の主要テスト相当。移植する範囲を graphql.md §8.4 に従って明記する）が通る。
-- [x] **P10-05** DI と検証の統合 — deps: P10-04, P10-11, P10-12, P3-04 — agent: `impl`（2026-12-24 完了。graphql/bridge.go・present.go（REST と同じ DI・検証・エラー写像）。レビュー中）
-  - 内容: operation 単位のリクエストスコープのキャッシュ、`*Request` へのアクセス、security。制約違反は `BAD_USER_INPUT` にする。
-  - DoD: REST と同じ依存を GraphQL でも使える。
-- [x] **P10-06** DataLoader — deps: P10-05 — agent: `impl`（2026-12-24 完了。DataLoader（静止検出でバッチ発行、operation 単位のバッチ、個別エラー）。レビューは GraphQL のまとめレビューで。レビュー指摘（park の深さ・entry の保持・introspection のコスト・GraphiQL のフレーミング）を修正済み）
-  - 内容: `NewLoader[K, V]`。batch window、リクエスト単位のキャッシュ、エラーの個別伝播。
-  - DoD: N+1 が解消することをテストで確認する。
-- [x] **P10-07** introspection・GraphiQL・SDL のエクスポート — deps: P10-04, P10-08 — agent: `impl`（2026-12-24 完了。introspection（graphql-core 3.2.7 の golden と一致）・GraphiQL（SRI 付き）・SDL エンドポイント。レビュー中。レビュー指摘（park の深さ・entry の保持・introspection のコスト・GraphiQL のフレーミング）を修正済み）
-  - 内容: GraphiQL は CDN から読み込む。SDL はエンドポイントと CLI でエクスポートできるようにする。
-  - DoD: introspection の golden が一致する。
-- [x] **P10-08** HTTP トランスポート — deps: P10-04, P10-05 — agent: `impl`（2026-12-24 完了。GraphQL HTTP トランスポート（Mount・GET/POST/multipart・バッチ・APQ）。compat golden が Strawberry と一致。レビュー中。GraphQL HTTP トランスポート + レビュー指摘（1 パートの複数パスへのマップは 400 で拒否、重複 GET パラメータは 400、APQ は 64KiB 超を保存しない））
-  - 内容:
-    - GraphQL over HTTP 仕様: GET / POST、`application/graphql-response+json`、ステータスコードの規則。
-    - 深さと複雑度の制限。
-    - APQ とバッチ処理はオプションにする。
-  - DoD: 仕様に準拠していることをテストで確認する。`compat/` に FastAPI の `docs_src/graphql_/tutorial001` の golden（POST の応答と openapi.json）を作って一致させる。`examples/graphql` の最初の版を作る。
-- [x] **P10-09** Subscriptions — deps: P10-08, P9-05, P5-06 — agent: `impl`（2026-12-24 完了。graphql-transport-ws と graphql-sse（distinct connections）、subscription の実行経路。プロトコル表の全行にテスト。レビュー中。graphql-transport-ws・graphql-sse + レビュー指摘（close フレームのブロック、Origin 検査、古い next/complete、SSE のセッション解放）を修正）
-  - 内容: WebSocket 上の graphql-transport-ws と、graphql-sse。
-  - DoD: プロトコルテストが通る。プロトコル表（graphql.md §8.6.5）を `internal/wsproto` のクライアントで 1 行ずつ確かめる。
-- [x] **P10-10** telemetry・サンプル・ベンチマーク — deps: P10-09 — agent: `impl`（2026-12-24 完了。GraphQL の telemetry（RequestObserver 経由）・examples/graphql の完成・ベンチ（docs/benchmarks.md §9））
-  - 内容: telemetry のフック、`examples/graphql`、ベンチマーク（並列解決の効果を測る）。
-  - DoD: 結果を記録している。
-- [x] **P10-11** core の拡張の橋（GraphQL・gRPC 用） — deps: P10-01, P3-09, P9-05 — agent: `impl`（2026-12-24 完了。レビュー R2 必須。core の橋（ExtInputs/ExtSession）。レビュー済み、minor 8 件修正済み）
-  - 内容: graphql.md §8.5・§8.10.2 に従う。gRPC（P11-11）が同じ橋に (A)〜(E) を足すので、grpc.md §9.7 の形（終了処理の `EndFunction` / `End` の 2 段など）を見て拡張しやすい形にする。`core/export_ext.go` の `//fastapi:internal` の橋（`ExtInputs` / `ExtSession`）で、REST のソルバ・Build の検査・lifespan・Override・singleflight キャッシュ・cleanup を共有する。depgraph の共有スロット、`params` の `SkipArgs`、facadegen の検査 3 の緩和（`core/export*.go` に限る。G-4。layout.md §2.4・§4.2 を更新）。P10-02〜P10-04 と並行に進められる。gRPC（P11）も同じ橋を使うので、P11-01 の設計を見て形を決める。
-  - DoD: 橋を使う最小のテスト（core 外のパッケージが REST と同じ依存を解決し cleanup できる）が通る。facadegen の検査が通る。
-- [x] **P10-12** `arg` タグを REST の入力解析で受け入れる（reflectx・params） — deps: P10-03 — agent: `impl`（2026-12-24 完了。レビュー R2。arg タグ（制約付き）を橋経由で許可、REST ルート・provider・struct 依存では Build エラー）
-  - 内容: P10-03 で見つかった問題。`arg:"x"` に制約タグ（`ge`・`max_length` など）を付けたフィールドを `params.DependantOf` が「ソースタグの無いフィールドの制約タグは無効」として拒否する。`internal/reflectx/field.go` の `builder.input` で `arg` タグを持つフィールドにはそのエラーを出さず、`internal/params` は `arg` だけのフィールドを REST の束縛から無視する（GraphQL・gRPC の橋が同じ In struct を `DependantOf` に通せるようにする。REST の挙動と既存の golden は変えない）。`arg` を REST の ExtInputs 経由でだけ許す形にするか、常に許すかは graphql.md §8.5 と api.md §4 を読んで決め、理由を報告する。
-  - DoD: `arg` + 制約タグの In struct が橋経由で Build を通り、REST ルートに同じ struct を使うと従来どおりのエラーになる（または仕様どおり無視される）テスト。既存の全テストと golden が変わらない。
+- [x] **P10-01** Decide the GraphQL design — deps: P3-10, P0-05 — agent: `design` (2026-12-24 done. D-094. `docs/design/graphql.md` §8.0 to §8.11. The public API decisions G-1 to G-5 proceed provisionally under Q-15.)
+  - Content: In `docs/design/graphql.md`, write the API, the type mapping, the execution model, and the transport. Record the reason for adopting gqlparser as an ADR.
+  - DoD: The design is decided, and decision log D-007 is updated.
+- [x] **P10-02** Schema builder — deps: P10-01, P1-02 — agent: `impl` (2026-12-24 done. Schema builder and SDL in graphql/ (round-trip matches graphql-core). gqlparser v2.5.64.)
+  - Content:
+    - Map Go types to GraphQL types: object, input, enum, scalar (ID, DateTime, JSON, Upload), interface, union.
+    - Nullability rules, description, deprecation.
+    - Generate SDL and load it with gqlparser.
+    - Add `github.com/vektah/gqlparser/v2` to go.mod (v2.5.64 or later, a version published at least 14 days earlier), and add it to NOTICE (the update of D-007 is recorded in D-094).
+  - DoD: The SDL golden matches. Matches the format in graphql.md §8.3.9.
+- [x] **P10-03** Resolver registration — deps: P10-02 — agent: `impl` (2026-12-24 done. graphql.Query/Mutation/Subscription/Field/Method/MethodArgs, parsing of input structs, G-1 check.)
+  - Content:
+    - Allow root fields of Query / Mutation / Subscription to be defined with an argument struct (`arg` tags, constraint tags, `depends`).
+    - Field resolvers (a method or `Field[T]`).
+  - DoD: Tests for validation at registration pass.
+- [x] **P10-04** Executor — deps: P10-03 — agent: `impl` (2026-12-24 done. Executor in graphql/internal/exec. Under review. GraphQL executor and review findings (exponential-time parsing, complexity overflow, panic recovery) fixed. Reproduction tests were written first, and the failures were confirmed.)
+  - Content:
+    - CollectFields, fragments, directives (@skip / @include / @deprecated), type conversion of variables, null propagation, and errors' path / locations / extensions.
+    - Queries run in parallel with an upper limit, and mutations run serially.
+    - Scheduler accounting for the Loader (the count of running; graphql.md §8.4).
+  - DoD: Examples from the spec (equivalent to the main graphql-js tests; state the scope of what is ported per graphql.md §8.4) pass.
+- [x] **P10-05** DI and validation integration — deps: P10-04, P10-11, P10-12, P3-04 — agent: `impl` (2026-12-24 done. graphql/bridge.go and present.go (same DI, validation, and error mapping as REST). Under review.)
+  - Content: Request-scope cache per operation, access to `*Request`, and security. Constraint violations become `BAD_USER_INPUT`.
+  - DoD: The same dependencies as REST can be used in GraphQL.
+- [x] **P10-06** DataLoader — deps: P10-05 — agent: `impl` (2026-12-24 done. DataLoader (issues batches on quiescence detection, batching per operation, individual errors). The review is part of the GraphQL batch review. Review findings (depth of park, retention of entries, cost of introspection, GraphiQL framing) fixed.)
+  - Content: `NewLoader[K, V]`. Batch window, per-request cache, and individual propagation of errors.
+  - DoD: Confirm with tests that N+1 is resolved.
+- [x] **P10-07** Introspection, GraphiQL, and SDL export — deps: P10-04, P10-08 — agent: `impl` (2026-12-24 done. Introspection (matches golden files from graphql-core 3.2.7), GraphiQL (with SRI), and an SDL endpoint. Under review. Review findings (depth of park, retention of entries, cost of introspection, GraphiQL framing) fixed.)
+  - Content: GraphiQL is loaded from a CDN. SDL can be exported from the endpoint and from the CLI.
+  - DoD: The introspection golden files match.
+- [x] **P10-08** HTTP transport — deps: P10-04, P10-05 — agent: `impl` (2026-12-24 done. GraphQL HTTP transport (Mount, GET/POST/multipart, batching, APQ). The compat golden files match Strawberry. Under review. GraphQL HTTP transport and review findings (a map from one part to several paths is rejected with 400; duplicate GET parameters give 400; APQ does not store anything over 64 KiB) fixed.)
+  - Content:
+    - GraphQL over HTTP specification: GET / POST, `application/graphql-response+json`, status code rules.
+    - Depth and complexity limits.
+    - APQ and batching are optional.
+  - DoD: Conformance to the spec is verified with tests. Create golden files in `compat/` for FastAPI's `docs_src/graphql_/tutorial001` (the POST response and openapi.json) and make them match. Create the first version of `examples/graphql`.
+- [x] **P10-09** Subscriptions — deps: P10-08, P9-05, P5-06 — agent: `impl` (2026-12-24 done. graphql-transport-ws and graphql-sse (distinct connections), and the execution path for subscriptions. Every row of the protocol table has a test. Under review. graphql-transport-ws and graphql-sse, and review findings (blocking of the close frame, Origin checks, stale next/complete, release of SSE sessions) fixed.)
+  - Content: graphql-transport-ws over WebSocket, and graphql-sse.
+  - DoD: Protocol tests pass. Check the protocol table (graphql.md §8.6.5) one row at a time, using the client in `internal/wsproto`.
+- [x] **P10-10** telemetry, samples, and benchmarks — deps: P10-09 — agent: `impl` (2026-12-24 done. GraphQL telemetry (via RequestObserver), completion of examples/graphql, and benchmarks (docs/benchmarks.md §9).)
+  - Content: Telemetry hooks, `examples/graphql`, and benchmarks (measure the effect of parallel resolution).
+  - DoD: Results are recorded.
+- [x] **P10-11** Bridge for core extensions (for GraphQL and gRPC) — deps: P10-01, P3-09, P9-05 — agent: `impl` (2026-12-24 done. Review R2 required. Bridge in core (ExtInputs / ExtSession). Reviewed, and 8 minor findings fixed.)
+  - Content: Follow graphql.md §8.5 and §8.10.2. gRPC (P11-11) adds (A) to (E) to the same bridge, so make it easy to extend, following the form in grpc.md §9.7 (for example, the two-stage `EndFunction` / `End` for end processing). Using the `//fastapi:internal` bridge in `core/export_ext.go` (`ExtInputs` / `ExtSession`), share with REST the solver, Build checks, lifespan, Override, singleflight cache, and cleanup. Add a shared slot in depgraph, `SkipArgs` in `params`, and relax check 3 of facadegen (limited to `core/export*.go`; G-4; update layout.md §2.4 and §4.2). This can proceed in parallel with P10-02 to P10-04. Since gRPC (P11) uses the same bridge, decide the shape by looking at the design of P11-01.
+  - DoD: The minimal test that uses the bridge passes (a package outside core resolves the same dependencies as REST and can run cleanup). The facadegen checks pass.
+- [x] **P10-12** Accept the `arg` tag in REST input parsing (reflectx and params) — deps: P10-03 — agent: `impl` (2026-12-24 done. Review R2. The `arg` tag (with constraints) is allowed via the bridge; a Build error for REST routes, providers, and struct dependencies.)
+  - Content: A problem found in P10-03. A field with the `arg` tag that has constraint tags (such as `ge` or `max_length`) is rejected by `params.DependantOf`, which says that constraint tags on a field without a source tag are invalid. In `builder.input` in `internal/reflectx/field.go`, do not emit that error for fields with the `arg` tag, and have `internal/params` ignore fields that have only `arg` in REST binding (so that the GraphQL and gRPC bridges can pass the same In struct to `DependantOf`; REST behavior and the existing golden files do not change). Whether `arg` is allowed only through REST's ExtInputs or always, decide by reading graphql.md §8.5 and api.md §4, and report the reason.
+  - DoD: An In struct with `arg` and constraint tags passes Build through the bridge, and using the same struct on a REST route gives the same error as before (or is ignored, as specified). A test confirms this. All existing tests and golden files stay unchanged.

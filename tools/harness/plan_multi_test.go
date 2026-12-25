@@ -18,7 +18,7 @@ func lintTexts(texts map[string]string) []Issue {
 
 func TestLintSplitDetects(t *testing.T) {
 	base := readSplitTexts(t)
-	task := "- [ ] **%s** 追加 — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n"
+	task := "- [ ] **%s** Added — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n"
 	tests := []struct {
 		name      string
 		mutate    func(m map[string]string)
@@ -30,22 +30,22 @@ func TestLintSplitDetects(t *testing.T) {
 	}{
 		{"clean fixture", func(m map[string]string) {}, "", "", false, false, true},
 		{"duplicate id in one file", func(m map[string]string) {
-			m["docs/plan/tasks-P1.md"] += "- [ ] **P1-01** 重複 — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n"
+			m["docs/plan/tasks-P1.md"] += "- [ ] **P1-01** Duplicate — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n"
 		}, "duplicate task ID P1-01 (first at line 5)", "docs/plan/tasks-P1.md", false, true, false},
 		{"duplicate id across files", func(m map[string]string) {
-			m["docs/plan/tasks-P0.md"] += "- [ ] **P1-01** 重複 — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n"
+			m["docs/plan/tasks-P0.md"] += "- [ ] **P1-01** Duplicate — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n"
 		}, "duplicate task ID P1-01 (first at docs/plan/tasks-P0.md:15)", "docs/plan/tasks-P1.md", false, true, false},
 		{"task of phase P1 in the PH file", func(m map[string]string) {
-			m["docs/plan/tasks-PH.md"] += "- [ ] **P1-01** 重複 — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n"
+			m["docs/plan/tasks-PH.md"] += "- [ ] **P1-01** Duplicate — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n"
 		}, "belongs to phase P1 but this is the task file of phase PH", "docs/plan/tasks-PH.md", false, true, false},
 		{"id prefix mismatch", func(m map[string]string) {
-			m["docs/plan/tasks-P0.md"] += "- [ ] **P1-09** 迷子 — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n"
+			m["docs/plan/tasks-P0.md"] += "- [ ] **P1-09** Stray — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n"
 		}, "P1-09 belongs to phase P1 but this is the task file of phase P0", "docs/plan/tasks-P0.md", false, true, false},
 		{"orphan task file", func(m map[string]string) {
 			m["docs/plan/tasks-P9.md"] = "# P9 x\n\n" + strings.Replace(task, "%s", "P9-01", 1)
 		}, "not linked from the phase table", "docs/plan/tasks-P9.md", false, false, false},
 		{"mixed: a task in the index", func(m map[string]string) {
-			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "## 3. 決定ログ", strings.Replace(task, "%s", "P1-09", 1)+"\n## 3. 決定ログ", 1)
+			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "## 3. Decision log", strings.Replace(task, "%s", "P1-09", 1)+"\n## 3. Decision log", 1)
 		}, "mixed layout: 1 task(s) in PLAN.md", "PLAN.md", false, true, false},
 		{"file name does not match the phase", func(m map[string]string) {
 			m["docs/plan/tasks-p1.md"] = m["docs/plan/tasks-P1.md"]
@@ -60,16 +60,16 @@ func TestLintSplitDetects(t *testing.T) {
 			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "](docs/plan/tasks-P1.md)", "](/etc/tasks-P1.md)", 1)
 		}, "not a clean relative path", "PLAN.md", false, true, false},
 		{"phase listed twice", func(m map[string]string) {
-			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "| P1 | ライブラリ（M1） | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |", "| P1 | ライブラリ（M1） | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |\n| P1 | 再 | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |", 1)
+			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "| P1 | Library (M1) | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |", "| P1 | Library (M1) | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |\n| P1 | Again | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |", 1)
 		}, "phase P1 is listed twice", "PLAN.md", false, true, false},
 		{"summary lacks a phase of the table", func(m map[string]string) {
-			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "| P1 | ライブラリ | M1 | 0 / 3 | 未着手 |\n", "", 1)
+			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "| P1 | Library | M1 | 0 / 3 | Not started |\n", "", 1)
 		}, "the phase table (P0 PH P1) and the progress summary (P0 PH)", "PLAN.md", false, true, false},
 		{"summary order differs", func(m map[string]string) {
-			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "| PH | ハーネス | M0 | 0 / 2 | 未着手 |\n| P1 | ライブラリ | M1 | 0 / 3 | 未着手 |", "| P1 | ライブラリ | M1 | 0 / 3 | 未着手 |\n| PH | ハーネス | M0 | 0 / 2 | 未着手 |", 1)
+			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "| PH | Harness | M0 | 0 / 2 | Not started |\n| P1 | Library | M1 | 0 / 3 | Not started |", "| P1 | Library | M1 | 0 / 3 | Not started |\n| PH | Harness | M0 | 0 / 2 | Not started |", 1)
 		}, "same phases in the same order", "PLAN.md", false, true, false},
 		{"summary count counts all files", func(m map[string]string) {
-			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "| P1 | ライブラリ | M1 | 0 / 3 | 未着手 |", "| P1 | ライブラリ | M1 | 0 / 4 | 未着手 |", 1)
+			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "| P1 | Library | M1 | 0 / 3 | Not started |", "| P1 | Library | M1 | 0 / 4 | Not started |", 1)
 		}, "P1 says 0 / 4 but tasks give 0 / 3", "PLAN.md", false, true, false},
 		{"done in a task file changes the totals", func(m map[string]string) {
 			m["docs/plan/tasks-P1.md"] = strings.Replace(m["docs/plan/tasks-P1.md"], "- [ ] **P1-01**", "- [x] **P1-01**", 1)
@@ -93,28 +93,28 @@ func TestLintSplitDetects(t *testing.T) {
 			m["docs/plan/decisions.md"] += "| D-003 | 2026-13-21 | x | y |\n"
 		}, "invalid date", "docs/plan/decisions.md", false, true, false},
 		{"question with 3 cells", func(m map[string]string) {
-			m["docs/plan/risks.md"] = strings.Replace(m["docs/plan/risks.md"], "| Q-01 | 何か | P1 | 方針 |", "| Q-01 | 何か | P1 |", 1)
+			m["docs/plan/risks.md"] = strings.Replace(m["docs/plan/risks.md"], "| Q-01 | Something | P1 | Policy |", "| Q-01 | Something | P1 |", 1)
 		}, "question row must have 4 cells, got 3", "docs/plan/risks.md", false, true, false},
 		{"duplicate question", func(m map[string]string) {
-			m["docs/plan/risks.md"] = strings.Replace(m["docs/plan/risks.md"], "| Q-01 | 何か | P1 | 方針 |", "| Q-01 | 何か | P1 | 方針 |\n| Q-01 | 同じ | P1 | 方針 |", 1)
+			m["docs/plan/risks.md"] = strings.Replace(m["docs/plan/risks.md"], "| Q-01 | Something | P1 | Policy |", "| Q-01 | Something | P1 | Policy |\n| Q-01 | Same | P1 | Policy |", 1)
 		}, "duplicate question ID Q-01", "docs/plan/risks.md", false, true, false},
 		{"duplicate risk", func(m map[string]string) {
-			m["docs/plan/risks.md"] += "| R-01 | 同じ | 大 | 対策 |\n"
+			m["docs/plan/risks.md"] += "| R-01 | Same | High | Mitigation |\n"
 		}, "duplicate risk ID R-01", "docs/plan/risks.md", false, true, false},
 		{"risk with 5 cells", func(m map[string]string) {
 			m["docs/plan/risks.md"] += "| R-02 | a | b | c | d |\n"
 		}, "risk row must have 4 cells, got 5", "docs/plan/risks.md", false, true, false},
 		{"index without a link to the decision log", func(m map[string]string) {
-			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "[`docs/plan/decisions.md`](docs/plan/decisions.md)（D-001 から。追記専用）", "なし", 1)
+			m["PLAN.md"] = strings.Replace(m["PLAN.md"], "[`docs/plan/decisions.md`](docs/plan/decisions.md) (from D-001; append-only)", "none", 1)
 		}, "has no link to the file with the decision", "PLAN.md", false, false, false},
 		{"dependency across files is checked", func(m map[string]string) {
 			m["docs/plan/tasks-P1.md"] = strings.Replace(m["docs/plan/tasks-P1.md"], "deps: P0-02 — agent", "deps: P0-99 — agent", 1)
 		}, "unknown task P0-99", "docs/plan/tasks-P1.md", false, true, false},
 		{"cycle across files", func(m map[string]string) {
-			m["docs/plan/tasks-P0.md"] = strings.Replace(m["docs/plan/tasks-P0.md"], "**P0-01** 骨格 — deps: なし", "**P0-01** 骨格 — deps: P1-01", 1)
+			m["docs/plan/tasks-P0.md"] = strings.Replace(m["docs/plan/tasks-P0.md"], "**P0-01** Skeleton — deps: none", "**P0-01** Skeleton — deps: P1-01", 1)
 		}, "dependency cycle", "docs/plan/tasks-P0.md", false, true, false},
 		{"missing DoD is a warning in its file", func(m map[string]string) {
-			m["docs/plan/tasks-PH.md"] = strings.Replace(m["docs/plan/tasks-PH.md"], "  - DoD: 動く。\n", "", 1)
+			m["docs/plan/tasks-PH.md"] = strings.Replace(m["docs/plan/tasks-PH.md"], "  - DoD: It works.\n", "", 1)
 		}, `missing "DoD"`, "docs/plan/tasks-PH.md", true, true, false},
 	}
 	for _, tt := range tests {
@@ -194,14 +194,14 @@ func TestSplitPhaseOrderFollowsTheIndex(t *testing.T) {
 	m := map[string]string{}
 	var rows, sum []string
 	for _, ph := range []string{"P2", "P10", "P1"} {
-		m["docs/plan/tasks-"+ph+".md"] = "# " + ph + " x\n\n- [ ] **" + ph + "-01** t — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n"
+		m["docs/plan/tasks-"+ph+".md"] = "# " + ph + " x\n\n- [ ] **" + ph + "-01** t — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n"
 		rows = append(rows, "| "+ph+" | n | [`docs/plan/tasks-"+ph+".md`](docs/plan/tasks-"+ph+".md) |")
-		sum = append(sum, "| "+ph+" | n | M1 | 0 / 1 | 未着手 |")
+		sum = append(sum, "| "+ph+" | n | M1 | 0 / 1 | Not started |")
 	}
-	m["PLAN.md"] = "# PLAN\n\n- 最終更新: 2026-12-20（x）\n\n## 0. 進捗サマリ\n\n| Phase | 名称 | Milestone | 完了 / 総数 | 状態 |\n|---|---|---|---|---|\n" +
-		strings.Join(sum, "\n") + "\n| **合計** | | | **0 / 3** | |\n\n## 1. マイルストーン\n\n| ID | 名称 | 完了条件 |\n|---|---|---|\n| M1 | m | c |\n\n## 2. タスク一覧\n\n| Phase | 名称 | ファイル |\n|---|---|---|\n" +
-		strings.Join(rows, "\n") + "\n\n## 3. 決定ログ\n\n[`docs/plan/decisions.md`](docs/plan/decisions.md)\n\n## 4. Open Questions / Risks\n\n[`docs/plan/risks.md`](docs/plan/risks.md)\n"
-	m["docs/plan/decisions.md"] = "# d\n\n| ID | 日付 | 決定 | 理由 |\n|---|---|---|---|\n| D-001 | 2026-12-20 | a | b |\n"
+	m["PLAN.md"] = "# PLAN\n\n- Last updated: 2026-12-20 (x)\n\n## 0. Progress summary\n\n| Phase | Name | Milestone | Done / Total | Status |\n|---|---|---|---|---|\n" +
+		strings.Join(sum, "\n") + "\n| **Total** | | | **0 / 3** | |\n\n## 1. Milestones\n\n| ID | Name | Exit Criteria |\n|---|---|---|\n| M1 | m | c |\n\n## 2. Task list\n\n| Phase | Name | File |\n|---|---|---|\n" +
+		strings.Join(rows, "\n") + "\n\n## 3. Decision log\n\n[`docs/plan/decisions.md`](docs/plan/decisions.md)\n\n## 4. Open Questions / Risks\n\n[`docs/plan/risks.md`](docs/plan/risks.md)\n"
+	m["docs/plan/decisions.md"] = "# d\n\n| ID | Date | Decision | Rationale / notes |\n|---|---|---|---|\n| D-001 | 2026-12-20 | a | b |\n"
 	m["docs/plan/risks.md"] = "# r\n"
 	p := ParsePlanFS("PLAN.md", m["PLAN.md"], mapFS(m))
 	if got := ids(p.Tasks); !reflect.DeepEqual(got, []string{"P2-01", "P10-01", "P1-01"}) {
@@ -216,7 +216,7 @@ func TestSplitPhaseOrderFollowsTheIndex(t *testing.T) {
 }
 
 // TestSetSplit: a state change updates the file that holds the task, and the
-// progress summary and 最終更新 in PLAN.md; nothing else (H6, H12).
+// progress summary and the last-updated line in PLAN.md; nothing else (H6, H12).
 func TestSetSplit(t *testing.T) {
 	p := splitFixture(t)
 	before := p.Texts()
@@ -229,23 +229,23 @@ func TestSetSplit(t *testing.T) {
 		check   func(t *testing.T, after map[string]string)
 	}{
 		{"doing", "P1-01", StatusDoing, SetOptions{Date: "2026-12-21", Force: true}, []string{"docs/plan/tasks-P1.md", "PLAN.md"}, func(t *testing.T, a map[string]string) {
-			if !strings.Contains(a["docs/plan/tasks-P1.md"], "- [~] **P1-01** 型") {
+			if !strings.Contains(a["docs/plan/tasks-P1.md"], "- [~] **P1-01** Types") {
 				t.Error("marker not changed in the task file")
 			}
-			if !strings.Contains(a["PLAN.md"], "| P1 | ライブラリ | M1 | 0 / 3 | 着手中 |") || !strings.Contains(a["PLAN.md"], "- 最終更新: 2026-12-21（P1-01 着手）") {
+			if !strings.Contains(a["PLAN.md"], "| P1 | Library | M1 | 0 / 3 | In progress |") || !strings.Contains(a["PLAN.md"], "- Last updated: 2026-12-21 (P1-01 started)") {
 				t.Errorf("index not updated:\n%s", a["PLAN.md"])
 			}
 		}},
 		{"done", "P0-02", StatusDone, SetOptions{Date: "2026-12-21"}, []string{"docs/plan/tasks-P0.md", "PLAN.md"}, func(t *testing.T, a map[string]string) {
-			if !strings.Contains(a["docs/plan/tasks-P0.md"], "- [x] **P0-02** Makefile — deps: P0-01 — agent: `impl`（2026-12-21 完了）") {
+			if !strings.Contains(a["docs/plan/tasks-P0.md"], "- [x] **P0-02** Makefile — deps: P0-01 — agent: `impl` (2026-12-21 done)") {
 				t.Errorf("task file:\n%s", a["docs/plan/tasks-P0.md"])
 			}
-			if !strings.Contains(a["PLAN.md"], "| P0 | 基盤 | M0 | 2 / 3 | 着手中 |") || !strings.Contains(a["PLAN.md"], "**2 / 8**") {
+			if !strings.Contains(a["PLAN.md"], "| P0 | Foundation | M0 | 2 / 3 | In progress |") || !strings.Contains(a["PLAN.md"], "**2 / 8**") {
 				t.Errorf("summary:\n%s", a["PLAN.md"])
 			}
 		}},
-		{"dropped changes the total", "PH-02", StatusDropped, SetOptions{Date: "2026-12-21", Note: "不要"}, []string{"docs/plan/tasks-PH.md", "PLAN.md"}, func(t *testing.T, a map[string]string) {
-			if !strings.Contains(a["PLAN.md"], "| PH | ハーネス | M0 | 0 / 1 | 未着手 |") || !strings.Contains(a["PLAN.md"], "**1 / 7**") {
+		{"dropped changes the total", "PH-02", StatusDropped, SetOptions{Date: "2026-12-21", Note: "not needed"}, []string{"docs/plan/tasks-PH.md", "PLAN.md"}, func(t *testing.T, a map[string]string) {
+			if !strings.Contains(a["PLAN.md"], "| PH | Harness | M0 | 0 / 1 | Not started |") || !strings.Contains(a["PLAN.md"], "**1 / 7**") {
 				t.Errorf("summary:\n%s", a["PLAN.md"])
 			}
 		}},
@@ -300,10 +300,10 @@ func TestSetSplit(t *testing.T) {
 func TestSetRefusesToMakeThingsWorse(t *testing.T) {
 	m := cloneTexts(readSplitTexts(t))
 	// The index lacks the summary row of P1: after any change the plan still has that error,
-	// so set is fine; but a set in a plan whose index has no 最終更新 line must fail early.
-	m["PLAN.md"] = strings.Replace(m["PLAN.md"], "- 最終更新: 2026-12-20（A-01 完了）\n", "", 1)
+	// so set is fine; but a set in a plan whose index has no Last updated line must fail early.
+	m["PLAN.md"] = strings.Replace(m["PLAN.md"], "- Last updated: 2026-12-20 (A-01 done)\n", "", 1)
 	p := ParsePlanFS("PLAN.md", m["PLAN.md"], mapFS(m))
-	if _, _, err := p.SetStatus("P0-02", StatusDone, SetOptions{Date: "2026-12-21"}); err == nil || !strings.Contains(err.Error(), "最終更新") {
+	if _, _, err := p.SetStatus("P0-02", StatusDone, SetOptions{Date: "2026-12-21"}); err == nil || !strings.Contains(err.Error(), "Last updated") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -321,7 +321,7 @@ func TestCLISplitQueries(t *testing.T) {
 		code := c.run(args)
 		return code, o.String()
 	}
-	if code, out := run("plan", "list"); code != 0 || !strings.HasPrefix(out, "[x] P0-01   impl       骨格\n") || strings.Count(out, "\n") != 8 {
+	if code, out := run("plan", "list"); code != 0 || !strings.HasPrefix(out, "[x] P0-01   impl       Skeleton\n") || strings.Count(out, "\n") != 8 {
 		t.Errorf("list: exit %d\n%s", code, out)
 	}
 	if code, out := run("plan", "list", "--phase", "P1", "--json"); code != 0 || !strings.Contains(out, `"file": "docs/plan/tasks-P1.md"`) || strings.Contains(out, "P0-01") {
@@ -333,19 +333,19 @@ func TestCLISplitQueries(t *testing.T) {
 	if code, out := run("plan", "summary"); code != 0 || !strings.Contains(out, "Total  1 / 8") {
 		t.Errorf("summary: exit %d\n%s", code, out)
 	}
-	if code, out := run("plan", "show", "P1-03"); code != 0 || !strings.Contains(out, "file: docs/plan/tasks-P1.md\nlines: 11-13\n") || !strings.Contains(out, "- [ ] **P1-03** 統合テスト") || !strings.Contains(out, "  - DoD: 通る。") {
+	if code, out := run("plan", "show", "P1-03"); code != 0 || !strings.Contains(out, "file: docs/plan/tasks-P1.md\nlines: 11-13\n") || !strings.Contains(out, "- [ ] **P1-03** Integration tests") || !strings.Contains(out, "  - DoD: It passes.") {
 		t.Errorf("show task: exit %d\n%s", code, out)
 	}
-	if code, out := run("plan", "show", "D-002"); code != 0 || !strings.Contains(out, "file: docs/plan/decisions.md:8") || !strings.Contains(out, "別のこと<br>二行目") {
+	if code, out := run("plan", "show", "D-002"); code != 0 || !strings.Contains(out, "file: docs/plan/decisions.md:8") || !strings.Contains(out, "Another thing<br>second line") {
 		t.Errorf("show decision: exit %d\n%s", code, out)
 	}
-	if code, out := run("plan", "show", "Q-01"); code != 0 || !strings.Contains(out, "file: docs/plan/risks.md:") || !strings.Contains(out, "現時点の方針: 方針") {
+	if code, out := run("plan", "show", "Q-01"); code != 0 || !strings.Contains(out, "file: docs/plan/risks.md:") || !strings.Contains(out, "current policy: Policy") {
 		t.Errorf("show question: exit %d\n%s", code, out)
 	}
-	if code, out := run("plan", "show", "R-01"); code != 0 || !strings.Contains(out, "file: docs/plan/risks.md:") || !strings.Contains(out, "影響: 大") || !strings.Contains(out, "対策: 対策") {
+	if code, out := run("plan", "show", "R-01"); code != 0 || !strings.Contains(out, "file: docs/plan/risks.md:") || !strings.Contains(out, "impact: High") || !strings.Contains(out, "mitigation: Mitigation") {
 		t.Errorf("show risk: exit %d\n%s", code, out)
 	}
-	if code, out := run("plan", "show", "M1"); code != 0 || !strings.Contains(out, "file: PLAN.md:") || !strings.Contains(out, "| M1 | Hello | 動く |") {
+	if code, out := run("plan", "show", "M1"); code != 0 || !strings.Contains(out, "file: PLAN.md:") || !strings.Contains(out, "| M1 | Hello | It runs |") {
 		t.Errorf("show milestone: exit %d\n%s", code, out)
 	}
 	if code, _ := run("plan", "show", "X-99"); code != 1 || !strings.Contains(e.String(), "no task, decision, question, risk or milestone") {
@@ -435,7 +435,7 @@ func TestCLISummaryWrite(t *testing.T) {
 	c, o, e, root := newEnvCLI(t, "")
 	texts := cloneTexts(readSplitTexts(t))
 	// A hand edit that left the summary stale: P0 shows 0 / 3 and the total 0 / 8.
-	texts["PLAN.md"] = strings.Replace(strings.Replace(texts["PLAN.md"], "| P0 | 基盤 | M0 | 1 / 3 | 着手中 |", "| P0 | 基盤 | M0 | 0 / 3 | 未着手 |", 1), "**1 / 8**", "**0 / 8**", 1)
+	texts["PLAN.md"] = strings.Replace(strings.Replace(texts["PLAN.md"], "| P0 | Foundation | M0 | 1 / 3 | In progress |", "| P0 | Foundation | M0 | 0 / 3 | Not started |", 1), "**1 / 8**", "**0 / 8**", 1)
 	for path, text := range texts {
 		write(t, root, path, text)
 	}
@@ -466,7 +466,7 @@ func TestCLISummaryWrite(t *testing.T) {
 func TestCLILintReportsFileAndLine(t *testing.T) {
 	c, _, e, root := newEnvCLI(t, "")
 	texts := cloneTexts(readSplitTexts(t))
-	texts["docs/plan/tasks-P1.md"] += "- [ ] **P1-01** 重複 — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n"
+	texts["docs/plan/tasks-P1.md"] += "- [ ] **P1-01** Duplicate — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n"
 	for path, text := range texts {
 		write(t, root, path, text)
 	}
@@ -491,8 +491,8 @@ func TestPlanPathFlag(t *testing.T) {
 func TestBriefFromSplitPlan(t *testing.T) {
 	c, o, e, root := newEnvCLI(t, "")
 	texts := cloneTexts(readSplitTexts(t))
-	texts["docs/plan/tasks-P1.md"] = strings.Replace(texts["docs/plan/tasks-P1.md"], "  - 内容: 型を作る。",
-		"  - 内容: 型を作る。参照: docs/harness/design.md §16.7、docs/plan/risks.md、docs/README.md §1、CLAUDE.md §13", 1)
+	texts["docs/plan/tasks-P1.md"] = strings.Replace(texts["docs/plan/tasks-P1.md"], "  - Content: Build the types.",
+		"  - Content: Build the types. See docs/harness/design.md §16.7, docs/plan/risks.md, docs/README.md §1, CLAUDE.md §13", 1)
 	for path, text := range texts {
 		write(t, root, path, text)
 	}
@@ -500,7 +500,7 @@ func TestBriefFromSplitPlan(t *testing.T) {
 		t.Fatalf("exit %d\n%s", code, e.String())
 	}
 	got := o.String()
-	for _, want := range []string{"PLAN.md の P1-01: 型", "型を作る。", "- docs/harness/design.md", "- docs/plan/risks.md", "- docs/README.md", "- CLAUDE.md §13", "PLAN.md と `docs/plan/`"} {
+	for _, want := range []string{"P1-01 in PLAN.md: Types", "Build the types.", "- docs/harness/design.md", "- docs/plan/risks.md", "- docs/README.md", "- CLAUDE.md §13", "PLAN.md and `docs/plan/`"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("brief lacks %q:\n%s", want, got)
 		}
@@ -540,7 +540,7 @@ func FuzzParsePlanFS(f *testing.F) {
 	single, _ := os.ReadFile(filepath.Join("testdata", "plan_basic.md"))
 	f.Add(split["PLAN.md"], split["docs/plan/tasks-P1.md"], split["docs/plan/decisions.md"])
 	f.Add(string(single), "", "")
-	f.Add("## 2. タスク一覧\n| P1 | x | [a](../b.md) |\n## 3. 決定ログ\n[x](docs/plan/decisions.md)\n", "- [ ] **P1-01** t — deps: M9 — agent: `impl`\n", "| D-1 | x |")
+	f.Add("## 2. Task list\n| P1 | x | [a](../b.md) |\n## 3. Decision log\n[x](docs/plan/decisions.md)\n", "- [ ] **P1-01** t — deps: M9 — agent: `impl`\n", "| D-1 | x |")
 	f.Fuzz(func(t *testing.T, index, tasks, decisions string) {
 		files := map[string]string{"PLAN.md": index, "docs/plan/tasks-P1.md": tasks, "docs/plan/tasks-P0.md": tasks, "docs/plan/decisions.md": decisions, "docs/plan/risks.md": decisions}
 		p := ParsePlanFS("PLAN.md", index, mapFS(files))

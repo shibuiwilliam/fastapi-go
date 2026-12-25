@@ -1,179 +1,179 @@
-# リポジトリ構成とルートパッケージの分割（P2-18）
+# Repository layout and splitting of the root package (P2-18)
 
-- 対象: ルートパッケージ `fastapi`（`github.com/shibuiwilliam/fastapi-go`）のファイル配置と、実装パッケージへの分割。あわせてトップレベルのディレクトリ全体の整理。
-- 発端: ユーザーの指示（2026-12-23）「レポジトリの root directory に多くの Go ファイルが散在しており、読みにくくて整理されているとは言えない。ディレクトリ構成とファイルの配置を改善せよ。root directory には可能な限り Go ファイルを置かないようにリファクタリングせよ。」
-- 制約: import パス `github.com/shibuiwilliam/fastapi-go` と公開 API（名前・型・メソッド集合。`docs/design/api.md` が正）は変えない。CLAUDE.md §3（設計原則）・§12（依存ポリシー）に従う。
-- 状態: **改訂版（2026-12-23）**。初版の判断 L-1〜L-4 についてのユーザーの決定（§9.1）を反映した。L-1 は「実装を `internal/` ではなく公開サブパッケージに置く（メソッドの godoc を pkg.go.dev で見えるようにするため）」、L-2 は「ルートの Go ファイルは 5 個、テストは置かない」、L-3・L-4 は推奨どおり。残る確認事項は L-5 の 1 件（§9.2。ルートが再公開する型を持たないエンジン部分の置き場所）。本書はコードを変更しない。移行は §6 のタスク（P2-19 以降）で段階的に行う。
-- 計測の対象: 2026-12-23 の作業ツリー（HEAD `e0f8c8b` に、未コミットの P2-08 パイプライン・P3-02 / P1-07 の修正を加えたもの）。計測の方法は付録 A。
-
----
-
-## 0. 結論
-
-1. **ルートは公開 API のファサードだけにする**（L-2 で決定）。ルートの Go ファイルは手書きの `doc.go` と、生成する `app.go`・`di.go`・`requests.go`・`responses.go` の 5 個で、テストファイルは置かない（§2.3）。生成ファイルの中身は型エイリアス（`type App = core.App`）、関数のラッパ（ジェネリック関数は型引数を明示して呼ぶ）、定数と変数の再宣言だけである。FastAPI の `fastapi/__init__.py` と同じ役割である。
-2. **ルートが再公開する型と関数は、公開の実装パッケージに置く**（L-1 で決定）。置き場所は新しいトップレベルのディレクトリ `core/` 1 つにまとめる（§3.1 で候補を比較した）。
-   - `core`（`github.com/shibuiwilliam/fastapi-go/core`）は親ディレクトリであり、最上位の実装パッケージでもある。App、APIRouter、オプション、ルート登録と解決、Request / WebSocket、パイプライン、lifespan、例外ハンドラ、`Provide` / `Override` 系を置く。
-   - 下位の層は `core/datastructures`、`core/responses`、`core/exceptions`、`core/di`（DI の宣言型）に置く。
-   - こうすると、利用者がエイリアス行から辿る先はすべて公開ページになり、メソッドの godoc が pkg.go.dev と `go doc github.com/shibuiwilliam/fastapi-go/core.App.Build` で読める。
-3. **ルートが再公開する型を持たないエンジン部分は `internal/` に置く**ことを推奨する（**要確認: L-5**）。対象は接続情報（`internal/conninfo`）、入力の解析と束縛（`internal/params`）、DI のグラフとプロバイダ（`internal/depgraph`）、リクエスト時のルータ（`internal/dispatch`、任意）。
-   - 公開すると、層の間で受け渡すためだけの識別子 約 125 個が、import できる公開パッケージに並ぶ。`internal/` に置けば、公開パッケージに出る層間用の識別子は 約 14 個（`core/datastructures`・`core/responses`・`core/di` のアクセサ）で済む（§4.2）。
-   - これらのパッケージには、利用者がエイリアスから辿る型が無い。したがって L-1 の目的（メソッドの godoc が見えること）を損なわない。
-4. **`core/...` は実装パッケージとして扱う。** 互換性は保証せず、利用者は `fastapi`（ルート）だけを import する。この方針を各パッケージの `doc.go`、api.md、README に明記する。リポジトリ内の利用者側（`security/`、`middleware/`、`staticfiles/`、`templating/`、`fastapitest/`、`settings/`、`uvicorn/`、`examples/`、`compat/`）が `core/...` を import しないことは depguard で強制する（§4.1）。
-5. **層の間で受け渡すための公開識別子は、定義パッケージの関数（アクセサ）にする。**
-   - 置き場所は各パッケージの `export.go` にまとめる。
-   - doc の本文に「フレームワーク内部用」と書き、機械が読める指示行 `//fastapi:internal`（godoc には表示されない）を付ける。
-   - ルートが再公開する型には、内部用の公開メソッドも公開フィールドも足さない（エイリアス経由で利用者に見えるため）。`// Deprecated:` は意味が違い、自分のコードにも警告が出るので使わない（§4.2）。
-6. **ファサードは `tools/facadegen` が公開 API の一覧 `api.txt` から生成する**（doc コメントは実装側から写す）。`go test ./tools/facadegen` と `make verify` が次の 4 点を検査する（§2.4）。
-   - 生成物がルートと一致すること。
-   - ルートの Go ファイルが 5 個だけであること。
-   - `core/...` の公開識別子が「ルートに出すもの（一覧にある）」か「層間用（`//fastapi:internal`）」のどちらかに分類されていること（`core` 自体の印は `export.go` / `export_*.go` のみ許す。§2.4、G-4）。
-   - 公開面のスナップショット `surface.txt` が最新であること。
-7. **移行は 7 段階**（S0〜S6）。S1（全実装を `core/` へ移してファサードを生成）でユーザー指示は満たされる。各段階は独立にコミットでき、`git revert` で戻せる。S1 以降は、他のエージェントが Go のコードを触っていない排他の時間帯に実行する（§5・§6）。
+- Scope: File layout of the root package `fastapi` (`github.com/shibuiwilliam/fastapi-go`) and its split into implementation packages. Also, reorganization of all top-level directories.
+- Origin: The user's instruction (2026-12-23): "Many Go files are scattered in the repository's root directory. They are hard to read, and the layout cannot be called organized. Improve the directory structure and file placement. Refactor so that as few Go files as possible sit in the root directory."
+- Constraints: The import path `github.com/shibuiwilliam/fastapi-go` and the public API (names, types, and method sets. `docs/design/api.md` is authoritative) do not change. Follows CLAUDE.md §3 (design principles) and §12 (dependency policy).
+- Status: **Revised version (2026-12-23)**. Reflects the user's decisions on the initial judgments L-1 to L-4 (§9.1). L-1 is "put the implementation in public subpackages, not in `internal/` (so that method godoc can be seen on pkg.go.dev)". L-2 is "the root has 5 Go files, and no tests". L-3 and L-4 follow the recommendations. One confirmation item remains: L-5 (§9.2. Where to put the engine parts that the root does not re-export as types). This document does not change code. The migration is done step by step in the tasks in §6 (P2-19 onward).
+- Measured against: The working tree of 2026-12-23 (HEAD `e0f8c8b`, plus uncommitted changes to the P2-08 pipeline and the P3-02 / P1-07 fixes). The measurement method is in Appendix A.
 
 ---
 
-## 1. 現状の実測
+## 0. Conclusion
 
-### 1.1 ルートのファイルと責務
+1. **The root holds only the facade of the public API** (decided in L-2). The root Go files are five: the hand-written `doc.go`, and the generated `app.go`, `di.go`, `requests.go`, and `responses.go`. No test files are placed there (§2.3). The generated files contain only type aliases (`type App = core.App`), function wrappers (generic functions are called with explicit type arguments), and re-declarations of constants and variables. They play the same role as FastAPI's `fastapi/__init__.py`.
+2. **The types and functions that the root re-exports live in public implementation packages** (decided in L-1). They are gathered in one new top-level directory, `core/` (§3.1 compares the candidates).
+   - `core` (`github.com/shibuiwilliam/fastapi-go/core`) is both the parent directory and the top-level implementation package. It holds App, APIRouter, options, route registration and resolution, Request / WebSocket, the pipeline, lifespan, exception handlers, and the `Provide` / `Override` family.
+   - The lower layers are in `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di` (DI declaration types).
+   - As a result, every place a user reaches from an alias line is a public page, and the method godoc can be read on pkg.go.dev and with `go doc github.com/shibuiwilliam/fastapi-go/core.App.Build`.
+3. It is recommended to put the engine parts that the root does not re-export as types in `internal/` (**to confirm: L-5**). The targets are connection info (`internal/conninfo`), input parsing and binding (`internal/params`), the DI graph and providers (`internal/depgraph`), and the request-time router (`internal/dispatch`, optional).
+   - If they are public, about 125 identifiers that exist only to pass values between layers would appear in importable public packages. If they are in `internal/`, only about 14 inter-layer identifiers appear in public packages (the accessors in `core/datastructures`, `core/responses`, and `core/di`) (§4.2).
+   - These packages have no types that users reach from an alias. So they do not compromise the purpose of L-1 (the method godoc is visible).
+4. **`core/...` is treated as implementation packages.** No compatibility is guaranteed, and users import only `fastapi` (the root). This policy is stated in each package's `doc.go`, in api.md, and in the README. The in-repo users (`security/`, `middleware/`, `staticfiles/`, `templating/`, `fastapitest/`, `settings/`, `uvicorn/`, `examples/`, and `compat/`) must not import `core/...`, and depguard enforces this (§4.1).
+5. **Public identifiers for passing values between layers are functions (accessors) in the defining package.**
+   - They are placed together in `export.go` of each package.
+   - The doc text says "for framework internal use", and a machine-readable directive line `//fastapi:internal` (not shown in godoc) is added.
+   - No internal public methods or public fields are added to types that the root re-exports, because users see them through the alias. `// Deprecated:` has a different meaning, and it also produces warnings in the user's own code, so it is not used (§4.2).
+6. **The facade is generated by `tools/facadegen` from the public API list `api.txt`** (doc comments are copied from the implementation side). `go test ./tools/facadegen` and `make verify` check the following four points (§2.4).
+   - The generated output matches the root.
+   - The root has only five Go files.
+   - Each public identifier in `core/...` is classified either as "exposed at the root (listed)" or as "inter-layer (`//fastapi:internal`)" (for `core` itself, the marker is allowed only in `export.go` and `export_*.go`. §2.4, G-4).
+   - The public surface snapshot `surface.txt` is up to date.
+7. **The migration has 7 stages** (S0 to S6). The user's instruction is met at S1 (move all implementation to `core/` and generate the facade). Each stage can be committed independently and reverted with `git revert`. From S1 on, run each stage in an exclusive time window when no other agent is touching the Go code (§5 and §6).
 
-ルートの Go ファイルは 103 個（非テスト 58 個・15,475 行、テスト 45 個・27,578 行）。非テストのファイルを責務でまとめると次のとおり。
+---
 
-| 群 | ファイル | 行数 | 主な内容 |
+## 1. Current state (measured)
+
+### 1.1 Root files and responsibilities
+
+The root has 103 Go files (58 non-test files with 15,475 lines, and 45 test files with 27,578 lines). The non-test files, grouped by responsibility, are as follows.
+
+| Group | Files | Lines | Main contents |
 |---|---|---:|---|
-| App・ビルド | `app.go`、`app_build.go`、`app_router.go`、`app_stack.go`、`app_overrides.go` | 1,100 | `App`、`New`、`Build`（コンパイル・定義エラーの集約）、ミドルウェアスタックと ServerError 層、override の保管 |
-| ルータ・登録・解決 | `router.go`、`routes.go`、`registrar.go`、`include.go`、`route_entry.go`、`route_params.go`、`route_resolve.go`、`options.go`、`dispatch_route.go`、`mount.go` | 2,889 | `APIRouter`、`Registrar`、`Get` ほか、オプションと設定、include の展開（live inclusion）、ルートの解決と検査、raw ルート、Mount / Host |
-| ディスパッチ・URL 生成 | `dispatch.go`、`url_path.go` | 725 | リクエスト時のルータ（FULL → 405 → 307 → 404）、`URLPathFor` と逆引き |
-| パラメータ・束縛 | `params.go`、`params_shape.go`、`bind.go`、`bind_body.go`、`bind_params.go`、`bind_inject.go` | 2,136 | 入力 struct の解析（FastAPI の `get_dependant` / `analyze_param`）、パス・クエリ・ヘッダ・Cookie・body の束縛、特殊型の注入 |
-| DI | `di.go`、`provider.go`、`provider_check.go`、`graph.go` | 1,786 | DI の宣言型（`Scope`、`Cleanup`、`Dependency` ほか）、`Provide` / `Override` 系、プロバイダ表、依存グラフのコンパイル、プロバイダ不足の検査 |
-| パイプライン | `pipeline.go`、`pipeline_after.go`、`pipeline_error.go`、`pipeline_response.go`、`dispatch_handler.go` | 1,191 | ルートごとの実行計画、レスポンスの直列化、送信後の処理（BackgroundTasks、cleanup） |
-| Request・WebSocket | `request.go`、`request_conn.go`、`websocket.go` | 1,876 | `Request`、`HTTPConnection`、接続情報（ASGI の scope に当たる `connInfo`）、`WebSocket` |
-| データ構造 | `datastructures.go`、`url.go`、`uploadfile.go` | 1,056 | `Headers`、`QueryParams`、`FormData`、`KeyValue`、`State`、`Address`、`URL`、`UploadFile`（Starlette の `datastructures.py`） |
-| レスポンス | `response.go`、`response_write.go`、`response_file*.go`（7 個）、`response_stream.go`、`response_stream_adapters.go`、`cookie.go`、`background.go` | 2,370 | `Responder` と各レスポンスクラス、FileResponse（Range・MIME・条件付き）、StreamingResponse、Cookie、BackgroundTasks |
-| 例外 | `exceptions.go` | 165 | `HTTPException` ほかの例外型と、例外ハンドラの登録関数 |
-| その他 | `lifespan.go`、`lifespan_run.go`、`middleware.go`、`encoders.go`、`doc.go`、`stub.go` | 181 | lifespan、`HTTPMiddleware`、`JSONableEncoder`、パッケージ文書、スタブ用の定数 |
+| App and build | `app.go`, `app_build.go`, `app_router.go`, `app_stack.go`, `app_overrides.go` | 1,100 | `App`, `New`, `Build` (compilation and aggregation of definition errors), the middleware stack and the ServerError layer, storage of overrides |
+| Router, registration, and resolution | `router.go`, `routes.go`, `registrar.go`, `include.go`, `route_entry.go`, `route_params.go`, `route_resolve.go`, `options.go`, `dispatch_route.go`, `mount.go` | 2,889 | `APIRouter`, `Registrar`, `Get` and others, options and settings, include expansion (live inclusion), route resolution and checking, raw routes, Mount / Host |
+| Dispatch and URL generation | `dispatch.go`, `url_path.go` | 725 | Request-time router (FULL → 405 → 307 → 404), `URLPathFor` and reverse lookup |
+| Parameters and binding | `params.go`, `params_shape.go`, `bind.go`, `bind_body.go`, `bind_params.go`, `bind_inject.go` | 2,136 | Parsing of input structs (FastAPI's `get_dependant` / `analyze_param`), binding of path, query, header, Cookie, and body, injection of special types |
+| DI | `di.go`, `provider.go`, `provider_check.go`, `graph.go` | 1,786 | DI declaration types (`Scope`, `Cleanup`, `Dependency` and others), the `Provide` / `Override` family, provider table, compilation of the dependency graph, checks for missing providers |
+| Pipeline | `pipeline.go`, `pipeline_after.go`, `pipeline_error.go`, `pipeline_response.go`, `dispatch_handler.go` | 1,191 | Execution plan per route, response serialization, processing after sending (BackgroundTasks, cleanup) |
+| Request and WebSocket | `request.go`, `request_conn.go`, `websocket.go` | 1,876 | `Request`, `HTTPConnection`, connection info (`connInfo`, which corresponds to the ASGI scope), `WebSocket` |
+| Data structures | `datastructures.go`, `url.go`, `uploadfile.go` | 1,056 | `Headers`, `QueryParams`, `FormData`, `KeyValue`, `State`, `Address`, `URL`, `UploadFile` (Starlette's `datastructures.py`) |
+| Response | `response.go`, `response_write.go`, `response_file*.go` (7 files), `response_stream.go`, `response_stream_adapters.go`, `cookie.go`, `background.go` | 2,370 | `Responder` and each response class, FileResponse (Range, MIME, conditional), StreamingResponse, Cookie, BackgroundTasks |
+| Exceptions | `exceptions.go` | 165 | Exception types such as `HTTPException`, and the functions that register exception handlers |
+| Other | `lifespan.go`, `lifespan_run.go`, `middleware.go`, `encoders.go`, `doc.go`, `stub.go` | 181 | lifespan, `HTTPMiddleware`, `JSONableEncoder`, package documentation, constants for stubs |
 
-ファイル名の接頭辞で群は読み取れるが、11 の群・103 ファイルが 1 ディレクトリに並ぶので、目的のファイルを探しにくい。群どうしの境界はコンパイラが強制しないので、未公開識別子を通じた結合が群をまたいで広がっている（§1.3）。
+The groups can be read from the file name prefixes. However, 11 groups and 103 files sit in one directory, so it is hard to find a given file. The compiler does not enforce the boundaries between groups, so coupling through unexported identifiers spreads across groups (§1.3).
 
-### 1.2 公開 API と依存元
+### 1.2 Public API and dependents
 
-- ルートの公開識別子は 205 個（型 75、関数 123（コンストラクタを含む）、定数グループ 3、変数 4）。`go doc -short .` で数えた。
-- ルートを import するもの（いずれも**公開識別子だけ**を使う。ファサードにしても変更は要らない）:
+- The root has 205 public identifiers (75 types, 123 functions (including constructors), 3 constant groups, and 4 variables). Counted with `go doc -short .`.
+- Packages that import the root (all of them use **only public identifiers**. Making it a facade needs no changes):
 
-| 依存元 | 使う識別子 |
+| Dependent | Identifiers used |
 |---|---|
-| `security/` | `SecurityScheme`、`SecuritySchemeObject`、`HTTPConnection`、`ResolveHook`、`ProvideSecurity`、`SecurityScopes` |
-| `staticfiles/` | `Responder`、`FileResponse`、`PlainTextResponse`、`RedirectResponse`、`App`、`New`、`Name`、`NewRequest`、`FileETag`、`FileLastModified`、`IsNotModified`、`NewNotModifiedResponse`、`ErrClientDisconnect` |
-| `templating/` | `Request`、`NewRequest`、`Responder`、`URL`、`NewURL`、`HTMLResponse`、`ResponseClassType`、`ResponseClassInfo`、`ResponseClass`、`WebSocket`、`HTTPConnection`、`BackgroundTasks`、`NewBackgroundTasks` |
-| `examples/`（6 本） | `App`、`New`、`Get`、`Put`、`Post`、`Name`、`Tags`、`Prefix`、`NewRouter`、`APIRouter`、`Provide`、`ProvideWithCleanup`、`ProvideSecurity`、`ProvideScope`、`ScopeLifespan`、`Cleanup`、`ResolveHook`、`CleanupHook`、`Dep`、`Dependencies`、`Responses`、`ResponseSpec`、`HTTPException`、`NewHTTPException` |
-| `fastapitest/`、`uvicorn/` | 非テストのコードは import しない（テストが `fastapi.App` を使う） |
-| `internal/reflectx` | import はしないが、**型の所在（パッケージパス）で判定する**（§1.6） |
+| `security/` | `SecurityScheme`, `SecuritySchemeObject`, `HTTPConnection`, `ResolveHook`, `ProvideSecurity`, `SecurityScopes` |
+| `staticfiles/` | `Responder`, `FileResponse`, `PlainTextResponse`, `RedirectResponse`, `App`, `New`, `Name`, `NewRequest`, `FileETag`, `FileLastModified`, `IsNotModified`, `NewNotModifiedResponse`, `ErrClientDisconnect` |
+| `templating/` | `Request`, `NewRequest`, `Responder`, `URL`, `NewURL`, `HTMLResponse`, `ResponseClassType`, `ResponseClassInfo`, `ResponseClass`, `WebSocket`, `HTTPConnection`, `BackgroundTasks`, `NewBackgroundTasks` |
+| `examples/` (6 programs) | `App`, `New`, `Get`, `Put`, `Post`, `Name`, `Tags`, `Prefix`, `NewRouter`, `APIRouter`, `Provide`, `ProvideWithCleanup`, `ProvideSecurity`, `ProvideScope`, `ScopeLifespan`, `Cleanup`, `ResolveHook`, `CleanupHook`, `Dep`, `Dependencies`, `Responses`, `ResponseSpec`, `HTTPException`, `NewHTTPException` |
+| `fastapitest/`, `uvicorn/` | Non-test code does not import it (the tests use `fastapi.App`) |
+| `internal/reflectx` | not imported, but **decided by where the type lives (its package path)** (§1.6) |
 
-### 1.3 ファイル間の参照
+### 1.3 References between files
 
-go/types で、ある群のファイルが別の群で宣言された識別子を参照する箇所を数えた（付録 A）。下位（データ構造・レスポンス）から上位（App）へ順に並べたときに、**上向きの参照**（下位が上位を参照する）が次のとおりある。
+Using go/types, the places where a file in one group refers to an identifier declared in another group were counted (Appendix A). When the groups are ordered from lower (data structures, responses) to higher (App), the **upward references** (a lower group referring to a higher one) are as follows.
 
-| 参照元 → 参照先 | 上向きの参照の例 |
+| Referrer → referenced | Examples of upward references |
 |---|---|
-| レスポンス → Request | `ErrClientDisconnect` |
-| 例外 → App・Request | `ExceptionHandler[E](app *App, h func(ctx, *Request, E) …)` |
-| Request → ルータ | `connInfo.route *dispatchItem`、`urlFor` |
-| Request → App | `Request.App() *App`、`connInfo.app *App` |
-| パラメータ → DI・App | `ResolveHook` / `CleanupHook` の型、`flatten` |
-| 束縛 → Request | `*Request` の公開メソッドと `Request.info()` |
-| DI → ルータ・App | `APIRouter.providers`、`App.overrides`、`resolvedRoute` / `routeEntry` / `commonConfig` の未公開フィールド 24 個 |
-| ルータ → App | `App.cfg`、`App.invalidate()`、`App.router` ほか 8 個 |
-| パイプライン → App | `App.overrides`、`App.tasks` |
+| Response → Request | `ErrClientDisconnect` |
+| Exceptions → App, Request | `ExceptionHandler[E](app *App, h func(ctx, *Request, E) …)` |
+| Request → router | `connInfo.route *dispatchItem`, `urlFor` |
+| Request → App | `Request.App() *App`, `connInfo.app *App` |
+| Parameters → DI, App | The types of `ResolveHook` / `CleanupHook`, `flatten` |
+| Binding → Request | Public methods of `*Request` and `Request.info()` |
+| DI → router, App | `APIRouter.providers`, `App.overrides`, and 24 unexported fields of `resolvedRoute` / `routeEntry` / `commonConfig` |
+| Router → App | `App.cfg`, `App.invalidate()`, `App.router`, and 8 others |
+| Pipeline → App | `App.overrides`, `App.tasks` |
 
-計測では §1.1 の群を 10 群（データ構造、レスポンス、例外、Request、パラメータ、束縛、DI、ルータ、パイプライン、App）にまとめた。その結果、データ構造を除く 9 群が 1 つの強連結成分になっている。ファイルを群ごとにディレクトリへ移すだけでは import の循環になるので、上向きの参照を切る作業が要る（§3.5）。逆に、**データ構造・レスポンス・例外の型と DI の宣言型**は上向きの参照がほとんどなく、そのまま葉のパッケージにできる。
+For the measurement, the groups in §1.1 were merged into 10 groups (data structures, responses, exceptions, Request, parameters, binding, DI, router, pipeline, and App). As a result, the 9 groups other than data structures form one strongly connected component. Moving files into directories by group alone would create import cycles, so the upward references must be cut (§3.5). Conversely, **the data structure, response, and exception types, and the DI declaration types** have almost no upward references, so they can become leaf packages as they are.
 
-### 1.4 公開シグネチャの循環（分割の制約）
+### 1.4 Cycles in public signatures (constraint on splitting)
 
-Go ではメソッドは型と同じパッケージに書く。ルートが型エイリアスで公開するなら、型のメソッドのシグネチャに現れる型は、その型を定義するパッケージから見えていなければならない。公開 API には次の循環がある。
+In Go, methods are written in the same package as their type. If the root exposes a type through a type alias, every type that appears in the method signatures of that type must be visible from the package that defines it. The public API has the following cycles.
 
 ```
-App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIRouter, オプション, RouteContext, URLPath
+App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIRouter, options, RouteContext, URLPath
  ▲                                                                       │
- │                                                      Callbacks(...*APIRouter) のように
- │                                                      設定が *APIRouter を持つ
+ │                                                      e.g. Callbacks(...*APIRouter)
+ │                                                      where a setting holds *APIRouter
  ├── Request.App() *App ◀── Request ◀── CallNext(ctx, *Request), HTTPMiddleware
  ├── WebSocket.App() *App
  ├── HTTPConnection.App() *App ◀── SecurityScheme[T].Authenticate(ctx, HTTPConnection)
  ├── LifespanFunc(ctx, *App)
- └── ExceptionHandler[E](app *App, ...) / Override[T](app *App, ...)   ← 関数なので上位に置ける
+ └── ExceptionHandler[E](app *App, ...) / Override[T](app *App, ...)   ← functions, so they can sit higher
 ```
 
-- `App`・`Request`・`WebSocket`・`HTTPConnection`・`APIRouter`・`Registrar`（`apiRouter()` / `appOf() *App` で封印）・オプションの interface とその設定は、**同じパッケージに定義する**しかない。これが `core` パッケージになる。
-- したがって「`App` や `Request` などの主要な型はルートに定義して残し、残りを移す」折衷は成立しない（`Request` を使う束縛・パイプライン・DI もルートに残り、結局ほぼ全部が残る）。また `core` を「Starlette 相当」と「FastAPI 相当」の 2 つの公開パッケージに分けることもできない。
-- 一方で**関数**（`Get`、`Provide`、`ExceptionHandler`、`Override` …）は、使う型より上ならどこにでも置ける。
+- `App`, `Request`, `WebSocket`, `HTTPConnection`, `APIRouter`, `Registrar` (sealed with `apiRouter()` / `appOf() *App`), and the option interfaces and their settings have to be **defined in the same package**. That package is `core`.
+- So the compromise of "keep the main types such as `App` and `Request` defined in the root and move the rest" does not work (the binding, pipeline, and DI that use `Request` would also stay in the root, so almost everything would stay). Also, `core` cannot be split into two public packages, one "equivalent to Starlette" and one "equivalent to FastAPI".
+- In contrast, **functions** (`Get`, `Provide`, `ExceptionHandler`, `Override` …) can be placed anywhere above the types they use.
 
-### 1.5 テストと testdata
+### 1.5 Tests and testdata
 
-- テストは 45 ファイルすべてが `package fastapi` の内部テスト（未公開識別子を使う）。実装と一緒に移す。
-- 葉の候補のテスト（データ構造 842 行、レスポンス 8,249 行）は `New` / `Get` などの App の API を使わない。そのまま移せる。
-- 束縛・DI・ディスパッチのテスト（計約 7,000 行）は大半が App を組み立てて端から端まで検査する（`graph_test.go` だけで `New` / `Get` などの呼び出しが 140 箇所）。下位パッケージには移せないので `core` に残す（§5.3）。
-- ルートの `testdata/` は `bind_golden.json.gz`、`response_golden.json.gz`、`mount_golden.json` と生成スクリプト 4 本（`gen_*.py`）。`testdata/fuzz/` は空。
+- All 45 test files are internal tests in `package fastapi` (they use unexported identifiers). They move together with the implementation.
+- The tests of the leaf candidates (data structures 842 lines, responses 8,249 lines) do not use App APIs such as `New` / `Get`. They can be moved as they are.
+- Most of the binding, DI, and dispatch tests (about 7,000 lines in total) build an App and check it end to end (`graph_test.go` alone has 140 calls to `New` / `Get` and similar). They cannot move to lower packages, so they stay in `core` (§5.3).
+- The root `testdata/` holds `bind_golden.json.gz`, `response_golden.json.gz`, `mount_golden.json`, and 4 generator scripts (`gen_*.py`). `testdata/fuzz/` is empty.
 
-### 1.6 型の所在に依存するコード
+### 1.6 Code that depends on where types are located
 
-- `internal/reflectx` の `RootPkg = "github.com/shibuiwilliam/fastapi-go"` と型名で、注入する特殊型（`*Request`、`*WebSocket`、`HTTPConnection`、`*Response`、`*BackgroundTasks`、`SecurityScopes`）を判定している（`internal/reflectx/field.go`）。型を移す段階ごとに更新が要る。
-- 型名を `%s` / `%T` / `reflect.Type.String()` で埋め込むメッセージは、型を移すと修飾子が変わる（例: `cannot provide fastapi.Cleanup` が `cannot provide di.Cleanup` になる。`provider_test.go` が検査している）。リテラルで `*fastapi.Request` などと書いているメッセージ（`route_params.go`、`params_shape.go`、`route_entry.go`）は影響を受けない。
-- `schema` の型名（`parseTypeName(t.PkgPath(), t.Name())`）はフレームワークの型を component にしないので影響しない。`graph.go` の `typeSortKey` はパッケージパスを並べ替えに使うが、対象は利用者の型である。
+- `internal/reflectx` identifies the special types to inject (`*Request`, `*WebSocket`, `HTTPConnection`, `*Response`, `*BackgroundTasks`, `SecurityScopes`) by `RootPkg = "github.com/shibuiwilliam/fastapi-go"` and by type name (`internal/reflectx/field.go`). It must be updated at each stage when types move.
+- Messages that embed a type name with `%s` / `%T` / `reflect.Type.String()` change their qualifier when the type moves (for example, `cannot provide fastapi.Cleanup` becomes `cannot provide di.Cleanup`. `provider_test.go` checks this). Messages that write `*fastapi.Request` and the like as literals (`route_params.go`, `params_shape.go`, `route_entry.go`) are not affected.
+- The type names in `schema` (`parseTypeName(t.PkgPath(), t.Name())`) are not affected, because framework types do not become components. `typeSortKey` in `graph.go` uses the package path for sorting, but its targets are user types.
 
 ---
 
-## 2. ルートに残すもの（ファサード）
+## 2. What stays in the root (facade)
 
-### 2.1 方式: 型エイリアスと関数ラッパ
+### 2.1 Approach: type aliases and function wrappers
 
-| 公開識別子の種類 | ルートでの書き方 | 検証の結果 |
+| Kind of public identifier | How it is written in the root | Verification result |
 |---|---|---|
-| 型（struct / interface / func 型 / 既存のエイリアス） | `type App = core.App` | 型の同一性、`errors.As(err, &be)`（`be *fastapi.BuildError`）、`var c fastapi.Cleanup = func(...)…`、type switch がそのまま動く |
-| ジェネリック型 | `type Opt[T any] = core.Opt[T]`、`type SecurityScheme[T any] = core.SecurityScheme[T]` | Go 1.24 以降のジェネリック型エイリアス（`go 1.25` で使える）。エイリアスのエイリアスも可 |
-| 封印した interface（未公開メソッド） | `type AppOption = core.AppOption` | 利用者は実装できないまま。`*fastapi.App` を埋め込んだ利用者の型も `Registrar` を満たす（昇格した未公開メソッドで） |
-| 関数 | `func New(opts ...AppOption) *App { return core.New(opts...) }` | 呼び出し側でインライン展開される（`-gcflags=-m` で `inlining call to fa.New` を確認） |
-| ジェネリック関数 | `func Get[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption) { core.Get[In, Out](r, path, h, opts...) }` | 常に型引数を明示して呼ぶ（推論できない `ResponseModel[T]()` も同じ形で書ける）。型推論は利用者側で従来どおり働く。interface のメソッドを通した推論（`ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{…})` で `T = Token`）もエイリアス越しに成立する。union 制約（`StreamChunks[T ~string \| ~[]byte]`）も可。インライン展開される |
-| 定数 | `const ScopeFunction = di.ScopeFunction` | 型（`Scope`）を保つ |
-| 変数（センチネルエラー） | `var ErrClientDisconnect = responses.ErrClientDisconnect` | 同じポインタ値なので `errors.Is` が成り立つ。代入されうる点は現状の `var` と同じ |
+| Type (struct / interface / func type / existing alias) | `type App = core.App` | Type identity, `errors.As(err, &be)` (`be *fastapi.BuildError`), `var c fastapi.Cleanup = func(...)…`, and type switches all work as they are |
+| Generic type | `type Opt[T any] = core.Opt[T]`, `type SecurityScheme[T any] = core.SecurityScheme[T]` | Generic type aliases from Go 1.24 on (usable with `go 1.25`). An alias of an alias is also allowed |
+| Sealed interface (unexported method) | `type AppOption = core.AppOption` | Users still cannot implement it. A user type that embeds `*fastapi.App` also satisfies `Registrar` (through the promoted unexported method) |
+| Function | `func New(opts ...AppOption) *App { return core.New(opts...) }` | Inlined at the call site (confirmed with `-gcflags=-m` as `inlining call to fa.New`) |
+| Generic function | `func Get[In, Out any](r Registrar, path string, h func(ctx context.Context, in In) (Out, error), opts ...RouteOption) { core.Get[In, Out](r, path, h, opts...) }` | Always called with explicit type arguments (a `ResponseModel[T]()` that cannot be inferred can also be written in the same form). Type inference on the user side works as before. Inference through an interface method (`ProvideSecurity(app, security.OAuth2PasswordBearer[Token]{…})` gives `T = Token`) also works through the alias. Union constraints (`StreamChunks[T ~string \| ~[]byte]`) are also allowed. Inlined |
+| Constant | `const ScopeFunction = di.ScopeFunction` | Keeps the type (`Scope`) |
+| Variable (sentinel error) | `var ErrClientDisconnect = responses.ErrClientDisconnect` | The pointer value is the same, so `errors.Is` holds. It can be assigned, the same as the current `var` |
 
-検証はセッションの scratchpad（リポジトリ外）に、実装パッケージ + エイリアスのファサード + 利用者パッケージを作り、`go build` / `go vet` / `go run` / `go doc` / `-gcflags=-m` で行った（Go 1.26.2。言語は `go 1.25`）。実装パッケージが `internal/` でも公開でも、エイリアスの性質は同じである。
+Verification was done in the session's scratchpad (outside the repository). An implementation package, an alias facade, and a user package were created, and checked with `go build` / `go vet` / `go run` / `go doc` / `-gcflags=-m` (Go 1.26.2. The language version is `go 1.25`). The alias behavior is the same whether the implementation package is in `internal/` or public.
 
-コンパイラのエラーはエイリアス名で出る（スパイクのファサードのパッケージ名は `fa`。`cannot use app (variable of type *fa.App) as *fa.Request value`、`cannot use 3 … as fa.AppOption value …: int does not implement core.AppOption (missing method applyApp)`）。api.md §1.4 の「誤ったレベルのオプション」のメッセージ（現状は `fastapi.AppOption does not implement fastapi.RouterOption`）は、`… fastapi.RouterOption value …: fastapi.AppOption does not implement core.RouterOption` のように後半に定義元の名前が出る形になる。
+Compiler errors show the alias name (in the spike, the facade package name is `fa`. `cannot use app (variable of type *fa.App) as *fa.Request value`, `cannot use 3 … as fa.AppOption value …: int does not implement core.AppOption (missing method applyApp)`). The message for "wrong-level options" in api.md §1.4 (currently `fastapi.AppOption does not implement fastapi.RouterOption`) changes so that the defining package name appears in the second half, as in `… fastapi.RouterOption value …: fastapi.AppOption does not implement core.RouterOption`.
 
-### 2.2 godoc とエラーメッセージの見え方
+### 2.2 How godoc and error messages appear
 
-| 見え方 | 現状 | ファサード後 | 補足・対策 |
+| How it appears | Current | After the facade | Notes and countermeasures |
 |---|---|---|---|
-| `go doc fastapi.App` | 型、フィールド、メソッド一覧 | `type App = core.App`、doc コメント、コンストラクタ `New` | ルートの doc の末尾にメソッドの所在を書く（下記） |
-| `go doc fastapi.App.Build` | 表示される | 失敗する（`no method or field App.Build`） | `go doc github.com/shibuiwilliam/fastapi-go/core.App.Build` で読める |
-| pkg.go.dev のルート | 全部が 1 ページ | エイリアス行（`core.App` へのリンク付き）、doc、型に属する関数（`New` は `App` の下に並ぶ）。メソッドとフィールドは出ない（`golang.org/x/net/context` の `type Context = context.Context` と同じ表示） | リンク先が**公開パッケージ `core` のページ**で、メソッドとフィールドがそこに出る（L-1 の目的）。ページの doc の質は §4.3 の規則で保つ |
-| gopls の補完・ホバー・定義へ移動 | — | 変わらない（メソッドは定義側の doc で出る）。関数の「定義へ移動」はラッパを 1 回経由する | なし |
-| フレームワークのメッセージの型名 | `fastapi.Cleanup` | `reflectx.TypeString` で `fastapi.Cleanup` のまま | §3.5 の T4 |
-| 利用者のコードの `%T`・`reflect.Type.String()` | `*fastapi.App` | `*core.App`（`reflect` はパッケージ名で表示するので変えられない） | `core` は短く、意味が分かる名前にした（§3.1） |
-| スタックトレース | `…/fastapi-go.(*App).ServeHTTP` | `…/fastapi-go/core.(*App).ServeHTTP` | なし（ルートのラッパはインライン展開されて出ない） |
+| `go doc fastapi.App` | Type, fields, and method list | `type App = core.App`, the doc comment, and constructor `New` | Write where the methods are at the end of the root doc (see below) |
+| `go doc fastapi.App.Build` | Shown | Fails (`no method or field App.Build`) | Readable with `go doc github.com/shibuiwilliam/fastapi-go/core.App.Build` |
+| Root on pkg.go.dev | Everything on one page | The alias line (with a link to `core.App`), the doc, and functions that belong to the type (`New` is listed under `App`). Methods and fields do not appear (the same display as `type Context = context.Context` in `golang.org/x/net/context`) | The link goes to the **page of the public package `core`**, where the methods and fields appear (the purpose of L-1). The quality of the doc on that page is kept by the rules in §4.3 |
+| gopls completion, hover, and go to definition | — | No change (methods appear with the doc on the definition side). "Go to definition" for a function passes through the wrapper once | None |
+| Type names in framework messages | `fastapi.Cleanup` | Stays `fastapi.Cleanup` with `reflectx.TypeString` | T4 in §3.5 |
+| `%T` and `reflect.Type.String()` in user code | `*fastapi.App` | `*core.App` (`reflect` shows the package name, so this cannot be changed) | `core` was chosen as a short name whose meaning is clear (§3.1) |
+| Stack trace | `…/fastapi-go.(*App).ServeHTTP` | `…/fastapi-go/core.(*App).ServeHTTP` | None (the root wrappers are inlined and do not appear) |
 
-- 生成するエイリアスの doc コメントは、実装側の型の doc を写す。メソッドを持つ型には末尾に `// See [core.App] for the methods.` の 1 行を足す（doc リンクは pkg.go.dev で `core` のページに飛ぶ）。
-- `doc.go` に、パッケージの構成（どの型がどの `core/...` パッケージにあるか）、メソッドの godoc の読み方、「`core/...` は import しない」という注意を書く。
-- 例外: `NoMatchFoundError` / `PathParamError` は既存の `internal/routing` の型のエイリアスなので、`Error()` だけは internal のページに出る（メソッドは `Error()` だけなので移さない）。
+- The doc comment of a generated alias copies the doc of the type on the implementation side. For a type that has methods, one line `// See [core.App] for the methods.` is added at the end (the doc link goes to the `core` page on pkg.go.dev).
+- `doc.go` describes the package layout (which type is in which `core/...` package), how to read method godoc, and the note that `core/...` is not to be imported.
+- Exception: `NoMatchFoundError` / `PathParamError` are aliases of existing types in `internal/routing`, so only `Error()` appears on the internal page (the only method is `Error()`, so it is not moved).
 
-### 2.3 ルートのファイル構成（L-2 で決定）
+### 2.3 File layout of the root (decided in L-2)
 
-| ファイル | 種類 | 内容（定義元） | 見積もり |
+| File | Kind | Contents (where defined) | Estimate |
 |---|---|---|---:|
-| `doc.go` | 手書き | パッケージ文書（概要、構成、メソッドの godoc の所在、`core/...` を import しない注意、FastAPI との名前の対応）と `//go:generate go run ./tools/facadegen` | 70 行 |
-| `app.go` | 生成 | `App`、`New`、`APIRouter`、`NewRouter`、`Registrar`、`RouteContext`、`Get`〜`Trace`・`APIRoute`・`WebSocketRoute`、オプションの interface 7 種と各オプション関数・`ResponseSpec`、`LifespanFunc`、`ShutdownFunc`、`Middleware`、`HTTPMiddleware`、`CallNext`、`JSONableEncoder`、`Opt`（`core`） | 490 行 |
-| `di.go` | 生成 | `Scope` と定数、`Cleanup`、`ResolveHook`、`CleanupHook`、`Dependency`、`Dep`、`Security`、`DepOption`、`UseCache`、`DepScope`、`SecurityScopes`、`ProvideOption`、`ProvideScope`、`ProvideMaxConcurrency`、`Concurrent`（`core/di`）、`Provide` 系・`Override` 系・`ClearOverride`、`SecurityScheme`、`SecuritySchemeObject`（`core`） | 170 行 |
-| `requests.go` | 生成 | `Request`、`NewRequest`、`HTTPConnection`、`WebSocket` と関連の型・オプション・定数、`IterJSON`、`ErrStreamConsumed` ほか（`core`）、`Headers`・`QueryParams`・`FormData`・`URL`・`URLPath`・`UploadFile` ほか（`core/datastructures`）、`ErrClientDisconnect`（`core/responses`） | 280 行 |
-| `responses.go` | 生成 | `Responder` と各レスポンスクラス、ストリーム用アダプタ、Cookie、`BackgroundTasks`、`BackgroundError`（`core/responses`）、例外の型（`core/exceptions`）、`ExceptionHandler`・`StatusExceptionHandler`・`HTTPExceptionHandler`・`RequestValidationExceptionHandler`（`core`） | 315 行 |
+| `doc.go` | Hand-written | Package documentation (overview, layout, where the method godoc is, the note not to import `core/...`, and the name correspondence with FastAPI) and `//go:generate go run ./tools/facadegen` | 70 lines |
+| `app.go` | Generated | `App`, `New`, `APIRouter`, `NewRouter`, `Registrar`, `RouteContext`, `Get` to `Trace`, `APIRoute`, `WebSocketRoute`, 7 option interfaces and each option function, `ResponseSpec`, `LifespanFunc`, `ShutdownFunc`, `Middleware`, `HTTPMiddleware`, `CallNext`, `JSONableEncoder`, `Opt` (`core`) | 490 lines |
+| `di.go` | Generated | `Scope` and its constants, `Cleanup`, `ResolveHook`, `CleanupHook`, `Dependency`, `Dep`, `Security`, `DepOption`, `UseCache`, `DepScope`, `SecurityScopes`, `ProvideOption`, `ProvideScope`, `ProvideMaxConcurrency`, `Concurrent` (`core/di`), the `Provide` family, the `Override` family, `ClearOverride`, `SecurityScheme`, `SecuritySchemeObject` (`core`) | 170 lines |
+| `requests.go` | Generated | `Request`, `NewRequest`, `HTTPConnection`, `WebSocket` and related types, options, and constants, `IterJSON`, `ErrStreamConsumed` and others (`core`), `Headers`, `QueryParams`, `FormData`, `URL`, `URLPath`, `UploadFile` and others (`core/datastructures`), `ErrClientDisconnect` (`core/responses`) | 280 lines |
+| `responses.go` | Generated | `Responder` and each response class, stream adapters, Cookie, `BackgroundTasks`, `BackgroundError` (`core/responses`), exception types (`core/exceptions`), `ExceptionHandler`, `StatusExceptionHandler`, `HTTPExceptionHandler`, `RequestValidationExceptionHandler` (`core`) | 315 lines |
 
-- ルートにテストファイルは置かない。godoc の例（`Example…`）は `core/...` の外部テスト（`package core_test` など）に置く。外部テストはルート `fastapi` を import できる（ルートが `core` を import していても循環にならない）ので、例は利用者と同じく `fastapi.New` などで書く（§4.3）。
-- 行数は現状の doc コメントの量からの見積もりである。
+- No test files go in the root. godoc examples (`Example…`) go in external tests of `core/...` (such as `package core_test`). External tests can import the root `fastapi` (there is no cycle even though the root imports `core`), so examples are written with `fastapi.New` and the like, as users write them (§4.3).
+- The line counts are estimates based on the current amount of doc comments.
 
-### 2.4 ファサードの生成と検査（`tools/facadegen`）
+### 2.4 Generating and checking the facade (`tools/facadegen`)
 
-手書きにすると、約 200 の宣言の doc コメントを実装側と二重に持つことになり、すぐにずれる。生成にして、doc コメントの正は実装側に置く。公開 API を明示の一覧で管理するのは、Go 本体が `api/go1.*.txt` で標準ライブラリの公開 API を管理しているのと同じ考え方である。
+Writing it by hand would mean keeping doc comments for about 200 declarations in two places, and they would drift quickly. So it is generated, and the authoritative doc comments stay on the implementation side. Managing the public API with an explicit list follows the same idea as the Go distribution managing the public API of the standard library in `api/go1.*.txt`.
 
-- 置き場所: `tools/facadegen/`（`main.go`、`main_test.go`、一覧 `api.txt`、公開面のスナップショット `surface.txt`）。標準ライブラリのみ（`go/parser`、`go/ast`、`go/doc`、`go/printer`、`go/format`）。`go test ./...` の対象になる。
-- 一覧 `api.txt` の書式（ルートに出すものだけを並べる）:
+- Location: `tools/facadegen/` (`main.go`, `main_test.go`, the list `api.txt`, and the public surface snapshot `surface.txt`). Standard library only (`go/parser`, `go/ast`, `go/doc`, `go/printer`, `go/format`). It is covered by `go test ./...`.
+- Format of the list `api.txt` (only the items that appear at the root are listed):
 
   ```
   # The public API of package fastapi (the module root). docs/design/layout.md §2.4.
@@ -191,159 +191,159 @@ App ──(IncludeRouter, Webhooks, Routes, URLPathFor, Mount ...)──▶ APIR
   ...
   ```
 
-- 生成の規則:
-  - 先頭に `// Code generated by tools/facadegen from tools/facadegen/api.txt. DO NOT EDIT.`（golangci-lint は `exclusions.generated: lax` で対象外にする。gopls は編集時に警告する）。
-  - 型: `type X = pkg.X`（型パラメータと制約は写す）。メソッドを持つ型には §2.2 の 1 行を足す。
-  - 関数: 引数名・可変長・結果を写し、本体は `return pkg.F[T…](args…)`。名前のない引数・`_` には `p0`、`p1` … を付ける。引数名が import したパッケージ名（`core`、`di`、`responses` …）と衝突したら引数名を変える（今の API には衝突は無い）。
-  - 定数: ソースの `const ( … )` ブロック単位で `const X = pkg.X` を並べる（ブロックの doc を写す）。変数: `var X = pkg.X`。
-  - import はパッケージ名で行う。出力は `go/format` で整形し、同じ入力から常に同じバイト列を出す。ビルドタグ付きのファイルも読む（公開 API はプラットフォームに依存させない）。
-- 検査（`go test ./tools/facadegen`。`go run ./tools/facadegen -check` は同じ検査をテストなしで行い、`make verify` と `scripts/verify-quick` から呼ぶ。§5.5）:
-  1. **生成物の一致**: 生成結果がルートの生成ファイルとバイト単位で一致する。
-  2. **ルートのファイルの制限**: ルートの `*.go` が `doc.go` と一覧の生成ファイル 4 個だけである（`_test.go` も不可）。手書きのファイルを足すとテストが落ちる。
-  3. **公開識別子の分類**: 公開の実装パッケージ（`core`、`core/datastructures`、`core/responses`、`core/exceptions`、`core/di`）の公開トップレベル識別子は、`api.txt` にあるか、`//fastapi:internal` が付いているかのどちらか**ちょうど一方**である。`core` に `//fastapi:internal` を置いてよいのは、ファイル名が `export.go` または `export_*.go`（`export_ext.go` など）のときだけである（G-4。拡張パッケージ `graphql/`・`grpcx/` が REST と同じ DI のエンジンを使うための橋。§3.4・§4.2）。それ以外のファイルに置くと違反になる（`exporter.go` のようにファイル名が似ているだけのものも不可）。
-  4. **公開面のスナップショット**: 上の 5 パッケージの公開面（公開のトップレベル宣言、公開型の公開フィールドと公開メソッドのシグネチャ、`//fastapi:internal` の印）を `surface.txt` に書き出したものと一致する。ルートが再公開する型にメソッドやフィールドを足すと、それが利用者向けの API の追加として差分に現れる（レビューで見落とさないため）。
-- 公開 API を足す手順: 実装パッケージに doc 付きで書く → `api.txt` に 1 行足す → `make generate`（`schema` の生成の後にルート）（ルートの生成ファイルと `surface.txt` が更新される）→ 3 つを一緒にコミットする。api.md・`examples/` の更新は従来どおり（CLAUDE.md §14）。
+- Generation rules:
+  - At the top, put `// Code generated by tools/facadegen from tools/facadegen/api.txt. DO NOT EDIT.` (golangci-lint excludes it with `exclusions.generated: lax`. gopls warns when it is edited).
+  - Types: `type X = pkg.X` (type parameters and constraints are copied). For a type that has methods, add the one line from §2.2.
+  - Functions: Copy the parameter names, variadic form, and results. The body is `return pkg.F[T…](args…)`. Unnamed parameters and `_` get `p0`, `p1`, and so on. If a parameter name collides with an imported package name (`core`, `di`, `responses`, ...), change the parameter name (the current API has no collisions).
+  - Constants: For each `const ( … )` block in the source, list `const X = pkg.X` (the block's doc is copied). Variables: `var X = pkg.X`.
+  - Imports are by package name. The output is formatted with `go/format`, and the same input always produces the same bytes. Files with build tags are also read (the public API does not depend on the platform).
+- Checks (`go test ./tools/facadegen`. `go run ./tools/facadegen -check` runs the same checks without tests, and is called from `make verify` and `scripts/verify-quick`. §5.5):
+  1. **Generated output matches**: The generated result matches the root's generated files byte for byte.
+  2. **Limits on root files**: The root's `*.go` files are only `doc.go` and the 4 generated files in the list (`_test.go` is also not allowed). Adding a hand-written file makes the test fail.
+  3. **Classification of public identifiers**: Each public top-level identifier of the public implementation packages (`core`, `core/datastructures`, `core/responses`, `core/exceptions`, `core/di`) is in `api.txt` or has `//fastapi:internal`, and it is **exactly one of the two**. `//fastapi:internal` may be placed in `core` only in files named `export.go` or `export_*.go` (such as `export_ext.go`) (G-4. It is the bridge that the extension packages `graphql/` and `grpcx/` use to share the same DI engine as REST. §3.4 and §4.2). Placing it in any other file is a violation (a file with a similar name, such as `exporter.go`, is also not allowed).
+  4. **Public surface snapshot**: The public surface of the 5 packages above (public top-level declarations, public fields and method signatures of public types, and the `//fastapi:internal` markers) matches what is written to `surface.txt`. If a method or field is added to a type that the root re-exports, it appears in the diff as an addition to the user-facing API (so that reviewers do not miss it).
+- Steps to add a public API: write it with a doc comment in the implementation package → add one line to `api.txt` → `make generate` (the root, after the generation of `schema`) (this updates the root's generated files and `surface.txt`) → commit the three together. Updates to api.md and `examples/` are done as before (CLAUDE.md §14).
 
-### 2.5 却下した案
+### 2.5 Rejected options
 
-| 案 | 却下の理由 |
+| Option | Reason for rejection |
 |---|---|
-| ルートのファイルを整理するだけ（パッケージは分けない） | ユーザー指示（ルートの Go ファイルを最小に）を満たさない |
-| 主要な公開型（`App`、`APIRouter`、`Request`、`WebSocket`、レスポンス）だけルートに定義して残す | §1.4 の循環のため、`Request` を使う束縛・DI・パイプラインもルートに残る。ルートに約 25 ファイル・9,000 行が残る |
-| ルートに薄いハンドル型（`type Request struct{ r *core.Request }`）を定義し、全メソッドを委譲する | 約 150 のメソッドの二重定義。リクエストごとにハンドルの割り当てが増える。`Request.App()` などで内側と外側の対応表が要る。性能目標（CLAUDE.md §1）に反する |
-| 実装をすべて `internal/` に置く（初版の推奨） | L-1 でユーザーが公開サブパッケージを選んだ（pkg.go.dev は internal パッケージも描画するが、公開ページとして読めることを優先した） |
-| 公開 API の形を変える（`fastapi.JSONResponse` を `responses.JSONResponse` にするなど） | タスクの制約（公開 API を維持）に反する。必要なら P13-07（API レビュー）で別途判断する |
-| ファサードを手書きする | doc コメントの二重管理（§2.4） |
-| 一覧を持たず、`core/...` の公開識別子を全部再公開する（層間用には印を付ける） | 印の付け忘れが公開 API の漏れになる（既定が「公開」）。一覧と印の両方を持ち、検査 3 で矛盾を防ぐ方が安全 |
+| Only tidy the root files (do not split packages) | Does not meet the user's instruction (minimize the Go files in the root) |
+| Define and keep only the main public types (`App`, `APIRouter`, `Request`, `WebSocket`, responses) in the root | Because of the cycle in §1.4, the binding, DI, and pipeline that use `Request` also stay in the root. About 25 files and 9,000 lines would remain in the root |
+| Define thin handle types in the root (`type Request struct{ r *core.Request }`) and delegate all methods | Double definition of about 150 methods. More handle allocations per request. A mapping table between inner and outer is needed for `Request.App()` and the like. Conflicts with the performance goal (CLAUDE.md §1) |
+| Put all implementation in `internal/` (recommended in the first version) | In L-1, the user chose public subpackages (pkg.go.dev also renders internal packages, but readability as public pages was given priority) |
+| Change the shape of the public API (for example, `fastapi.JSONResponse` to `responses.JSONResponse`) | Conflicts with the task constraint (keep the public API). If needed, decide separately in P13-07 (API review) |
+| Write the facade by hand | Doc comments kept in two places (§2.4) |
+| Have no list, and re-export all public identifiers of `core/...` (mark the inter-layer ones) | A forgotten mark leaks into the public API (the default is "public"). It is safer to keep both a list and marks, and to prevent conflicts with check 3 |
 
 ---
 
-## 3. 公開実装パッケージの配置と層
+## 3. Placement and layers of the public implementation packages
 
-### 3.1 親ディレクトリの名前と構成
+### 3.1 Name and structure of the parent directory
 
-トップレベルのディレクトリは 1 つだけ増やす（`core/`）。候補の比較:
+Only one top-level directory is added (`core/`). Comparison of candidates:
 
-| 候補 | 利用者から見える形 | 評価 |
+| Candidate | How users see it | Evaluation |
 |---|---|---|
-| **`core/`。親ディレクトリが最上位の実装パッケージ `core` を兼ね、下位の層をサブディレクトリに置く**（推奨・採用） | `type App = core.App`、`core/responses`、`core/di` | 短く、「フレームワークの中核の実装」という意味が伝わる。上位のパッケージがサブディレクトリの下位パッケージを import する形は標準ライブラリにも前例がある（`image` → `image/color`）。ルートの生成ファイルの引数名 `app *App` と衝突しない |
-| `core/` をディレクトリだけにし、最上位を `core/app` にする | `type App = app.App` | `core/` の一覧がサブディレクトリだけになり見通しはよい。しかしパッケージ名 `app` が、ファサードの 7 関数（`Override`、`ExceptionHandler` ほか）の引数名 `app *App` と利用者のコードの変数名 `app` に衝突し、引数名の変更か import の別名が要る。`app.App` は名前が重複する |
-| `impl/` | `type App = impl.App` | 「実装」であることは明確だが、Go では珍しい名前で、エイリアス行が読みにくい |
-| `pkg/` | `pkg/app` | Go コミュニティで推奨されない慣習（名前に意味がない） |
-| `framework/` | `framework.App` | 長い |
-| `fastapi/`（入れ子） | `fastapi-go/fastapi` | ルートと同じパッケージ名で紛らわしい |
-| `starlette/` と `fastapi/` の 2 つに分ける | — | §1.4 の循環（App ↔ Request）で成立しない |
+| **`core/`. The parent directory is also the top-level implementation package `core`, and the lower layers are in subdirectories** (recommended and adopted) | `type App = core.App`, `core/responses`, `core/di` | Short, and conveys the meaning "the core implementation of the framework". A top-level package importing lower packages in subdirectories also has precedent in the standard library (`image` → `image/color`). It does not collide with the parameter name `app *App` in the root's generated files |
+| Make `core/` a directory only, and put the top-level package at `core/app` | `type App = app.App` | The list in `core/` has only subdirectories, which is clearer. But the package name `app` collides with the parameter name `app *App` in the 7 facade functions (`Override`, `ExceptionHandler`, and others) and with the variable name `app` in user code. So either the parameter names change or an import alias is needed. `app.App` has a duplicated name |
+| `impl/` | `type App = impl.App` | It is clearly an "implementation", but it is an unusual name in Go, and the alias line is hard to read |
+| `pkg/` | `pkg/app` | A convention that the Go community does not recommend (the name carries no meaning) |
+| `framework/` | `framework.App` | Long |
+| `fastapi/` (nested) | `fastapi-go/fastapi` | Confusing, since it has the same package name as the root |
+| Split into `starlette/` and `fastapi/` | — | Does not work because of the cycle in §1.4 (App ↔ Request) |
 
-`core/` の中は、最上位パッケージ `core` のファイル（約 30 個。接頭辞 `app_`、`route_`、`pipeline_`、`request`、`websocket` で群を保つ）と、サブディレクトリ 4 個（`datastructures/`、`responses/`、`exceptions/`、`di/`）になる。GitHub の一覧ではサブディレクトリが先に並ぶので、層の構成が先に見える。
+Inside `core/`, there are the files of the top-level package `core` (about 30. Groups are kept by the prefixes `app_`, `route_`, `pipeline_`, `request`, and `websocket`), and 4 subdirectories (`datastructures/`, `responses/`, `exceptions/`, and `di/`). The GitHub listing shows subdirectories first, so the layer structure is visible first.
 
-### 3.2 パッケージ一覧
+### 3.2 Package list
 
-推奨（L-5 = エンジン部分は `internal/`）の配置。層は下から L0〜L6 で、上の層は下のどの層を import してもよく、下の層は上を import しない。
+Recommended placement (L-5 = the engine parts are in `internal/`). The layers are L0 to L6 from the bottom. A higher layer may import any lower layer, and a lower layer does not import a higher one.
 
-| import パス（`github.com/shibuiwilliam/fastapi-go` からの相対） | パッケージ名 | 種別 | 層 | 責務 | ルートが再公開する識別子 | 依存先（本モジュール内） |
+| Import path (relative to `github.com/shibuiwilliam/fastapi-go`) | Package name | Kind | Layer | Responsibility | Identifiers the root re-exports | Dependencies (within this module) |
 |---|---|---|---|---|---|---|
-| `.`（ルート） | `fastapi` | 公開 API | L6 | ファサード | — | `core`、`core/datastructures`、`core/responses`、`core/exceptions`、`core/di`、`schema`、`openapi` |
-| `core` | `core` | 公開・実装 | L5 | App、APIRouter、Registrar、オプションと設定、ルート登録・解決・include・Mount/Host、Request、WebSocket、HTTPConnection、パイプライン、lifespan、ミドルウェア層、例外ハンドラ、`Provide` / `Override` 系、`SecurityScheme`、`JSONableEncoder` | 約 115 | 下のすべて |
-| `internal/depgraph` | `depgraph` | 内部 | L4 | プロバイダ、override 表、依存グラフのコンパイル、プロバイダ不足の検査（FastAPI の `solve_dependencies` の準備側） | 0 | `core/di`、`internal/params`、`internal/reflectx`（実績。`core/exceptions` は import しない） |
-| `internal/dispatch`（任意） | `dispatch` | 内部 | L4 | リクエスト時のルータ（FULL → 405 → 307 → 404）、Mount への入り方、URL の逆引き | 0 | `internal/conninfo`、`core/responses`、`core/datastructures`、`internal/routing` |
-| `internal/params` | `params` | 内部 | L3 | 入力 struct の解析（Dependant）、パス・クエリ・ヘッダ・Cookie・body の束縛、特殊型の注入 | 0 | `internal/conninfo`、`core/datastructures`、`core/responses`、`core/exceptions`、`core/di`、`schema`、`internal/reflectx`、`internal/jsonx` |
-| `internal/conninfo` | `conninfo` | 内部 | L2 | 接続ごとの情報（ASGI の scope。app、state、root path、パスパラメータ、form の上限、proxy で上書きされる scheme / client / server）と URL の導出 | 0 | `core/datastructures`、`internal/urlx` |
-| `core/datastructures` | `datastructures` | 公開・実装 | L1 | `Headers`、`QueryParams`、`FormData`、`FormItem`、`KeyValue`、`State`、`Address`、`URL`、`URLReplace`、`URLPath`、`UploadFile`（Starlette の `datastructures.py`） | 24 | `internal/urlx`、`internal/routing` |
-| `core/responses` | `responses` | 公開・実装 | L1 | `Responder` と各レスポンスクラス、FileResponse、StreamingResponse、ストリーム用アダプタ、Cookie、`BackgroundTasks`、`BackgroundError`、`ErrClientDisconnect`（Starlette の `responses.py`・`background.py`） | 41 | `internal/respx`、`internal/afterresp`、`internal/jsonx`、`schema` |
-| `core/exceptions` | `exceptions` | 公開・実装 | L1 | `HTTPException`、`WebSocketException`、`EndpointContext`、`RequestValidationError`、`WebSocketRequestValidationError`、`ResponseValidationError`、`DependencyScopeError`、`BuildError`（FastAPI の `exceptions.py`） | 10 | `schema` |
-| `core/di` | `di` | 公開・実装 | L1 | DI の宣言型: `Scope` と定数、`Cleanup`、`ResolveHook`、`CleanupHook`、`Dependency`、`Dep`、`Security`、`DepOption`、`UseCache`、`DepScope`、`SecurityScopes`、`ProvideOption`、`ProvideScope`、`ProvideMaxConcurrency`、`Concurrent`（FastAPI の `params.py` の `Depends` / `Security`） | 約 20 | なし |
-| `schema`、`openapi`（既存） | — | 公開 | L0 | 検証・JSON Schema / OpenAPI モデル | — | `internal/jsonx` ほか |
-| `internal/{jsonx, urlx, reflectx, routing, respx, srverr, afterresp, wsproto, multipart, exitstack}`（既存） | — | 内部 | L0 | 部品 | — | — |
+| `.` (root) | `fastapi` | Public API | L6 | Facade | — | `core`, `core/datastructures`, `core/responses`, `core/exceptions`, `core/di`, `schema`, `openapi` |
+| `core` | `core` | Public, implementation | L5 | App, APIRouter, Registrar, options and settings, route registration, resolution, include, Mount/Host, Request, WebSocket, HTTPConnection, pipeline, lifespan, middleware layer, exception handlers, the `Provide` / `Override` family, `SecurityScheme`, `JSONableEncoder` | About 115 | All of the below |
+| `internal/depgraph` | `depgraph` | Internal | L4 | Providers, override table, compilation of the dependency graph, checks for missing providers (the preparation side of FastAPI's `solve_dependencies`) | 0 | `core/di`, `internal/params`, `internal/reflectx` (as implemented. Does not import `core/exceptions`) |
+| `internal/dispatch` (optional) | `dispatch` | Internal | L4 | Request-time router (FULL → 405 → 307 → 404), how requests enter Mount, reverse URL lookup | 0 | `internal/conninfo`, `core/responses`, `core/datastructures`, `internal/routing` |
+| `internal/params` | `params` | Internal | L3 | Parsing of input structs (Dependant), binding of path, query, header, Cookie, and body, injection of special types | 0 | `internal/conninfo`, `core/datastructures`, `core/responses`, `core/exceptions`, `core/di`, `schema`, `internal/reflectx`, `internal/jsonx` |
+| `internal/conninfo` | `conninfo` | Internal | L2 | Per-connection information (ASGI scope: app, state, root path, path parameters, form limits, and the scheme / client / server that proxies can override), and URL derivation | 0 | `core/datastructures`, `internal/urlx` |
+| `core/datastructures` | `datastructures` | Public, implementation | L1 | `Headers`, `QueryParams`, `FormData`, `FormItem`, `KeyValue`, `State`, `Address`, `URL`, `URLReplace`, `URLPath`, `UploadFile` (Starlette's `datastructures.py`) | 24 | `internal/urlx`, `internal/routing` |
+| `core/responses` | `responses` | Public, implementation | L1 | `Responder` and each response class, FileResponse, StreamingResponse, stream adapters, Cookie, `BackgroundTasks`, `BackgroundError`, `ErrClientDisconnect` (Starlette's `responses.py` and `background.py`) | 41 | `internal/respx`, `internal/afterresp`, `internal/jsonx`, `schema` |
+| `core/exceptions` | `exceptions` | Public, implementation | L1 | `HTTPException`, `WebSocketException`, `EndpointContext`, `RequestValidationError`, `WebSocketRequestValidationError`, `ResponseValidationError`, `DependencyScopeError`, `BuildError` (FastAPI's `exceptions.py`) | 10 | `schema` |
+| `core/di` | `di` | Public, implementation | L1 | DI declaration types: `Scope` and its constants, `Cleanup`, `ResolveHook`, `CleanupHook`, `Dependency`, `Dep`, `Security`, `DepOption`, `UseCache`, `DepScope`, `SecurityScopes`, `ProvideOption`, `ProvideScope`, `ProvideMaxConcurrency`, `Concurrent` (`Depends` / `Security` in FastAPI's `params.py`) | About 20 | None |
+| `schema`, `openapi` (existing) | — | Public | L0 | Validation, JSON Schema / OpenAPI models | — | `internal/jsonx` and others |
+| `internal/{jsonx, urlx, reflectx, routing, respx, srverr, afterresp, wsproto, multipart, exitstack}` (existing) | — | Internal | L0 | Building blocks | — | — |
 
-- 初版で `di` にまとめていたものは 2 つに分けた。宣言型（公開。ルートが再公開する）は `core/di`、グラフとプロバイダ（ルートが再公開する型を持たない）は `internal/depgraph` である。こうすると、`params` がフックの型と `SecurityScopes` を直接 import できる（初版の T5 の構造的な判定が要らない）。公開パッケージに出す層間用の識別子も、`Dependency` と `ProvideOption` のアクセサ数個で済む。名前を `depgraph` にしたのは、`core/di` と同じ名前になって import に別名が要るのを避けるためである。
-- `Provide` 系・`Override` 系・`ProvideSecurity`・`SecurityScheme` は `core` に置く（`Registrar` / `App` / `HTTPConnection` が要るため）。プロバイダの構築（`newFuncProvider[In, T]` など）は `internal/depgraph` に置き、`core` の `Provide` がそれを呼ぶ。
-- **L-5 で「エンジン部分も公開」を選んだ場合**は、`internal/conninfo` → `core/conninfo`、`internal/params` → `core/params`、`internal/depgraph` → `core/depgraph`、`internal/dispatch` → `core/dispatch` と読み替える。層も依存の向きも同じである。層間用の公開識別子（§4.2 の約 125 個）にはすべて `//fastapi:internal` を付け、検査 3・4 の対象に入れる。
+- In the first version, `di` held both. It is now split into two. The declaration types (public, re-exported by the root) are in `core/di`. The graph and providers (no types that the root re-exports) are in `internal/depgraph`. This way, `params` can import the hook types and `SecurityScopes` directly (the structural check of T5 from the first version is not needed). The inter-layer identifiers that appear in public packages are only a few accessors of `Dependency` and `ProvideOption`. The package is named `depgraph` so that it does not share the name of `core/di`, which would force an import alias.
+- The `Provide` family, the `Override` family, `ProvideSecurity`, and `SecurityScheme` go in `core` (they need `Registrar` / `App` / `HTTPConnection`). Provider construction (such as `newFuncProvider[In, T]`) goes in `internal/depgraph`, and `Provide` in `core` calls it.
+- **If L-5 is decided as "make the engine parts public too"**, read `internal/conninfo` as `core/conninfo`, `internal/params` as `core/params`, `internal/depgraph` as `core/depgraph`, and `internal/dispatch` as `core/dispatch`. The layers and the direction of dependencies are the same. All inter-layer public identifiers (about 125 in §4.2) get `//fastapi:internal`, and they are included in checks 3 and 4.
 
-- **実績（S5 後）**: `internal/depgraph` が実際に import するのは `core/di`・`internal/params`・`internal/reflectx` である（`core/exceptions` は import しない）。`internal/reflectx` は上の表に書いていなかった。`internal/dispatch`（S6）は未実施で、`dispatch.go`・`url_path.go`・`mount.go` は `core/` に残っている（`core/dispatch.go`、`core/url_path.go`、`core/mount.go`）。
+- **Actual state (after S5)**: `internal/depgraph` actually imports `core/di`, `internal/params`, and `internal/reflectx` (it does not import `core/exceptions`). `internal/reflectx` was not in the table above. `internal/dispatch` (S6) has not been done. `dispatch.go`, `url_path.go`, and `mount.go` remain in `core/` (`core/dispatch.go`, `core/url_path.go`, `core/mount.go`).
 
-### 3.3 層の図
+### 3.3 Layer diagram
 
 ```
-   利用者のコード、examples/、security/、middleware/、staticfiles/、templating/、fastapitest/ …
-                       │  import するのはルートだけ（core/... の import は depguard で禁止）
+   User code, examples/, security/, middleware/, staticfiles/, templating/, fastapitest/ …
+                       │  Only the root is imported (importing core/... is forbidden by depguard)
                        ▼
-  L6  fastapi（ルート） ......... doc.go + 生成ファイル 4 個（型エイリアス・関数ラッパ・定数・変数）
+  L6  fastapi (root) ......... doc.go + 4 generated files (type aliases, function wrappers, constants, variables)
                        │
                        ▼
-  L5  core ［公開・実装］ ......... App, APIRouter, Registrar, オプション, ルート登録・解決・include・Mount,
-                                    Request, WebSocket, HTTPConnection, パイプライン, lifespan, 例外ハンドラ,
-                                    Provide / Override 系, SecurityScheme
+  L5  core [public, implementation] ......... App, APIRouter, Registrar, options, route registration, resolution, include, Mount,
+                                    Request, WebSocket, HTTPConnection, pipeline, lifespan, exception handlers,
+                                    Provide / Override family, SecurityScheme
               │                                            │
               ▼                                            ▼
-  L4  internal/depgraph ［内部］                  internal/dispatch ［内部・任意］
-      プロバイダ, override, グラフ                  リクエスト時のルータ, URL 逆引き
+  L4  internal/depgraph [internal]                  internal/dispatch [internal, optional]
+      Providers, override, graph                  Request-time router, reverse URL lookup
               │                                            │
               ▼                                            │
-  L3  internal/params ［内部］                              │
-      入力 struct の解析, 束縛                             │
+  L3  internal/params [internal]                              │
+      Parsing of input structs, binding                             │
               │                                            │
               ▼                                            ▼
-  L2  internal/conninfo ［内部］ ...... 接続ごとの情報（ASGI の scope 相当）
+  L2  internal/conninfo [internal] ...... Per-connection information (equivalent to the ASGI scope)
               │
               ▼
-  L1  core/datastructures   core/responses   core/exceptions   core/di      ［公開・実装］
+  L1  core/datastructures   core/responses   core/exceptions   core/di      [public, implementation]
               │
               ▼
-  L0  schema/  openapi/ ［公開・独立］   internal/{jsonx, urlx, reflectx, routing, respx,
+  L0  schema/  openapi/ [public, independent]   internal/{jsonx, urlx, reflectx, routing, respx,
                                                   srverr, afterresp, wsproto, multipart, exitstack}
 ```
 
-図の矢印は主な依存だけを示す（例えば `core` は `params`・`conninfo`・L1 を直接 import する）。公開と内部の層が交互に並ぶが、Go の `internal` の規則（モジュールのルート直下の `internal/` はモジュール内のどのパッケージからも import できる）の範囲に収まる。循環はコンパイラが拒否するので、層はコンパイルで強制される。
+The arrows in the diagram show only the main dependencies (for example, `core` imports `params`, `conninfo`, and L1 directly). Public and internal layers alternate, but they stay within Go's `internal` rule (an `internal/` directly under the module root can be imported by any package in the module). The compiler rejects cycles, so the layers are enforced at compile time.
 
-### 3.4 既存の公開パッケージとの関係
+### 3.4 Relation to existing public packages
 
-| パッケージ | `core` から見た位置 | 関係 |
+| Package | Position as seen from `core` | Relation |
 |---|---|---|
-| `schema/`、`openapi/` | 下（L0） | `core/...` が import する（`schema.Opt`、`openapi.Contact` など）。`schema` / `openapi` は `core/...` もルートも import しない（独立に使える公開パッケージのまま） |
-| `security/`、`middleware/`、`staticfiles/`、`templating/` | 上（ルートの利用者） | ルート `fastapi` だけを import する（シグネチャに `fastapi.Responder` などが現れ、利用者もその名前で読む）。`core/...` の import は depguard で禁止する |
-| `fastapitest/`、`uvicorn/`、`settings/` | 横（独立） | 今どおりルートを import しない（`fastapitest` と `uvicorn` は `internal/srverr` などの橋渡しの部品だけを使う）。`core/...` の import は depguard で禁止する |
-| `graphql/`、`grpcx/` | 上 | REST と同じ DI・検証のエンジンを **core の橋**（`core/export_ext.go` の `ExtInputs` / `ExtSession` など。`//fastapi:internal`）で使う（G-4。graphql.md §8.5.2、grpc.md §9.2.3）。`core` と `core/...` は直接 import しない。例外は橋を使うファイルだけで、`bridge.go` と `bridge_*.go`（各パッケージとその下の `internal/…` のどこにあってもよい）に限って `core`（`core/...` は不可）を import してよく、使えるのは `export*.go` で `//fastapi:internal` が付いた識別子だけである。これは depguard（`.golangci.yml` の `graphql`・`graphql-bridge`・`grpcx`・`grpcx-bridge` の規則。deny が allow に勝つ）と `core` のテスト `TestExtensionsUseOnlyTheBridge`（識別子まで検査する）で保証する。`internal/params`・`internal/depgraph`・`internal/reflectx` などの `internal/…` は import してよい（同じモジュールなので使える） |
-| `telemetry/`、`cmd/fastapi-go/` | 上 | `core/di`・`internal/params`・`internal/depgraph` を直接 import してよい（同じモジュールなので `internal` も使える）。depguard の禁止の対象外 |
-| `internal/routing` と `internal/dispatch` | 下 / 同じ層 | `internal/routing` はパスのコンパイル・convertor・マッチの部品で、フレームワークの型に依存しない。`internal/dispatch` は App レベルの意味論で、`conninfo`・`core/responses` に依存する。名前の衝突はない |
+| `schema/`, `openapi/` | Below (L0) | `core/...` imports them (such as `schema.Opt` and `openapi.Contact`). `schema` and `openapi` import neither `core/...` nor the root (they remain public packages that can be used independently) |
+| `security/`, `middleware/`, `staticfiles/`, `templating/` | Above (users of the root) | They import only the root `fastapi` (names such as `fastapi.Responder` appear in signatures, and users read them by those names). Importing `core/...` is forbidden by depguard |
+| `fastapitest/`, `uvicorn/`, `settings/` | Beside (independent) | As now, they do not import the root (`fastapitest` and `uvicorn` use only bridging parts such as `internal/srverr`). Importing `core/...` is forbidden by depguard |
+| `graphql/`, `grpcx/` | Above | They use the same DI and validation engine as REST through the **core bridge** (`ExtInputs` / `ExtSession` in `core/export_ext.go`, marked `//fastapi:internal`) (G-4. graphql.md §8.5.2, grpc.md §9.2.3). `core` and `core/...` are not imported directly. The exception is only the files that use the bridge: `bridge.go` and `bridge_*.go` (they may be anywhere in each package, including the `internal/…` below it) may import `core` (`core/...` is not allowed), and only identifiers in `export*.go` that carry `//fastapi:internal` may be used. This is guaranteed by depguard (the `graphql`, `graphql-bridge`, `grpcx`, and `grpcx-bridge` rules in `.golangci.yml`. deny wins over allow) and by the `core` test `TestExtensionsUseOnlyTheBridge` (which checks down to the identifiers). `internal/...` packages such as `internal/params`, `internal/depgraph`, and `internal/reflectx` may be imported (they are in the same module, so they can be used) |
+| `telemetry/`, `cmd/fastapi-go/` | Above | They may import `core/di`, `internal/params`, and `internal/depgraph` directly (they are in the same module, so `internal` can be used). Not covered by the depguard prohibition |
+| `internal/routing` and `internal/dispatch` | Below / same layer | `internal/routing` holds the building blocks for path compilation, convertors, and matching, and does not depend on framework types. `internal/dispatch` has App-level semantics, and depends on `conninfo` and `core/responses`. There is no name collision |
 
-- 将来の制約: `core` は `staticfiles`（ルートを import する）を import できない。P7-08（`app.Frontend()`）で共有したい部分は `internal/` に切り出すか、`staticfiles` 側に関数を置く。P4-02（OpenAPI の生成器）は、`core` が組み立てたルートの記述を受け取る `internal/openapigen` に置くか `core` に置くかを P4-02 で決める（`openapigen` は `core` を import しない）。
+- Future constraint: `core` cannot import `staticfiles` (which imports the root). For parts to be shared with P7-08 (`app.Frontend()`), either move them to `internal/` or put the functions on the `staticfiles` side. For P4-02 (the OpenAPI generator), it is decided in P4-02 whether it goes in `internal/openapigen`, which receives the route descriptions that `core` builds, or in `core` (`openapigen` does not import `core`).
 
-### 3.5 境界の作り方（規則）
+### 3.5 How to draw the boundaries (rules)
 
-| 規則 | 内容 | 適用する箇所 |
+| Rule | Content | Where it applies |
 |---|---|---|
-| T1 公開型の内部はアクセサで渡す | ルートが再公開する型には、内部用の公開メソッド・公開フィールドを足さない。別パッケージから未公開メンバーが要るときは、定義パッケージの `export.go` に公開**関数**を置き、`//fastapi:internal` を付ける（§4.2）。例: `datastructures.HeaderItems(h Headers) []KeyValue`、`responses.Tasks(b *BackgroundTasks)`、`di.SpecOf(d Dependency) DependencySpec`、`di.ProvideSettings(opts []ProvideOption) ProvideConfig` | `core/datastructures`、`core/responses`、`core/di` |
-| T2 上向きの参照は any・小さな interface・関数値で切る | `conninfo.Info.App any`（`Request.App()` が `*App` に型アサーションする）、`conninfo.Info.Route any`、`params.Request` interface（`*core.Request` の既存の公開メソッド `HTTPRequest`、`Headers`、`QueryParams`、`CookieMap`、`FormData`、`BodyBytes` だけで満たす。公開メソッドは増やさない）。注入値の `Request` / `WebSocket` / `HTTPConnection` は `any` で受ける（`reflect.Value.Set` は interface 型のフィールドにも具体型を代入できる） | `internal/conninfo`、`internal/params`、`internal/dispatch` |
-| T3 上位の設定は引数の struct で渡す | DI のグラフのコンパイルが読んでいる `resolvedRoute` / `routeEntry` / `commonConfig` のフィールドと `App.overrides`・`APIRouter.providers` は、`core` が `depgraph.Route`（`InType`、`Dependant`、`Dependencies`、`Parallel`、`StrictContentType`、`Label`、プロバイダの連鎖、override 表）に詰めて渡す。`App` のメソッドだった `compileGraph` / `checkDependencies` / `chainOfRoute` は `depgraph` の関数になる。セキュリティのプロバイダには、`core` が `SecurityScheme[T]` から作る認証のクロージャを渡す | `internal/depgraph`、`internal/dispatch` |
-| T4 フレームワークのメッセージの型名は `reflectx.TypeString` | `reflect.Type.String()` と同じ形で、パッケージパスが本モジュールの `core`・`core/…`・`internal/…` の名前付き型を `fastapi.X` と表示する関数を `internal/reflectx` に置く（ポインタ・スライス・配列・map は再帰的に組み立てる）。Build エラーや panic の文言で型を表示する箇所はこれを使う（`%T` を使わない）。利用者のパッケージ（`core` という名前でもよい）を書き換えないよう、文字列置換ではなくパッケージパスで判定する。利用者のコードの `%T` は変えられない（§2.2） | `core`、`internal/depgraph`、`internal/params` |
-| T5 層間用の小さな関数の置き場所 | 結合したエラーを平らにする `flatten` は `internal/params` に `FlattenErrors` として置き、`core` と `depgraph` もそれを使う（公開パッケージには置かない）。`ptr` などの 1 行の汎用関数は各パッケージに複製してよい | `internal/params` ほか |
-| T6 注入型の判定を所在に追従させる | `internal/reflectx` の `RootPkg` を、型ごとのパッケージパスの表に変える（`*Request` / `*WebSocket` / `HTTPConnection` は `core`、`*Response` / `*BackgroundTasks` は `core/responses`、`SecurityScopes` は `core/di`）。`core` のテストで `reflectx.DefaultInject(reflect.TypeFor[*Request]()) == reflectx.InjectRequest` など 6 型を検査し、型を移して表を直し忘れたら落ちるようにする | `internal/reflectx`、`core` |
+| T1 Pass the internals of public types through accessors | Types that the root re-exports get no extra public methods or public fields for internal use. When another package needs an unexported member, put a public **function** in the `export.go` of the defining package and mark it `//fastapi:internal` (§4.2). Examples: `datastructures.HeaderItems(h Headers) []KeyValue`, `responses.Tasks(b *BackgroundTasks)`, `di.SpecOf(d Dependency) DependencySpec`, `di.ProvideSettings(opts []ProvideOption) ProvideConfig` | `core/datastructures`, `core/responses`, `core/di` |
+| T2 Cut upward references with `any`, small interfaces, and function values | `conninfo.Info.App any` (`Request.App()` type-asserts it to `*App`), `conninfo.Info.Route any`, and the `params.Request` interface. The interface is satisfied only by the existing public methods of `*core.Request` (`HTTPRequest`, `Headers`, `QueryParams`, `CookieMap`, `FormData`, `BodyBytes`); do not add public methods. Injected `Request` / `WebSocket` / `HTTPConnection` values are received as `any` (`reflect.Value.Set` can assign a concrete type to an interface-typed field) | `internal/conninfo`, `internal/params`, `internal/dispatch` |
+| T3 Pass higher-level settings as argument structs | The fields of `resolvedRoute` / `routeEntry` / `commonConfig` that the DI graph compilation reads, and `App.overrides` and `APIRouter.providers`, are packed by `core` into `depgraph.Route` (`InType`, `Dependant`, `Dependencies`, `Parallel`, `StrictContentType`, `Label`, the provider chain, and the override table) and passed in. `compileGraph`, `checkDependencies`, and `chainOfRoute`, which were methods of `App`, become functions of `depgraph`. For security providers, `core` passes the authentication closure that it builds from `SecurityScheme[T]` | `internal/depgraph`, `internal/dispatch` |
+| T4 Use `reflectx.TypeString` for type names in framework messages | A function in `internal/reflectx` shows named types whose package path is a `core`, `core/...`, or `internal/...` package of this module as `fastapi.X`, in the same form as `reflect.Type.String()` (pointers, slices, arrays, and maps are built recursively). Use it wherever a Build error or panic message shows a type (not `%T`). Decide by package path, not by string replacement, so that user packages (even ones named `core`) are not rewritten. The `%T` in user code cannot be changed (§2.2) | `core`, `internal/depgraph`, `internal/params` |
+| T5 Where small functions between layers live | `flatten`, which flattens joined errors, moves to `internal/params` as `FlattenErrors`. `core` and `depgraph` both use it (it is not placed in a public package). One-line generic helpers such as `ptr` may be duplicated in each package | `internal/params`, etc. |
+| T6 Keep the injected-type check in step with where the types live | Change `RootPkg` in `internal/reflectx` into a table of package paths per type (`*Request` / `*WebSocket` / `HTTPConnection` are in `core`, `*Response` / `*BackgroundTasks` are in `core/responses`, `SecurityScopes` is in `core/di`). A `core` test checks six types, for example `reflectx.DefaultInject(reflect.TypeFor[*Request]()) == reflectx.InjectRequest`, so that the test fails if a type is moved and the table is not updated | `internal/reflectx`, `core` |
 
-- **実績（T3・T2、P2-24 後）**: `depgraph.Route` は `Label`・`Raw`・`InType`・`Dependant`・`Dependencies`・`StrictContentType`・`ParallelDependencies`・`Chain`・`Overrides` を持つ plain value の struct である（`internal/depgraph/graph.go`）。`SecurityScheme` は `Value`・`Describe`・`Authenticate`（閉包）を持つ struct である（`internal/depgraph/provider.go`）。`App.compileGraph` は `depgraph.CompileGraph` になり、`App.depRoute` が `Route` に詰める（`core/di_graph.go`）。`App.checkDependencies` と `App.chainOfRoute` は `core/di_graph.go` に `App` のメソッドとして残り、前者は `depgraph.Check` を呼ぶ。チェーンの組み立ては `core` に残る。
+- **Actual result (T3 and T2, after P2-24)**: `depgraph.Route` is a plain value struct with `Label`, `Raw`, `InType`, `Dependant`, `Dependencies`, `StrictContentType`, `ParallelDependencies`, `Chain`, and `Overrides` (`internal/depgraph/graph.go`). `SecurityScheme` is a struct with `Value`, `Describe`, and `Authenticate` (a closure) (`internal/depgraph/provider.go`). `App.compileGraph` became `depgraph.CompileGraph`, and `App.depRoute` packs a `Route` (`core/di_graph.go`). `App.checkDependencies` and `App.chainOfRoute` remain as methods of `App` in `core/di_graph.go`; the former calls `depgraph.Check`. Building the chain stays in `core`.
 
-### 3.6 新しいコードの置き場所
+### 3.6 Where new code goes
 
-| 追加するもの | 置き場所 |
+| What is added | Where it goes |
 |---|---|
-| 公開 API | 定義元のパッケージ（`core` か `core/...`）に doc 付きで書き、`tools/facadegen/api.txt` に足して `make generate`（`schema` の生成の後にルート）（§2.4） |
-| App・ルータ・オプション・ルート登録 | `core` |
-| Request / WebSocket のメソッド、form の解析 | `core`（`request*.go`、`websocket.go`）。プロトコルは `internal/wsproto`・`internal/multipart` |
-| レスポンスクラス、SSE / JSONL の書き出し | `core/responses`（ルートの返り値からの選択はパイプライン = `core`） |
-| 例外の型 / 例外ハンドラ | `core/exceptions` / `core` |
-| DI の宣言（新しいオプションなど） / DI の機能（P3-03 ソルバ、P3-07 override、P3-08 max_concurrency、P3-09 並列解決） | `core/di` / グラフとプロバイダは `internal/depgraph`、`*Request` が要る部分（注入、リクエストスコープ）は `core` のパイプライン |
-| パラメータ・body・form の束縛（P5-01、P5-02 の body limit の判定） | `internal/params`（制限値の保持は `internal/conninfo`、読み取りは `core` の `Request`） |
-| URL・ヘッダなどの値型 | `core/datastructures` |
-| 層間で受け渡す関数 | 受け渡す元が公開パッケージなら、その `export.go` に置いて `//fastapi:internal` を付ける。内部パッケージなら普通に公開する |
+| Public API | Write it with a doc comment in the defining package (`core` or `core/...`), add it to `tools/facadegen/api.txt`, and run `make generate` (the root, after the `schema` generation) (§2.4) |
+| App, routers, options, route registration | `core` |
+| Request / WebSocket methods, form parsing | `core` (`request*.go`, `websocket.go`). Protocols go in `internal/wsproto` and `internal/multipart` |
+| Response classes, SSE / JSONL writing | `core/responses` (choosing a response from a route's return value is the pipeline, which is `core`) |
+| Exception types / exception handlers | `core/exceptions` / `core` |
+| DI declarations (new options, etc.) / DI features (P3-03 solver, P3-07 override, P3-08 max_concurrency, P3-09 parallel resolution) | `core/di` / graphs and providers in `internal/depgraph`. Parts that need `*Request` (injection, request scope) go in the `core` pipeline |
+| Binding of parameters, body, and form (P5-01, and the body-limit check for P5-02) | `internal/params` (holding the limit values is `internal/conninfo`; reading is done by `Request` in `core`) |
+| Value types such as URL and headers | `core/datastructures` |
+| Functions passed between layers | If the package that passes them is public, put them in its `export.go` and mark them `//fastapi:internal`. If it is an internal package, export them normally |
 
 ---
 
-## 4. 公開実装パッケージ化の帰結
+## 4. Consequences of making the implementation packages public
 
-### 4.1 安定性の方針（「実装パッケージ」の明記）
+### 4.1 Stability policy (stating that these are "implementation packages")
 
-Go の慣習では、`internal` でないパッケージの公開識別子は公開 API とみなされる。`core/...` は利用者が import しないことを前提にした実装パッケージなので、次の 4 か所（1〜4）で明記し、リポジトリ内では機械的に強制する（5）。
+By Go convention, exported identifiers in a package that is not `internal` count as public API. `core/...` is an implementation package that users are not expected to import, so the policy is stated in four places (1 to 4), and the repository enforces it mechanically (5).
 
-1. **各パッケージの `doc.go`**（英語。雛形）:
+1. **`doc.go` of each package** (in English; template):
 
    ```go
    // Package responses implements the response classes of package fastapi
@@ -358,391 +358,391 @@ Go の慣習では、`internal` でないパッケージの公開識別子は公
    package responses
    ```
 
-2. **ルートの `doc.go`**: 「型の定義とメソッドの doc は `core/...` にあるが、import するのは本パッケージだけ」と書く。
-3. **`docs/design/api.md`** の冒頭と §2（§7.4 の差分案）。
-4. **`README.md`**（§7.5 の差分案）。
-5. **強制**: リポジトリ内の利用者側のパッケージが `core/...` を import しないよう、`.golangci.yml` の depguard に規則を足す（§7.6）。対象は `security/`、`middleware/`、`staticfiles/`、`templating/`、`fastapitest/`、`settings/`、`uvicorn/`、`examples/`、`compat/` である。`graphql/`・`grpcx/`・`telemetry/`・`cmd/` はエンジンを使うので対象外。
+2. **Root `doc.go`**: state that the type definitions and method docs are in `core/...`, but only this package is imported.
+3. The opening and §2 of **`docs/design/api.md`** (§7.4 diff proposal).
+4. **`README.md`** (§7.5 diff proposal).
+5. **Enforcement**: add a rule to depguard in `.golangci.yml` so that user-side packages in the repository do not import `core/...` (§7.6). The targets are `security/`, `middleware/`, `staticfiles/`, `templating/`, `fastapitest/`, `settings/`, `uvicorn/`, `examples/`, and `compat/`. `graphql/`, `grpcx/`, `telemetry/`, and `cmd/` use the engine, so they are not targets.
 
-semver の扱い: `core/...` の変更はリリースノートで「実装パッケージの変更」と分けて書き、互換性を壊してもメジャーバージョンを上げる理由にしない。ルート `fastapi` の公開 API だけが互換性の対象である（P13-07・P13-08 で CHANGELOG の書き方に反映する）。
+Semver handling: changes to `core/...` are listed separately as "implementation package changes" in the release notes, and breaking them is not a reason to raise the major version. Only the public API of the root `fastapi` is subject to compatibility (to be reflected in the CHANGELOG format in P13-07 and P13-08).
 
-### 4.2 層間の受け渡しと公開識別子の数
+### 4.2 Passing values between layers and the number of exported identifiers
 
-ファイルを分けると、未公開だった識別子の一部を公開にする必要がある。公開パッケージで公開にすると、それも import できる API になる。さらに、ルートが再公開する型に公開メソッドを足すと、エイリアス経由で利用者に見えてしまう。受け渡しの方法を比べた。
+When files are split, some identifiers that were unexported must become exported. If they are exported from a public package, they become importable API too. Also, adding a public method to a type that the root re-exports makes it visible to users through the alias. We compared the ways of passing values.
 
-| 方法 | 内容 | 評価 |
+| Option | Content | Assessment |
 |---|---|---|
-| A. アクセサ関数 + 印（**推奨**） | 定義パッケージの `export.go` に公開関数（と、必要なら受け渡し用の小さな struct）を置く。doc の最初の文に「フレームワーク内部用で公開 API ではない」と書き、doc コメントの最後の行に `//fastapi:internal` を付ける。この行は Go 1.19 以降の指示行の形（`//word:word`）なので godoc には表示されない | 公開型のメソッド集合が変わらない。`facadegen` の検査 3 で分類を機械的に確かめられる。`export.go` にまとまるので、読む人にも分かる |
-| B. 内部用の窓口の変数（例: `var Internal internalAPI`。未公開型のメソッドとして関数を生やす） | pkg.go.dev には変数 1 行しか出ない | 未公開型のメソッドの doc が pkg.go.dev に出ないので、保守する人も読みにくい。変数が代入可能。受け渡す型（`Outgoing` など）は結局公開が要る |
-| C. `// Deprecated:` を付ける | pkg.go.dev では折りたたまれる | 「非推奨」は意味が違い、利用者を誤解させる。自分たちのコードの呼び出しにも staticcheck（SA1019）の警告と gopls の取り消し線が出る |
-| D. そもそも `internal/` に置く | ルートが再公開する型を持たないパッケージ（エンジン）を `internal/` に置く | 層間用の識別子の大半（エンジンの型とフィールド）が公開されなくなる。**推奨案では A と併用する（L-5）** |
+| A. Accessor functions plus a marker (**recommended**) | Put public functions (and, if needed, small structs for passing values) in the `export.go` of the defining package. The first sentence of the doc says the function is for internal use by the framework and is not public API, and the last line of the doc comment is `//fastapi:internal`. This line has the form of a directive (`//word:word`) that Go 1.19 and later use, so godoc does not show it | The method set of public types does not change. Check 3 of `facadegen` confirms the classification mechanically. Everything sits in `export.go`, so readers can see it too |
+| B. An access variable for internal use (e.g. `var Internal internalAPI`; functions are attached as methods of an unexported type) | pkg.go.dev shows only one line for the variable | The docs of methods on an unexported type do not appear on pkg.go.dev, so maintainers have a harder time reading them. The variable can be reassigned. Types that are passed (such as `Outgoing`) still have to be exported in the end |
+| C. Add `// Deprecated:` | Collapsed on pkg.go.dev | "Deprecated" means something different and would mislead users. Calls from our own code would also get staticcheck (SA1019) warnings and gopls strikethroughs |
+| D. Put it under `internal/` in the first place | Put the packages that have no types re-exported by the root (the engine) under `internal/` | Most of the identifiers used for passing values between layers (engine types and fields) stop being public. **The recommended option uses it together with A (L-5)** |
 
-公開識別子の数の見積もり（重複を除く。付録 A の計測による）:
+Estimate of the number of exported identifiers (duplicates removed; measured in appendix A):
 
-| 案 | ルートの公開識別子 | import できる公開パッケージにある、層間用の公開識別子 | `internal/` にある層間用の公開識別子 |
+| Option | Exported identifiers in the root | Inter-layer exported identifiers in importable public packages | Inter-layer identifiers in `internal/` |
 |---|---:|---:|---:|
-| 初版（実装をすべて `internal/`） | 205 | 0 | 約 140 |
-| **推奨（L-1 + L-5 = API を持つ層だけ `core/`、エンジンは `internal/`）** | 205 | **約 14**（`core/datastructures` 5、`core/responses` 5、`core/di` 4。`core/exceptions` は 0。`core` は P10-11 の拡張の橋 7 個だけ。ルートは再公開しない） | 約 125（`params` 49、`conninfo` 35、`depgraph` 約 20、`dispatch` 20） |
-| すべて `core/...`（L-5 で「公開」を選んだ場合） | 205 | 約 140 | 0 |
+| First version (all implementation under `internal/`) | 205 | 0 | about 140 |
+| **Recommended (L-1 + L-5 = only layers with API go in `core/`; the engine goes in `internal/`)** | 205 | **about 14** (`core/datastructures` 5, `core/responses` 5, `core/di` 4; `core/exceptions` 0; `core` only the 7 extension bridges of P10-11; the root does not re-export them) | about 125 (`params` 49, `conninfo` 35, `depgraph` about 20, `dispatch` 20) |
+| All under `core/...` (if "public" is chosen in L-5) | 205 | about 140 | 0 |
 
-- **実測（P2-22〜P2-24 後）**: 公開化した識別子の数は `internal/conninfo` 48、`internal/params` 約 68、`internal/depgraph` 約 44 である（上の見積は 35・49・約 20 で、3 つとも上回った）。
-- どの公開案でも、ルートの 205 識別子は `core/...` からも import できる（同じ型に 2 つの import パスがある）。これは L-1 の選択に伴うもので、§4.1 の方針と depguard で扱う。
-- 推奨案の層間用の識別子の内訳（すべて `export.go`、`//fastapi:internal` 付き）:
-  - `core/datastructures`: `HeaderItems`、`QueryItems`、`FormItems`（複製しない読み取り用）、`HeadersFromRequest`（Host と Transfer-Encoding を含めて作る。現在の `headersFromHTTP`）、`NewURLPath`。`URL` の内部の文字列は `URL.String()` で足り、分割は `urlx.Split(u.String())` で足りるのでアクセサは要らない。
-  - `core/responses`: `Outgoing`（受け渡し用の struct。フィールド 6 個）、`WriteOut`、`RunBackground`、`MediaTypeHeader`、`Tasks`。
-  - `core/di`: `SpecOf` と `DependencySpec`（`Dependency` の型・scopes・use_cache・scope）、`ProvideSettings` と `ProvideConfig`（`ProvideOption` を適用した結果）。
-  - `core`（P10-11、G-4）: `export_ext.go` の拡張の橋。`ExtEntry`・`ExtSpec`・`ExtInputs`・`NewExtInputs`・`WithExtInputs`・`ExtSession`（とそのメソッド `Solve`・`EndFunction`・`End`・`Finish`）・`NewExtSession` の 7 個。ルート `fastapi` は再公開しない。実装は `ext_*.go`（印は付けない）。これは検査 3 の「`core` には印を置かない」の唯一の例外で、ファイル名が `export.go` / `export_*.go` のものに限る。橋を使ってよいのは `graphql/`・`grpcx/` の `bridge*.go` だけである（§3.4）。gRPC の追加（P11-11。実装済み）は `export_ext_protocol.go` と `export_ext.go` に足した: `ExtProtocol`・`UseExtProtocol`・`AttachExtInputs`（識別子 3 個）、`ExtSpec.Owned` と `ExtSession.SolveInto`（メンバー）。公開 API は `(*App).RequiresHTTP2` だけ。
+- **Measured (after P2-22 to P2-24)**: the number of identifiers made exported is 48 in `internal/conninfo`, about 68 in `internal/params`, and about 44 in `internal/depgraph`. (The estimates above were 35, 49, and about 20, so all three were exceeded.)
+- In every option, the 205 root identifiers can also be imported from `core/...` (the same type has two import paths). This follows from the choice in L-1, and it is handled by the policy in §4.1 and by depguard.
+- Breakdown of the inter-layer identifiers in the recommended option (all in `export.go`, with `//fastapi:internal`):
+  - `core/datastructures`: `HeaderItems`, `QueryItems`, `FormItems` (read-only, not copied), `HeadersFromRequest` (builds the headers including Host and Transfer-Encoding; currently `headersFromHTTP`), `NewURLPath`. The internal string of `URL` is available through `URL.String()`, and splitting can use `urlx.Split(u.String())`, so no accessor is needed.
+  - `core/responses`: `Outgoing` (a struct for passing values; 6 fields), `WriteOut`, `RunBackground`, `MediaTypeHeader`, `Tasks`.
+  - `core/di`: `SpecOf` and `DependencySpec` (the type, scopes, use_cache, and scope of `Dependency`), `ProvideSettings` and `ProvideConfig` (the result of applying `ProvideOption`).
+  - `core` (P10-11, G-4): the extension bridge in `export_ext.go`. Seven items: `ExtEntry`, `ExtSpec`, `ExtInputs`, `NewExtInputs`, `WithExtInputs`, `ExtSession` (and its methods `Solve`, `EndFunction`, `End`, `Finish`), and `NewExtSession`. The root `fastapi` does not re-export them. The implementation is in `ext_*.go` (no marker is added). This is the only exception to check 3's "no marker in `core`", and it is limited to files named `export.go` / `export_*.go`. Only `bridge*.go` in `graphql/` and `grpcx/` may use the bridge (§3.4). The gRPC addition (P11-11, implemented) added the following to `export_ext_protocol.go` and `export_ext.go`: `ExtProtocol`, `UseExtProtocol`, `AttachExtInputs` (3 identifiers), and `ExtSpec.Owned` and `ExtSession.SolveInto` (members). The only public API is `(*App).RequiresHTTP2`.
 
-### 4.3 godoc の質の規則（`core/...` のページ）
+### 4.3 godoc quality rules (pages for `core/...`)
 
-エイリアス行のリンク先が `core/...` の公開ページになるので、利用者はメソッドの説明をそこで読む。次の規則で質を保つ。
+The link target of an alias line is the public page for `core/...`, so users read the method descriptions there. The following rules keep the quality up.
 
-1. **パッケージの `doc.go`**: §4.1 の雛形に従い、責務、対応する Starlette / FastAPI のモジュール、「import しない。ルートが同じ名前で再公開している」、`export.go` の意味を書く。
-2. **すべての公開識別子に doc コメント**（型、関数、メソッド、利用者が触る公開フィールド）。名前で始め、対応する FastAPI / Starlette の名前を括弧で書く（既存の規約）。revive の `exported` 規則（`.golangci.yml` で有効）が全パッケージで検査する。
-3. **メソッドの doc は自己完結させる。** 利用者はルートのページからメソッドだけを見に来るので、型の doc や他のページを前提にしない。
-4. **型の doc はルートにも写される。** 「このパッケージ」「core では」のような所在に依存する言い回しを避け、ルートでも `core` でも通じる文にする。
-5. **doc リンク**: 同じパッケージは `[Request]`、他の実装パッケージは `[responses.JSONResponse]` と書く（両方とも同じ型なので、`fastapi.X` と書く必要はない）。コード例の中だけは、利用者と同じく `fastapi.` で書く。
-6. **godoc の例**は `core/...` の外部テスト（`package core_test` など）に置き、ルート `fastapi` を import して書く（`ExampleApp_IncludeRouter` は `core` のページの `App.IncludeRouter` の下に出る）。ルートにはテストを置かない（L-2）ので、ルートの `doc.go` には短いコードの断片を本文に書く。
-7. **層間用の識別子**は §4.2 の A の形（`export.go`、最初の文で内部用と書く、`//fastapi:internal`）にする。
-8. **レビューの観点**: 公開面のスナップショット（`surface.txt`）の差分を見て、ルートが再公開する型に意図しないメソッドやフィールドが増えていないかを確かめる。
+1. **Package `doc.go`**: follow the template in §4.1, and state the responsibility, the corresponding Starlette / FastAPI module, "do not import; the root re-exports it under the same name", and what `export.go` means.
+2. **A doc comment on every exported identifier** (types, functions, methods, and exported fields that users touch). Start with the name, and write the corresponding FastAPI / Starlette name in parentheses (existing convention). The revive `exported` rule (enabled in `.golangci.yml`) checks all packages.
+3. **Make method docs self-contained.** Users come to a method from the root page, so do not assume the type doc or other pages.
+4. **Type docs are also copied to the root.** Avoid location-dependent wording such as "this package" or "in core". Write sentences that make sense both in the root and in `core`.
+5. **Doc links**: within the same package, write `[Request]`; for other implementation packages, write `[responses.JSONResponse]`. (Both are the same types, so there is no need to write `fastapi.X`.) Only inside code examples, write `fastapi.` as users do.
+6. **godoc examples** go in external tests of `core/...` (such as `package core_test`) and import the root `fastapi` (for example, `ExampleApp_IncludeRouter` appears under `App.IncludeRouter` on the `core` page). Because the root has no tests (L-2), write short code fragments in the body of the root `doc.go`.
+7. **Inter-layer identifiers** use the form A in §4.2 (`export.go`, the first sentence says they are for internal use, and `//fastapi:internal`).
+8. **Review point**: check the diff of the public surface snapshot (`surface.txt`) to confirm that no unintended methods or fields have been added to types the root re-exports.
 
 ---
 
-## 5. 移行手順
+## 5. Migration procedure
 
-### 5.1 段階
+### 5.1 Stages
 
-推奨（L-5 = エンジンは `internal/`）の場合のパス。L-5 で「公開」を選んだら、S3〜S6 の `internal/` を `core/` に読み替える（§3.2 の最後の項）。
+The path for the recommended option (L-5 = the engine is under `internal/`). If "public" is chosen in L-5, read `internal/` in S3 to S6 as `core/` (the last item in §3.2).
 
-| 段階 | 内容 | ルートの Go ファイル | `core` の行数（非テスト） | 他の作業との関係 |
-|---|---|---|---:|---|
-| S0 | `tools/facadegen` を作る（生成と 4 つの検査。フィクスチャで検査し、ルートは変えない） | 103 | — | 並行してよい（新規ディレクトリだけ） |
-| S1 | ルートの実装・テスト・testdata を `core/`（パッケージ `core`）へ移し、一覧を書いてファサードを生成する | **5** | 15,500 | 排他 |
-| S2 | 公開の葉を切り出す: `core/datastructures`・`core/responses`・`core/exceptions`・`core/di`（宣言型だけ） | 5 | 11,700 | 排他 |
-| S3 | `internal/conninfo` を切り出す | 5 | 11,450 | 排他 |
-| S4 | `internal/params` を切り出す | 5 | 9,300 | 排他 |
-| S5 | `internal/depgraph` を切り出す | 5 | 7,750 | 排他 |
-| S6（任意） | `internal/dispatch` を切り出す | 5 | 7,100 | 排他 |
+| Stage | Content | Go files in the root | Lines in `core` (non-test) | Relation to other work |
+|---|---|---:|---:|---|
+| S0 | Create `tools/facadegen` (generation and four checks; checked with fixtures, the root is not changed) | 103 | — | May run in parallel (new directory only) |
+| S1 | Move the root implementation, tests, and testdata to `core/` (package `core`), write the list, and generate the facade | **5** | 15,500 | Exclusive |
+| S2 | Split out the public leaves: `core/datastructures`, `core/responses`, `core/exceptions`, `core/di` (declaration types only) | 5 | 11,700 | Exclusive |
+| S3 | Split out `internal/conninfo` | 5 | 11,450 | Exclusive |
+| S4 | Split out `internal/params` | 5 | 9,300 | Exclusive |
+| S5 | Split out `internal/depgraph` | 5 | 7,750 | Exclusive |
+| S6 (optional) | Split out `internal/dispatch` | 5 | 7,100 | Exclusive |
 
-- 実績（2026-12-23 時点）: S2〜S5 は完了した（S3 は `79ca29c`、S4 は `343678f`、S5 は `e4ecc55`）。S6 は未実施で任意である。
-- **S1 でユーザー指示は満たされる。** S2 以降は実装パッケージの整理で、どこで止めても一貫した状態である。S2 を終えると、ルートが再公開するすべての型が公開ページにメソッドを持つ形になる（L-1 の目的）。
-- 順序の理由:
-  - S3（conninfo）を S4（params）より先にする。`params` がパスパラメータを `conninfo.Of(req.HTTPRequest())` で読めるようにするためで、リクエストごとのクロージャの割り当てを避けられる。
-  - S5（depgraph）は `params` の `Dependant` を使うので S4 の後にする。
-  - `core/di`（宣言型）は依存を持たない葉なので S2 に含める。
-- 「排他」は、その段階のタスクだけが Go のコードを変更している状態を指す（§6 の着手条件）。
+- Actual result (as of 2026-12-23): S2 to S5 are done (S3 is `79ca29c`, S4 is `343678f`, S5 is `e4ecc55`). S6 is not yet done and is optional.
+- **S1 satisfies the user's instruction.** S2 and later are a cleanup of the implementation packages, and the state is consistent wherever the work stops. When S2 is finished, every type that the root re-exports has its methods on a public page (the purpose of L-1).
+- Reasons for the order:
+  - S3 (conninfo) comes before S4 (params). This lets `params` read path parameters with `conninfo.Of(req.HTTPRequest())`, which avoids allocating a closure per request.
+  - S5 (depgraph) uses `Dependant` from `params`, so it comes after S4.
+  - `core/di` (declaration types) is a leaf with no dependencies, so it is included in S2.
+- "Exclusive" means that only the task of that stage is changing Go code (start conditions in §6).
 
-### 5.2 各段階で共通の手順と機械化
+### 5.2 Steps common to each stage and their automation
 
-1. **着手前に、変更前の状態を記録する。**
-   - テストの数: `go test -list '.*' ./... | grep -cE '^(Test|Benchmark|Fuzz|Example)'`
-   - 公開識別子の名前: `go doc -all .`
-   - ホットパスのベンチマーク: `go test -run='^$' -bench='^Benchmark(Hello|HelloAny|PathQuery|NestedBody|ServeHTTP|Dispatch|Bind|Request|HeadersGet|JSONResponseWrite)' -benchmem -count=6 ./... | go run ./tools/bench/benchmedian`
-2. **先に名前を公開名に変えてから移す。** 境界をまたぐ未公開識別子を、移す前のパッケージの中で公開名に変える（`gopls rename -w <file>:#<offset> <NewName>`。参照も一緒に直る）。この時点でビルドは通るので、コミットを分けてもよい。公開パッケージに残るもの（§4.2 の約 14 個）は `export.go` にまとめ、印を付ける。
-3. **`git mv` でファイルを移す。** 履歴を `git log --follow` で追えるようにするためである。移動と同じコミットでの内容の変更は小さく保ち、git の rename 検出（類似度 50%）を効かせる。パッケージ句も書き換える（例: `sed -i '' 's/^package core$/package params/'`）。
-4. **参照に修飾子を付ける。** 移した識別子を使う側で `pkg.` を付ける。
-   - `gofmt -r 'Headers -> datastructures.Headers'` は、セレクタ（`r.Headers()`）と struct のフィールド名を正しく残す。
-   - ただし**同名のキーを持つ複合リテラル**（`T{Headers: h}`）は壊すので、コンパイラのエラーを見て手で直す。
-   - go/types で参照を正確に修飾する使い捨てのツールを scratchpad に書いてもよい（リポジトリには入れない）。
-5. **T1〜T6（§3.5）の書き換えをする。** ロジックは変えない（移動と境界の書き換えだけ）。レビューは `git diff -M --color-moved` で移動以外の差分だけを見る。
-6. **ルートを生成し直す。** `tools/facadegen/api.txt` の定義元を直し、`make generate`（`schema` の生成の後にルート） でルートと `surface.txt` を作り直す。
-7. **検証する。** 内容は §6 の共通の DoD。
+1. **Before starting, record the state before the change.**
+   - Number of tests: `go test -list '.*' ./... | grep -cE '^(Test|Benchmark|Fuzz|Example)'`
+   - Names of exported identifiers: `go doc -all .`
+   - Hot-path benchmarks: `go test -run='^$' -bench='^Benchmark(Hello|HelloAny|PathQuery|NestedBody|ServeHTTP|Dispatch|Bind|Request|HeadersGet|JSONResponseWrite)' -benchmem -count=6 ./... | go run ./tools/bench/benchmedian`
+2. **Rename to the exported name first, then move.** Before the move, rename the unexported identifiers that cross a boundary to exported names inside the package they are in (`gopls rename -w <file>:#<offset> <NewName>`; references are fixed along with it). The build passes at this point, so the commits may be split. Things that remain in public packages (about 14 in §4.2) are gathered in `export.go` and marked.
+3. **Move files with `git mv`.** This keeps the history traceable with `git log --follow`. Keep content changes in the same commit as the move small, so that git's rename detection (similarity 50%) works. Also rewrite the package clause (for example, `sed -i '' 's/^package core$/package params/'`).
+4. **Qualify the references.** On the side that uses a moved identifier, add `pkg.`.
+   - `gofmt -r 'Headers -> datastructures.Headers'` keeps selectors (`r.Headers()`) and struct field names correct.
+   - However, it breaks **composite literals with keys of the same name** (`T{Headers: h}`), so check the compiler errors and fix those by hand.
+   - You may write a throwaway tool that uses go/types to qualify references exactly, in the scratchpad (do not put it in the repository).
+5. **Rewrite T1 to T6 (§3.5).** Do not change the logic (only the move and the boundary rewrites). For review, use `git diff -M --color-moved` and look only at the non-move differences.
+6. **Regenerate the root.** Fix the defining locations in `tools/facadegen/api.txt`, and rebuild the root and `surface.txt` with `make generate` (the root, after the `schema` generation).
+7. **Verify.** The contents are the common DoD in §6.
 
-- 実績（S3〜S5）: `gopls rename` のインストール版（0.14.2）は本モジュールを読み込めなかったので、手順 2 の参照の置換は `go/types` ベースの自前ツールで行った。
+- Actual result (S3 to S5): the installed `gopls rename` (0.14.2) could not load this module, so the reference replacement in step 2 was done with an in-house tool based on `go/types`.
 
-### 5.3 テストの扱い
+### 5.3 Handling of tests
 
-- 規則: **テストは、それがコンパイルできる最も下のパッケージに置く。** 実装と同じパッケージでコンパイルできるならそこへ移し（内部テストのまま）、上位の API（`New`、`Get`、`*core.Request` の生成など）が要るなら `core` に残す。下位パッケージの内部テストは上位を import できない（循環になる）ためである。
-- 外部テスト（`package params_test`）への書き換えはしない。未公開識別子への依存が多く、書き換えの量に見合わない。例外は godoc の例で、これは外部テストに新しく書く（§4.3）。
-- 見込み:
-  - S1: 45 ファイルすべてを `core/` へ移す（パッケージ句だけ変える）。
-  - S2: `datastructures_test.go`・`url_test.go`・`uploadfile_test.go` は `core/datastructures` へ、`response_*_test.go` 6 個は `core/responses` へ移す。`provider_test.go` のうち DI の宣言型だけを使う部分は、切り出せれば `core/di` へ移す。他のテストファイルに定義された補助関数（`eq` など）を使っていれば、移す先に小さな複製を置く。
-  - S4: `params_test.go`（解析だけ）と、`*core.Request` を使わない束縛のテストは `internal/params` へ移す。`bind_test.go`・`bind_golden_test.go` は `NewRequest(r).withConn(…)` で `*Request` を作り、`Request` の form 解析ごと検査しているので `core` に残す。
-  - S5・S6: `graph_test.go`・`provider_test.go`・`dispatch_test.go` などは App を組み立てるので `core` に残す。グラフだけの単体テストを後から `depgraph` に足すのは自由。
-- テストの数（手順 1 で数えたもの）は段階の前後で減らない。下位パッケージのテストが少なくなる分のカバレッジは `core` のテストが持つ（`go test -coverpkg=./core/...,./internal/... ./core` で確かめられる）。
+- Rule: **Put a test in the lowest package that can compile it.** If it compiles in the same package as the implementation, move it there (it stays an internal test). If it needs higher-level APIs (such as `New`, `Get`, or creating `*core.Request`), keep it in `core`. The reason is that an internal test of a lower package cannot import the higher one (it would be a cycle).
+- Do not rewrite tests as external tests (`package params_test`). They depend heavily on unexported identifiers, and the rewriting cost is not worth it. The exception is godoc examples, which are newly written as external tests (§4.3).
+- Expected:
+  - S1: move all 45 files to `core/` (change only the package clause).
+  - S2: move `datastructures_test.go`, `url_test.go`, and `uploadfile_test.go` to `core/datastructures`, and the six `response_*_test.go` files to `core/responses`. The part of `provider_test.go` that uses only the DI declaration types moves to `core/di` if it can be split out. If a test uses a helper function defined in another test file (such as `eq`), put a small copy in the destination.
+  - S4: move `params_test.go` (parsing only) and the binding tests that do not use `*core.Request` to `internal/params`. `bind_test.go` and `bind_golden_test.go` create a `*Request` with `NewRequest(r).withConn(…)` and also check the form parsing of `Request`, so they stay in `core`.
+  - S5 and S6: `graph_test.go`, `provider_test.go`, `dispatch_test.go`, and similar files assemble an App, so they stay in `core`. Unit tests for the graph alone may be added to `depgraph` later, as desired.
+- The number of tests (counted in step 1) does not decrease across a stage. The coverage lost from fewer tests in lower packages is held by the tests in `core` (you can confirm it with `go test -coverpkg=./core/...,./internal/... ./core`).
 
-- 実績（S4・S5）: 束縛の golden・fuzz・bench のテスト（`core/bind_golden_test.go`、`core/bind_fuzz_test.go`、`core/bind_bench_test.go`、`core/bind_test.go`）は `core` に残した。`internal/params` には `params_test.go` と `flatten_test.go` がある。`graph_test.go` と `provider_test.go`（`core`）は App を組み立てるので `core` に残した。`internal/depgraph` には `provider_test.go` と `helpers_test.go` がある。
+- Actual result (S4 and S5): the binding golden, fuzz, and bench tests (`core/bind_golden_test.go`, `core/bind_fuzz_test.go`, `core/bind_bench_test.go`, `core/bind_test.go`) stayed in `core`. `internal/params` has `params_test.go` and `flatten_test.go`. `graph_test.go` and `provider_test.go` (in `core`) assemble an App, so they stayed in `core`. `internal/depgraph` has `provider_test.go` and `helpers_test.go`.
 
-### 5.4 testdata・golden・生成スクリプト
+### 5.4 testdata, golden files, and generator scripts
 
-| 現在 | S1 | 以降 |
+| Now | S1 | Later |
 |---|---|---|
-| `testdata/bind_golden.json.gz`、`gen_bind_golden.py` | `core/testdata/` | `core` に残る（`bind_golden_test.go` が `core` に残るため） |
-| `testdata/response_golden.json.gz`、`gen_response_golden.py`（パイプラインの golden） | `core/testdata/` | 残る |
-| `testdata/mount_golden.json`、`gen_mount_golden.py` | `core/testdata/` | 残る |
-| `testdata/gen_file_golden.py`（Go のソース `response_file_golden_test.go` と `response_file_mime.go` を生成する） | `core/testdata/` | S2 で `core/responses/testdata/` |
-| `testdata/fuzz/`（空。git の管理外） | 削除 | fuzz のコーパスは各パッケージの `testdata/fuzz/` に置く |
+| `testdata/bind_golden.json.gz`, `gen_bind_golden.py` | `core/testdata/` | Stays in `core` (because `bind_golden_test.go` stays in `core`) |
+| `testdata/response_golden.json.gz`, `gen_response_golden.py` (golden for the pipeline) | `core/testdata/` | Stays |
+| `testdata/mount_golden.json`, `gen_mount_golden.py` | `core/testdata/` | Stays |
+| `testdata/gen_file_golden.py` (generates the Go sources `response_file_golden_test.go` and `response_file_mime.go`) | `core/testdata/` | `core/responses/testdata/` in S2 |
+| `testdata/fuzz/` (empty; not managed by git) | Delete | Fuzz corpora go in each package's `testdata/fuzz/` |
 
-- 生成スクリプトの docstring にある実行方法（`cd compat/python && uv run --frozen python -I ../../testdata/gen_bind_golden.py ../../testdata/bind_golden.json.gz` など）の相対パスを、移動先（`../../core/testdata/…`）に直す。golden の中身は変わらない。
-- `gen_file_golden.py` は、生成する Go ファイル（`response_file_golden_test.go`、`response_file_mime.go`）の先頭に `// Code generated by testdata/gen_file_golden.py …` と書く。実行はパッケージのディレクトリから `python3 -I testdata/gen_file_golden.py response_file_golden_test.go response_file_mime.go` で行う。
-  - パスはパッケージのディレクトリからの相対なので、スクリプトと 2 ファイルを同じパッケージへ一緒に移す限り書き換えは要らない（S2 で 3 つとも `core/responses` へ移す）。
-  - 移した後に再実行して、生成結果が変わらないことを確かめる。
-  - `response_file_mime.go` は生成ファイルなので、golangci-lint の対象外のままである。
+- Fix the relative paths in the run instructions in the generator script docstrings (such as `cd compat/python && uv run --frozen python -I ../../testdata/gen_bind_golden.py ../../testdata/bind_golden.json.gz`) to the new locations (`../../core/testdata/…`). The contents of the golden files do not change.
+- `gen_file_golden.py` writes `// Code generated by testdata/gen_file_golden.py …` at the top of the Go files it generates (`response_file_golden_test.go`, `response_file_mime.go`). Run it from the package directory with `python3 -I testdata/gen_file_golden.py response_file_golden_test.go response_file_mime.go`.
+  - The paths are relative to the package directory, so no rewriting is needed as long as the script and the two files move together into the same package (all three move to `core/responses` in S2).
+  - After moving, run it again and confirm that the generated output does not change.
+  - `response_file_mime.go` is a generated file, so it stays outside the golangci-lint targets.
 
-- 実績（S4）: `bind_golden.json.gz` と `gen_bind_golden.py` は `core/testdata/` に残った（上の表のとおり）。`core/testdata/` には bind・response・mount の golden と生成スクリプトがある。
+- Actual result (S4): `bind_golden.json.gz` and `gen_bind_golden.py` stayed in `core/testdata/` (as in the table above). `core/testdata/` has the bind, response, and mount golden files and their generator scripts.
 
-### 5.5 docs・Makefile・lint・CI・ハーネスへの影響
+### 5.5 Impact on docs, Makefile, lint, CI, and the harness
 
-| 対象 | 影響と対処 |
+| Target | Impact and response |
 |---|---|
-| `docs/design/api.md`、`README.md`、`docs/compat.md`、`docs/design/architecture.md`、CLAUDE.md | §7 の差分案 |
-| `docs/benchmarks.md` | ベンチマークの出力の `pkg:` 行が `…/core` などに変わる。比較するときは名前で突き合わせる |
-| `Makefile` | `generate`（`go generate ./...`）と `facade-check`（`go run ./tools/facadegen -check`）を足し、`verify` の先頭近くで `facade-check` を走らせる（§7.7）。`go vet ./...` は既に `verify` に入っている |
-| `scripts/verify-quick` | 変更したファイルに `core/`・`tools/facadegen/`・ルートの `*.go` が含まれていれば、`go run ./tools/facadegen -check` を 1 回走らせる（§7.7）。パッケージ単位の `go vet` は既存のまま |
-| `.golangci.yml` | depguard に「`core/...` を import しない」規則を足す（§7.6）。新しい `core/*` は既存の `core` 規則（`$all` → 標準ライブラリと本モジュールのみ）の対象に自動で入る。生成ファイルは `generated: lax` で対象外 |
-| ハーネスの依頼文 | `--scope` の glob をルートの `pipeline*.go` などから新しいパスに変える。公開 API を変えるタスクは、ルートの生成ファイル（`*.go`。ハーネスの glob はパスの区切りごとに一致を見るので、ルート直下だけに一致する）と `tools/facadegen/api.txt`・`tools/facadegen/surface.txt` も scope に含める。例は §6 の表の下。ハーネスのコードは変更不要（glob は依頼文ごとに渡すため） |
-| CI（P0-04） | 追加の手順は不要（`go test ./...` と `make verify` が生成物の一致を検査する） |
+| `docs/design/api.md`, `README.md`, `docs/compat.md`, `docs/design/architecture.md`, CLAUDE.md | Diff proposals in §7 |
+| `docs/benchmarks.md` | The `pkg:` lines in benchmark output change to `…/core` and similar. When comparing, match by name |
+| `Makefile` | Add `generate` (`go generate ./...`) and `facade-check` (`go run ./tools/facadegen -check`), and run `facade-check` near the top of `verify` (§7.7). `go vet ./...` is already in `verify` |
+| `scripts/verify-quick` | If the changed files include `core/`, `tools/facadegen/`, or the root `*.go`, run `go run ./tools/facadegen -check` once (§7.7). Per-package `go vet` stays as it is |
+| `.golangci.yml` | Add a depguard rule "do not import `core/...`" (§7.6). New `core/*` packages automatically fall under the existing `core` rule (`$all` → only the standard library and this module). Generated files are excluded by `generated: lax` |
+| Harness requests | Change the `--scope` globs from root files such as `pipeline*.go` to the new paths. A task that changes the public API also includes the root generated files (`*.go`; the harness glob matches path segment by segment, so it matches only directly under the root), `tools/facadegen/api.txt`, and `tools/facadegen/surface.txt` in its scope. Examples are below the table in §6. The harness code does not need changes (globs are passed per request) |
+| CI (P0-04) | No extra steps are needed (`go test ./...` and `make verify` check that the generated output matches) |
 
-### 5.6 リスクと巻き戻し
+### 5.6 Risks and rollback
 
-| リスク | 対策 |
+| Risk | Countermeasure |
 |---|---|
-| テストの移し忘れ・取りこぼし | テストの数を前後で比べる（§5.2 の手順 1） |
-| 型名を含むメッセージが変わる | T4。既存のテストが検出する（`provider_test.go` の `cannot provide fastapi.Cleanup` など） |
-| 注入型の判定が外れる（`*Request` が注入されなくなる） | T6 の検査 |
-| 境界の書き換え（any・interface）で挙動が変わる | ロジックを変えない規則、全テストと golden（束縛 2,925 件・パイプライン 93 件・Mount・FileResponse） |
-| ホットパスの性能の低下（interface 呼び出し、型アサーション） | 段階の前後でベンチマークを比べる。allocs/op は同じ（hello world 8 allocs/op）、ns/op は誤差の範囲であること |
-| 利用者が `core/...` を直接 import して、後の変更で壊れる | §4.1 の明記。リポジトリ内は depguard で禁止。`core/...` の変更は互換性の対象外とリリースノートに書く |
-| 層間用の識別子がルートの API に漏れる・分類が崩れる | `facadegen` の検査 3・4 |
-| 生成ツールの不具合 | S0 のフィクスチャのテストと、S1 で `examples/`・`security/`・`staticfiles/`・`templating/` が変更なしでコンパイルできること |
-| 進行中のタスクとの衝突 | 排他の時間帯に実行する（§6） |
+| Tests left behind or lost in the move | Compare the number of tests before and after (step 1 in §5.2) |
+| Messages that contain type names change | T4. Existing tests catch this (for example, `cannot provide fastapi.Cleanup` in `provider_test.go`) |
+| The injected-type check breaks (`*Request` stops being injected) | The T6 check |
+| Behavior changes from boundary rewrites (any, interface) | The rule not to change logic; all tests and golden files (2,925 bind cases, 93 pipeline cases, Mount, FileResponse) |
+| Hot-path performance loss (interface calls, type assertions) | Compare benchmarks before and after each stage. allocs/op stays the same (hello world 8 allocs/op), and ns/op stays within noise |
+| Users import `core/...` directly and break on later changes | State it in §4.1. Inside the repository, depguard forbids it. Write in the release notes that changes to `core/...` are outside compatibility |
+| Inter-layer identifiers leak into the root API, or the classification breaks | Checks 3 and 4 of `facadegen` |
+| Bugs in the generator | The S0 fixture tests, and in S1 that `examples/`, `security/`, `staticfiles/`, and `templating/` compile without changes |
+| Conflicts with tasks in progress | Run in an exclusive time window (§6) |
 
-巻き戻し: 各段階は main 上の 1 コミット（名前の公開化を分けるなら数コミット）にする。段階の前にオーケストレータが軽量タグ（例: `pre-P2-20`）を付けておけば、`git revert <段階のコミット>` で前の配置に戻せる。後の段階は前の段階に依存するので、戻すときは新しい段階から逆順に戻す。S1 を戻すとルートに 103 ファイルが戻る。
+Rollback: make each stage one commit on main (several commits if the renaming to exported names is split out). If the orchestrator puts a lightweight tag (for example, `pre-P2-20`) before a stage, `git revert <commit of the stage>` returns to the earlier layout. Later stages depend on earlier ones, so when reverting, go back in reverse order from the newest stage. Reverting S1 puts 103 files back in the root.
 
 ---
 
-## 6. 実行タスクの分割案（P2-19 以降）
+## 6. Proposed split of execution tasks (from P2-19 on)
 
-すべて `agent: impl`（P2-26 は `docs`）。PLAN.md への追加と決定ログの記録はオーケストレータが行う。L-5 の結論で変わるのは P2-22〜P2-25 の移動先（`internal/…` か `core/…` か）だけである。
+All are `agent: impl` (P2-26 is `docs`). The orchestrator adds them to PLAN.md and records the decisions in the decision log. The conclusion of L-5 changes only the destinations of the moves in P2-22 to P2-25 (`internal/...` or `core/...`).
 
-| ID | 内容 | deps | 規模 | 着手条件 |
+| ID | Content | deps | Size | Start condition |
 |---|---|---|---|---|
-| P2-19 | S0: `tools/facadegen`（生成器、検査 1〜4、`-check`）。一覧はまだ書かない | P2-18 | M | いつでもよい（`tools/facadegen/` だけを作る） |
-| P2-20 | S1: ルートの実装を `core/` へ移し、一覧を書いてファサードを生成する | P2-19 | M | 排他。進行中のタスク（P2-08 パイプライン、P3-02・P1-07 の修正、P8-02、P2-12 のレビュー）がすべてコミット済み |
-| P2-21 | S2: `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` を切り出す | P2-20 | M | 排他。P2-20 の直後に続けて行うのがよい（P2-09 の前） |
-| P2-22 | S3: `internal/conninfo` を切り出す | P2-21、L-5 | S | 排他 |
-| P2-23 | S4: `internal/params` を切り出す | P2-22 | L | 排他。P5-01（form と file）より前がよい |
-| P2-24 | S5: `internal/depgraph` を切り出す | P2-23 | L | 排他。P3-03（ソルバ）より前がよい |
-| P2-25 | S6（任意）: `internal/dispatch` を切り出す | P2-22 | M | 排他。`core` がまだ大きいと感じたときだけ |
-| P2-26 | 文書の追従（architecture.md §4、api.md の冒頭と §2.1・ファイル参照、compat.md、docs/README.md の索引、README.md）。CLAUDE.md はオーケストレータが直す | P2-20 | S | P2-20 の後。以降の段階でも表の定義元を直す |
+| P2-19 | S0: `tools/facadegen` (generator, checks 1 to 4, `-check`). The list is not written yet | P2-18 | M | Anytime (creates only `tools/facadegen/`) |
+| P2-20 | S1: move the root implementation to `core/`, write the list, and generate the facade | P2-19 | M | Exclusive. All tasks in progress (P2-08 pipeline, the fixes for P3-02 and P1-07, P8-02, and the review for P2-12) are committed |
+| P2-21 | S2: split out `core/datastructures`, `core/responses`, `core/exceptions`, `core/di` | P2-20 | M | Exclusive. Best run right after P2-20 (before P2-09) |
+| P2-22 | S3: split out `internal/conninfo` | P2-21, L-5 | S | Exclusive |
+| P2-23 | S4: split out `internal/params` | P2-22 | L | Exclusive. Best before P5-01 (form and file) |
+| P2-24 | S5: split out `internal/depgraph` | P2-23 | L | Exclusive. Best before P3-03 (solver) |
+| P2-25 | S6 (optional): split out `internal/dispatch` | P2-22 | M | Exclusive. Only when `core` still feels large |
+| P2-26 | Follow-up on the docs (architecture.md §4, the opening and §2.1 and file references of api.md, compat.md, the index in docs/README.md, README.md). The orchestrator fixes CLAUDE.md | P2-20 | S | After P2-20. Later stages also fix the defining-location entries in the table |
 
-**排他の時間帯の運用**:
-- オーケストレータは、その段階のタスクを起動する前に、他の impl / test / review のタスクが動いていないことと、`git status` で Go のファイルに未コミットの変更がないことを確かめる。
-- 段階のタスクが終わってコミットしたら、他のタスクを再開し、その依頼文の scope を新しいパスで作り直す。
-- P2-20 と P2-21 は機械的な作業が中心なので、続けて 1 回の時間帯で行う。P2-09（例外）・P2-13（TestClient）などは、その後に新しいパスで始めるのがよい。
-- P2-23・P2-24 は 2 回目の時間帯にまとめ、P3-03 以降の DI のタスクより前に済ませる。
+**Operation of exclusive time windows**:
+- Before starting a stage's task, the orchestrator confirms that no other impl, test, or review task is running and that `git status` shows no uncommitted changes to Go files.
+- When a stage's task finishes and is committed, resume the other tasks and regenerate their request scope with the new paths.
+- P2-20 and P2-21 are mostly mechanical, so run them back to back in one time window. P2-09 (exceptions) and P2-13 (TestClient) and similar are best started afterwards on the new paths.
+- Group P2-23 and P2-24 into a second time window, and finish them before the DI tasks from P3-03 on.
 
-**移行後の `--scope` の例**:
+**Examples of `--scope` after the migration**:
 
 ```sh
-# P2-09（例外とハンドラ。S2 の後）: 例外の型、ハンドラ、パイプラインのエラー処理、公開 API の更新
+# P2-09 (exceptions and handlers; after S2): exception types, handlers, pipeline error handling, public API updates
 ./scripts/harness brief P2-09 --role impl \
   --scope 'core/exceptions/**' --scope 'core/exception_handlers*.go' --scope 'core/pipeline_error*.go' \
   --scope '*.go' --scope 'tools/facadegen/api.txt' --scope 'tools/facadegen/surface.txt'
-# P3-03（ソルバ。S5 の後）: グラフの実行と、*Request が要る注入（公開 API は変えない）
+# P3-03 (solver; after S5): graph execution, and injection that needs *Request (does not change the public API)
 ./scripts/harness brief P3-03 --role impl \
   --scope 'internal/depgraph/**' --scope 'core/pipeline*.go' --scope 'core/*_test.go'
 ```
 
-**共通の DoD**（各段階）:
-- `go build ./... && go vet ./... && go test -race ./... && golangci-lint run ./...` が通る。`go run ./tools/facadegen -check` が通る（生成物の一致、ルートのファイルの制限、公開識別子の分類、公開面のスナップショット）。
-- ルートの公開識別子の名前の集合が段階の前後で同じである。`go doc -all .` の `func` / `type` / `const` / `var` の名前で比べる（宣言の形は `type X struct{…}` から `type X = core.X` に変わるので、名前だけを比べる）。
-- `examples/`・`security/`・`staticfiles/`・`templating/` を変更せずにコンパイルできる。
-- テストの数が減っていない。ホットパスのベンチマークの allocs/op が同じである。
-- 移動以外のロジックの変更がない（レビューで `git diff -M --color-moved` を見る）。
-- 新しいパッケージに `doc.go` がある。公開パッケージなら §4.1 の雛形に従う。内部パッケージなら責務を書く。新たに公開した識別子に doc コメントがある（revive の `exported`）。
+**Common DoD** (each stage):
+- `go build ./... && go vet ./... && go test -race ./... && golangci-lint run ./...` passes. `go run ./tools/facadegen -check` passes (generated output matches, limits on root files, classification of exported identifiers, public surface snapshot).
+- The set of root exported identifier names is the same before and after each stage. Compare the names of `func` / `type` / `const` / `var` in `go doc -all .` (the declaration form changes from `type X struct{…}` to `type X = core.X`, so compare names only).
+- `examples/`, `security/`, `staticfiles/`, and `templating/` compile without changes.
+- The number of tests has not decreased. The allocs/op of the hot-path benchmarks is the same.
+- No logic changes other than moves (review with `git diff -M --color-moved`).
+- New packages have a `doc.go`. Public packages follow the template in §4.1. Internal packages state their responsibility. Newly exported identifiers have doc comments (revive `exported`).
 
-**各タスクの範囲**:
+**Scope of each task**:
 
-- **P2-19（S0）**:
-  - `tools/facadegen/main.go`（`-check` モード付き）と `main_test.go` を作る。
-  - フィクスチャ（`testdata/`）で次を検査する: 非ジェネリック / ジェネリックの型、制約付きの型パラメータ、func 型、エイリアスのエイリアス、封印した interface、可変長・名前のない引数・結果なしの関数、ジェネリック関数、型に属する定数ブロック、変数、doc コメントの複写、引数名とパッケージ名の衝突、`//fastapi:internal` の読み取りと分類の検査、公開面のスナップショット、出力の決定性。
-  - 実リポジトリに対する検査 1〜4 は、一覧が空なら skip する形で入れておく。
-- **P2-20（S1）**:
-  - ルートの `doc.go` 以外の `*.go`（非テスト 57・テスト 45）と `testdata/` を `core/` へ `git mv` し、パッケージ句を `core` にする。
-  - `core/doc.go` を §4.1 の雛形で書く。
-  - `internal/reflectx` を `core` の所在に合わせる（T6。テスト `internal/reflectx/default_types_test.go` の期待値も直す）。
-  - `reflectx.TypeString` を足してメッセージを直す（T4）。
-  - `tools/facadegen/api.txt` を書き（205 識別子を §2.3 の 4 ファイルに振り分ける）、`go generate ./...` を実行する。
-  - ルートの `doc.go` を書き直す。生成スクリプトのパスを直す（§5.4）。
-  - `Makefile`（`generate`、`facade-check`）、`scripts/verify-quick`、`.golangci.yml` の depguard を直す（§7.6・§7.7）。
-  - 新たに公開する識別子は無い。
-- **P2-21（S2）**:
-  - §3.2 の L1 の 4 パッケージを切り出す。
-  - アクセサと受け渡し用の struct を `export.go` に置く（§4.2 の約 14 個）。
-  - 例外ハンドラの登録関数 4 個は `core` に残す。`ErrClientDisconnect` は `core/responses` へ移す。DI の宣言型は `core/di` へ移し、`Provide` 系・`Override` 系・`SecurityScheme` は `core` に残す。
-  - `reflectx` の表を直す（`*Response`、`*BackgroundTasks`、`SecurityScopes`）。`api.txt` の定義元を直す。
-  - `gen_file_golden.py` と生成済みの 2 ファイルを一緒に `core/responses` へ移す（§5.4）。
-  - P2-09 が未着手なら、例外の `Error()` のスタブ用の定数を `core/exceptions` に複製する。
-  - 実績: 完了。`core/datastructures`・`core/responses`・`core/exceptions`・`core/di` が定義元になった（api.md §2.1）。
-- **P2-22（S3）**: `request_conn.go` を `internal/conninfo` へ移す。`Info.App` / `Info.Route` を `any` にし（T2）、`Request.App()` / `WebSocket.App()` は型アサーションにする。公開化は約 35 個（見積。内部パッケージなので名前を変えるだけ）。
-  - 実績: コミット `79ca29c`。公開化は 48 個（実測）。`request_conn.go` は `internal/conninfo/conninfo.go` になり、`doc.go` を追加した。
-- **P2-23（S4）**: `params.go`・`params_shape.go`・`bind*.go` を `internal/params` へ移す。`params.Request` interface（T2）、注入値の `any` 化、`FlattenErrors`（T5）を入れる。公開化は約 49 個（見積）。テストを振り分ける（§5.3）。
-  - 実績: コミット `343678f`。公開化は約 68 個（実測）。`params.Request` interface と `FlattenErrors` を入れた。束縛の golden・fuzz・bench のテストは `core` に残した（§5.3）。
-- **P2-24（S5）**:
-  - `provider.go`・`provider_check.go`・`graph.go`・`app_overrides.go` を `internal/depgraph` へ移す。`addProvider`・`describeRouter`・`Provide` 系は `core` に残す。
-  - `depgraph.Route`（T3）を入れ、`App` の DI 用メソッドを `depgraph` の関数にする。
-  - `Dependency` と `ProvideOption` は `core/di` のアクセサで読む。
-  - 公開化は約 20 個（見積）。
-  - 実績: コミット `e4ecc55`。ファイルは `provider.go`・`check.go`（`provider_check.go` に当たる）・`graph.go`・`overrides.go`（`app_overrides.go` に当たる）。公開化は約 44 個（実測）。`depgraph.Route` を入れ、`App.compileGraph` は `depgraph.CompileGraph` になった。`checkDependencies` と `chainOfRoute` は `core/di_graph.go` に `App` のメソッドとして残った。
-- **P2-25（S6）**: `dispatch.go`・`url_path.go`（`App.URLPathFor` / `urlPathFor` は `core` に残す）を `internal/dispatch` へ移す。`Item.Route any` にし、Mount へ入る関数は `core` が関数値で渡す。公開化は約 20 個。実績: 未実施（任意）。`dispatch.go`・`url_path.go`・`mount.go` は `core/` に残っている。
-- **P2-26**: §7 の差分を反映する。以降の段階でも api.md §2.1 の定義元の列を追従させる。
+- **P2-19 (S0)**:
+  - Create `tools/facadegen/main.go` (with the `-check` mode) and `main_test.go`.
+  - Check the following with fixtures (`testdata/`): non-generic and generic types, type parameters with constraints, func types, aliases of aliases, sealed interfaces, variadic functions, functions with unnamed arguments or no results, generic functions, constant blocks that belong to a type, variables, copying of doc comments, collisions between argument names and package names, reading and classifying `//fastapi:internal`, the public surface snapshot, and output determinism.
+  - Checks 1 to 4 against the real repository are added in a form that skips when the list is empty.
+- **P2-20 (S1)**:
+  - `git mv` every root `*.go` except `doc.go` (57 non-test, 45 test) and `testdata/` to `core/`, and make the package clause `core`.
+  - Write `core/doc.go` from the template in §4.1.
+  - Align `internal/reflectx` with where things are in `core` (T6; also fix the expected values in the test `internal/reflectx/default_types_test.go`).
+  - Add `reflectx.TypeString` and fix the messages (T4).
+  - Write `tools/facadegen/api.txt` (distribute the 205 identifiers across the four files in §2.3) and run `go generate ./...`.
+  - Rewrite the root `doc.go`. Fix the generator script paths (§5.4).
+  - Fix the `Makefile` (`generate`, `facade-check`), `scripts/verify-quick`, and the depguard in `.golangci.yml` (§7.6, §7.7).
+  - No new identifiers are exported.
+- **P2-21 (S2)**:
+  - Split out the four L1 packages in §3.2.
+  - Put the accessors and the structs for passing values in `export.go` (about 14 in §4.2).
+  - The four exception handler registration functions stay in `core`. Move `ErrClientDisconnect` to `core/responses`. Move the DI declaration types to `core/di`, and keep the `Provide` family, the `Override` family, and `SecurityScheme` in `core`.
+  - Fix the `reflectx` table (`*Response`, `*BackgroundTasks`, `SecurityScopes`). Fix the defining locations in `api.txt`.
+  - Move `gen_file_golden.py` and the two generated files together to `core/responses` (§5.4).
+  - If P2-09 has not started, duplicate the constants used for the stub of the exception `Error()` into `core/exceptions`.
+  - Actual result: done. `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di` became the defining locations (api.md §2.1).
+- **P2-22 (S3)**: move `request_conn.go` to `internal/conninfo`. Make `Info.App` / `Info.Route` `any` (T2), and make `Request.App()` / `WebSocket.App()` type assertions. About 35 identifiers are exported (estimate; since it is an internal package, only the names change).
+  - Actual result: commit `79ca29c`. 48 identifiers exported (measured). `request_conn.go` became `internal/conninfo/conninfo.go`, and `doc.go` was added.
+- **P2-23 (S4)**: move `params.go`, `params_shape.go`, and `bind*.go` to `internal/params`. Introduce the `params.Request` interface (T2), make injected values `any`, and add `FlattenErrors` (T5). About 49 identifiers are exported (estimate). Distribute the tests (§5.3).
+  - Actual result: commit `343678f`. About 68 identifiers exported (measured). Introduced the `params.Request` interface and `FlattenErrors`. The binding golden, fuzz, and bench tests stayed in `core` (§5.3).
+- **P2-24 (S5)**:
+  - Move `provider.go`, `provider_check.go`, `graph.go`, and `app_overrides.go` to `internal/depgraph`. Keep `addProvider`, `describeRouter`, and the `Provide` family in `core`.
+  - Introduce `depgraph.Route` (T3), and make the DI methods of `App` functions of `depgraph`.
+  - Read `Dependency` and `ProvideOption` through the accessors in `core/di`.
+  - About 20 identifiers exported (estimate).
+  - Actual result: commit `e4ecc55`. The files are `provider.go`, `check.go` (corresponds to `provider_check.go`), `graph.go`, and `overrides.go` (corresponds to `app_overrides.go`). About 44 identifiers exported (measured). Introduced `depgraph.Route`, and `App.compileGraph` became `depgraph.CompileGraph`. `checkDependencies` and `chainOfRoute` stayed in `core/di_graph.go` as methods of `App`.
+- **P2-25 (S6)**: move `dispatch.go` and `url_path.go` to `internal/dispatch` (`App.URLPathFor` / `urlPathFor` stay in `core`). Make `Item.Route` `any`, and `core` passes the functions that enter Mount as function values. About 20 identifiers exported. Actual result: not done (optional). `dispatch.go`, `url_path.go`, and `mount.go` remain in `core/`.
+- **P2-26**: Reflect the diffs in §7. Later stages also keep the defining-location column in api.md §2.1 up to date.
 
 ---
 
-## 7. 決定ログ案と文書の差分案
+## 7. Draft decision log entries and document diffs
 
-### 7.1 決定ログ案
+### 7.1 Draft decision log entries
 
-| ID | 日付 | 決定 | 理由 |
+| ID | Date | Decision | Rationale |
 |---|---|---|---|
-| D-059 | 2026-12-23 | **ルートパッケージ `fastapi` は公開 API のファサードだけにする**（ユーザー指示と決定 L-1・L-2、2026-12-23）。<br>・ルートの Go ファイルは `doc.go` と生成ファイル 4 個（`app.go`、`di.go`、`requests.go`、`responses.go`）にし、テストは置かない。<br>・ルートが再公開する型と関数は、公開の実装パッケージ `core`（App、APIRouter、Request、WebSocket、パイプラインほか）と `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` に置く。<br>・それ以外のエンジン部分（`conninfo`、`params`、`depgraph`、任意の `dispatch`）は `internal/` に置く（**L-5 の確認後に確定**）。<br>・ルートは型エイリアス・関数ラッパ（ジェネリック関数は型引数を明示して呼ぶ）・定数と変数の再宣言で、同じ名前・型・メソッド集合を公開する。import パスと公開 API は変えない。<br>・CLAUDE.md §4.2 の「Starlette 層は独立パッケージにしない（ルートに置く）」を改める | 103 ファイル（非テスト 1.5 万行）が 1 ディレクトリに並び読みにくいため。公開シグネチャに `App` ↔ `Request` / `WebSocket` / `HTTPConnection` / `LifespanFunc` の循環があり、主要な型だけルートに残す折衷は成立しない（`layout.md` §1.4）。実装を公開パッケージにすると、メソッドの godoc が公開ページ（pkg.go.dev、`go doc …/core.App.Build`）で読める（L-1）。エイリアスで型の同一性・封印・ジェネリクスの推論・`errors.As` は保たれ、ラッパはインライン展開される（§2.1） |
-| D-060 | 2026-12-23 | `core/...` は**実装パッケージ**で、互換性を保証しない。利用者はルート `fastapi` だけを import する。各パッケージの `doc.go`・api.md・README に明記する。リポジトリ内の `security/`、`middleware/`、`staticfiles/`、`templating/`、`fastapitest/`、`settings/`、`uvicorn/`、`examples/`、`compat/` が `core/...` を import しないことは depguard で強制する | Go の慣習では internal でないパッケージは公開 API とみなされるため、方針を明示して機械的に守る |
-| D-061 | 2026-12-23 | ルートのファサードは `tools/facadegen` が公開 API の一覧 `tools/facadegen/api.txt` から生成し、doc コメントは実装側から写す（正は実装側）。<br>次の 4 点を `go test ./tools/facadegen` と `make verify`（`go run ./tools/facadegen -check`）で検査する。<br>・生成物とルートの一致<br>・ルートの Go ファイルが 5 個だけであること<br>・公開の実装パッケージの公開識別子が「一覧にある」か「`//fastapi:internal` 付き」のどちらか一方であること（`core` には印を置かない）<br>・公開面のスナップショット `surface.txt` の一致<br>層の間の受け渡しは定義パッケージの `export.go` の関数（アクセサ）で行い、ルートが再公開する型には内部用の公開メソッド・公開フィールドを足さない。`// Deprecated:` は使わない | doc コメントの二重管理を避け、公開 API の追加と層間用の識別子の増加を差分として見えるようにするため（Go 本体の `api/*.txt` と同じ考え方）。エイリアスの型の公開メンバーは利用者に見えるため |
-| D-062 | 2026-12-23 | Build エラーなどフレームワークの文言で型名を表示するときは `reflectx.TypeString` を使い、本モジュールの `core`・`core/…`・`internal/…` の型を `fastapi.X` と表示する。注入する特殊型の判定（`internal/reflectx`）は型ごとのパッケージパスの表で行い、`core` のテストで 6 型の判定を固定する | 型を移すと `reflect.Type.String()` の修飾子が `core.` などに変わるため（`layout.md` §1.6・§3.5） |
+| D-059 | 2026-12-23 | **The root package `fastapi` is only a facade for the public API** (user instruction and decisions L-1 and L-2, 2026-12-23).<br>- The root Go files are `doc.go` and four generated files (`app.go`, `di.go`, `requests.go`, `responses.go`), and there are no tests.<br>- The types and functions that the root re-exports are placed in the public implementation package `core` (App, APIRouter, Request, WebSocket, the pipeline, and so on) and in `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di`.<br>- The other engine parts (`conninfo`, `params`, `depgraph`, and optional `dispatch`) are placed in `internal/` (**decided after confirmation of L-5**).<br>- The root exposes the same names, types, and method sets through type aliases, function wrappers (generic functions are called with explicit type arguments), and re-declarations of constants and variables. The import paths and the public API do not change.<br>- Revise CLAUDE.md §4.2, which says "the Starlette layer is not made a separate package (it goes in the root)". | Because 103 files (non-test, 15,000 lines) side by side in one directory are hard to read. The public signatures have a cycle between `App` and `Request` / `WebSocket` / `HTTPConnection` / `LifespanFunc`, so a compromise that keeps only the main types in the root does not work (`layout.md` §1.4). If the implementation is in public packages, method godoc can be read on public pages (pkg.go.dev, `go doc …/core.App.Build`) (L-1). Aliases keep type identity, sealing, generic inference, and `errors.As`, and wrappers are inlined (§2.1) |
+| D-060 | 2026-12-23 | `core/...` are **implementation packages** and do not guarantee compatibility. Users import only the root `fastapi`. State this in each package's `doc.go`, api.md, and README. Depguard enforces that `security/`, `middleware/`, `staticfiles/`, `templating/`, `fastapitest/`, `settings/`, `uvicorn/`, `examples/`, and `compat/` in the repository do not import `core/...` | Under Go convention, packages that are not internal count as public API, so the policy is stated explicitly and kept mechanically |
+| D-061 | 2026-12-23 | The root facade is generated by `tools/facadegen` from the public API list `tools/facadegen/api.txt`, and doc comments are copied from the implementation side (the implementation is the source of truth).<br>Four points are checked by `go test ./tools/facadegen` and `make verify` (`go run ./tools/facadegen -check`).<br>- Generated output matches the root<br>- The root has only five Go files<br>- Each exported identifier in a public implementation package is either "in the list" or "marked `//fastapi:internal`", exactly one of the two (`core` gets no markers)<br>- The public surface snapshot `surface.txt` matches<br>Values are passed between layers through functions (accessors) in the `export.go` of the defining package, and types that the root re-exports get no internal public methods or public fields. `// Deprecated:` is not used | To avoid maintaining doc comments in two places, and to make additions to the public API and the growth of inter-layer identifiers visible as diffs (the same idea as Go's own `api/*.txt`). Public members of alias types are visible to users |
+| D-062 | 2026-12-23 | When a framework message such as a Build error shows a type name, use `reflectx.TypeString` and show types of `core`, `core/...`, and `internal/...` in this module as `fastapi.X`. The injected special types are identified (in `internal/reflectx`) by a table of package paths per type, and a `core` test fixes the identification of the six types | Because moving types changes the qualifier of `reflect.Type.String()` to `core.` and similar (`layout.md` §1.6, §3.5) |
 
 ### 7.2 CLAUDE.md
 
-**冒頭の表「ドキュメントの読み方」**に 1 行足す:
+**Add one line to the table at the top, "How to read the documents"**:
 
 ```diff
- | パッケージ構成・処理の層・goroutine | `docs/design/architecture.md` §4・§7 |
-+| ファイルの置き場所・実装パッケージ（`core/…`）の層・ファサードの生成 | `docs/design/layout.md` §2.4・§3.2・§3.6・§4 |
+ | Package layout, processing layers, goroutines | `docs/design/architecture.md` §4, §7 |
++| Where files go, the layers of implementation packages (`core/…`), facade generation | `docs/design/layout.md` §2.4, §3.2, §3.6, §4 |
 ```
 
-**§3 の 6**（依存は最小にする）:
+**§3, item 6** (keep dependencies to a minimum):
 
 ```diff
--6. **依存は最小にする。** コア（ルートパッケージと `internal/`、`schema/`、`openapi/`、`security/`、`middleware/`、`uvicorn/` ほか）は**標準ライブラリのみ**とする（§12）。
-+6. **依存は最小にする。** コア（ルートパッケージと `core/`、`internal/`、`schema/`、`openapi/`、`security/`、`middleware/`、`uvicorn/` ほか）は**標準ライブラリのみ**とする（§12）。
+-6. **Keep dependencies minimal.** The core (the root package and `internal/`, `schema/`, `openapi/`, `security/`, `middleware/`, `uvicorn/`, and so on) uses **only the standard library** (§12).
++6. **Keep dependencies minimal.** The core (the root package and `core/`, `internal/`, `schema/`, `openapi/`, `security/`, `middleware/`, `uvicorn/`, and so on) uses **only the standard library** (§12).
 ```
 
-**§4.1**（要点）:
+**§4.1** (key points):
 
 ```diff
--uvicorn → `uvicorn/`、ASGI → `net/http`（`http.Handler`）、Starlette → ルートパッケージ・`internal/routing`・`middleware/`・`staticfiles/`・`templating/`、Pydantic → `schema/`、FastAPI → ルートパッケージ・`openapi/`・`security/`・`fastapitest/`。
-+uvicorn → `uvicorn/`、ASGI → `net/http`（`http.Handler`）、Starlette → `core`（Request/WebSocket）・`core/datastructures`・`core/responses`・`internal/routing`・`middleware/`・`staticfiles/`・`templating/`、Pydantic → `schema/`、FastAPI → `core`・`core/di`・`core/exceptions`・`internal/params`・`internal/depgraph`・`openapi/`・`security/`・`fastapitest/`。公開名はすべてルート `fastapi` のファサードが提供する（`core/…` は実装パッケージ）。
+-uvicorn → `uvicorn/`, ASGI → `net/http` (`http.Handler`), Starlette → the root package, `internal/routing`, `middleware/`, `staticfiles/`, `templating/`, Pydantic → `schema/`, FastAPI → the root package, `openapi/`, `security/`, `fastapitest/`.
++uvicorn → `uvicorn/`, ASGI → `net/http` (`http.Handler`), Starlette → `core` (Request/WebSocket), `core/datastructures`, `core/responses`, `internal/routing`, `middleware/`, `staticfiles/`, `templating/`, Pydantic → `schema/`, FastAPI → `core`, `core/di`, `core/exceptions`, `internal/params`, `internal/depgraph`, `openapi/`, `security/`, `fastapitest/`. Public names are all provided by the facade in the root `fastapi` (`core/…` are implementation packages).
 ```
 
-**§4.2**（要点の段落）:
+**§4.2** (key paragraph):
 
 ```diff
- ### 4.2 ディレクトリ構成（目標）
--ルートパッケージ `fastapi`（App、APIRouter、ルート登録、DI、Request/Response、例外、BackgroundTasks、SSE/JSONL、WebSocket API、lifespan）。Starlette 層は独立パッケージにしない。コア: `schema/`、…
-+ルートパッケージ `fastapi` は公開 API のファサードで、`doc.go` と、`tools/facadegen` が `tools/facadegen/api.txt` から生成する 4 ファイル（型エイリアスと関数ラッパ）だけを置く。ルートに手書きの Go ファイルやテストを足さない（D-059・D-061）。ルートが再公開する型と関数は公開の実装パッケージ `core`（App、APIRouter、オプション、ルート登録・解決・Mount、Request/WebSocket、パイプライン、lifespan）と `core/datastructures`・`core/responses`・`core/exceptions`・`core/di` に、エンジン部分は `internal/`（`conninfo`、`params`、`depgraph`、`dispatch`）に置く。層と依存の向きは [`docs/design/layout.md`](docs/design/layout.md) §3。`core/…` は互換性を保証しない実装パッケージで、利用者と `security/` などはルートだけを import する（D-060。depguard）。公開 API を足すときは実装パッケージに書いて一覧に足し、`go generate ./...` する。コア: `schema/`、`openapi/`、`security/`、`middleware/`、`staticfiles/`、`templating/`、`fastapitest/`、`settings/`、`uvicorn/`、`core/`、`internal/`（上記と `reflectx`、`routing`、`wsproto`、`multipart`、`jsonx`、`exitstack` ほか）。拡張: …（以下同じ）。開発用: …、`tools/harness/`、`tools/facadegen/`、…
+ ### 4.2 Directory layout (target)
+-Root package `fastapi` (App, APIRouter, route registration, DI, Request/Response, exceptions, BackgroundTasks, SSE/JSONL, WebSocket API, lifespan). The Starlette layer is not a separate package. Core: `schema/`, …
++The root package `fastapi` is a facade for the public API. It contains only `doc.go` and the four files that `tools/facadegen` generates from `tools/facadegen/api.txt` (type aliases and function wrappers). Do not add handwritten Go files or tests to the root (D-059, D-061). The types and functions that the root re-exports are in the public implementation package `core` (App, APIRouter, options, route registration, resolution, Mount, Request/WebSocket, pipeline, lifespan) and in `core/datastructures`, `core/responses`, `core/exceptions`, and `core/di`. The engine parts are in `internal/` (`conninfo`, `params`, `depgraph`, `dispatch`). For the layers and the direction of dependencies, see [`docs/design/layout.md`](docs/design/layout.md) §3. `core/...` are implementation packages that do not guarantee compatibility. Users and packages such as `security/` import only the root (D-060, depguard). To add public API, write it in the implementation package, add it to the list, and run `go generate ./...`. Core: `schema/`, `openapi/`, `security/`, `middleware/`, `staticfiles/`, `templating/`, `fastapitest/`, `settings/`, `uvicorn/`, `core/`, `internal/` (as above, plus `reflectx`, `routing`, `wsproto`, `multipart`, `jsonx`, `exitstack`, and so on). Extensions: …(same as above). For development: …, `tools/harness/`, `tools/facadegen/`, …
 ```
 
-**§12 の依存ポリシーの表**:
+**§12 dependency policy table**:
 
 ```diff
--| コア（ルートパッケージ、`schema`、`openapi`、`security`、`middleware`、`staticfiles`、`templating`、`fastapitest`、`settings`、`uvicorn`、`internal/*`） | **標準ライブラリのみ**（`golang.org/x/*` も原則使わない） |
-+| コア（ルートパッケージ、`core`、`core/*`、`schema`、`openapi`、`security`、`middleware`、`staticfiles`、`templating`、`fastapitest`、`settings`、`uvicorn`、`internal/*`） | **標準ライブラリのみ**（`golang.org/x/*` も原則使わない）。depguard の `core` 規則で検査する |
+-| Core (root package, `schema`, `openapi`, `security`, `middleware`, `staticfiles`, `templating`, `fastapitest`, `settings`, `uvicorn`, `internal/*`) | **Standard library only** (`golang.org/x/*` is also not used in principle) |
++| Core (root package, `core`, `core/*`, `schema`, `openapi`, `security`, `middleware`, `staticfiles`, `templating`, `fastapitest`, `settings`, `uvicorn`, `internal/*`) | **Standard library only** (`golang.org/x/*` is also not used in principle). Checked by the depguard `core` rule |
  …
--| `tools/harness`（開発ハーネス） | **標準ライブラリのみ** |
-+| `tools/harness`（開発ハーネス）、`tools/facadegen`（ファサードの生成） | **標準ライブラリのみ** |
+-| `tools/harness` (development harness) | **Standard library only** |
++| `tools/harness` (development harness), `tools/facadegen` (facade generation) | **Standard library only** |
 ```
 
-表の下に 1 行足す: 「`security/`・`middleware/`・`staticfiles/`・`templating/`・`fastapitest/`・`settings/`・`uvicorn/`・`examples/`・`compat/` は `core/…` を import しない（ルート `fastapi` を使う。depguard の `facade-only` 規則）。」
+Add one line below the table: "`security/`, `middleware/`, `staticfiles/`, `templating/`, `fastapitest/`, `settings/`, `uvicorn/`, `examples/`, and `compat/` do not import `core/...` (they use the root `fastapi`; depguard `facade-only` rule)."
 
-**§14**（注意事項）:
+**§14** (notes):
 
 ```diff
--- 公開 API を変えるときは、`examples/` と `docs/design/api.md` を同時に更新する。
-+- 公開 API を変えるときは、`examples/` と `docs/design/api.md` を同時に更新する。公開 API は `core/…` に doc 付きで書き、`tools/facadegen/api.txt` に足して `go generate ./...` し、ルートの生成ファイルと `tools/facadegen/surface.txt` も一緒にコミットする（`layout.md` §2.4）。`examples/` はルート `fastapi` だけを import する（`core/…` を使う例を書かない）。
+-- When changing the public API, update `examples/` and `docs/design/api.md` at the same time.
++- When changing the public API, update `examples/` and `docs/design/api.md` at the same time. Write the public API with doc comments in `core/…`, add it to `tools/facadegen/api.txt`, run `go generate ./...`, and commit the generated root files and `tools/facadegen/surface.txt` together (`layout.md` §2.4). `examples/` imports only the root `fastapi` (do not write examples that use `core/…`).
 ```
 
-§3 の 4（net/http ネイティブ）は変更不要（`*fastapi.App` は `core.App` のエイリアスで、`http.Handler` を実装する点は変わらない）。
+§3, item 4 (net/http native) needs no change (`*fastapi.App` is an alias of `core.App`, and it still implements `http.Handler`).
 
 ### 7.3 docs/design/architecture.md §4
 
-**§4.1 の図**の 2 行を差し替える:
+**Replace the two lines in the §4.1 diagram**:
 
 ```diff
 - Starlette (toolkit)         →   internal/routing, fastapi(Request/Response/WebSocket),
 -                                 middleware/, staticfiles/, templating/
 + Starlette (toolkit)         →   core(Request/WebSocket), core/datastructures, core/responses,
 +                                 internal/routing, internal/dispatch, middleware/, staticfiles/, templating/
-  Pydantic                    →   schema/         検証・型変換・シリアライズ・JSON Schema
+  Pydantic                    →   schema/         validation, type conversion, serialization, JSON Schema
 - FastAPI                     →   fastapi (root), openapi/, security/, fastapitest/
 + FastAPI                     →   core, core/di, core/exceptions, internal/params, internal/depgraph,
 +                                 openapi/, security/, fastapitest/
-+                                 （公開名はすべてルート fastapi のファサード。fastapi/__init__.py と同じ役割）
++                                 (all public names come from the root fastapi facade; same role as fastapi/__init__.py)
 ```
 
-**§4.2 の木**:
+**§4.2 tree**:
 
 ```diff
  fastapi-go/                      module github.com/shibuiwilliam/fastapi-go
--├── *.go                         package fastapi: App, APIRouter, ルート登録, DI, Request/Response,
--│                                例外, encoders, BackgroundTasks, SSE/JSONL, WebSocket API, lifespan
-+├── doc.go                       package fastapi: 公開 API のファサード（手書きはパッケージ文書だけ）
-+├── app.go di.go requests.go     tools/facadegen が tools/facadegen/api.txt から生成する
-+│   responses.go                 型エイリアス・関数ラッパ（DO NOT EDIT）
-+├── core/                        実装パッケージ（公開だが互換性は保証しない。利用者は import しない）
-+│   ├── *.go                     package core: App, APIRouter, オプション, ルート登録・解決・include・Mount,
-+│   │                            Request, WebSocket, パイプライン, lifespan, 例外ハンドラ, Provide/Override
-+│   ├── datastructures/          Headers, QueryParams, FormData, URL, UploadFile, State ほか
-+│   ├── responses/               Responder と各レスポンスクラス, Cookie, BackgroundTasks
-+│   ├── exceptions/              HTTPException ほかの例外型
-+│   └── di/                      DI の宣言型（Scope, Cleanup, Dependency, Dep, Security ほか）
- ├── schema/                      Pydantic 相当（公開パッケージ。単体でも使える）
+-├── *.go                         package fastapi: App, APIRouter, route registration, DI, Request/Response,
+-│                                exceptions, encoders, BackgroundTasks, SSE/JSONL, WebSocket API, lifespan
++├── doc.go                       package fastapi: facade for the public API (only the package doc is handwritten)
++├── app.go di.go requests.go     generated by tools/facadegen from tools/facadegen/api.txt
++│   responses.go                 type aliases and function wrappers (DO NOT EDIT)
++├── core/                        implementation packages (public, but compatibility is not guaranteed; users do not import them)
++│   ├── *.go                     package core: App, APIRouter, options, route registration/resolution/include/Mount,
++│   │                            Request, WebSocket, pipeline, lifespan, exception handlers, Provide/Override
++│   ├── datastructures/          Headers, QueryParams, FormData, URL, UploadFile, State, etc.
++│   ├── responses/               Responder and each response class, Cookie, BackgroundTasks
++│   ├── exceptions/              HTTPException and other exception types
++│   └── di/                      DI declaration types (Scope, Cleanup, Dependency, Dep, Security, etc.)
+ ├── schema/                      Equivalent of Pydantic (public package; usable on its own)
  …
  ├── internal/
-+│   ├── conninfo/                接続ごとの情報（ASGI の scope 相当）
-+│   ├── params/                  入力 struct の解析（Dependant）とリクエストの束縛
-+│   ├── depgraph/                プロバイダ, override, 依存グラフのコンパイルと検査
-+│   ├── dispatch/                リクエスト時のルータ（405/307/404）と URL の逆引き（任意）
- │   ├── reflectx/                タグ解析・名前変換・フィールドプラン
- │   ├── routing/                 パスコンパイル・convertor・マッチャ・url_path_for
++│   ├── conninfo/                per-connection information (equivalent of the ASGI scope)
++│   ├── params/                  parsing of input structs (Dependant) and request binding
++│   ├── depgraph/                providers, overrides, compiling and checking the dependency graph
++│   ├── dispatch/                request-time router (405/307/404) and URL reverse lookup (optional)
+ │   ├── reflectx/                tag parsing, name conversion, field plans
+ │   ├── routing/                 path compilation, convertors, matchers, url_path_for
  …
-+│   ├── srverr/ afterresp/ respx/ urlx/   既存の小さな部品（server error・送信後の処理・Cookie/quote・URL）
++│   ├── srverr/ afterresp/ respx/ urlx/   existing small parts (server error, post-response processing, Cookie/quote, URL)
  …
- ├── tools/harness/               開発ハーネスの CLI（stdlib のみ。§16）
-+├── tools/facadegen/             ルートのファサードの生成器、公開 API の一覧（api.txt）と公開面（surface.txt）
+ ├── tools/harness/               CLI of the development harness (stdlib only; §16)
++├── tools/facadegen/             generator for the root facade, list of public API (api.txt) and public surface (surface.txt)
 ```
 
-木の下の段落:
+Paragraph below the tree:
 
 ```diff
--Starlette 層は独立パッケージにしない。Go では `net/http` が Starlette の多くを担うので、ルートパッケージと `internal/routing`・`middleware/` に統合する。
-+公開名はすべて `fastapi.*` で、Starlette 層を利用者向けの別パッケージにはしない。実装は、ルートが再公開する型を持つものを公開の実装パッケージ `core/…` に、エンジン部分を `internal/` に置き、ルートはそれを再公開するファサードにする（D-059・D-060。層と依存の向き、ファイルの置き場所は `layout.md`）。
+-The Starlette layer is not a separate package. In Go, `net/http` takes over much of Starlette, so it is merged into the root package and `internal/routing` and `middleware/`.
++All public names are `fastapi.*`, and the Starlette layer is not made a separate package for users. The types that the root re-exports are placed in the public implementation packages `core/…`, the engine parts are placed in `internal/`, and the root is a facade that re-exports them (D-059, D-060; for the layers, the direction of dependencies, and file locations, see `layout.md`).
 ```
 
-§4.3（リクエストの流れ）は変更不要。
+§4.3 (request flow) needs no change.
 
 ### 7.4 docs/design/api.md
 
-- 冒頭の「状態」の後に段落を足す: 「公開 API はルートパッケージ `fastapi` だけである。型と関数の定義元は実装パッケージ `core/…` で、ルートはそれを型エイリアスと関数ラッパで再公開する（D-059）。`core/…` は互換性を保証せず、利用者は import しない（D-060）。メソッドとフィールドの godoc は `core/…` のページにある。下の表の『ファイル』列は定義元のファイルである。」
-- §2 の冒頭に「§2.1 のシンボルはすべて `fastapi.` で使う。`core/…` の import パスは公開 API ではない」と 1 行足す。
-- §2.1 の表の「ファイル」列（S5 まで終えた時点の値。S1 の直後は全部 `core/…`）:
+- After the opening "status" line, add a paragraph: "The public API is only the root package `fastapi`. The type and function definitions are in the implementation packages `core/…`, and the root re-exports them with type aliases and function wrappers (D-059). `core/…` does not guarantee compatibility, and users do not import it (D-060). The godoc for methods and fields is on the `core/…` pages. The "File" column in the table below is the defining file."
+- At the start of §2, add one line: "All symbols in §2.1 are used as `fastapi.`. The import path `core/…` is not public API."
+- The "File" column of the §2.1 table (values as of finishing S5. Right after S1, everything is `core/…`):
 
-| 分類 | 現在 | 移行後 |
+| Category | Current | After migration |
 |---|---|---|
-| アプリ | `app.go` | `core/app.go` |
-| マウント・URL 生成 | `mount.go`、`url_path.go` | `core/mount.go`、`core/url_path.go`、`core/datastructures/urlpath.go`（S6 を行えば逆引きは `internal/dispatch/`） |
-| ルータ / ルート登録 / オプション | `router.go` / `routes.go` / `options.go` | `core/` の同名ファイル |
-| DI | `di.go` | `core/di/di.go`（宣言型）、`core/provide.go`（`Provide` 系・`Override` 系・`SecurityScheme`） |
-| リクエスト | `request.go`、`datastructures.go`、`url.go`、`uploadfile.go` | `core/request.go`、`core/datastructures/`（`datastructures.go`、`url.go`、`uploadfile.go`） |
-| レスポンス | `response.go`、`cookie.go` | `core/responses/` |
-| 例外 | `exceptions.go` | `core/exceptions/exceptions.go`、`core/exception_handlers.go` |
-| ミドルウェア | `middleware.go` | `core/middleware.go` |
-| その他 | `background.go`、`lifespan.go`、`websocket.go`、`encoders.go` | `core/responses/background.go`、`core/`（`lifespan.go`、`websocket.go`、`encoders.go`） |
+| App | `app.go` | `core/app.go` |
+| Mount and URL generation | `mount.go`, `url_path.go` | `core/mount.go`, `core/url_path.go`, `core/datastructures/urlpath.go` (if S6 is done, reverse lookup is in `internal/dispatch/`) |
+| Router / route registration / options | `router.go` / `routes.go` / `options.go` | Files with the same names in `core/` |
+| DI | `di.go` | `core/di/di.go` (declaration types), `core/provide.go` (`Provide` family, `Override` family, `SecurityScheme`) |
+| Request | `request.go`, `datastructures.go`, `url.go`, `uploadfile.go` | `core/request.go`, `core/datastructures/` (`datastructures.go`, `url.go`, `uploadfile.go`) |
+| Response | `response.go`, `cookie.go` | `core/responses/` |
+| Exceptions | `exceptions.go` | `core/exceptions/exceptions.go`, `core/exception_handlers.go` |
+| Middleware | `middleware.go` | `core/middleware.go` |
+| Other | `background.go`, `lifespan.go`, `websocket.go`, `encoders.go` | `core/responses/background.go`, `core/` (`lifespan.go`, `websocket.go`, `encoders.go`) |
 
-- §4.5「実装は `bind*.go`」→「実装は `internal/params/bind*.go`」。§5.2.1「実装は `graph.go`」→「実装は `internal/depgraph/graph.go`」。§8.2 の注「`options.go` の `commonOption`」→「`core/options.go` の `commonOption`」。§1.4 のメッセージの例「`fastapi.AppOption does not implement fastapi.RouterOption (missing method applyRouter)`」に、「移行後は後半が `does not implement core.RouterOption` と定義元の名前で出る」と注記する。
-- 実績（S5 後）: 上の表の `core/provide.go` は `core/di.go` になった（`Provide` 系は `core` に残した）。`core/datastructures/urlpath.go` は `core/datastructures/url_path.go` になった。api.md §2.1 は実物の定義元に直した。
+- In §4.5, change "Implementation is `bind*.go`" to "Implementation is `internal/params/bind*.go`". In §5.2.1, change "Implementation is `graph.go`" to "Implementation is `internal/depgraph/graph.go`". In the note in §8.2, change "`commonOption` in `options.go`" to "`commonOption` in `core/options.go`". For the message example in §1.4, `fastapi.AppOption does not implement fastapi.RouterOption (missing method applyRouter)`, add a note that after the migration the second half appears as `does not implement core.RouterOption`, using the name of the defining package.
+- Actual result (after S5): `core/provide.go` in the table above became `core/di.go` (the `Provide` family stayed in `core`). `core/datastructures/urlpath.go` became `core/datastructures/url_path.go`. api.md §2.1 was corrected to the actual defining locations.
 
 ### 7.5 README.md
 
-「設計案（未実装）」の節の最後（ハンドラの正準シグネチャの段落の後）に足す:
+Add to the end of the section "Design proposal (not implemented)" (after the paragraph on the canonical handler signature):
 
 ```diff
- ハンドラの正準シグネチャは `func(ctx context.Context, in In) (Out, error)` です。入力は struct のフィールドとタグで宣言します。`Out` がそのままレスポンスモデルになります。
+ The canonical handler signature is `func(ctx context.Context, in In) (Out, error)`. Declare inputs with struct fields and tags. `Out` becomes the response model as is.
 +
-+import するのは `github.com/shibuiwilliam/fastapi-go`（パッケージ `fastapi`）と、`uvicorn`・`security` などの機能別のサブパッケージだけです。`core/…` は実装パッケージで、互換性を保証しません（型とメソッドの説明は `core/…` の godoc にありますが、同じ型を `fastapi.` の名前で使います）。
++Import only `github.com/shibuiwilliam/fastapi-go` (package `fastapi`) and the feature sub-packages such as `uvicorn` and `security`. `core/…` are implementation packages, and compatibility is not guaranteed. (The descriptions of types and methods are in the godoc for `core/…`, but use the same types under the `fastapi.` names.)
 ```
 
-### 7.6 .golangci.yml（depguard）
+### 7.6 .golangci.yml (depguard)
 
-`linters.settings.depguard.rules` に規則を 1 つ足す（既存の `core` 規則は変えない。新しい `core/*` は `$all` の対象として標準ライブラリと本モジュールだけに制限される）:
+Add one rule to `linters.settings.depguard.rules` (the existing `core` rule does not change. New `core/*` packages are limited to the standard library and this module as targets of `$all`):
 
 ```yaml
         # Packages that use the public API only: they import the root package
@@ -764,9 +764,9 @@ semver の扱い: `core/...` の変更はリリースノートで「実装パッ
               desc: "import github.com/shibuiwilliam/fastapi-go (package fastapi); core/... are implementation packages"
 ```
 
-depguard の `deny` はパッケージパスの前方一致なので、`core` と `core/…` の両方を禁じる。`core/…` 自身の外部テスト（`package core_test`）がルートを import するのは許される（`facade-only` の対象外）。
+Depguard `deny` matches package paths by prefix, so it forbids both `core` and `core/…`. External tests of `core/…` themselves (`package core_test`) may import the root (they are not targets of `facade-only`).
 
-### 7.7 Makefile と scripts/verify-quick
+### 7.7 Makefile and scripts/verify-quick
 
 ```make
 .PHONY: … generate facade-check
@@ -779,10 +779,10 @@ facade-check: ## Fail if the root facade, the root file set or the API surface s
 
 verify: fmt-check facade-check ## Full verification: gofmt check, facade check, vet, build, test -race, lint, plan lint
 	go vet ./...
-	…（以下同じ）
+	… (same as above)
 ```
 
-`scripts/verify-quick` には、パッケージごとの検査のループの後に次を足す（変更が無ければ何もしない既存の挙動は保つ）:
+Add the following to `scripts/verify-quick` after the per-package check loop (the existing behavior, where nothing happens when there are no changes, is kept):
 
 ```bash
 # The root facade is generated from core/... (docs/design/layout.md §2.4).
@@ -791,85 +791,85 @@ if printf '%s\n' "$changed" | grep -qE '^(core/|tools/facadegen/|[^/]+\.go$)'; t
 fi
 ```
 
-（変数名は既存のスクリプトに合わせる。）
+(Match the variable names to the existing script.)
 
-### 7.8 その他の文書
+### 7.8 Other documents
 
-- `docs/compat.md` 432 行: `bind_body.go` → `internal/params/bind_body.go`（S4 の後。S1〜S3 の間は `core/bind_body.go`）。
-- `docs/README.md` §1.2 の表に 1 行足す: 「パッケージ構成・ファイルの置き場所（全タスク） | `design/layout.md` §3.2・§3.6 | `design/layout.md` §2.4・§4（公開 API や層間の受け渡しを足すとき）」。
-- `docs/harness/orchestration.md`: 依頼文の scope の例にルートの glob があれば新しいパスに直す（現状は例なし）。§6 の `--scope` の例を載せてもよい。
-
----
-
-## 8. ディレクトリ全体の整理
-
-| 対象 | 提案 | 理由 |
-|---|---|---|
-| `core/`（新設） | トップレベルに 1 つだけ足す。公開の実装パッケージはすべてこの下に置く | トップレベルを増やしすぎない（§3.1） |
-| ルートの `testdata/` | S1 で `core/testdata/` へ移し、ルートからなくす（§5.4） | ルートパッケージにテストが無くなるため |
-| ルートの非 Go ファイル（`CLAUDE.md`、`PLAN.md`、`README.md`、`LICENSE`、`NOTICE`、`Makefile`、`go.mod`、`.golangci.yml`、`.editorconfig`、`.gitignore`） | そのまま | 慣習どおりの置き場所 |
-| ルートに出る生成物（`coverage.out` / `coverage.html`、`*.test`、`/harness`） | すでに gitignore。`make cover` の出力先を `.harness/cover/` に変えると手元のルートも散らからない（任意）。`*.test` は S1 後にルートでテストを作らなくなるので出なくなる | 見た目の整理 |
-| 公開サブパッケージ（`schema/`、`openapi/`、`security/`、`middleware/`、`staticfiles/`、`templating/`、`fastapitest/`、`settings/`、`uvicorn/`、`graphql/`、`grpcx/`、`telemetry/`、`cmd/fastapi-go/`） | import パスを変えない。`core/` の下へも移さない | FastAPI のサブモジュール（`fastapi.security`、`fastapi.staticfiles`、`fastapi.templating`、`fastapi.middleware.*`、`fastapi.testclient`、`fastapi.openapi`）と対応する**利用者向けの**パッケージで、利用者のコード・`examples/`・api.md が参照している。`core/` は実装パッケージ専用にして区別する |
-| `graphql/`、`grpcx/`、`telemetry/`、`middleware/`、`cmd/fastapi-go/`（doc.go だけ、または空の予約） | そのまま | 予定のタスク（P7・P10〜P12）で中身が入る |
-| `internal/`（S5 後に 13 個、S6 も行えば 14 個が平らに並ぶ） | サブディレクトリでまとめない | 既存の internal パッケージの import パスを変える手間に見合う利点が無い。層は本書 §3.3 で説明する |
-| `tools/` | `tools/facadegen/` を足す（`harness/`、`bench/` と並ぶ） | 開発用のツールの置き場所 |
-| `compat/`、`examples/`、`docs/`、`scripts/` | そのまま | 役割が明確 |
-
-移行後のトップレベルは `cmd compat core docs examples fastapitest graphql grpcx internal middleware openapi schema scripts security settings staticfiles telemetry templating tools uvicorn`（`core` が増え、`testdata` が無くなる）。
+- `docs/compat.md` line 432: `bind_body.go` → `internal/params/bind_body.go` (after S4; between S1 and S3 it is `core/bind_body.go`).
+- Add one line to the table in `docs/README.md` §1.2: "Package layout and file locations (all tasks) | `design/layout.md` §3.2, §3.6 | `design/layout.md` §2.4, §4 (when adding public API or passing values between layers)".
+- `docs/harness/orchestration.md`: if the scope examples in requests include root globs, change them to the new paths (currently there are no examples). You may include the `--scope` examples from §6.
 
 ---
 
-## 9. 判断の記録と、残る確認事項
+## 8. Overall directory cleanup
 
-### 9.1 決定済み（ユーザー、2026-12-23）
-
-| ID | 判断 | 決定 |
+| Target | Proposal | Reason |
 |---|---|---|
-| L-1 | ルートをエイリアスのファサードにするか、実装をどこに置くか | ファサードにする。実装は `internal/` ではなく**公開サブパッケージ**に置く（メソッドの godoc を pkg.go.dev で見えるようにするため）→ §3・§4 |
-| L-2 | ルートのファイル数と名前 | 5 個（`doc.go` と生成の `app.go`・`di.go`・`requests.go`・`responses.go`）。テストは置かない → §2.3 |
-| L-3 | 分割の範囲と進め方 | 推奨どおり（S0〜S5 を行い S6 は任意。排他の時間帯で行う）→ §5・§6 |
-| L-4 | パッケージの責務の分け方 | 推奨どおり。名前は本改訂で `core`、`core/datastructures`、`core/responses`、`core/exceptions`、`core/di`、`internal/conninfo`、`internal/params`、`internal/depgraph`、`internal/dispatch` とした（§3.1・§3.2） |
+| `core/` (new) | Add just one top-level directory. All public implementation packages go under it | Do not add too many top-level directories (§3.1) |
+| Root `testdata/` | Move to `core/testdata/` in S1 and remove it from the root (§5.4) | Because the root package will have no tests |
+| Non-Go files in the root (`CLAUDE.md`, `PLAN.md`, `README.md`, `LICENSE`, `NOTICE`, `Makefile`, `go.mod`, `.golangci.yml`, `.editorconfig`, `.gitignore`) | Keep as is | Conventional locations |
+| Generated files that appear in the root (`coverage.out` / `coverage.html`, `*.test`, `/harness`) | Already gitignored. Changing the `make cover` output to `.harness/cover/` keeps the local root tidy (optional). `*.test` stops appearing after S1, because the root no longer has tests | Tidying up |
+| Public sub-packages (`schema/`, `openapi/`, `security/`, `middleware/`, `staticfiles/`, `templating/`, `fastapitest/`, `settings/`, `uvicorn/`, `graphql/`, `grpcx/`, `telemetry/`, `cmd/fastapi-go/`) | Do not change import paths. Do not move them under `core/` either | These correspond to FastAPI's sub-modules (`fastapi.security`, `fastapi.staticfiles`, `fastapi.templating`, `fastapi.middleware.*`, `fastapi.testclient`, `fastapi.openapi`) and are **user-facing** packages that user code, `examples/`, and api.md reference. `core/` is kept for implementation packages only, to tell them apart |
+| `graphql/`, `grpcx/`, `telemetry/`, `middleware/`, `cmd/fastapi-go/` (only `doc.go`, or an empty placeholder) | Keep as is | Content is added by planned tasks (P7, P10 to P12) |
+| `internal/` (13 packages flat after S5, or 14 if S6 is also done) | Do not group into subdirectories | There is no benefit that would justify the effort of changing the import paths of existing internal packages. The layers are explained in §3.3 of this document |
+| `tools/` | Add `tools/facadegen/` (alongside `harness/` and `bench/`) | Place for development tools |
+| `compat/`, `examples/`, `docs/`, `scripts/` | Keep as is | Roles are clear |
 
-### 9.2 確認が必要な事項
+The top level after the migration is `cmd compat core docs examples fastapitest graphql grpcx internal middleware openapi schema scripts security settings staticfiles telemetry templating tools uvicorn` (`core` is added, and `testdata` is removed).
 
-| ID | 判断 | 推奨 | 代替とトレードオフ |
+---
+
+## 9. Decision record and remaining items to confirm
+
+### 9.1 Decided (user, 2026-12-23)
+
+| ID | Question | Decision |
+|---|---|---|
+| L-1 | Whether the root is an alias facade, and where the implementation goes | Make it a facade. Put the implementation in **public sub-packages**, not `internal/` (so that method godoc is visible on pkg.go.dev) → §3, §4 |
+| L-2 | Number and names of root files | 5 files (`doc.go` and the generated `app.go`, `di.go`, `requests.go`, `responses.go`). No tests → §2.3 |
+| L-3 | Scope and method of the split | As recommended (do S0 to S5; S6 is optional; run in exclusive time windows) → §5, §6 |
+| L-4 | How to divide package responsibilities | As recommended. In this revision the names are `core`, `core/datastructures`, `core/responses`, `core/exceptions`, `core/di`, `internal/conninfo`, `internal/params`, `internal/depgraph`, and `internal/dispatch` (§3.1, §3.2) |
+
+### 9.2 Items that need confirmation
+
+| ID | Question | Recommendation | Alternative and trade-off |
 |---|---|---|---|
-| L-5 | ルートが再公開する型を持たないエンジン部分（`conninfo`、`params`、DI のグラフとプロバイダ、`dispatch`）も公開の `core/…` に置くか | **`internal/` に置く**（API を持つ層だけを `core/…` に置く）。L-1 の目的（利用者がエイリアスから辿る型のメソッドが公開ページで読める）は完全に満たす。import できる公開パッケージに出る層間用の識別子が約 14 個で済み、エンジンの型・フィールド約 125 個は公開されない | **すべて `core/…` に置く**（L-1 を字義どおりに適用）: 置き場所の規則は「実装は全部 `core/`」と単純になる。しかし約 140 個の層間用の識別子（`Dependant` のフィールドなど）が import できる公開ページに並び、すべてに `//fastapi:internal` が要る。エンジンの書き換えのたびに `surface.txt` の差分が出る |
+| L-5 | Whether engine parts that have no types re-exported by the root (`conninfo`, `params`, the DI graph and providers, `dispatch`) also go in public `core/…` | **Put them in `internal/`** (only layers with API go in `core/…`). The purpose of L-1 (users can read the methods of types they reach from an alias on public pages) is fully met. Inter-layer identifiers that appear in importable public packages stay at about 14, and about 125 engine types and fields are not public | **Put everything in `core/…`** (apply L-1 literally). The placement rule becomes simple: "all implementation goes in `core/`". However, about 140 inter-layer identifiers (such as `Dependant` fields) would be listed on importable public pages, and all of them would need `//fastapi:internal`. Each rewrite of the engine would produce diffs in `surface.txt` |
 
 ---
 
-## 付録 A. 計測の方法
+## Appendix A. Measurement method
 
-- ファイルの行数: `wc -l`。公開識別子: `go doc -short .`。依存元の識別子: `grep -rhoE 'fastapi\.[A-Z][A-Za-z0-9_]*'`。
-- 群・パッケージ間の参照: go/parser と go/types（`importer.ForCompiler(fset, "source", nil)`）でルートパッケージを型検査し、`types.Info.Uses` のすべての識別子について「使う側の宣言が属する群」と「使われるオブジェクト（トップレベルの宣言、メソッド、フィールド）が属する群」を求めた。
-  - メソッドとフィールドは、受け手・struct の型と同じ群に属するとした。ファイル単位の割り当てに加えて、宣言単位の上書き（例: `App.compileGraph` を DI のエンジンに、`ExceptionHandler` を `core` に）も指定できるようにした。
-  - 境界をまたぐ参照は「公開」「未公開のトップレベル識別子」「内部の型の未公開メンバー」「公開型の未公開メンバー」に分類し、重複を除いて数えた。群のグラフの強連結成分は Tarjan のアルゴリズムで求めた。修飾が要る箇所の数（重複を含む）も別に数えた。
-  - §4.2 の層間用の識別子の数は、この計測値を推奨案の配置（DI を宣言型とエンジンに分ける）に当てはめた見積もりである。
-- ツールはセッションの scratchpad（リポジトリ外）に置いた使い捨てのもので、リポジトリには入れていない。同じ計測が要るときは、上の説明で 300 行程度の Go のプログラムとして再現できる。
-- ファサードの検証（§2.1・§2.2）: scratchpad のモジュールに、次の 3 つを作って確かめた。
-  - 作ったもの: 実装パッケージ（型・メソッド・封印した interface・ジェネリック型と関数・定数・変数）、エイリアスとラッパのファサード、利用者のパッケージ。
-  - 確かめたこと: `go build` / `go vet` / `go run`、誤用のコンパイルエラー、`go doc`、`-gcflags=-m`（インライン展開）。
-  - pkg.go.dev の表示は、`golang.org/x/net/context`（エイリアス）と `google.golang.org/grpc/internal/transport`（internal パッケージ）のページで確かめた。
+- Line counts of files: `wc -l`. Exported identifiers: `go doc -short .`. Identifiers in dependents: `grep -rhoE 'fastapi\.[A-Z][A-Za-z0-9_]*'`.
+- References between groups and packages: type-checked the root package with go/parser and go/types (`importer.ForCompiler(fset, "source", nil)`). For every identifier in `types.Info.Uses`, found "the group the declaration of the user belongs to" and "the group the used object (top-level declaration, method, field) belongs to".
+  - Methods and fields were treated as belonging to the same group as their receiver or struct type. In addition to per-file assignment, per-declaration overrides could be specified (for example, `App.compileGraph` to the DI engine, `ExceptionHandler` to `core`).
+  - References across boundaries were classified as "public", "unexported top-level identifiers", "unexported members of internal types", and "unexported members of public types", and counted with duplicates removed. The strongly connected components of the group graph were found with Tarjan's algorithm. The number of places that need qualification (including duplicates) was counted separately.
+  - The number of inter-layer identifiers in §4.2 is an estimate that applies these measured values to the recommended placement (DI split into declaration types and engine).
+- The tools were throwaway programs kept in the session scratchpad (outside the repository), and they are not in the repository. To repeat the same measurement, you can rebuild it as a Go program of about 300 lines following the description above.
+- Facade verification (§2.1, §2.2): in a module in the scratchpad, three things were created and checked.
+  - What was created: implementation packages (types, methods, sealed interfaces, generic types and functions, constants, variables), a facade of aliases and wrappers, and a user package.
+  - What was checked: `go build` / `go vet` / `go run`, compile errors for misuse, `go doc`, and `-gcflags=-m` (inlining).
+  - The pkg.go.dev display was checked on the pages for `golang.org/x/net/context` (an alias) and `google.golang.org/grpc/internal/transport` (an internal package).
 
-## 付録 B. 境界ごとの公開化が必要な識別子（計測値）
+## Appendix B. Identifiers that need to be exported at each boundary (measured values)
 
-S6 まで（`dispatch` を含む）の分割での計測。パスは推奨案のもの。「上向き」は §3.5 の T2・T3 で消す参照。「公開パッケージの」と書いた行の識別子は `export.go` に置き、`//fastapi:internal` を付ける。それ以外は `internal/` の中なので、名前を変えるだけでよい。
+Measured for the split up to S6 (including `dispatch`). Paths are those of the recommended option. "Upward" means references removed by T2 and T3 in §3.5. Identifiers on rows marked "public package" go in `export.go` with `//fastapi:internal`. Others are inside `internal/`, so only renaming is needed.
 
-| 参照元 → 参照先 | 向き | 未公開のトップレベル識別子 | 内部の型のメンバー | 公開型の未公開メンバー |
+| From → to | Direction | Unexported top-level identifiers | Members of internal types | Unexported members of public types |
 |---|---|---|---|---|
-| core → core/datastructures（公開パッケージの） | 下 | 0 | 0 | 0（`conninfo` と `params` を分けた後） |
-| core → core/responses（公開パッケージの） | 下 | `mediaTypeHeader`、`outgoing`、`runBackground`、`writeOut` | `outgoing` のフィールド 6 個 | `BackgroundTasks.tasks` → アクセサ `Tasks` |
-| core → internal/conninfo | 下 | `connInfo`、`connInfoOf`、`withConnInfo`、`formLimits`、`absoluteURLOf`、`baseURLOf`、`cookiesOf`、`headersOf`、`queryOf`、`requestClient` | `connInfo` / `formLimits` のメンバー 16 個 | 0 |
-| core → internal/params | 下 | `bindInput`、`bindOptions`、`bindResult`、`bodyJSONError`、`dependant`、`dependantOf`、`injectValues`、`injection`、`typeLabel` | 17 個 | 0 |
-| core → internal/depgraph | 下 | `depGraph`、`depProblem`、`newFuncProvider`、`newSecurityProvider`、`newValueProvider`、`overrideStore`、`provider`、`providerSet` | 11 個 | 0（`App` の DI 用メソッドは `depgraph` の関数にする） |
-| core → internal/dispatch | 下 | `dispatchItem`、`dispatcher`、`itemHost`、`itemMount`、`itemRoute`、`itemWebSocket`、`newDispatcher`、`newNoMatch`、`urlFor`、`urlReverser` | 10 個 | 0 |
-| internal/depgraph → internal/params | 下 | `bindOptions`、`bodyMedia`、`bodyMediaOf`、`depRef`、`dependant`、`dependantOf`、`flatParams`、`param`、`shouldEmbedBody`、`typeLabel` | 26 個 | 0 |
-| internal/depgraph → core/di（公開パッケージの） | 下 | 0 | `depConfig` のメンバー 2 個、`provideConfig` のメンバー 4 個 | `Dependency` の未公開フィールド 3 個、`ProvideOption.applyProvide` → アクセサ `SpecOf` / `ProvideSettings` |
-| internal/params → core/datastructures（公開パッケージの） | 下 | 0 | 0 | `FormData.items`、`Headers.items`、`QueryParams.items` → アクセサ |
-| internal/conninfo → core/datastructures（公開パッケージの） | 下 | `headersFromHTTP` → `HeadersFromRequest` | 0 | `Headers.items`、`URL.s`（`URL.String()` で足りる） |
-| internal/dispatch → internal/conninfo | 下 | `connInfo`、`connInfoOf`、`requestScheme`、`requestServer`、`withConnInfo` | 9 個 | 0 |
-| internal/depgraph → core | **上** | `resolvedRoute`、`routeEntry`、`routeRaw`、`injectDesc`、`errorType`、`flatten`、`ptr` | `resolvedRoute` / `routeEntry` / `commonConfig` のメンバー 12 個 | `APIRouter.providers`、`App.overrides`、`App.router`、`App.webhooks` → T3（`depgraph.Route`） |
-| internal/params → core | **上** | `flatten` | 0 | `Request.info()` → T2（`params.Request` と `conninfo`）、T5 |
-| internal/conninfo → core / dispatch | **上** | `dispatchItem` | 0 | 0（公開の `App` を参照 → T2） |
-| internal/dispatch → core | **上** | `resolvedRoute` | 0 | 0（`App.URLPathFor` を参照 → T2） |
-| core/exceptions → core | **上** | `notImplemented`（P2-09 で消える。残っていれば複製） | 0 | 0 |
+| core → core/datastructures (public package) | Down | 0 | 0 | 0 (after separating `conninfo` and `params`) |
+| core → core/responses (public package) | Down | `mediaTypeHeader`, `outgoing`, `runBackground`, `writeOut` | 6 fields of `outgoing` | `BackgroundTasks.tasks` → accessor `Tasks` |
+| core → internal/conninfo | Down | `connInfo`, `connInfoOf`, `withConnInfo`, `formLimits`, `absoluteURLOf`, `baseURLOf`, `cookiesOf`, `headersOf`, `queryOf`, `requestClient` | 16 members of `connInfo` / `formLimits` | 0 |
+| core → internal/params | Down | `bindInput`, `bindOptions`, `bindResult`, `bodyJSONError`, `dependant`, `dependantOf`, `injectValues`, `injection`, `typeLabel` | 17 | 0 |
+| core → internal/depgraph | Down | `depGraph`, `depProblem`, `newFuncProvider`, `newSecurityProvider`, `newValueProvider`, `overrideStore`, `provider`, `providerSet` | 11 | 0 (the DI methods of `App` become functions of `depgraph`) |
+| core → internal/dispatch | Down | `dispatchItem`, `dispatcher`, `itemHost`, `itemMount`, `itemRoute`, `itemWebSocket`, `newDispatcher`, `newNoMatch`, `urlFor`, `urlReverser` | 10 | 0 |
+| internal/depgraph → internal/params | Down | `bindOptions`, `bodyMedia`, `bodyMediaOf`, `depRef`, `dependant`, `dependantOf`, `flatParams`, `param`, `shouldEmbedBody`, `typeLabel` | 26 | 0 |
+| internal/depgraph → core/di (public package) | Down | 0 | 2 members of `depConfig`, 4 members of `provideConfig` | 3 unexported fields of `Dependency`, `ProvideOption.applyProvide` → accessors `SpecOf` / `ProvideSettings` |
+| internal/params → core/datastructures (public package) | Down | 0 | 0 | `FormData.items`, `Headers.items`, `QueryParams.items` → accessors |
+| internal/conninfo → core/datastructures (public package) | Down | `headersFromHTTP` → `HeadersFromRequest` | 0 | `Headers.items`, `URL.s` (`URL.String()` is enough) |
+| internal/dispatch → internal/conninfo | Down | `connInfo`, `connInfoOf`, `requestScheme`, `requestServer`, `withConnInfo` | 9 | 0 |
+| internal/depgraph → core | **Up** | `resolvedRoute`, `routeEntry`, `routeRaw`, `injectDesc`, `errorType`, `flatten`, `ptr` | 12 members of `resolvedRoute` / `routeEntry` / `commonConfig` | `APIRouter.providers`, `App.overrides`, `App.router`, `App.webhooks` → T3 (`depgraph.Route`) |
+| internal/params → core | **Up** | `flatten` | 0 | `Request.info()` → T2 (`params.Request` and `conninfo`), T5 |
+| internal/conninfo → core / dispatch | **Up** | `dispatchItem` | 0 | 0 (refers to the public `App` → T2) |
+| internal/dispatch → core | **Up** | `resolvedRoute` | 0 | 0 (refers to `App.URLPathFor` → T2) |
+| core/exceptions → core | **Up** | `notImplemented` (removed by P2-09. If it remains, duplicate it) | 0 | 0 |

@@ -1,10 +1,10 @@
-# PH ハーネス（M0）
+# PH Harness (M0)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+Index: [`PLAN.md`](../../PLAN.md). Format and operating rules: `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [ ] **PH-01** エージェント — deps: なし — agent: `main`
-  - 内容: 作る。
-  - DoD: 動く。
+- [ ] **PH-01** Agents — deps: none — agent: `main`
+  - Content: Build them.
+  - DoD: It works.
 - [ ] **PH-02** CLI — deps: P0-01 — agent: `impl→docs`
-  - 内容: 作る。
-  - DoD: テストが通る。
+  - Content: Build it.
+  - DoD: The tests pass.

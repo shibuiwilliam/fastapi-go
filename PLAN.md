@@ -1,122 +1,122 @@
-# PLAN.md — FastAPI Go 開発計画・タスク管理
+# PLAN.md - FastAPI Go development plan and task management
 
-本ファイルで計画・タスク・進捗・設計判断を管理する。運用ルールは `CLAUDE.md` §13 を参照。
+This file manages the plan, tasks, progress, and design decisions. For the operating rules, see `CLAUDE.md` §13.
 
-- 状態マーカー: `[ ]` 未着手 / `[~]` 着手中 / `[x]` 完了 / `[!]` ブロック中 / `[-]` 取りやめ
-- 各タスクの書式: **ID** タイトル — `deps:` 依存タスク — `agent:` 担当区分。続く行に内容と DoD（完了条件）、ref（参照箇所）を書く。
-- 最終更新: 2026-12-25（P13-06 完了。残りはユーザー待ち。現在のフォーカス参照）
+- State markers: `[ ]` not started / `[~]` in progress / `[x]` done / `[!]` blocked / `[-]` dropped
+- Format of each task: **ID** title — `deps:` dependencies — `agent:` owner role. On the following lines, write the content, the DoD (completion criteria), and the ref (reference locations).
+- Last updated: 2026-12-25 (P0-04, PH-10 done)
 
-### 担当区分（`agent:`）とモデル
+### Owner roles (`agent:`) and models
 
-開発は Claude Code のサブエージェントで進める。手順は `CLAUDE.md` §15、開発ハーネスの設計は §16 を参照。
+Development is done with Claude Code sub-agents. For the procedure, see `CLAUDE.md` §15. For the design of the development harness, see §16.
 
-- サブエージェントは定義済みの `subagent_type`（下表）で起動する。
-- Agent ツールの `model` パラメータは**渡さない**。モデルは定義ファイルでフル ID にピン留めしてあり、呼び出し時の指定はそれを上書きしてしまうため。
+- Sub-agents are started with their defined `subagent_type` (table below).
+- Do **not** pass the `model` parameter of the Agent tool. The model is pinned to the full ID in the definition file, and specifying it at call time would override that pin.
 
-| agent | 役割 | モデル（ピン留め） | `subagent_type` | 標準パイプライン |
+| agent | Role | Model (pinned) | `subagent_type` | Standard pipeline |
 |---|---|---|---|---|
-| `design` | 設計: API / アーキテクチャ、設計ドキュメント、ADR、参照実装の仕様化、互換性の判断 | Opus 5.5（`claude-opus-5-5`） | `fa-designer` | design → オーケストレータが確認して決定ログに記録 |
-| `impl` | 開発・実装: テストを先に書いて実装し、godoc も書く | Sonnet 5.5（`claude-sonnet-5-5`） | `fa-implementer` | impl → review → 修正 → オーケストレータが検証 |
-| `test` | テスト: 互換テスト、golden、ベンチマーク、fuzz、適合性テスト | Sonnet 5.5（`claude-sonnet-5-5`） | `fa-tester` | test → review → オーケストレータが検証 |
-| `review` | レビュー: すべての `impl` / `test` 成果物と、技術的な内容を含む `docs` 成果物 | Sonnet 5.5（`claude-sonnet-5-5`） | `fa-reviewer` | 各パイプラインの中で、作成者とは別のインスタンスで実行する |
-| `docs` | ドキュメント執筆: README、ユーザーガイド、`docs/compat.md`、CHANGELOG | Haiku 5.5（`claude-haiku-5-5`） | `fa-docwriter` | docs →（技術的な記述があれば）review → オーケストレータが確認 |
-| `main` | オーケストレータ（メインセッション）が直接行う作業 | メインセッションのモデル（`/model` で変わる。2026-12-23 時点は Sonnet 5.5） | — | — |
+| `design` | Design: API / architecture, design documents, ADRs, specification of the reference implementation, compatibility decisions | Opus 5.5 (`claude-opus-5-5`) | `fa-designer` | design → the orchestrator checks and records it in the decision log |
+| `impl` | Development and implementation: write the tests first, implement, and also write godoc | Sonnet 5.5 (`claude-sonnet-5-5`) | `fa-implementer` | impl → review → fixes → the orchestrator verifies |
+| `test` | Testing: compatibility tests, golden files, benchmarks, fuzz, conformance tests | Sonnet 5.5 (`claude-sonnet-5-5`) | `fa-tester` | test → review → the orchestrator verifies |
+| `review` | Review: all `impl` / `test` deliverables, and `docs` deliverables that contain technical content | Sonnet 5.5 (`claude-sonnet-5-5`) | `fa-reviewer` | Runs within each pipeline, in an instance separate from the author |
+| `docs` | Documentation: README, user guides, `docs/compat.md`, CHANGELOG | Haiku 5.5 (`claude-haiku-5-5`) | `fa-docwriter` | docs → review (if there is technical content) → the orchestrator checks |
+| `main` | Work done directly by the orchestrator (main session) | The main session's model (changes with `/model`; Sonnet 5.5 as of 2026-12-23) | — | — |
 
-- `review` は各タスクの標準パイプラインに必ず含まれる工程なので、タスクごとの `agent:` には書かない。
-- `impl→docs` は、実装（Sonnet）の後にドキュメント（Haiku）を書くことを表す。
-- `PLAN.md` の更新はオーケストレータだけが行う。サブエージェントは編集しない。
+- `review` is always a step in each task's standard pipeline, so it is not written in each task's `agent:`.
+- `impl→docs` means that documentation (Haiku) is written after the implementation (Sonnet).
+- Only the orchestrator updates `PLAN.md`. Sub-agents do not edit it.
 
 ---
 
-## 0. 進捗サマリ
+## 0. Progress summary
 
-| Phase | 名称 | Milestone | 完了 / 総数 | 状態 |
+| Phase | Name | Milestone | Done / Total | Status |
 |---|---|---|---|---|
-| P0 | プロジェクト基盤 | M0 | 7 / 8 | 着手中 |
-| PH | 開発ハーネス（サブエージェント開発の基盤） | M0 | 9 / 12 | 着手中 |
-| P1 | 基盤ライブラリ（schema / routing / internal） | M1 | 23 / 23 | 完了 |
-| P2 | コア: App・Router・パラメータ・レスポンス | M1–M2 | 27 / 28 | 着手中 |
-| P3 | 依存性注入 | M2 | 10 / 10 | 完了 |
-| P4 | OpenAPI・ドキュメント UI | M1–M2 | 8 / 8 | 完了 |
-| P5 | リクエスト / レスポンス拡張（form・file・stream・SSE） | M3 | 11 / 11 | 完了 |
-| P6 | セキュリティ | M3 | 7 / 7 | 完了 |
-| P7 | ミドルウェア・静的ファイル・テンプレート・lifespan | M3 | 13 / 13 | 完了 |
-| P8 | uvicorn サーバ | M4 | 14 / 14 | 完了 |
-| P9 | WebSocket | M3 | 8 / 8 | 完了 |
-| P10 | GraphQL | M5 | 12 / 12 | 完了 |
-| P11 | gRPC | M6 | 13 / 13 | 完了 |
-| P12 | オブザーバビリティ・CLI・DX | M7 | 7 / 7 | 完了 |
-| P13 | 品質・性能・リリース | M8 | 12 / 13 | 着手中 |
-| P14 | 公開ドキュメント | M8 | 31 / 34 | 着手中 |
-| **合計** | | | **212 / 221** | |
+| P0 | Project foundation | M0 | 8 / 8 | Done |
+| PH | Development harness (foundation for sub-agent development) | M0 | 10 / 12 | In progress |
+| P1 | Foundation libraries (schema / routing / internal) | M1 | 23 / 23 | Done |
+| P2 | Core: App, Router, parameters, responses | M1-M2 | 27 / 28 | In progress |
+| P3 | Dependency injection | M2 | 10 / 10 | Done |
+| P4 | OpenAPI and documentation UI | M1-M2 | 8 / 8 | Done |
+| P5 | Request / response extensions (form, file, stream, SSE) | M3 | 11 / 11 | Done |
+| P6 | Security | M3 | 7 / 7 | Done |
+| P7 | Middleware, static files, templates, lifespan | M3 | 13 / 13 | Done |
+| P8 | uvicorn server | M4 | 14 / 14 | Done |
+| P9 | WebSocket | M3 | 8 / 8 | Done |
+| P10 | GraphQL | M5 | 12 / 12 | Done |
+| P11 | gRPC | M6 | 13 / 13 | Done |
+| P12 | Observability, CLI, DX | M7 | 7 / 7 | Done |
+| P13 | Quality, performance, release | M8 | 12 / 13 | In progress |
+| P14 | Public documentation | M8 | 31 / 34 | In progress |
+| **Total** | | | **214 / 221** | |
 
-### 現在のフォーカス
+### Current focus
 
-実装と公開ドキュメントの執筆は完了し、残りは**ユーザーの操作と判断を待つもの**だけである（2026-12-25 時点。212 / 221）。`make verify`・`make fuzz-short` は緑。CI は 1.25 が緑、1.26 は `examples/websockets` の競合テストを直した `97eadcb` を push して確認する段階（P0-04）。
+Implementation and writing of the public documentation are complete, and the project language is now English (D-123). Only **items that wait for the user's actions and decisions** remain; the full list is in [`HITL.md`](HITL.md). `make verify` and `make fuzz-short` are green locally. GitHub Actions is manual-only and its result is not required (D-124).
 
-1. **P0-04（CI）**: `main` の最新コミットで `ci.yml` が全ジョブ緑になったら完了にする。これが PH-10 の前提。
-2. **PH-11 / PH-12（パイロット運用と運用ガイド）**: ユーザーが `/task` か `/batch` を起動する必要がある（`disable-model-invocation`。オーケストレータは起動できない）。PH-12 は PH-11 の後。
-3. **P14-28（サイトの公開）**: リポジトリを public にする、GitHub Pages・private vulnerability reporting・Discussions を有効にする、`docs.yml` の `&& false` を外す、ラベル 5 種（`bug`・`compatibility`・`enhancement`・`documentation`・`needs-triage`）を作る、履歴に残る `unified` バイナリ（`3901dae`。D-121）を書き換えるかを決める。**公開の前にユーザーの確認が要る。** 後続は P14-29（日本語版）・P14-33（Zensical の評価）と P13-08。
-4. **P13-08（v0.1.0）**: タグと push は、ユーザーが明示したときだけ（`docs/release.md`）。その前に Q-15〜Q-18 の暫定判断への回答をもらう（`risks.md`）。
-5. **P2-25**（`internal/dispatch` の切り出し）は任意で、意図的に見送っている。
-6. **未確認の暫定判断**: Q-15（G-1〜G-5）、Q-16（RPC-1〜RPC-6。`GRPCWeb` の既定は true）、Q-17（AR-1〜AR-3）、Q-18（OQ-1〜OQ-8）、D-101・D-107・D-108・D-110〜D-112、PID-1 の終了コード 0、`api.md` §14・§15（暫定）。`/task`・`/batch` スキルは `git add`・`git commit` を事前許可している（push・`-A`・`--amend`・`--no-verify` は不許可）。
-7. **性能の主張**: Q-05（10 倍）は未達（D-110）。倍率はドキュメントに書かない（`docs/release.md` §2）。
+1. **Before publication (D-125)**: the history still holds the former author e-mail address and a local path (the deleted `unified` binary and an early `.pyc`). A rewrite was rehearsed and is ready; applying it needs a force push, so it needs the user's approval (`HITL.md` H-3).
+2. **PH-11 / PH-12 (pilot operation and operations guide)**: The user needs to start `/task` or `/batch` (`disable-model-invocation`; the orchestrator cannot start them). PH-12 comes after PH-11.
+3. **P14-28 (publishing the site)**: Make the repository public, enable GitHub Pages, private vulnerability reporting, and Discussions, remove `&& false` from `docs.yml`, create the five labels (`bug`, `compatibility`, `enhancement`, `documentation`, `needs-triage`), and decide whether to rewrite the `unified` binary in the history (`3901dae`; D-121). **The user must confirm before publishing.** Follow-ups are P14-29 (Japanese version), P14-33 (evaluation of Zensical), and P13-08.
+4. **P13-08 (v0.1.0)**: Tag and push only when the user explicitly asks (`docs/release.md`). Before that, get answers to the provisional decisions Q-15 to Q-18 (`risks.md`).
+5. **P2-25** (splitting out `internal/dispatch`) is optional, and it is deliberately skipped.
+6. **Provisional decisions not yet confirmed**: Q-15 (G-1 to G-5), Q-16 (RPC-1 to RPC-6; the default of `GRPCWeb` is true), Q-17 (AR-1 to AR-3), Q-18 (OQ-1 to OQ-8), D-101, D-107, D-108, D-110 to D-112, exit code 0 for PID-1, and `api.md` §14 and §15 (provisional). The `/task` and `/batch` skills pre-approve `git add` and `git commit` (push, `-A`, `--amend`, and `--no-verify` are not allowed).
+7. **Performance claims**: Q-05 (10 times) is not achieved (D-110). Do not write a multiplier in the documentation (`docs/release.md` §2).
 
 ---
 
-## 1. マイルストーン
+## 1. Milestones
 
-| ID | 名称 | 完了条件（Exit Criteria） |
+| ID | Name | Exit Criteria |
 |---|---|---|
-| M0 | 基盤整備 | 次の 4 つが揃っている。<br>・`go test ./...` と lint が CI で通る<br>・API 設計（`docs/design/api.md`）が確定している<br>・compat ハーネスの雛形が動く<br>・開発ハーネス（PH-01〜PH-07、PH-10）が稼働していて、パイロット（PH-11）を終えている |
-| M1 | Hello FastAPI Go | 次の 4 点を満たす。<br>・`fastapi.Get` と path / query パラメータの検証、JSON レスポンス、422 エラーが FastAPI と一致する<br>・`/openapi.json` と `/docs` が出る<br>・`uvicorn.Run` で起動できる<br>・TestClient でテストできる |
-| M2 | コア REST パリティ | 次の 2 点を満たす。<br>・body、全種類のパラメータ、DI（yield / scope / override）、例外、include_router、OpenAPI golden が一致する<br>・P2・P3・P4 のチュートリアル互換テストがすべて通る |
-| M3 | REST フルパリティ | 次の機能がチュートリアル互換で動く。<br>・form / file、streaming / JSONL / SSE、background tasks<br>・security、middleware、静的ファイル、テンプレート、lifespan<br>・WebSocket |
-| M4 | uvicorn パリティ | 次の項目が `docs/reference/uvicorn.md` と同等に動く。<br>・全 CLI オプション、graceful shutdown、limits、TLS / HTTP/2、ログ形式<br>・workers、reload |
-| M5 | GraphQL 標準搭載 | 次の機能が REST と同じ DI と検証で動く。<br>・コードファーストのスキーマ、並列実行、DataLoader<br>・subscriptions、GraphiQL |
-| M6 | gRPC 標準搭載 | 次の 5 点を満たす。<br>・標準サービスを同一ポートで配信できる<br>・コードファーストのサービスを定義できる<br>・reflection と health サービスがある<br>・status へのマッピングが動く<br>・統一ハンドラのサンプルがある |
-| M7 | オブザーバビリティと DX | 次の 3 つが揃っている。<br>・OpenTelemetry 統合<br>・`fastapi-go` CLI（dev / run / openapi / proto / sdl / new）<br>・vet アナライザ |
-| M8 | v0.1.0 リリース | 次の 4 点を満たす。<br>・ベンチマークを公開している<br>・fuzz テストがある<br>・互換マトリクスと examples が揃っている<br>・公開ドキュメント（P14: 利用者向けとコントリビューター向け）が公開されている<br>・タグを打っている |
+| M0 | Foundation setup | The following four are in place.<br>- `go test ./...` and lint pass in CI<br>- The API design (`docs/design/api.md`) is decided<br>- The compat harness skeleton runs<br>- The development harness (PH-01 to PH-07, PH-10) is running and the pilot (PH-11) is finished |
+| M1 | Hello FastAPI Go | The following four points are met.<br>- `fastapi.Get`, path and query parameter validation, JSON responses, and 422 errors match FastAPI<br>- `/openapi.json` and `/docs` are served<br>- It can start with `uvicorn.Run`<br>- It can be tested with TestClient |
+| M2 | Core REST parity | The following two points are met.<br>- Body, all kinds of parameters, DI (yield / scope / override), exceptions, include_router, and the OpenAPI golden files match<br>- All tutorial compatibility tests for P2, P3, and P4 pass |
+| M3 | Full REST parity | The following features work compatibly with the tutorials.<br>- form / file, streaming / JSONL / SSE, background tasks<br>- security, middleware, static files, templates, lifespan<br>- WebSocket |
+| M4 | uvicorn parity | The following items work on par with `docs/reference/uvicorn.md`.<br>- All CLI options, graceful shutdown, limits, TLS / HTTP/2, log format<br>- workers, reload |
+| M5 | GraphQL built in | The following features work with the same DI and validation as REST.<br>- Code-first schema, parallel execution, DataLoader<br>- subscriptions, GraphiQL |
+| M6 | gRPC built in | The following five points are met.<br>- Standard services can be served on the same port<br>- Code-first services can be defined<br>- There are reflection and health services<br>- Mapping to status works<br>- There is a sample of a unified handler |
+| M7 | Observability and DX | The following three are in place.<br>- OpenTelemetry integration<br>- `fastapi-go` CLI (dev / run / openapi / proto / sdl / new)<br>- vet analyzer |
+| M8 | v0.1.0 release | The following four points are met.<br>- Benchmarks are published<br>- Fuzz tests exist<br>- The compatibility matrix and examples are in place<br>- The public documentation (P14: for users and for contributors) is published<br>- A tag is created |
 
-依存関係の大枠は次のとおり。
+The overall dependencies are as follows.
 
 ```
-PH-01/02 → P0-01/02 → PH-03〜07 → PH-11（パイロット）→ 以降の全タスクはハーネス経由
+PH-01/02 → P0-01/02 → PH-03 to 07 → PH-11 (pilot) → all later tasks go through the harness
 P0 → P1 → P2 ─┬→ P3 ─┬→ P5 → P6
                ├→ P4 ─┘    ├→ P7
-               └→ P8(最小は P2-14 で先行)   P9(P1-*, P2, P3)
+               └→ P8 (minimum version first, via P2-14)   P9(P1-*, P2, P3)
 P3/P4/P9 → P10, P11 → P12 → P13
-P14: 基盤（P14-01〜03）の後、各機能と互換テストの完了に合わせて章ごとに並行して書く → 横断レビュー（P14-26）→ 公開（P14-28）→ P13-08
+P14: after the foundation (P14-01 to 03), write chapters in parallel as each feature and its compatibility tests are completed → cross-cutting review (P14-26) → publish (P14-28) → P13-08
 ```
 
 ---
 
-## 2. タスク一覧
+## 2. Task list
 
-| Phase | 名称 | ファイル |
+| Phase | Name | File |
 |---|---|---|
-| P0 | プロジェクト基盤（M0） | [`docs/plan/tasks-P0.md`](docs/plan/tasks-P0.md) |
-| PH | 開発ハーネス（M0） | [`docs/plan/tasks-PH.md`](docs/plan/tasks-PH.md) |
-| P1 | 基盤ライブラリ（M1） | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |
-| P2 | コア: App・Router・パラメータ・レスポンス（M1–M2） | [`docs/plan/tasks-P2.md`](docs/plan/tasks-P2.md) |
-| P3 | 依存性注入（M2） | [`docs/plan/tasks-P3.md`](docs/plan/tasks-P3.md) |
-| P4 | OpenAPI・ドキュメント UI（M1–M2） | [`docs/plan/tasks-P4.md`](docs/plan/tasks-P4.md) |
-| P5 | リクエスト / レスポンス拡張（M3） | [`docs/plan/tasks-P5.md`](docs/plan/tasks-P5.md) |
-| P6 | セキュリティ（M3） | [`docs/plan/tasks-P6.md`](docs/plan/tasks-P6.md) |
-| P7 | ミドルウェア・静的ファイル・テンプレート・lifespan（M3） | [`docs/plan/tasks-P7.md`](docs/plan/tasks-P7.md) |
-| P8 | uvicorn サーバ（M4） | [`docs/plan/tasks-P8.md`](docs/plan/tasks-P8.md) |
-| P9 | WebSocket（M3） | [`docs/plan/tasks-P9.md`](docs/plan/tasks-P9.md) |
-| P10 | GraphQL（M5） | [`docs/plan/tasks-P10.md`](docs/plan/tasks-P10.md) |
-| P11 | gRPC（M6） | [`docs/plan/tasks-P11.md`](docs/plan/tasks-P11.md) |
-| P12 | オブザーバビリティ・CLI・DX（M7） | [`docs/plan/tasks-P12.md`](docs/plan/tasks-P12.md) |
-| P13 | 品質・性能・リリース（M8） | [`docs/plan/tasks-P13.md`](docs/plan/tasks-P13.md) |
-| P14 | 公開ドキュメント: 利用者向け・コントリビューター向け（M8） | [`docs/plan/tasks-P14.md`](docs/plan/tasks-P14.md) |
+| P0 | Project foundation (M0) | [`docs/plan/tasks-P0.md`](docs/plan/tasks-P0.md) |
+| PH | Development harness (M0) | [`docs/plan/tasks-PH.md`](docs/plan/tasks-PH.md) |
+| P1 | Foundation libraries (M1) | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |
+| P2 | Core: App, Router, parameters, responses (M1-M2) | [`docs/plan/tasks-P2.md`](docs/plan/tasks-P2.md) |
+| P3 | Dependency injection (M2) | [`docs/plan/tasks-P3.md`](docs/plan/tasks-P3.md) |
+| P4 | OpenAPI and documentation UI (M1-M2) | [`docs/plan/tasks-P4.md`](docs/plan/tasks-P4.md) |
+| P5 | Request / response extensions (M3) | [`docs/plan/tasks-P5.md`](docs/plan/tasks-P5.md) |
+| P6 | Security (M3) | [`docs/plan/tasks-P6.md`](docs/plan/tasks-P6.md) |
+| P7 | Middleware, static files, templates, lifespan (M3) | [`docs/plan/tasks-P7.md`](docs/plan/tasks-P7.md) |
+| P8 | uvicorn server (M4) | [`docs/plan/tasks-P8.md`](docs/plan/tasks-P8.md) |
+| P9 | WebSocket (M3) | [`docs/plan/tasks-P9.md`](docs/plan/tasks-P9.md) |
+| P10 | GraphQL (M5) | [`docs/plan/tasks-P10.md`](docs/plan/tasks-P10.md) |
+| P11 | gRPC (M6) | [`docs/plan/tasks-P11.md`](docs/plan/tasks-P11.md) |
+| P12 | Observability, CLI, DX (M7) | [`docs/plan/tasks-P12.md`](docs/plan/tasks-P12.md) |
+| P13 | Quality, performance, release (M8) | [`docs/plan/tasks-P13.md`](docs/plan/tasks-P13.md) |
+| P14 | Public documentation: for users and for contributors (M8) | [`docs/plan/tasks-P14.md`](docs/plan/tasks-P14.md) |
 
 ---
 
-## 3. 決定ログ（Decision Log）
+## 3. Decision log
 
-[`docs/plan/decisions.md`](docs/plan/decisions.md)（D-001 から。追記専用）
+[`docs/plan/decisions.md`](docs/plan/decisions.md) (from D-001. Append-only)
 
 ---
 

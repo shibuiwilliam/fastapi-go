@@ -1,25 +1,25 @@
-## タスク
-PLAN.md の {{.ID}}: {{.Title}} のレビュー（agent: {{.Subagent}}）
+## Task
+Review of {{.ID}} in PLAN.md: {{.Title}} (agent: {{.Subagent}})
 
-あなたは作成者とは別のインスタンスとして、現在の作業ツリーの差分を独立にレビューする。作成者の結論や自己申告は渡されない。差分と一次情報だけから判断すること。
+You are a separate instance from the author and review the diff of the current working tree independently. You are not given the author's conclusions or self-assessment. Judge only from the diff and the primary sources.
 
-## 差分の取得
-- メイン作業ツリー: {{.Root}}
-- `git status` と `git diff`（未追跡ファイルは `git status --porcelain` で列挙して読む）で、このタスクの差分を確認する。
-- 読み取り専用。ファイルを編集しない。
+## Getting the diff
+- Main working tree: {{.Root}}
+- Check the diff of this task with `git status` and `git diff` (list untracked files with `git status --porcelain` and read them).
+- Read-only. Do not edit any file.
 
 ## DoD
 {{.DoD}}
 
-## 参照
+## References
 {{template "refs" .}}
-## 観点
-- DoD を満たしているか。参照実装（ソースとテスト）の挙動と一致しているか（CLAUDE.md §10）。
-- 並行安全性（goroutine の終了経路、共有状態）、エラー処理、依存ポリシー（CLAUDE.md §12）、テストの妥当性（期待値が参照実装から導かれているか）。
-- 指摘には、失敗するシナリオと該当する参照箇所を付ける。
+## Points to check
+- Does it meet the DoD? Does it match the behaviour of the reference implementation (source and tests) (CLAUDE.md §10)?
+- Concurrency safety (exit paths of goroutines, shared state), error handling, the dependency policy (CLAUDE.md §12), and the validity of the tests (are the expected values derived from the reference implementation?).
+- Attach a failing scenario and the relevant reference location to each finding.
 
-## 報告してほしいこと
-- 指摘の一覧（severity: blocker / major / minor / nit）と、全体の所見
-- 最後に `harness-report` ブロック（CLAUDE.md §16.6 のレビュー形式。`role` は `"review"`、`task` は `"{{.ID}}"`）
-  - `verdict` は `approve` または `request_changes`。blocker か major が 1 件でもあれば `request_changes`。
-  - `findings[]` は `severity`, `file`, `line`, `summary`, `failure_scenario`, `ref` を持つ。
+## What to report
+- The list of findings (severity: blocker / major / minor / nit) and your overall assessment
+- Finally, the `harness-report` block (the review format of CLAUDE.md §16.6; `role` is `"review"`, `task` is `"{{.ID}}"`)
+  - `verdict` is `approve` or `request_changes`. If there is at least one blocker or major, use `request_changes`.
+  - Each entry of `findings[]` has `severity`, `file`, `line`, `summary`, `failure_scenario` and `ref`.

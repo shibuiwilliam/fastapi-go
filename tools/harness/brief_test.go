@@ -14,21 +14,21 @@ import (
 
 const briefPlan = `# PLAN.md — brief fixture
 
-- 最終更新: 2026-12-20（なし）
+- Last updated: 2026-12-20 (none)
 
-## 2. タスク一覧
+## 2. Task list
 
-### P1 ライブラリ（M1）
+### P1 Library (M1)
 
-- [ ] **P1-01** 型システム — deps: なし — agent: ` + "`impl`" + `
-  - 内容:
-    - ` + "`schema/coerce.go`" + ` を作る。CONTENT-MARKER
-    - 参照: .ref/fastapi/fastapi/params.py と docs/reference/fastapi-core.md §2、CLAUDE.md §5.2 を読む。
-  - DoD: DOD-MARKER が通る。
-    - 二行目の DoD。
-- [ ] **P1-02** 次 — deps: P1-01 — agent: ` + "`docs`" + `
-  - 内容: 説明する。
-  - DoD: 書く。
+- [ ] **P1-01** Type system — deps: none — agent: ` + "`impl`" + `
+  - Content:
+    - Create ` + "`schema/coerce.go`" + `. CONTENT-MARKER
+    - ref: read .ref/fastapi/fastapi/params.py, docs/reference/fastapi-core.md §2 and CLAUDE.md §5.2.
+  - DoD: DOD-MARKER passes.
+    - Second line of the DoD.
+- [ ] **P1-02** Next — deps: P1-01 — agent: ` + "`docs`" + `
+  - Content: Explain it.
+  - DoD: Write it.
 `
 
 // newEnvCLI returns a cli rooted at a fresh temporary directory holding plan.
@@ -75,12 +75,12 @@ func TestBriefImpl(t *testing.T) {
 	}
 	got := out.String()
 	for _, want := range []string{
-		"P1-01: 型システム", "CONTENT-MARKER", "DOD-MARKER", "二行目の DoD",
+		"P1-01 in PLAN.md: Type system", "CONTENT-MARKER", "DOD-MARKER", "Second line of the DoD",
 		filepath.Join(root, ".ref", "fastapi", "fastapi", "params.py"), // absolute reference path
 		"docs/reference/fastapi-core.md", "CLAUDE.md §5.2",
 		"`schema/**`", "`docs/design/*.md`", // scope
 		root, // main working tree
-		"テストを先に書く",
+		"Write the tests first",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("brief lacks %q\n%s", want, got)
@@ -139,7 +139,7 @@ func TestBriefReviewExcludesImplementerConclusions(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errw)
 	}
 	got := out.String()
-	for _, want := range []string{"DOD-MARKER", "docs/reference/fastapi-core.md", "git diff", "レビュー", "harness-report"} {
+	for _, want := range []string{"DOD-MARKER", "docs/reference/fastapi-core.md", "git diff", "Review of P1-01", "harness-report"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("review brief lacks %q\n%s", want, got)
 		}
@@ -201,7 +201,7 @@ func TestSplitTaskBody(t *testing.T) {
 	if !strings.Contains(content, "CONTENT-MARKER") || strings.Contains(content, "DOD-MARKER") {
 		t.Errorf("content = %q", content)
 	}
-	if !strings.HasPrefix(dod, "- DoD: DOD-MARKER") || !strings.Contains(dod, "二行目") {
+	if !strings.HasPrefix(dod, "- DoD: DOD-MARKER") || !strings.Contains(dod, "Second line") {
 		t.Errorf("dod = %q", dod)
 	}
 	if !strings.Contains(body, "CONTENT-MARKER") || !strings.Contains(body, "DOD-MARKER") {

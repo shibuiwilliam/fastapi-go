@@ -1,18 +1,18 @@
-## タスク
-PLAN.md の {{.ID}}: {{.Title}}（agent: {{.TaskAgent}}）
+## Task
+{{.ID}} in PLAN.md: {{.Title}} (agent: {{.TaskAgent}})
 
-担当: `{{.Subagent}}`（test）。deps: {{.Deps}}
+Assignee: `{{.Subagent}}` (test). deps: {{.Deps}}
 
-## 目的と DoD
+## Goal and DoD
 {{.Body}}
 
-## 参照
+## References
 {{template "refs" .}}
-## 範囲
+## Scope
 {{template "scope" .}}
-## 制約
-{{template "constraints" .}}- 期待値は参照実装（ソースとテスト）または golden から導く。実装側の挙動に合わせてテストを書き換えない。
-- 失敗するテストの削除・無効化で通さない。実装の不具合は報告する。
+## Constraints
+{{template "constraints" .}}- Derive the expected values from the reference implementation (source and tests) or from golden files. Do not rewrite a test to match the behaviour of the implementation.
+- Do not make tests pass by deleting or disabling failing ones. Report defects in the implementation.
 
-## 報告してほしいこと
+## What to report
 {{template "report_author" .}}

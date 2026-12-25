@@ -67,7 +67,7 @@ var (
 	// internalIDRE matches the IDs of decisions, tasks, questions and risks;
 	// designSymbolRE the judgement symbols of the design documents. Both are
 	// errors. \b is an ASCII word boundary, so "ATR-1", "UTF-8" and "D-1234" do
-	// not match and "D-109を" does.
+	// not match and "D-109" followed directly by Japanese text does.
 	internalIDRE   = regexp.MustCompile(`\b(?:D-\d{3}|P\d{1,2}-\d{2}|PH-\d{2}|[QR]-\d{1,2})\b`)
 	designSymbolRE = regexp.MustCompile(`\b(?:L|G|U|AR|RPC|C)-\d{1,2}\b`)
 	// internalWordRE matches the names of the harness tiers and risk classes,

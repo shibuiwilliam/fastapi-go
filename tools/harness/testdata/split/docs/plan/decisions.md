@@ -1,8 +1,8 @@
-# 決定ログ（Decision Log）
+# Decision log
 
-索引は [`PLAN.md`](../../PLAN.md)。追記専用（既存の行の「決定」は書き換えない）。
+Index: [`PLAN.md`](../../PLAN.md). Append-only (never rewrite the Decision text of an existing row).
 
-| ID | 日付 | 決定 | 理由 / 備考 |
+| ID | Date | Decision | Rationale / notes |
 |---|---|---|---|
-| D-001 | 2026-12-19 | 何かを決めた | 理由 |
-| D-002 | 2026-12-20 | 別のこと<br>二行目 | 理由 2 |
+| D-001 | 2026-12-19 | Decided something | Reason |
+| D-002 | 2026-12-20 | Another thing<br>second line | Reason 2 |

@@ -1,200 +1,200 @@
-<!-- pydantic / pydantic-core 実装の調査ノート
-     参照実装: pydantic 2.14.4 @1642a81 (2026-11-19)。pydantic-core 2.50.5 は同リポジトリの pydantic-core/ サブツリーに同梱
-     （FastAPI 0.168.4 @7cc661e の uv.lock が固定する版と一致）。ソースは .ref/pydantic（make ref で取得）。
-     .ref/pydantic-core は .ref/pydantic/pydantic-core への symlink。
-     2026-12-23 にソース精読と実行確認で作成。実装時は必ず原典で再確認すること。 -->
+<!-- Research notes on the pydantic / pydantic-core implementation
+     Reference implementation: pydantic 2.14.4 @1642a81 (2026-11-19). pydantic-core 2.50.5 is included in the pydantic-core/ subtree of the same repository
+     (matches the version pinned by the uv.lock of FastAPI 0.168.4 @7cc661e). Source is at .ref/pydantic (fetched with make ref).
+     .ref/pydantic-core is a symlink to .ref/pydantic/pydantic-core.
+     Created on 2026-12-23 by reading the source and running it. Always recheck against the original source when implementing. -->
 
-# pydantic 2.14.4 / pydantic-core 2.50.5 調査ノート（FastAPI Go の `schema/` 向け）
+# pydantic 2.14.4 / pydantic-core 2.50.5 research notes (for `schema/` in FastAPI Go)
 
-`schema/` パッケージ（P1-03 lax 変換、P1-05 制約とエラー文言、P1-07 JSON Schema、P1-14 命名規則）の実装に必要な挙動を、原典のソースから抜き出したノートである。
+These notes extract from the original source the behavior needed to implement the `schema/` package (P1-03 lax conversion, P1-05 constraints and error messages, P1-07 JSON Schema, P1-14 naming rules).
 
-- **パス表記**:
-  - `core:` は `.ref/pydantic-core/`（= `.ref/pydantic/pydantic-core/`）。例: `core:src/errors/types.rs`。
-  - `py:` は `.ref/pydantic/pydantic/`。例: `py:json_schema.py`。
-  - `fa:` は `.ref/fastapi/fastapi/`。
-- **タグ**:
-  - **[VERIFIED]**: 実行して確認した挙動。確認環境は scratchpad の venv（Python 3.13、uv キャッシュの pydantic 2.14.4 / pydantic-core 2.50.5 / starlette 1.10.0 をオフラインで導入）。FastAPI は `.ref/fastapi` を `python -I -B` で読み込み、`.ref` にバイトコードを書いていない。
-  - **[FA]**: FastAPI 側の挙動。詳細は `docs/reference/fastapi-core.md` と `docs/reference/fastapi-openapi-security-starlette.md` を参照。
-  - **要確認**: 原典で確定できていない点。推測で埋めていない。
-- **`.ref` にない外部 crate**: 文言の一部は外部 crate が出す。版は `core:Cargo.lock` から取った。
-  - speedate 0.18.0（日時のパースと文言）: upstream の tag `v0.18.0` を読んだ。
-  - uuid 1.23.4（UUID のパースと文言）: upstream の tag `v1.23.4` を読んだ。
-  - url 2.5.8（URL の文言）: ローカルの cargo registry で読んだ。
-  - jiter 0.19.0（整数文字列のパース）: 読んでいない。§3.2 は挙動の実測で補った。
-  - regex 1.13.1（`pattern`）。
-  - これらを `.ref` に置くかどうかは未決（報告の followups を参照）。
+- **Path notation**:
+  - `core:` is `.ref/pydantic-core/` (= `.ref/pydantic/pydantic-core/`). Example: `core:src/errors/types.rs`.
+  - `py:` is `.ref/pydantic/pydantic/`. Example: `py:json_schema.py`.
+  - `fa:` is `.ref/fastapi/fastapi/`.
+- **Tags**:
+  - **[VERIFIED]**: behavior confirmed by running it. Verification environment: a venv in the scratchpad (Python 3.13, with pydantic 2.14.4 / pydantic-core 2.50.5 / starlette 1.10.0 installed offline from the uv cache). FastAPI was loaded from `.ref/fastapi` with `python -I -B`, so no bytecode was written to `.ref`.
+  - **[FA]**: FastAPI-side behavior. See `docs/reference/fastapi-core.md` and `docs/reference/fastapi-openapi-security-starlette.md` for details.
+  - **Needs confirmation**: points not confirmed from the original source. Not filled in by guessing.
+- **External crates not in `.ref`**: some messages come from external crates. Versions were taken from `core:Cargo.lock`.
+  - speedate 0.18.0 (datetime parsing and messages): read the upstream tag `v0.18.0`.
+  - uuid 1.23.4 (UUID parsing and messages): read the upstream tag `v1.23.4`.
+  - url 2.5.8 (URL messages): read from the local cargo registry.
+  - jiter 0.19.0 (integer string parsing): not read. §3.2 is supplemented by observed behavior.
+  - regex 1.13.1 (`pattern`).
+  - Whether to put these in `.ref` is undecided (see the followups in the report).
 
 ---
 
-## 0. 版の選定と、FastAPI からの呼ばれ方
+## 0. Version selection and how FastAPI calls pydantic
 
-### 0.1 版
+### 0.1 Version
 
-- **FastAPI の要求**: `.ref/fastapi/pyproject.toml` の実行時依存は `pydantic>=2.9.0`（`<3.0.0` は extras 側）。FastAPI 自身のテストは `.ref/fastapi/uv.lock` で **pydantic 2.14.4 / pydantic-core 2.50.5** に固定されている。
-- **最新安定版**: 2026-12-23 時点の pydantic の最新安定 tag は `v2.14.4`（commit `1642a816171707dd8c58da6fff8061a59348402c`、2026-11-19）。uv.lock と一致するので、これを採用した。
-- **pydantic-core の構成**:
-  - 別リポジトリ `pydantic/pydantic-core` の tag は v2.41.5 で止まっている。現在は pydantic リポジトリの `pydantic-core/` サブツリーにある。
-  - `v2.14.4` の `pyproject.toml` は `pydantic-core==2.50.5` を要求し、`pydantic-core/Cargo.toml` の version も 2.50.5 である。
-  - したがって clone は pydantic の 1 本だけにした。`make ref` は `.ref/pydantic-core` を `pydantic/pydantic-core` への symlink として作る。
+- **FastAPI requirement**: the runtime dependency in `.ref/fastapi/pyproject.toml` is `pydantic>=2.9.0` (`<3.0.0` is on the extras side). FastAPI's own tests pin **pydantic 2.14.4 / pydantic-core 2.50.5** in `.ref/fastapi/uv.lock`.
+- **Latest stable**: as of 2026-12-23, the latest stable pydantic tag is `v2.14.4` (commit `1642a816171707dd8c58da6fff8061a59348402c`, 2026-11-19). It matches uv.lock, so we adopted it.
+- **pydantic-core layout**:
+  - The tags of the separate repository `pydantic/pydantic-core` stop at v2.41.5. It now lives in the `pydantic-core/` subtree of the pydantic repository.
+  - `pyproject.toml` at `v2.14.4` requires `pydantic-core==2.50.5`, and the version in `pydantic-core/Cargo.toml` is also 2.50.5.
+  - So we cloned only the one pydantic repository. `make ref` creates `.ref/pydantic-core` as a symlink to `pydantic/pydantic-core`.
 
-### 0.2 FastAPI が pydantic を呼ぶ方法（互換の前提）
+### 0.2 How FastAPI calls pydantic (premise for compatibility)
 
-`fa:_compat/v2.py:ModelField.validate` は次のように呼ぶ。
+`fa:_compat/v2.py:ModelField.validate` calls it as follows.
 
 ```
 TypeAdapter(Annotated[annotation, *metadata, Field(**attrs)], config=...)
     .validate_python(value, from_attributes=True)
 ```
 
-失敗すると `exc.errors(include_url=False)` に loc の接頭辞（`"query"` など）を付け、`RequestValidationError` にする。ハンドラはそれを `jsonable_encoder` に通して 422 で返す [FA]。ここから次の帰結が出る。Go の `schema` はこの「Python モード・lax・from_attributes=True」の意味論を再現する。
+On failure, it adds a loc prefix (such as `"query"`) to `exc.errors(include_url=False)` and makes a `RequestValidationError`. The handler passes that through `jsonable_encoder` and returns it as 422 [FA]. The following consequences follow. Go's `schema` reproduces the semantics of this "Python mode, lax, from_attributes=True".
 
-1. **メッセージは常に Python 用テンプレート**（`message_template_python`）になる。
-   - 例: `list_type` は `"Input should be a valid list"`（JSON 用の "a valid array" ではない）。
-   - `dict_type` は `"Input should be a valid dictionary"`。
-   - `none_required` は `"Input should be None"`。
-2. **入力値は Python オブジェクト**である。
-   - path / query / header / cookie / form の値は `str`（複数値なら `list[str]`）。
-   - JSON body は `json.loads` の結果（`dict` / `list` / `str` / `int` / `float` / `bool` / `None`）。
-   - Python の `json.loads` は次の値を受理する [VERIFIED]。これらがそのまま検証器に渡る。
-     - `NaN` / `Infinity` / `-Infinity` のリテラル
-     - 任意桁の整数
-     - `1e400`（`inf` になる）
-3. **`from_attributes=True` はネストしたモデルにも伝播する。**
-   - モデル型に dict 以外が来ると、必ず `model_attributes_type` になる（`model_type` にはならない）。
-   - トップレベル、ネストしたフィールド、list の要素、union の候補のいずれでも同じ [VERIFIED]。
-4. **`url` キーは出ない。**
-5. **パラメータ欠損は FastAPI が作る。**
-   - `fa:_compat/v2.py:get_missing_field_error` が生成する。
-   - 形は `{"type":"missing","loc":[...],"msg":"Field required","input":null}`。
-6. **レスポンス検証も同じ `ModelField.validate` を通る** [FA]。
+1. **The message is always the Python template** (`message_template_python`).
+   - Example: `list_type` is `"Input should be a valid list"` (not the JSON form "a valid array").
+   - `dict_type` is `"Input should be a valid dictionary"`.
+   - `none_required` is `"Input should be None"`.
+2. **Input values are Python objects.**
+   - Values from path / query / header / cookie / form are `str` (`list[str]` when there are multiple values).
+   - The JSON body is the result of `json.loads` (`dict` / `list` / `str` / `int` / `float` / `bool` / `None`).
+   - Python's `json.loads` accepts the following values [VERIFIED]. These pass to the validator as they are.
+     - `NaN` / `Infinity` / `-Infinity` literals
+     - Integers of any number of digits
+     - `1e400` (becomes `inf`)
+3. **`from_attributes=True` also applies to nested models.**
+   - When a model-typed field receives something other than a dict, the error is always `model_attributes_type` (never `model_type`).
+   - The same holds at the top level, for nested fields, for list elements, and for union candidates [VERIFIED].
+4. **The `url` key does not appear.**
+5. **FastAPI builds missing-parameter errors.**
+   - They are generated by `fa:_compat/v2.py:get_missing_field_error`.
+   - The shape is `{"type":"missing","loc":[...],"msg":"Field required","input":null}`.
+6. **Response validation also goes through the same `ModelField.validate`** [FA].
 
-### 0.3 タスク別の参照先
+### 0.3 Where to look for each task
 
-| タスク | 主に読む節 |
+| Task | Main sections to read |
 |---|---|
-| P1-03（文字列からの lax 変換） | §3.1–§3.13、§3.10（speedate の文言）、§2 |
-| P1-04（JSON デコードとエラー集約） | §1、§2、§3.14–§3.16、付録 A |
-| P1-05（制約と文言） | §1.2–§1.4、§2、§3.18 |
-| P1-07（JSON Schema） | §4 |
-| P1-14（命名規則） | §4.7、§4.8 |
+| P1-03 (lax conversion from strings) | §3.1–§3.13, §3.10 (speedate messages), §2 |
+| P1-04 (JSON decoding and error aggregation) | §1, §2, §3.14–§3.16, Appendix A |
+| P1-05 (constraints and messages) | §1.2–§1.4, §2, §3.18 |
+| P1-07 (JSON Schema) | §4 |
+| P1-14 (naming rules) | §4.7, §4.8 |
 
 ---
 
-## 1. エラー 1 件の構造
+## 1. Structure of one error
 
-### 1.1 dict の形（`core:src/errors/validation_exception.rs:PyLineError::as_dict`）
+### 1.1 Dict shape (`core:src/errors/validation_exception.rs:PyLineError::as_dict`)
 
-**キーの順序**は `type`, `loc`, `msg`, `input`, `ctx`, `url` である。
+**Key order** is `type`, `loc`, `msg`, `input`, `ctx`, `url`.
 
-- `ctx` は値があるときだけ出る。
-- `url` は `include_url=False` なので出ない。
+- `ctx` appears only when it has a value.
+- `url` does not appear because `include_url=False`.
 
-**各キーの中身**は次のとおり。
+**Contents of each key** are as follows.
 
-- **`type`**: `ErrorType::type_string()`。
-  - enum のバリアント名を strum で snake_case にしたもの（例: `TimeDeltaType` → `time_delta_type`、`IntParsingSize` → `int_parsing_size`）。一覧は §2 にある。
-  - カスタムエラーの場合は利用者が指定した文字列になる。
-- **`loc`**: tuple（JSON では配列）。
-  - 内部では逆順の Vec で持ち、外側の要素を push して組み立てる（`core:src/errors/location.rs`）。
-  - 要素は `str` か `int` である。
-  - Python の dict のキーが `str` でも `int` でもないときは `repr` 文字列になる（`core:src/input/input_python.rs` の `From<&Bound<PyAny>> for LocItem`）。
-- **`msg`**: `ErrorType::render_message(py, InputType::Python)` の結果（§1.2）。
-- **`input`**: 失敗した地点の入力値。
-  - モデル内の `missing` では、そのモデルへの入力 dict 全体になる [VERIFIED]。
-  - FastAPI のパラメータ欠損では `null` になる [FA]。
-- **`ctx`**: `ErrorType::py_dict`。
-  - バリアントのフィールドを**宣言順**に入れ、そのあとカスタム context をマージする。
-  - 空なら `ctx` キー自体を出さない。
-  - 宣言順が JSON のキー順になる。例: `too_short` は `{"field_type","min_length","actual_length"}` の順 [VERIFIED]。
+- **`type`**: `ErrorType::type_string()`.
+  - The enum variant name converted to snake_case with strum (for example `TimeDeltaType` → `time_delta_type`, `IntParsingSize` → `int_parsing_size`). The full list is in §2.
+  - For custom errors, the string is the one the user specifies.
+- **`loc`**: a tuple (an array in JSON).
+  - Internally it is kept as a reversed Vec, and outer elements are pushed to build it (`core:src/errors/location.rs`).
+  - Elements are `str` or `int`.
+  - When a Python dict key is neither `str` nor `int`, it becomes a `repr` string (`From<&Bound<PyAny>> for LocItem` in `core:src/input/input_python.rs`).
+- **`msg`**: the result of `ErrorType::render_message(py, InputType::Python)` (§1.2).
+- **`input`**: the input value at the point of failure.
+  - For `missing` inside a model, it is the whole input dict for that model [VERIFIED].
+  - For a missing FastAPI parameter, it is `null` [FA].
+- **`ctx`**: `ErrorType::py_dict`.
+  - Puts the variant's fields in **declaration order**, then merges the custom context.
+  - If empty, the `ctx` key itself is omitted.
+  - Declaration order becomes the JSON key order. For example, `too_short` is in the order `{"field_type","min_length","actual_length"}` [VERIFIED].
 
-### 1.2 メッセージのレンダリング（`core:src/errors/types.rs:ErrorType::render_message`）
+### 1.2 Message rendering (`core:src/errors/types.rs:ErrorType::render_message`)
 
-- **置換の仕組み**: テンプレート中の `{name}` を ctx の値の文字列表現で置き換えるだけである（`render!` / `to_string_render!` マクロ）。
-- **`{expected_plural}`**: 基準値が 1 なら `""`、それ以外は `"s"` になる（`plural_s`）。基準値は次のいずれか。
+- **Substitution**: it only replaces `{name}` in the template with the string form of the ctx value (`render!` / `to_string_render!` macros).
+- **`{expected_plural}`**: it is `""` when the base value is 1, otherwise `"s"` (`plural_s`). The base value is one of the following.
   - `min_length` / `max_length`
   - `max_digits` / `decimal_places` / `whole_digits`
-  - 例: `"String should have at least 1 character"` と `"... at least 2 characters"` [VERIFIED]。
-- **数値の文字列化**（`types.rs:Number` の `Display`）:
-  - Int は 10 進表記にする。
-  - Float は Rust の `f64` の `Display` で書く。最短の往復表現で、指数表記にはしない。
-    - 例: `1.0` → `"1"`、`0.1` → `"0.1"`、`1e20` → `"100000000000000000000"` [VERIFIED]、`1e-7` → `"0.0000001"`。
-  - Go では `strconv.FormatFloat(f, 'f', -1, 64)` が同じ出力になる。
-- **`too_long` で `actual_length` が None の場合**: `"more"` と書く（例: `"... at most 1 item after validation, not more"`）。
-- **`value_error` / `assertion_error`**: 例外の `str()` を埋め込む。例外が None なら `"None"` になる。
-- **カスタムエラー**: `PydanticCustomError.format_message` を使う。ctx の各キー `{k}` を `str(v)` で置換する。
+  - Example: `"String should have at least 1 character"` and `"... at least 2 characters"` [VERIFIED].
+- **Number to string** (`Display` of `types.rs:Number`):
+  - Int is written in decimal.
+  - Float is written with Rust's `f64` `Display`. It uses the shortest round-trip form and does not use exponent notation.
+    - Examples: `1.0` → `"1"`, `0.1` → `"0.1"`, `1e20` → `"100000000000000000000"` [VERIFIED], `1e-7` → `"0.0000001"`.
+  - In Go, `strconv.FormatFloat(f, 'f', -1, 64)` gives the same output.
+- **When `actual_length` is None for `too_long`**: it writes `"more"` (for example `"... at most 1 item after validation, not more"`).
+- **`value_error` / `assertion_error`**: embeds the `str()` of the exception. If the exception is None, it becomes `"None"`.
+- **Custom errors**: use `PydanticCustomError.format_message`. Each ctx key `{k}` is replaced with `str(v)`.
 
-### 1.3 ctx の値の型と、FastAPI での JSON 化
+### 1.3 ctx value types and JSON output in FastAPI
 
-FastAPI は errors を `jsonable_encoder` に通す [FA]。結果の型は次のとおり [VERIFIED]。
+FastAPI passes the errors through `jsonable_encoder` [FA]. The resulting types are as follows [VERIFIED].
 
-| 状況 | ctx の Python 値 | 422 の JSON | 例 |
+| Case | ctx Python value | JSON in 422 | Example |
 |---|---|---|---|
-| int フィールドの数値制約 | `int` | 整数 | `Field(ge=1)` → `"ctx":{"ge":1}`、msg `"... greater than or equal to 1"` |
-| float フィールドの数値制約 | `float`（`f64` で保持） | 小数 | `Field(gt=0)` on float → `"ctx":{"gt":0.0}`、msg `"Input should be greater than 0"` |
-| Decimal の数値制約 | `Decimal` | FastAPI の `decimal_encoder`（指数が 0 以上なら int、それ以外は float） | `"ctx":{"gt":0}` |
-| date / datetime の比較制約 | `str`（speedate の Display） | 文字列 | `"ctx":{"gt":"2020-01-01"}`、msg `"Input should be greater than 2020-01-01"` |
-| 長さ制約 | `int` | 整数 | `"ctx":{"min_length":1}` |
-| `too_long` で長さが確定しない場合 | `None` | `null` | set / dict の `max_length` 超過（§3.14） |
-| `value_error` / `assertion_error` の `error` | 例外オブジェクト | **`{}`** | `"ctx":{"error":{}}` |
-| パースエラーの `error` | `str` | 文字列 | `"ctx":{"error":"input is too short"}` |
-| `enum` / `literal_error` の `expected` | `str` | 文字列 | `"ctx":{"expected":"'red' or 'green'"}` |
+| Numeric constraint on an int field | `int` | Integer | `Field(ge=1)` → `"ctx":{"ge":1}`, msg `"... greater than or equal to 1"` |
+| Numeric constraint on a float field | `float` (kept as `f64`) | Decimal number | `Field(gt=0)` on float → `"ctx":{"gt":0.0}`, msg `"Input should be greater than 0"` |
+| Numeric constraint on Decimal | `Decimal` | FastAPI's `decimal_encoder` (int if the exponent is 0 or more, otherwise float) | `"ctx":{"gt":0}` |
+| Comparison constraint on date / datetime | `str` (speedate's Display) | String | `"ctx":{"gt":"2020-01-01"}`, msg `"Input should be greater than 2020-01-01"` |
+| Length constraint | `int` | Integer | `"ctx":{"min_length":1}` |
+| `too_long` when the length is not known | `None` | `null` | Exceeding `max_length` on a set / dict (§3.14) |
+| `error` of `value_error` / `assertion_error` | Exception object | **`{}`** | `"ctx":{"error":{}}` |
+| `error` of a parse error | `str` | String | `"ctx":{"error":"input is too short"}` |
+| `expected` of `enum` / `literal_error` | `str` | String | `"ctx":{"expected":"'red' or 'green'"}` |
 
-### 1.4 エラーの順序と収集
+### 1.4 Error order and collection
 
-- **モデル**（`core:src/validators/model_fields.rs`）:
-  - フィールド宣言順に各フィールドのエラーを並べる。
-  - そのあと、余分なキーの `extra_forbidden` を入力順に並べる [VERIFIED]。
-- **list / tuple / set**（`core:src/validators/list.rs:ListValidator::validate`、`core:src/input/return_enums.rs:validate_iter_to_vec`、`MaxLengthCheck::incr`）:
-  - 要素のエラーは index 順に、loc の末尾に index を付けて集める。
-  - **`max_length` の超過は反復中に判定する。** 超過した時点で `too_long` だけを返し、それまでに集めた要素エラーは捨てる。
-  - **`min_length` は全要素を検証したあと、要素エラーがない場合にだけ判定する。** 要素エラーがあれば `too_short` は出ない。
-- **dict**（`core:src/validators/dict.rs`）:
-  - キーのエラーは loc `(key, "[key]")`、値のエラーは loc `(key,)` になる [VERIFIED]。
-- **スカラー 1 値**: エラーは最大 1 件である。制約は固定順で検査し、最初の違反で返る（§3.18）。
-- **Union**: 各候補のエラーに、候補のラベルを loc として付けて並べる（§3.16）。
-- **パラメータ間**: FastAPI はすべてのパラメータのエラーを集めてから 422 にする [FA]。
+- **Models** (`core:src/validators/model_fields.rs`):
+  - Lists each field's errors in field declaration order.
+  - Then lists `extra_forbidden` for extra keys in input order [VERIFIED].
+- **list / tuple / set** (`core:src/validators/list.rs:ListValidator::validate`, `core:src/input/return_enums.rs:validate_iter_to_vec`, `MaxLengthCheck::incr`):
+  - Element errors are collected in index order, with the index appended to the end of loc.
+  - **`max_length` is checked during iteration.** When it is exceeded, only `too_long` is returned, and the element errors collected so far are discarded.
+  - **`min_length` is checked only after all elements are validated, and only when there are no element errors.** If there are element errors, `too_short` does not appear.
+- **dict** (`core:src/validators/dict.rs`):
+  - Key errors have loc `(key, "[key]")`, and value errors have loc `(key,)` [VERIFIED].
+- **Single scalar value**: at most one error. Constraints are checked in a fixed order, and the first violation is returned (§3.18).
+- **Union**: each candidate's errors are listed with the candidate's label added to loc (§3.16).
+- **Between parameters**: FastAPI collects the errors of all parameters before returning 422 [FA].
 
 ---
 
-## 2. エラー型一覧（`core:src/errors/types.rs`）
+## 2. List of error types (`core:src/errors/types.rs`)
 
-### 2.1 一覧の読み方
+### 2.1 How to read the list
 
-- **出典**: `error_types!` マクロの enum 定義、`message_template_python`、`message_template_json` から作った。全 112 型で、件数は `pydantic_core._pydantic_core.list_all_errors()` で確認した [VERIFIED]。
-- **ctx 列**: 宣言順（= JSON のキー順）で並べた。
-- **JSON テンプレート列**: Python 用と異なるものだけを書いた。FastAPI は使わないが、参考として載せる。
-- **区分列**:
-  - ★: FastAPI の 422 で日常的に出る。P1-05 で必須。
-  - ☆: 対応する型や制約を実装すれば出る。
-  - –: Python 固有、または FastAPI では通常出ない。
+- **Source**: built from the `error_types!` macro's enum definition, `message_template_python`, and `message_template_json`. There are 112 types in total. The count was checked with `pydantic_core._pydantic_core.list_all_errors()` [VERIFIED].
+- **ctx column**: listed in declaration order (= JSON key order).
+- **JSON template column**: only entries that differ from the Python template are written. FastAPI does not use them, but they are included for reference.
+- **Category column**:
+  - ★: commonly appears in FastAPI's 422 responses. Required for P1-05.
+  - ☆: appears when the corresponding type or constraint is implemented.
+  - –: Python-specific, or normally does not appear with FastAPI.
 
-### 2.2 構造・欠損・モデル
+### 2.2 Structure, missing values, and models
 
-| type | Python テンプレート | JSON テンプレート | ctx | 区分 |
+| type | Python template | JSON template | ctx | Category |
 |---|---|---|---|---|
 | `missing` | Field required | | | ★ |
 | `extra_forbidden` | Extra inputs are not permitted | | | ★ |
-| `model_attributes_type` | Input should be a valid dictionary or object to extract fields from | Input should be an object | | ★（FastAPI のモデル型エラーは必ずこれ） |
-| `model_type` | Input should be a valid dictionary or instance of {class_name} | Input should be an object | class_name | –（`from_attributes=False` のときだけ出る） |
+| `model_attributes_type` | Input should be a valid dictionary or object to extract fields from | Input should be an object | | ★ (FastAPI's model-type errors are always this one) |
+| `model_type` | Input should be a valid dictionary or instance of {class_name} | Input should be an object | class_name | – (appears only when `from_attributes=False`) |
 | `dataclass_type` | Input should be a dictionary or an instance of {class_name} | Input should be an object | class_name | – |
 | `dataclass_exact_type` | Input should be an instance of {class_name} | | class_name | – |
 | `named_tuple_type` | Input should be a tuple, list, dictionary or an instance of {class_name} | Input should be an array or an object | class_name | – |
 | `default_factory_not_called` | The default factory uses validated data, but at least one validation error occurred | | | – |
 | `none_required` | Input should be None | Input should be null | | ☆ |
-| `recursion_loop` | Recursion error - cyclic reference detected | | | ☆（入力値に循環参照がある場合） |
+| `recursion_loop` | Recursion error - cyclic reference detected | | | ☆ (when the input contains a cyclic reference) |
 | `recursion_depth_exceeded` | Recursion error - maximum validation depth exceeded | | | – |
 | `frozen_field` | Field is frozen | | | – |
 | `frozen_instance` | Instance is frozen | | | – |
 | `no_such_attribute` | Object has no attribute '{attribute}' | | attribute | – |
 | `invalid_key` | Keys should be strings | | | – |
 | `get_attribute_error` | Error extracting attribute: {error} | | error | – |
-| `json_invalid` | Invalid JSON: {error} | | error | ☆（FastAPI 自身の `json_invalid` は msg が `"JSON decode error"` で別物。付録 A） |
+| `json_invalid` | Invalid JSON: {error} | | error | ☆ (FastAPI's own `json_invalid` has the msg `"JSON decode error"` and is different. See Appendix A) |
 | `json_type` | JSON input should be string, bytes or bytearray | | | – |
 | `needs_python_object` | Cannot check \`{method_name}\` when validating from json, use a JsonOrPython validator instead | | method_name | – |
 
-### 2.3 数値
+### 2.3 Numbers
 
-| type | Python テンプレート | ctx | 区分 |
+| type | Python template | ctx | Category |
 |---|---|---|---|
 | `greater_than` | Input should be greater than {gt} | gt | ★ |
 | `greater_than_equal` | Input should be greater than or equal to {ge} | ge | ★ |
@@ -218,9 +218,9 @@ FastAPI は errors を `jsonable_encoder` に通す [FA]。結果の型は次の
 | `complex_type` | Input should be a valid python complex object, a number, or a valid complex string following the rules at https://docs.python.org/3/library/functions.html#complex | | – |
 | `complex_str_parsing` | Input should be a valid complex string following the rules at https://docs.python.org/3/library/functions.html#complex | | – |
 
-### 2.4 bool・文字列・バイト列
+### 2.4 bool, string, and bytes
 
-| type | Python テンプレート | ctx | 区分 |
+| type | Python template | ctx | Category |
 |---|---|---|---|
 | `bool_type` | Input should be a valid boolean | | ★ |
 | `bool_parsing` | Input should be a valid boolean, unable to interpret input | | ★ |
@@ -233,11 +233,11 @@ FastAPI は errors を `jsonable_encoder` に通す [FA]。結果の型は次の
 | `bytes_type` | Input should be a valid bytes | | ☆ |
 | `bytes_too_short` | Data should have at least {min_length} byte{expected_plural} | min_length | ☆ |
 | `bytes_too_long` | Data should have at most {max_length} byte{expected_plural} | max_length | ☆ |
-| `bytes_invalid_encoding` | Data should be valid {encoding}: {encoding_error} | encoding, encoding_error | ☆（`val_json_bytes` が base64 / hex のときだけ出る） |
+| `bytes_invalid_encoding` | Data should be valid {encoding}: {encoding_error} | encoding, encoding_error | ☆ (appears only when `val_json_bytes` is base64 or hex) |
 
-### 2.5 コレクション
+### 2.5 Collections
 
-| type | Python テンプレート | JSON テンプレート | ctx | 区分 |
+| type | Python template | JSON template | ctx | Category |
 |---|---|---|---|---|
 | `list_type` | Input should be a valid list | Input should be a valid array | | ★ |
 | `tuple_type` | Input should be a valid tuple | Input should be a valid array | | ☆ |
@@ -253,34 +253,34 @@ FastAPI は errors を `jsonable_encoder` に通す [FA]。結果の型は次の
 | `mapping_type` | Input should be a valid mapping, error: {error} | | error | – |
 | `set_item_not_hashable` | Set items should be hashable | | | – |
 | `too_short` | {field_type} should have at least {min_length} item{expected_plural} after validation, not {actual_length} | | field_type, min_length, actual_length | ★ |
-| `too_long` | {field_type} should have at most {max_length} item{expected_plural} after validation, not {actual_length} | | field_type, max_length, actual_length（null のとき文言は "more"） | ★ |
+| `too_long` | {field_type} should have at most {max_length} item{expected_plural} after validation, not {actual_length} | | field_type, max_length, actual_length (when null, the message uses "more") | ★ |
 
-**`field_type` の値**（`core:src/validators/*.rs` の `length_check!` / `min_length_check!` / `max_length_check!` の引数）:
-`"List"`, `"Tuple"`, `"Set"`, `"Frozenset"`, `"Dictionary"`, `"Deque"`, `"Counter"`, `"Frozendict"` ほか。
+**Values of `field_type`** (arguments of `length_check!` / `min_length_check!` / `max_length_check!` in `core:src/validators/*.rs`):
+`"List"`, `"Tuple"`, `"Set"`, `"Frozenset"`, `"Dictionary"`, `"Deque"`, `"Counter"`, `"Frozendict"`, and others.
 
-### 2.6 列挙・リテラル・union
+### 2.6 Enums, literals, and unions
 
-| type | Python テンプレート | ctx | 区分 |
+| type | Python template | ctx | Category |
 |---|---|---|---|
 | `enum` | Input should be {expected} | expected | ★ |
 | `literal_error` | Input should be {expected} | expected | ★ |
-| `union_tag_invalid` | Input tag '{tag}' found using {discriminator} does not match any of the expected tags: {expected_tags} | discriminator, tag, expected_tags | ☆（判別 union） |
+| `union_tag_invalid` | Input tag '{tag}' found using {discriminator} does not match any of the expected tags: {expected_tags} | discriminator, tag, expected_tags | ☆ (discriminated union) |
 | `union_tag_not_found` | Unable to extract tag using discriminator {discriminator} | discriminator | ☆ |
 | `missing_sentinel_error` | Input should be the 'MISSING' sentinel | | – |
 | `ellipsis_error` | Input should be the 'Ellipsis' literal | | – |
 
-### 2.7 日時
+### 2.7 Date and time
 
-| type | Python テンプレート | JSON テンプレート | ctx | 区分 |
+| type | Python template | JSON template | ctx | Category |
 |---|---|---|---|---|
 | `datetime_type` | Input should be a valid datetime | | | ★ |
 | `datetime_parsing` | Input should be a valid datetime, {error} | | error | ☆ |
-| `datetime_from_date_parsing` | Input should be a valid datetime or date, {error} | | error | ★（文字列の datetime エラーはほぼこれになる。§3.6） |
+| `datetime_from_date_parsing` | Input should be a valid datetime or date, {error} | | error | ★ (most datetime errors for strings end up as this one; see §3.6) |
 | `datetime_object_invalid` | Invalid datetime object, got {error} | | error | – |
 | `datetime_past` | Input should be in the past | | | – |
 | `datetime_future` | Input should be in the future | | | – |
 | `date_type` | Input should be a valid date | | | ★ |
-| `date_parsing` | Input should be a valid date in the format YYYY-MM-DD, {error} | | error | ☆（年 0 のときだけ出る。§3.7） |
+| `date_parsing` | Input should be a valid date in the format YYYY-MM-DD, {error} | | error | ☆ (appears only for year 0; see §3.7) |
 | `date_from_datetime_parsing` | Input should be a valid date or datetime, {error} | | error | ★ |
 | `date_from_datetime_inexact` | Datetimes provided to dates should have zero time - e.g. be exact dates | | | ★ |
 | `date_past` | Date should be in the past | | | – |
@@ -293,19 +293,19 @@ FastAPI は errors を `jsonable_encoder` に通す [FA]。結果の型は次の
 | `timezone_aware` | Input should have timezone info | | | – |
 | `timezone_offset` | Timezone offset of {tz_expected} required, got {tz_actual} | | tz_expected, tz_actual | – |
 
-### 2.8 UUID・URL・関数・その他
+### 2.8 UUID, URL, functions, and others
 
-| type | Python テンプレート | JSON テンプレート | ctx | 区分 |
+| type | Python template | JSON template | ctx | Category |
 |---|---|---|---|---|
 | `uuid_type` | UUID input should be a string, bytes or UUID object | | | ★ |
 | `uuid_parsing` | Input should be a valid UUID, {error} | | error | ★ |
 | `uuid_version` | UUID version {expected_version} expected | | expected_version | ☆ |
 | `url_type` | URL input should be a string or URL | | | ☆ |
 | `url_parsing` | Input should be a valid URL, {error} | | error | ☆ |
-| `url_syntax_violation` | Input violated strict URL syntax rules, {error} | | error | –（strict のときだけ） |
+| `url_syntax_violation` | Input violated strict URL syntax rules, {error} | | error | – (only with strict) |
 | `url_too_long` | URL should have at most {max_length} character{expected_plural} | | max_length | ☆ |
 | `url_scheme` | URL scheme should be {expected_schemes} | | expected_schemes | ☆ |
-| `value_error` | Value error, {error} | | error | ★（Go の `Validate() error`。P1-06） |
+| `value_error` | Value error, {error} | | error | ★ (Go's `Validate() error`. P1-06) |
 | `assertion_error` | Assertion failed, {error} | | error | – |
 | `is_instance_of` | Input should be an instance of {class} | | class | – |
 | `is_subclass_of` | Input should be a subclass of {class} | | class | – |
@@ -318,288 +318,288 @@ FastAPI は errors を `jsonable_encoder` に通す [FA]。結果の型は次の
 | `missing_positional_only_argument` | Missing required positional only argument | | | – |
 | `multiple_argument_values` | Got multiple values for argument | | | – |
 
-**カスタムエラー**（`CustomError`）は `list_all_errors` に含まれない。
+**Custom errors** (`CustomError`) are not included in `list_all_errors`.
 
-- `type` と msg テンプレートは利用者が決める。
-- ctx はそのまま出る。
-- 例: `PydanticCustomError("my_err", "bad {x}", {"x": 5})` → `{"type":"my_err","msg":"bad 5","ctx":{"x":5}}` [VERIFIED]。
+- The user sets `type` and the msg template.
+- ctx appears as is.
+- Example: `PydanticCustomError("my_err", "bad {x}", {"x": 5})` → `{"type":"my_err","msg":"bad 5","ctx":{"x":5}}` [VERIFIED].
 
-### 2.9 pydantic の Python 層が出すエラー（`types.rs` の外）
+### 2.9 Errors from pydantic's Python layer (outside `types.rs`)
 
-| type | msg | 出典 |
+| type | msg | Source |
 |---|---|---|
 | `ip_v4_address` | Input is not a valid IPv4 address | `py:_internal/_validators.py` |
-| `ip_v6_address` | Input is not a valid IPv6 address | 同上 |
-| `ip_v4_network` | Input is not a valid IPv4 network | 同上 |
-| `ip_v6_network` | Input is not a valid IPv6 network | 同上 |
-| `ip_v4_interface` | Input is not a valid IPv4 interface | 同上 |
-| `ip_v6_interface` | Input is not a valid IPv6 interface | 同上 |
+| `ip_v6_address` | Input is not a valid IPv6 address | Same as above |
+| `ip_v4_network` | Input is not a valid IPv4 network | Same as above |
+| `ip_v6_network` | Input is not a valid IPv6 network | Same as above |
+| `ip_v4_interface` | Input is not a valid IPv4 interface | Same as above |
+| `ip_v6_interface` | Input is not a valid IPv6 interface | Same as above |
 | `ip_any_address` | value is not a valid IPv4 or IPv6 address | `py:networks.py` |
-| `ip_any_network` | value is not a valid IPv4 or IPv6 network | 同上 |
-| `ip_any_interface` | value is not a valid IPv4 or IPv6 interface | 同上 |
-| `value_error`（EmailStr） | value is not a valid email address: {reason} | `py:networks.py:validate_email`。reason の文言は email-validator ライブラリが出す（要確認） |
+| `ip_any_network` | value is not a valid IPv4 or IPv6 network | Same as above |
+| `ip_any_interface` | value is not a valid IPv4 or IPv6 interface | Same as above |
+| `value_error` (EmailStr) | value is not a valid email address: {reason} | `py:networks.py:validate_email`. The reason text comes from the email-validator library (needs confirmation) |
 
-いずれも ctx はない（EmailStr だけは `reason` を持つ）[VERIFIED: IP 系]。
+None of these has ctx (only EmailStr has `reason`) [VERIFIED: IP types].
 
 ---
 
-## 3. lax モードの型変換規則
+## 3. Type conversion rules in lax mode
 
-### 3.0 前提
+### 3.0 Premises
 
-- FastAPI は strict を使わない。入力は §0.2 の Python 値である。
-- 以下の表で「str」と書いた行は、query などの文字列と、JSON の文字列値の両方に当てはまる。
-- **exactness**（exact > strict > lax）は union の候補選択でだけ意味を持つ（§3.16）。
-- 原典:
-  - `core:src/input/input_python.rs`（`impl Input for Bound<PyAny>`）
+- FastAPI does not use strict. Input is the Python value described in §0.2.
+- In the tables below, rows marked "str" apply to both strings such as query values and string values in JSON.
+- **exactness** (exact > strict > lax) matters only for choosing a union candidate (§3.16).
+- Original source:
+  - `core:src/input/input_python.rs` (`impl Input for Bound<PyAny>`)
   - `core:src/input/shared.rs`
   - `core:src/input/datetime.rs`
   - `core:src/validators/*.rs`
-- すべての例は [VERIFIED]。
+- All examples are [VERIFIED].
 
-### 3.1 bool（`input_python.rs:validate_bool`、`shared.rs:str_as_bool` / `int_as_bool`）
+### 3.1 bool (`input_python.rs:validate_bool`, `shared.rs:str_as_bool` / `int_as_bool`)
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| bool | そのまま |
-| str（bytes は UTF-8 として同じ扱い） | 完全一致した場合だけ受理する。前後の空白は許さない。<br>・false: `"0"`, `f`, `n`, `no`, `off`, `false`<br>・true: `"1"`, `t`, `y`, `on`, `yes`, `true`<br>・`0` / `1` 以外は ASCII の大文字小文字を区別しない（`TrUe` は可）<br>・それ以外は `bool_parsing`（`""`, `" true"`, `"yes "`, `"2"`, `"1.0"`, `"null"`, `"None"` など） |
-| int | 0 → False、1 → True、それ以外（2, -1）は `bool_parsing` |
-| float | 整数値なら int と同じ規則（0.0 / 1.0 は可、2.0 は `bool_parsing`）。小数部がある値（1.5）、inf、nan は `bool_type` |
+| bool | As is |
+| str (bytes are handled the same as UTF-8) | Accepted only on an exact match. Leading and trailing spaces are not allowed.<br>- false: `"0"`, `f`, `n`, `no`, `off`, `false`<br>- true: `"1"`, `t`, `y`, `on`, `yes`, `true`<br>- Other than `0` / `1`, ASCII case is not significant (`TrUe` is allowed)<br>- Anything else is `bool_parsing` (`""`, `" true"`, `"yes "`, `"2"`, `"1.0"`, `"null"`, `"None"`, and so on) |
+| int | 0 gives False, 1 gives True. Anything else (2, -1) is `bool_parsing` |
+| float | Integer values follow the same rules as int (0.0 and 1.0 are allowed, 2.0 is `bool_parsing`). Values with a fractional part (1.5), inf, and nan are `bool_type` |
 | None / list / dict | `bool_type` |
 
-### 3.2 int（`input_python.rs:validate_int`、`shared.rs:str_as_int` / `clean_int_str` / `strip_leading_zeros` / `strip_underscores` / `float_as_int`）
+### 3.2 int (`input_python.rs:validate_int`, `shared.rs:str_as_int` / `clean_int_str` / `strip_leading_zeros` / `strip_underscores` / `float_as_int`)
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| int | そのまま。**Python の int は任意精度**なので、`"99999999999999999999"` も受理する |
-| bool | True → 1、False → 0（lax） |
-| float | inf / nan → `finite_number`<br>小数部あり → `int_from_float`<br>i64 の範囲外（両端を含まない） → `int_parsing_size`（例: `1e20`）<br>それ以外 → 整数 |
-| str | 下のアルゴリズムで変換する |
+| int | As is. **Python's int has arbitrary precision**, so `"99999999999999999999"` is also accepted |
+| bool | True gives 1, False gives 0 (lax) |
+| float | inf / nan gives `finite_number`<br>Has a fractional part gives `int_from_float`<br>Outside the i64 range (the ends are not included) gives `int_parsing_size` (example: `1e20`)<br>Otherwise: an integer |
+| str | Converted by the algorithm below |
 | None / list / dict | `int_type` |
 
-**文字列のアルゴリズム**:
+**String algorithm**:
 
-1. **jiter の `NumberInt::try_from` で読む。**
-   - 範囲外（4300 桁超）なら `int_parsing_size` にする。4300 桁は可、4301 桁は `int_parsing_size` [VERIFIED]。
-   - jiter が受理する正確な文法は要確認（jiter は未読）。
-2. **失敗したら `clean_int_str` で整形する。**
-   1. 前後の空白を除く（Rust の `str::trim` なので Unicode の White_Space が対象。`"\t1\n"` は可）。
-   2. 先頭の `+` を 1 つまで除く。直後が `-` なら失敗。
-   3. 先頭の `-` を覚えて外す。直後が `-` か `+` なら失敗。
-   4. 先頭の 0 を除く。0 の並びの中の `_` も除く（`"0_1"` は可）。先頭が数字でも `-` でもなければ失敗。
-   5. `.` があり、小数部が空でなく全部 `0` なら小数部を落とす（`"1.0"`, `"1.00"`, `"00.0"`, `"-1.0"`, `"1_000.0"` は可。`"1."`, `"1.10"`, `"1.5"` は不可）。
-   6. `_` を除く。数字の間に 1 個ずつある場合だけ許す（先頭・末尾の `_` や `__` があれば失敗）。
-   7. 何も変わらなければ失敗。
-3. **整形後の文字列をもう一度パースする。** 失敗したら `int_parsing`。
+1. **Read with jiter's `NumberInt::try_from`.**
+   - If out of range (more than 4300 digits), it is `int_parsing_size`. 4300 digits is allowed, 4301 digits gives `int_parsing_size` [VERIFIED].
+   - The exact grammar that jiter accepts needs confirmation (jiter has not been read).
+2. **If that fails, normalize with `clean_int_str`.**
+   1. Trim leading and trailing whitespace (Rust's `str::trim`, so the target is Unicode White_Space. `"\t1\n"` is allowed).
+   2. Remove at most one leading `+`. If the next character is `-`, fail.
+   3. Remember and remove a leading `-`. If the next character is `-` or `+`, fail.
+   4. Remove leading zeros. Also remove `_` within a run of zeros (`"0_1"` is allowed). If the first character is neither a digit nor `-`, fail.
+   5. If there is a `.` and the fractional part is not empty and is all `0`, drop the fractional part (`"1.0"`, `"1.00"`, `"00.0"`, `"-1.0"`, `"1_000.0"` are allowed. `"1."`, `"1.10"`, `"1.5"` are not).
+   6. Remove `_`. Only allow a single `_` between digits (a leading or trailing `_`, or `__`, fails).
+   7. If nothing changed, fail.
+3. **Parse the normalized string again.** If that fails, `int_parsing`.
 
-**受理する例**: `" 1 "`, `"+1"`, `"-0"`, `"01"`, `"-01"`, `"1_000"`, `"1.0"`, `"9223372036854775808"`（任意精度）。
+**Accepted examples**: `" 1 "`, `"+1"`, `"-0"`, `"01"`, `"-01"`, `"1_000"`, `"1.0"`, `"9223372036854775808"` (arbitrary precision).
 
-**`int_parsing` になる例**: `"1e3"`, `"0x10"`, `"0b1"`, `"1 000"`, `"inf"`, `"nan"`, `""`, `"+-1"`, `"--1"`, `"1__0"`, `"_1"`, `"1_"`, `"٣"`（ASCII 以外の数字）。
+**Examples that give `int_parsing`**: `"1e3"`, `"0x10"`, `"0b1"`, `"1 000"`, `"inf"`, `"nan"`, `""`, `"+-1"`, `"--1"`, `"1__0"`, `"_1"`, `"1_"`, `"٣"` (a digit that is not ASCII).
 
-**Go への注意**: Go の固定長整数で範囲外になる値には、pydantic に対応する挙動がない（報告の decisions_needed D1）。
+**Note for Go**: pydantic has no matching behavior for values that are out of range for Go's fixed-size integers (decisions_needed D1 in the report).
 
-### 3.3 float（`input_python.rs:validate_float`、`shared.rs:str_as_float`）
+### 3.3 float (`input_python.rs:validate_float`, `shared.rs:str_as_float`)
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| float | そのまま |
-| int | float に変換する |
-| bool | 1.0 / 0.0（lax） |
-| str | 下の規則で変換する |
+| float | As is |
+| int | Converted to float |
+| bool | 1.0 / 0.0 (lax) |
+| str | Converted by the rules below |
 | None / list / dict | `float_type` |
 
-**文字列の規則**:
+**String rules**:
 
-- **パース**: `str.trim().parse::<f64>()`（Rust）で読む。文法は次のとおり。
+- **Parsing**: read with `str.trim().parse::<f64>()` (Rust). The grammar is as follows.
   - `[+-]? ( digits ["." digits?] | "." digits ) ([eE][+-]?digits)?`
-  - または `inf` / `infinity` / `nan`（ASCII の大文字小文字を区別しない。符号を付けてよい）
-- **受理する例**: `"1."`, `".5"`, `"1E3"`, `"+inf"`, `"-Infinity"`, `"nAn"`, `" 1"`（NBSP も trim の対象）。
-- **オーバーフロー**: `"1e400"` は **inf として受理する**。
-- **`_` の扱い**: 失敗したら、`_` を除いて再試行する（規則は §3.2 の 6 と同じ）。再試行はトリム前の文字列に対して行うので、`" 1_0"` と `"1_0 "` は失敗する。`"1_000.5"` は可。
-- **`float_parsing` になる例**: `"0x1p3"`, `"1,5"`, `"."`, `"1e"`, `"e5"`, `""`。
-- **inf / nan**: `allow_inf_nan` の既定は float で True なので、inf / nan は通る。False なら `finite_number`。
-- **Go の `strconv.ParseFloat` との差**:
-  - 16 進浮動小数点を受理してしまう。
-  - `_` の扱いが異なる。
-  - `1e400` で ErrRange を返す。
-  - そのまま使えないので、上の規則に合わせた前処理が必要である。
+  - Or `inf` / `infinity` / `nan` (ASCII case is not significant. A sign is allowed).
+- **Accepted examples**: `"1."`, `".5"`, `"1E3"`, `"+inf"`, `"-Infinity"`, `"nAn"`, `" 1"` (NBSP is also subject to trim).
+- **Overflow**: `"1e400"` is **accepted as inf**.
+- **`_` handling**: if parsing fails, retry with `_` removed (the rule is the same as step 6 in §3.2). The retry runs on the string before trimming, so `" 1_0"` and `"1_0 "` both fail. `"1_000.5"` is allowed.
+- **Examples that give `float_parsing`**: `"0x1p3"`, `"1,5"`, `"."`, `"1e"`, `"e5"`, `""`.
+- **inf / nan**: the default of `allow_inf_nan` is True for float, so inf and nan pass. If False, it is `finite_number`.
+- **Differences from Go's `strconv.ParseFloat`**:
+  - It accepts hexadecimal floating-point.
+  - It handles `_` differently.
+  - It returns ErrRange for `1e400`.
+  - It cannot be used as is, so preprocessing that follows the rules above is needed.
 
-### 3.4 str（`input_python.rs:validate_str`）
+### 3.4 str (`input_python.rs:validate_str`)
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| str | そのまま。トリムしない |
-| bytes / bytearray | UTF-8 でデコードする。失敗したら `string_unicode` |
-| Enum のメンバー | 値の `str()`（Python 固有） |
-| int / float / bool / None / list / dict | `string_type`（`coerce_numbers_to_str` は既定で False） |
+| str | As is. Not trimmed |
+| bytes / bytearray | Decoded as UTF-8. If decoding fails, `string_unicode` |
+| Enum member | `str()` of the value (Python-specific) |
+| int / float / bool / None / list / dict | `string_type` (`coerce_numbers_to_str` defaults to False) |
 
-- 長さは Unicode のコードポイント数で数える（`validators/string.rs:StrConstrainedValidator::validate` の `chars().count()`）。Go では `utf8.RuneCountInString` に当たる。
+- Length is counted in Unicode code points (`chars().count()` in `validators/string.rs:StrConstrainedValidator::validate`). In Go, this corresponds to `utf8.RuneCountInString`.
 
-### 3.5 bytes（`input_python.rs:validate_bytes`）
+### 3.5 bytes (`input_python.rs:validate_bytes`)
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| bytes | そのまま |
-| str | UTF-8 のバイト列にする（`val_json_bytes='utf8'` が既定。base64 / hex の設定時に不正なら `bytes_invalid_encoding`） |
-| bytearray | bytes にする |
-| それ以外 | `bytes_type` |
+| bytes | As is |
+| str | Converted to UTF-8 bytes (`val_json_bytes='utf8'` is the default. If base64 or hex is set and the value is invalid, `bytes_invalid_encoding`) |
+| bytearray | Converted to bytes |
+| Anything else | `bytes_type` |
 
-- 長さはバイト数で数える。
+- Length is counted in bytes.
 
 ### 3.6 datetime
 
-原典:
+Original source:
 - `input_python.rs:validate_datetime`
 - `input/datetime.rs:bytes_as_datetime` / `int_as_datetime` / `float_as_datetime`
 - `validators/datetime.rs:DateTimeValidator::validate` / `datetime_from_date`
 - speedate `DateTime::parse_bytes_with_config`
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| datetime | そのまま |
-| str / bytes | speedate でパースする（下記） |
+| datetime | As is |
+| str / bytes | Parsed with speedate (see below) |
 | bool | `datetime_type` |
-| int | Unix タイムスタンプとして扱う。\|v\| > 2e10 ならミリ秒、それ以外は秒（`val_temporal_unit='infer'`。speedate `MS_WATERSHED`）。結果は **UTC の aware**（`+00:00`）になる |
-| float | 同上。小数部はマイクロ秒に丸める。NaN は `datetime_parsing` で "NaN values not permitted" |
-| date | その日の 0 時（naive） |
+| int | Treated as a Unix timestamp. If \|v\| > 2e10, it is milliseconds, otherwise seconds (`val_temporal_unit='infer'`. speedate `MS_WATERSHED`). The result is **UTC-aware** (`+00:00`) |
+| float | Same as int. The fractional part is rounded to microseconds. NaN gives `datetime_parsing` with "NaN values not permitted" |
+| date | Midnight of that day (naive) |
 | None / list / dict | `datetime_type` |
 
-**文字列の書式**（speedate の `DateTime::parse_bytes_rfc3339_with_config`、`Time::parse_bytes_offset`、`PureTime::parse`）:
+**String format** (speedate's `DateTime::parse_bytes_rfc3339_with_config`, `Time::parse_bytes_offset`, `PureTime::parse`):
 
-- **全体の形**: `YYYY-MM-DD` + 区切り + `HH:MM` + [`:SS` [小数部]] + [タイムゾーン]。
-  - 日付部は 4-2-2 桁の数字を `-` でつなぐ。
-  - 区切りは `T` / `t` / 空白 / `_` のいずれか。
-  - 小数部の区切りは `.` か `,`。
-- **値の範囲**:
-  - 月は 1–12、日は月ごとの上限まで（グレゴリオ暦のうるう年を考慮）。
-  - 時は 0–23、分は 0–59、秒は 0–59（うるう秒は不可）。
-- **小数部**:
-  - 1 桁以上必要。0 桁なら "second fraction digits missing after \`.\`"（ただし下のフォールバックで別のエラーに置き換わる）。
-  - 7 桁目以降は切り捨てる（`microseconds_precision` の既定は `"truncate"`。`validators/datetime.rs:extract_microseconds_precision`）。
-- **タイムゾーン**:
-  - `Z` / `z` は UTC。
-  - それ以外は、符号（`+` / `-` / U+2212）+ `HH` + (`:MM` | `MM`)。
-  - `+HH` だけの形はエラー。分が 60 以上、または \|offset\| が 24 時間以上もエラー。
-  - タイムゾーンがなければ naive、あれば固定オフセットになる。
-- **末尾**: 余分な文字があればエラー。
-- **年 0**: パースは通るが、変換時に `datetime_parsing` "year 0 is out of range" になる（`EitherDateTime::try_into_py`）。
-- **数値文字列**: RFC 3339 として読めず、文字列全体が整数（符号可）か小数（`"1700000000.5"`）なら、タイムスタンプとして扱う（`float_parse_bytes`）。`"1e3"` は数値扱いにならない。
-- **タイムスタンプの範囲**: 0000-01-01 から 9999-12-31 の外は "dates before 0000 / after 9999 ..." になる。年 0 は上の規則で弾かれる。speedate の doc コメントには 1600 年を下限とする記述があり、実装と食い違う（要確認）。
+- **Overall form**: `YYYY-MM-DD` + separator + `HH:MM` + [`:SS` [fraction]] + [time zone].
+  - The date part is 4-2-2 digits joined with `-`.
+  - The separator is one of `T` / `t` / space / `_`.
+  - The fraction separator is `.` or `,`.
+- **Value ranges**:
+  - Month is 1–12. Day is up to the limit for each month (leap years in the Gregorian calendar are considered).
+  - Hour is 0–23, minute is 0–59, and second is 0–59 (leap seconds are not allowed).
+- **Fraction**:
+  - At least 1 digit is required. With 0 digits, the error is "second fraction digits missing after \`.\`" (but the fallback below replaces it with a different error).
+  - Digits from the 7th on are truncated (the default of `microseconds_precision` is `"truncate"`. `validators/datetime.rs:extract_microseconds_precision`).
+- **Time zone**:
+  - `Z` / `z` is UTC.
+  - Otherwise, a sign (`+` / `-` / U+2212), then `HH`, then (`:MM` | `MM`).
+  - A `+HH`-only form is an error. A minute of 60 or more, or a \|offset\| of 24 hours or more, is also an error.
+  - Without a time zone it is naive. With one, it becomes a fixed offset.
+- **End**: extra characters are an error.
+- **Year 0**: parsing succeeds, but conversion gives `datetime_parsing` "year 0 is out of range" (`EitherDateTime::try_into_py`).
+- **Numeric strings**: if the string cannot be read as RFC 3339 and the whole string is an integer (sign allowed) or a decimal (`"1700000000.5"`), it is treated as a timestamp (`float_parse_bytes`). `"1e3"` is not treated as a number.
+- **Timestamp range**: outside 0000-01-01 to 9999-12-31 gives "dates before 0000 / after 9999 ...". Year 0 is rejected by the rule above. The speedate doc comment states 1600 as the lower bound, which does not match the implementation (needs confirmation).
 
-**エラー型の決まり方**（lax）:
+**How the error type is decided** (lax):
 
-1. **datetime のパースが行エラーで失敗したら、`datetime_from_date` にフォールバックする。** 入力を date として解釈し直す（§3.7 の date パーサ。数値文字列は「0 時ちょうどのタイムスタンプ」だけ通る）。
-   - date として成功したら、0 時の naive datetime を返す（`"2032-04-23"` → `2032-04-23T00:00:00`）。
-   - date が `date_parsing` で失敗したら、エラーを **`datetime_from_date_parsing`** に付け替える。**ctx.error と msg には date パーサの文言が入る。**
-   - それ以外の失敗（入力が文字列でない場合の `date_type` など）では、元の datetime のエラーを返す。
-2. **結果として、文字列入力のエラーはほぼ `datetime_from_date_parsing` になる。** `datetime_parsing` が出るのは、数値入力の範囲外・NaN と、年 0 の場合である。
+1. **If datetime parsing fails with a line error, fall back to `datetime_from_date`.** The input is read again as a date (the date parser in §3.7. A numeric string passes only if it is a timestamp at exactly midnight).
+   - If the date parse succeeds, return a naive datetime at midnight (`"2032-04-23"` → `2032-04-23T00:00:00`).
+   - If the date parse fails with `date_parsing`, the error is changed to **`datetime_from_date_parsing`**. **The date parser's text goes into ctx.error and msg.**
+   - For other failures (such as `date_type` when the input is not a string), return the original datetime error.
+2. **As a result, errors for string input are almost always `datetime_from_date_parsing`.** `datetime_parsing` appears only for out-of-range numeric input, NaN, and year 0.
 
-| 入力（str） | 結果 |
+| Input (str) | Result |
 |---|---|
 | `2032-04-23T10:20:30` | naive |
 | `2032-04-23t10:20:30z` | UTC |
 | `2032-04-23_10:20` | 10:20:00 |
-| `...T10:20:30.123456789` | .123456（切り捨て） |
+| `...T10:20:30.123456789` | .123456 (truncated) |
 | `...T10:20:30,5` | .5 |
-| `...T10:20:30+0530` / `−05:00` | 固定オフセット |
-| `2032-04-23` | 0 時 |
-| `1700000000` / `1700000000.5` | UTC のタイムスタンプ |
-| `20000000001` | ミリ秒として 1970-08-20T11:33:20.001Z |
+| `...T10:20:30+0530` / `−05:00` | Fixed offset |
+| `2032-04-23` | Midnight |
+| `1700000000` / `1700000000.5` | UTC timestamp |
+| `20000000001` | Milliseconds: 1970-08-20T11:33:20.001Z |
 | `...T25:00`, `...T10:61`, `...+05`, `...+24:00`, `...T`, `...T10`, `...T10:20:30.` | `datetime_from_date_parsing`: unexpected extra characters at the end of the input |
 | `2032-13-01T00:00` | `datetime_from_date_parsing`: month value is outside expected range of 1-12 |
 | `2032/04/23T10:20` | `datetime_from_date_parsing`: invalid date separator, expected \`-\` |
 | `abc`, `""`, `1e3` | `datetime_from_date_parsing`: input is too short |
 | `0000-01-01T00:00` | `datetime_parsing`: year 0 is out of range |
 
-数値入力の場合は次のとおり。
+For numeric input:
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| `1e20`（float） | `datetime_parsing`: dates after 9999 are not supported as unix timestamps |
+| `1e20` (float) | `datetime_parsing`: dates after 9999 are not supported as unix timestamps |
 | `nan` | `datetime_parsing`: NaN values not permitted |
 
 ### 3.7 date
 
-原典:
+Original source:
 - `input_python.rs:validate_date`
 - `input/datetime.rs:bytes_as_date`
 - `validators/date.rs:DateValidator::validate` / `date_from_datetime`
 - speedate `Date::parse_bytes_with_config` / `Date::from_timestamp`
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| date | そのまま |
-| datetime | 直接は `date_type` になり、フォールバックへ進む。時刻が 0 なら date、そうでなければ `date_from_datetime_inexact` |
-| str / bytes | `YYYY-MM-DD` ちょうど（10 バイト。末尾に文字があれば不可）。整数文字列ならタイムスタンプとして扱い、0 時ちょうどである必要がある（`require_exact`） |
-| int / float | 直接は `date_type` になり、フォールバックで datetime（タイムスタンプ）として読む。0 時ちょうどなら date、そうでなければ `date_from_datetime_inexact` |
+| date | As is |
+| datetime | Gives `date_type` directly, then goes to the fallback. Date if the time is 0, otherwise `date_from_datetime_inexact` |
+| str / bytes | Exactly `YYYY-MM-DD` (10 bytes. Extra characters at the end are not allowed). An integer string is treated as a timestamp and must be exactly midnight (`require_exact`) |
+| int / float | Gives `date_type` directly, then falls back to reading it as a datetime (timestamp). Date if exactly midnight, otherwise `date_from_datetime_inexact` |
 | bool / None / list / dict | `date_type` |
 
-**エラー型の決まり方**:
+**How the error type is decided**:
 
-- **date のパースが失敗したら、datetime としてパースし直す。**
-  - 成功したら、時刻が 0 か調べる。タイムゾーンは無視するので `2032-04-23T00:00:00Z` は可。0 でなければ `date_from_datetime_inexact`。
-  - `datetime_parsing` で失敗したら **`date_from_datetime_parsing`** に付け替える。**文言は datetime パーサのもの**である。
-  - それ以外は元の date のエラーを返す。
-- **`date_parsing` が直接出るのは年 0 のときだけ**（`"0000-01-01"` → "year 0 is out of range"）。
+- **If date parsing fails, parse again as a datetime.**
+  - If it succeeds, check whether the time is 0. The time zone is ignored, so `2032-04-23T00:00:00Z` is allowed. If not 0, `date_from_datetime_inexact`.
+  - If it fails with `datetime_parsing`, the error is changed to **`date_from_datetime_parsing`**. **The text is the datetime parser's.**
+  - Otherwise, return the original date error.
+- **`date_parsing` appears directly only for year 0** (`"0000-01-01"` → "year 0 is out of range").
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| `2032-04-23T00:00:00`, `2032-04-23 00:00` | 可 |
+| `2032-04-23T00:00:00`, `2032-04-23 00:00` | Allowed |
 | `2032-04-23T10:20:30` | `date_from_datetime_inexact` |
 | `2032-4-23` | `date_from_datetime_parsing`: input is too short |
 | `2032-04-23x` | `date_from_datetime_parsing`: invalid datetime separator, expected \`T\`, \`t\`, \`_\` or space |
 | `2032-02-30` | `date_from_datetime_parsing`: day value is outside expected range |
-| `1699920000`（str でも int でも） | 2023-11-14 |
+| `1699920000` (as str or as int) | 2023-11-14 |
 | `1700000000` | `date_from_datetime_inexact` |
 
-### 3.8 time（`input_python.rs:validate_time`、`input/datetime.rs:bytes_as_time` / `int_as_time` / `float_as_time`、speedate `Time::parse_bytes_with_config`）
+### 3.8 time (`input_python.rs:validate_time`, `input/datetime.rs:bytes_as_time` / `int_as_time` / `float_as_time`, speedate `Time::parse_bytes_with_config`)
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| time | そのまま |
-| str / bytes | `HH:MM[:SS[.frac]][tz]`。規則は datetime の時刻部と同じ。数値文字列のフォールバックはない（`"3600"` → `time_parsing` "input is too short"） |
+| time | As is |
+| str / bytes | `HH:MM[:SS[.frac]][tz]`. The rules are the same as for the time part of datetime. There is no numeric-string fallback (`"3600"` gives `time_parsing` "input is too short") |
 | bool | `time_type` |
-| int | 0 時からの秒数（0–86399）。**tz は UTC**（`3600` → `01:00:00+00:00`）<br>負の値 → "time in seconds should be positive"<br>86400 以上 → "numeric times may not exceed 86,399 seconds" |
-| float | 同上。小数部はマイクロ秒になる。NaN → "NaN values not permitted" |
+| int | Seconds since midnight (0–86399). **tz is UTC** (`3600` → `01:00:00+00:00`)<br>Negative value → "time in seconds should be positive"<br>86400 or more → "numeric times may not exceed 86,399 seconds" |
+| float | Same as int. The fractional part becomes microseconds. NaN → "NaN values not permitted" |
 | None / list / dict | `time_type` |
 
-- フォールバックはない。エラーは `time_parsing` か `time_type` になる。
-- 文字列の例: `"1:20"`, `"10:2"`, `"abc"`, `""` → "input is too short"。`"24:00"` → "hour value is outside expected range of 0-23"。
+- There is no fallback. Errors are `time_parsing` or `time_type`.
+- String examples: `"1:20"`, `"10:2"`, `"abc"`, `""` → "input is too short". `"24:00"` → "hour value is outside expected range of 0-23".
 
-### 3.9 timedelta（`input_python.rs:validate_timedelta`、`input/datetime.rs:bytes_as_timedelta` / `int_as_duration` / `float_as_duration`、speedate `Duration::parse_bytes_with_config`）
+### 3.9 timedelta (`input_python.rs:validate_timedelta`, `input/datetime.rs:bytes_as_timedelta` / `int_as_duration` / `float_as_duration`, speedate `Duration::parse_bytes_with_config`)
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| timedelta | そのまま |
-| str / bytes | speedate の書式（下記） |
-| int（**bool を含む**） | 秒数として扱う（True → 1 秒）。日数が u32 を超えたら "durations may not exceed 999,999,999 days" |
-| float | 秒数。小数部はマイクロ秒になる。NaN → "NaN values not permitted" |
+| timedelta | As is |
+| str / bytes | speedate format (see below) |
+| int (**includes bool**) | Treated as seconds (True → 1 second). If the number of days exceeds u32, "durations may not exceed 999,999,999 days" |
+| float | Seconds. The fractional part becomes microseconds. NaN → "NaN values not permitted" |
 | None / list / dict | `time_delta_type` |
 
-**文字列の書式**:
+**String format**:
 
-- **符号**: 先頭に `+` / `-` を 1 つ付けてよい。全体に掛かる。
-- **ISO 8601 形式**（`P` で始まる。単位は大文字のみ）:
-  - 日付部の単位: `Y`（365 日）、`M`（30 日）、`W`（7 日）、`D`。
-  - `T` のあとの単位: `H`、`M`、`S`。
-  - 小数は最後の要素にだけ付けられる（"quantity fraction invalid in duration"）。
-  - **同じ単位を繰り返すと加算する**（`P1DT1H1H` は 1 日 2 時間）。
-  - `T` が 2 回出たら "\`t\` character repeated in duration"。
-  - `P` だけ、`PT` だけなら "input is too short"。
-  - 日付部に時刻の単位、または時刻部に日付の単位があれば "quantity invalid in date/time part of duration"。
-- **日数 + 時刻の形式**: `N[ ]d[ay[s]][,][ ]HH:MM[:SS[.ffffff]]`（`"1 day"`, `"2 days, 01:02:03"`, `"1d"`）。
-  - 入力に `d` / `D` を含むか、長さが 5 未満なら、この形式として読む（`is_duration_date_format`）。
-- **時刻だけの形式**: `HH:MM[:SS[.ffffff]]`。HH は 10 桁までの任意の数で、24 以上は日に繰り上げる（`"100:00:00"` は 4 日 4 時間）。
-- **数値だけの文字列は秒にならない。**
+- **Sign**: one `+` or `-` may be placed at the start. It applies to the whole value.
+- **ISO 8601 form** (starts with `P`. Units are uppercase only):
+  - Units in the date part: `Y` (365 days), `M` (30 days), `W` (7 days), `D`.
+  - Units after `T`: `H`, `M`, `S`.
+  - A fraction is allowed only on the last element ("quantity fraction invalid in duration").
+  - **Repeating the same unit adds up** (`P1DT1H1H` is 1 day 2 hours).
+  - If `T` appears twice, "\`t\` character repeated in duration".
+  - `P` alone or `PT` alone gives "input is too short".
+  - A time unit in the date part, or a date unit in the time part, gives "quantity invalid in date/time part of duration".
+- **Days plus time form**: `N[ ]d[ay[s]][,][ ]HH:MM[:SS[.ffffff]]` (`"1 day"`, `"2 days, 01:02:03"`, `"1d"`).
+  - If the input contains `d` / `D`, or its length is less than 5, it is read in this form (`is_duration_date_format`).
+- **Time-only form**: `HH:MM[:SS[.ffffff]]`. HH is any number of up to 10 digits, and values of 24 or more carry over into days (`"100:00:00"` is 4 days 4 hours).
+- **A numeric-only string is not treated as seconds.**
   - `"3600"` → '"day" identifier in duration not correctly formatted'
   - `"3600.5"` → "invalid character in hour"
   - `"abc"` → "invalid digit in duration"
 
-### 3.10 speedate のエラー文言（ctx.error）
+### 3.10 speedate error messages (ctx.error)
 
-speedate 0.18.0 の `src/lib.rs:ParseError` の doc コメントを `get_documentation()` で取り出したものが、そのまま ctx.error になる。
+The doc comments of `src/lib.rs:ParseError` in speedate 0.18.0, extracted with `get_documentation()`, become ctx.error as they are.
 
-| バリアント | 文言 |
+| Variant | Message |
 |---|---|
 | TooShort | input is too short |
 | ExtraCharacters | unexpected extra characters at the end of the input |
@@ -637,159 +637,159 @@ speedate 0.18.0 の `src/lib.rs:ParseError` の doc コメントを `get_documen
 | DateTooLarge | dates after 9999 are not supported as unix timestamps |
 | TimeTooLarge | numeric times may not exceed 86,399 seconds |
 
-pydantic-core が自前で出す文言もある（`core:src/input/datetime.rs`）。
+Some messages are produced by pydantic-core itself (`core:src/input/datetime.rs`).
 
 - "year 0 is out of range"
 - "NaN values not permitted"
 - "time in seconds should be positive"
 
-### 3.11 UUID（`core:src/validators/uuid.rs:UuidValidator::get_uuid`、uuid crate 1.23.4 `Uuid::parse_str`、`src/error.rs:InvalidUuid::into_err`）
+### 3.11 UUID (`core:src/validators/uuid.rs:UuidValidator::get_uuid`, uuid crate 1.23.4 `Uuid::parse_str`, `src/error.rs:InvalidUuid::into_err`)
 
-**受理する入力**:
+**Accepted input**:
 
-- **str**: strict な str だけ。トリムしない。次の 4 形式を受理し、16 進数は大文字小文字を区別しない。
-  - 32 桁（simple）
-  - 36 文字の 8-4-4-4-12（hyphenated）
-  - 38 文字の `{...}`（braced）
-  - 45 文字の `urn:uuid:` + hyphenated
-- **bytes**: まず UTF-8 文字列として解釈し、だめなら 16 バイトの生値として読む。
-- **それ以外**: `uuid_type`。
+- **str**: only strict str. Not trimmed. The following four forms are accepted, and hex digits are case-insensitive.
+  - 32 digits (simple)
+  - 36 characters in 8-4-4-4-12 (hyphenated)
+  - 38 characters in `{...}` (braced)
+  - 45 characters: `urn:uuid:` + hyphenated
+- **bytes**: first read as a UTF-8 string. If that fails, read as 16 raw bytes.
+- **Anything else**: `uuid_type`.
 
-**失敗時の文言**（`into_err` の分類アルゴリズム）:
+**Messages on failure** (classification algorithm of `into_err`):
 
-1. 長さが 0、または 45 を超える → "invalid length: found {len}"。
-2. 範囲を決める。
-   - 先頭が `{` で末尾が `}` なら、その内側。
-   - 先頭が `urn:uuid:` なら、その後ろ。
-   - それ以外は全体。
-3. 範囲内を 1 文字ずつ走査する。
-   - 16 進数字は可。
-   - `-` は形式を hyphenated とみなし、最初の 4 個の位置を記録して数える。
-   - それ以外の文字 → "invalid character: found \`{c}\` at {全体でのバイト位置}"。
-4. `-` が 1 つもない → "invalid length: found {全体の長さ}"。
-5. `-` の数が 4 でない → "invalid group count: expected 5, found {数+1}"。
-6. 長さの合わないグループを先頭から探す → "invalid group length in group {i}: expected {8,4,4,4,12 のいずれか}, found {len}"。
-   - 最後のグループ（4）の長さは「全体の長さ − 24」で計算する。braced / urn では範囲の外も数えてしまう（要確認）。
-7. バージョンの指定（UUID1〜UUID8 型）と合わない → `uuid_version`。
+1. Length is 0, or more than 45 → "invalid length: found {len}".
+2. Determine the range.
+   - If it starts with `{` and ends with `}`, the range is the inside.
+   - If it starts with `urn:uuid:`, the range is what follows it.
+   - Otherwise, the whole string.
+3. Scan the range one character at a time.
+   - Hex digits are allowed.
+   - `-` marks the format as hyphenated. Record and count the positions of the first 4.
+   - Any other character → "invalid character: found \`{c}\` at {byte position in the whole string}".
+4. No `-` at all → "invalid length: found {length of the whole string}".
+5. The number of `-` is not 4 → "invalid group count: expected 5, found {count+1}".
+6. Find the first group with the wrong length → "invalid group length in group {i}: expected {one of 8,4,4,4,12}, found {len}".
+   - The length of the last group (4) is computed as "total length − 24". For braced / urn, characters outside the range are also counted (needs confirmation).
+7. Does not match the version specified (UUID1 to UUID8 types) → `uuid_version`.
 
-**例** [VERIFIED]:
+**Examples** [VERIFIED]:
 
-| 入力 | 文言 |
+| Input | Message |
 |---|---|
 | `""` | invalid length: found 0 |
 | `"x"` | invalid character: found \`x\` at 0 |
-| 35 文字の hyphenated | invalid group length in group 4: expected 12, found 11 |
-| `-` が 3 個 | invalid group count: expected 5, found 4 |
+| 35-character hyphenated | invalid group length in group 4: expected 12, found 11 |
+| 3 `-` characters | invalid group count: expected 5, found 4 |
 
-### 3.12 Decimal（参考。`input_python.rs:validate_decimal`、`core:src/validators/decimal.rs`）
+### 3.12 Decimal (for reference. `input_python.rs:validate_decimal`, `core:src/validators/decimal.rs`)
 
-| 入力 | 結果 |
+| Input | Result |
 |---|---|
-| str / int | Python の `Decimal(str)` で変換する（前後の空白と `_` を許す） |
+| str / int | Converted with Python's `Decimal(str)` (leading and trailing spaces and `_` are allowed) |
 | float | `Decimal(str(float))` |
 | bool | `decimal_type` |
-| 不正な文字列 | `decimal_parsing` |
-| `"inf"` / `"nan"` | パースは通るが、`allow_inf_nan` の既定が Decimal では False なので `finite_number` |
+| Invalid string | `decimal_parsing` |
+| `"inf"` / `"nan"` | Parsing succeeds, but the default of `allow_inf_nan` is False for Decimal, so `finite_number` |
 
-- **検査順**: finite → `max_digits` → `decimal_places` → `whole_digits` → `multiple_of` → le → lt → ge → gt。
-- **桁数の数え方**: 小数部の末尾の 0 は数えない（正規化後の桁数でも判定する）。
-- Go の標準ライブラリには decimal 型がない。対応するかどうかは P1-02 の範囲で判断する。
+- **Check order**: finite → `max_digits` → `decimal_places` → `whole_digits` → `multiple_of` → le → lt → ge → gt.
+- **Counting digits**: trailing zeros in the fractional part are not counted (the check also uses the digit count after normalization).
+- The Go standard library has no decimal type. Whether to support it is decided within P1-02.
 
-### 3.13 Enum と Literal
+### 3.13 Enum and Literal
 
-**Enum**（`core:src/validators/enum_.rs`）。enum の値の型で検証器が変わる。
+**Enum** (`core:src/validators/enum_.rs`). The validator depends on the type of the enum value.
 
-| 種別 | 照合の規則 |
+| Kind | Matching rule |
 |---|---|
-| `str` を継承する enum | `validate_str` で照合する。文字列の完全一致で、大文字小文字を区別する |
-| `int` を継承する enum | lax の int として照合する（`"1"`, `1.0`, `True` も可） |
-| `float` を継承する enum | lax の float として照合する（`"1.5"` も可） |
-| 素の Enum | 値で完全一致を探す。見つからない場合、入力が str なら str として、int / float なら int として照合し直す |
+| Enum that inherits from `str` | Matched with `validate_str`. Exact string match, case-sensitive |
+| Enum that inherits from `int` | Matched as lax int (`"1"`, `1.0`, and `True` are also allowed) |
+| Enum that inherits from `float` | Matched as lax float (`"1.5"` is also allowed) |
+| Plain Enum | Looks for an exact match on the value. If not found, matches again as str if the input is a str, or as int if the input is int or float |
 
-- 失敗したら `enum`。ctx は `expected`。
+- On failure, `enum`. ctx is `expected`.
 
-**Literal**（`core:src/validators/literal.rs:LiteralValidator`）:
+**Literal** (`core:src/validators/literal.rs:LiteralValidator`):
 
-- 値で照合し、型を区別する。`Literal[1]` は `"1"` を拒否する。`Literal["a"]` は `1` を拒否する。
-- `True` は `1` と hash が等しいので一致する [VERIFIED]。
-- 失敗したら `literal_error`。
+- Matches by value and distinguishes types. `Literal[1]` rejects `"1"`. `Literal["a"]` rejects `1`.
+- `True` matches `1` because they have equal hashes [VERIFIED].
+- On failure, `literal_error`.
 
-**`expected` の書式**（`literal.rs:expected_repr`）:
+**Format of `expected`** (`literal.rs:expected_repr`):
 
-- 各値の Python `repr` を `", "` でつなぎ、最後の区切りだけ `" or "` にする。
-  - 例: `'red' or 'green'`、`1 or 2`、`1 or 'b'`、`'x'`（1 個のとき）、`'a', 1 or None`。
-- `repr` は Python の規則に従う。
-  - 文字列は単引用符で囲む。中に `'` があり `"` がなければ二重引用符で囲む。
-  - バックスラッシュはエスケープする。
-  - 例: `"it's", 'say "hi"', 'a\\b', None or True` [VERIFIED]。
-- Go 側に Python の `repr` 相当の関数が必要になる。
+- Joins the Python `repr` of each value with `", "`, and uses `" or "` only for the last separator.
+  - Examples: `'red' or 'green'`, `1 or 2`, `1 or 'b'`, `'x'` (when there is one value), `'a', 1 or None`.
+- `repr` follows Python's rules.
+  - Strings are wrapped in single quotes. If the string contains `'` and no `"`, it is wrapped in double quotes.
+  - Backslashes are escaped.
+  - Example: `"it's", 'say "hi"', 'a\\b', None or True` [VERIFIED].
+- Go needs a function equivalent to Python's `repr`.
 
-### 3.14 list / tuple / set / dict（`input_python.rs:validate_list` / `extract_sequence_iterable`、`core:src/validators/list.rs` / `tuple.rs` / `set.rs` / `dict.rs`）
+### 3.14 list / tuple / set / dict (`input_python.rs:validate_list` / `extract_sequence_iterable`, `core:src/validators/list.rs` / `tuple.rs` / `set.rs` / `dict.rs`)
 
 **list**:
 
-- list は要素を検証する。
-- lax では tuple / set / frozenset / dict_keys / dict_values / ジェネレータも受理する。
-- str / bytes / dict / Mapping / None / 数値は `list_type`。
-- JSON 由来の値で list になるのは配列だけである。
+- A list validates its elements.
+- In lax mode, tuple / set / frozenset / dict_keys / dict_values / generators are also accepted.
+- str / bytes / dict / Mapping / None / numbers give `list_type`.
+- For values from JSON, only arrays become lists.
 
 **tuple**:
 
-- 可変長（`tuple[int, ...]`）は list と同じ扱い。
-- 固定長（`tuple[int, str]`）は次のとおり。
-  - 足りない位置は loc `(i,)` の `missing`。
-  - 多すぎれば `too_long`（field_type `"Tuple"`、`actual_length` は実際の長さ）[VERIFIED]。
+- Variable-length (`tuple[int, ...]`) is handled the same as list.
+- Fixed-length (`tuple[int, str]`):
+  - A missing position gives `missing` at loc `(i,)`.
+  - If there are too many, `too_long` (field_type `"Tuple"`, `actual_length` is the actual length) [VERIFIED].
 
 **set**:
 
-- 重複を除く。
-- 反復できない値は `set_type`。
-- `max_length` を超えたら `too_long` で、`actual_length` は **null**（文言は "not more"）。
+- Removes duplicates.
+- Values that cannot be iterated give `set_type`.
+- If `max_length` is exceeded, `too_long`, with **null** `actual_length` (the message uses "not more").
 
 **dict**:
 
-- dict / Mapping は受理する。それ以外（キーと値のペアの list を含む）は `dict_type`。
-- キーを先に検証する。キーのエラーは loc `(key, "[key]")`、値のエラーは loc `(key,)`。
-- `max_length` を超えたら `too_long` で `actual_length` は **null**。`min_length` を下回ったら `too_short` で `actual_length` は実際の長さ [VERIFIED]。
+- dict / Mapping is accepted. Anything else (including a list of key-value pairs) gives `dict_type`.
+- Keys are validated first. Key errors have loc `(key, "[key]")`, and value errors have loc `(key,)`.
+- If `max_length` is exceeded, `too_long` with **null** `actual_length`. If below `min_length`, `too_short` with the actual length as `actual_length` [VERIFIED].
 
-**長さと要素エラーの優先関係**は §1.4 を参照。
+For the priority between length and element errors, see §1.4.
 
-### 3.15 モデル（`core:src/validators/model.rs` / `model_fields.rs`、`input_python.rs:validate_model_fields`）
+### 3.15 Models (`core:src/validators/model.rs` / `model_fields.rs`, `input_python.rs:validate_model_fields`)
 
-- **`from_attributes=True`（FastAPI）の場合**:
-  - dict は受理する。lax では Mapping も受理する。
-  - 任意のオブジェクトは属性から読む。ただし builtins / datetime / collections モジュールの型は除く（`from_attributes_applicable`）。
-  - 上のいずれでもなければ `model_attributes_type`。
-- **欠損フィールド**: loc `(alias,)` の `missing`。input は dict 全体。
-- **余分なキー**:
-  - `ignore`（既定）なら捨てる。
-  - `forbid` ならキーごとに `extra_forbidden`（input はそのキーの値）。
-  - `allow` なら保持する。
-- **フィールドの検索**: alias（`validation_alias`）で探す。
+- **When `from_attributes=True` (FastAPI)**:
+  - dict is accepted. In lax mode, Mapping is also accepted.
+  - Any object is read from its attributes, except types from the builtins, datetime, and collections modules (`from_attributes_applicable`).
+  - If none of the above applies, `model_attributes_type`.
+- **Missing field**: `missing` at loc `(alias,)`. The input is the whole dict.
+- **Extra keys**:
+  - `ignore` (default): dropped.
+  - `forbid`: `extra_forbidden` for each key (the input is that key's value).
+  - `allow`: kept.
+- **Field lookup**: by alias (`validation_alias`).
 
-### 3.16 Optional / Union（`core:src/validators/nullable.rs`、`core:src/validators/union.rs:UnionValidator::validate_smart`）
+### 3.16 Optional / Union (`core:src/validators/nullable.rs`, `core:src/validators/union.rs:UnionValidator::validate_smart`)
 
-- **Optional**: `Optional[T]` / `T | None` は nullable になる。None はそのまま通す。それ以外は T で検証し、エラーにラベルは付けない。
-- **smart モードの選び方**:
-  - 全候補を lax で順に検証する。
-  - 結果が **exact** で fields-set を持たない候補が出たら、即座にそれを返す。
-  - そうでなければ、(fields_set_count, exactness) が最良の候補を選ぶ。同点なら先の候補。
-  - 例 [VERIFIED]:
-    - `Union[int, str]` に `"1"` → `"1"`（str が exact）。
-    - `Union[int, float]` に `"1"` → `1`（どちらも lax なので先の int）。
-- **全候補が失敗した場合**:
-  - 各候補のエラーを候補順に並べる。
-  - loc にラベルを付ける。ラベルは `choice.get_name()`（例: `'int'`, `'str'`, `'float'`, `'list[int]'`、モデルならクラス名）か、`Tag` の値である。
-  - 例: `('alt', 'Item')` と `('alt', 'int')` [VERIFIED]。
-  - 制約付きの型のラベル（`constrained-str` など）は要確認。
-- **判別 union**: tagged-union になり、`union_tag_invalid` / `union_tag_not_found` を出す（未実測。要確認）。
+- **Optional**: `Optional[T]` / `T | None` becomes nullable. None passes through as is. Other values are validated as T, and errors get no label.
+- **How smart mode chooses**:
+  - Validates all candidates in lax mode, in order.
+  - If a candidate gives an **exact** result without a fields-set, returns it immediately.
+  - Otherwise, chooses the best candidate by (fields_set_count, exactness). On a tie, the earlier candidate.
+  - Examples [VERIFIED]:
+    - `Union[int, str]` with `"1"` → `"1"` (str is exact).
+    - `Union[int, float]` with `"1"` → `1` (both are lax, so the earlier int wins).
+- **If all candidates fail**:
+  - Lists each candidate's errors in candidate order.
+  - Adds a label to loc. The label is `choice.get_name()` (for example `'int'`, `'str'`, `'float'`, `'list[int]'`, or the class name for a model), or the value of `Tag`.
+  - Examples: `('alt', 'Item')` and `('alt', 'int')` [VERIFIED].
+  - The labels for constrained types (such as `constrained-str`) need confirmation.
+- **Discriminated union**: becomes a tagged union and produces `union_tag_invalid` / `union_tag_not_found` (not measured. Needs confirmation).
 
-### 3.17 URL と IP アドレス（参考。`core:src/validators/url.rs:parse_url`、url crate 2.5.8 `src/parser.rs:ParseError`）
+### 3.17 URL and IP address (for reference. `core:src/validators/url.rs:parse_url`, url crate 2.5.8 `src/parser.rs:ParseError`)
 
 **URL**:
 
-- 空文字列は `url_parsing` "input is empty"（pydantic-core が出す文言）。
-- それ以外の `url_parsing` の文言は url crate が出す。
+- An empty string gives `url_parsing` "input is empty" (a message from pydantic-core).
+- Other `url_parsing` messages come from the url crate.
   - empty host
   - invalid international domain name
   - invalid port number
@@ -800,191 +800,191 @@ pydantic-core が自前で出す文言もある（`core:src/input/datetime.rs`�
   - relative URL with a cannot-be-a-base base
   - a cannot-be-a-base URL doesn’t have a host to set
   - URLs more than 4 GB are not supported
-- `HttpUrl` は次の制約を持つ。
-  - scheme の違反は `url_scheme`（ctx `expected_schemes` は `'http' or 'https'`）。
-  - `max_length` は 2083（`url_too_long`）。
+- `HttpUrl` has the following constraints.
+  - A scheme violation gives `url_scheme` (ctx `expected_schemes` is `'http' or 'https'`).
+  - `max_length` is 2083 (`url_too_long`).
 - [VERIFIED]
 
-**IP アドレス**:
+**IP addresses**:
 
-- エラーは §2.9 の Python 層のカスタムエラーになる。
-- Python の `IPv4Address` は int も受理する（`1` → `0.0.0.1`）。
+- Errors are the custom errors of the Python layer in §2.9.
+- Python's `IPv4Address` also accepts int (`1` → `0.0.0.1`).
 
-### 3.18 制約の検査順序（P1-05）
+### 3.18 Constraint check order (P1-05)
 
-| 対象 | 原典 | 順序と規則 |
+| Target | Original source | Order and rules |
 |---|---|---|
-| int | `core:src/validators/int.rs:ConstrainedIntValidator::validate` | `multiple_of` → le → lt → ge → gt。`multiple_of` は剰余が 0 かどうかを正確に判定する |
-| float | `core:src/validators/float.rs:ConstrainedFloatValidator::validate` | `allow_inf_nan`（`finite_number`）→ `multiple_of` → le → lt → ge → gt。<br>・`multiple_of` の判定: `\|x − round(x/m)·m\| > 1e-9` ならエラー<br>・比較は `partial_cmp` なので、NaN はどの比較制約にも違反する |
+| int | `core:src/validators/int.rs:ConstrainedIntValidator::validate` | `multiple_of` → le → lt → ge → gt. `multiple_of` checks exactly whether the remainder is 0 |
+| float | `core:src/validators/float.rs:ConstrainedFloatValidator::validate` | `allow_inf_nan` (`finite_number`) → `multiple_of` → le → lt → ge → gt.<br>- `multiple_of` check: an error if `\|x − round(x/m)·m\| > 1e-9`<br>- Comparisons use `partial_cmp`, so NaN violates every comparison constraint |
 | str | `core:src/validators/string.rs:StrConstrainedValidator::validate` | `strip_whitespace` → `ascii_only` → `min_length` → `max_length` → `pattern` → `to_lower` / `to_upper` |
-| bytes | `core:src/validators/bytes.rs:BytesConstrainedValidator` | `min_length` → `max_length`（バイト数） |
-| date / datetime | `core:src/validators/date.rs` / `datetime.rs` | le → lt → ge → gt（ctx は文字列） |
-| list / set / dict | §1.4、§3.14 | |
+| bytes | `core:src/validators/bytes.rs:BytesConstrainedValidator` | `min_length` → `max_length` (in bytes) |
+| date / datetime | `core:src/validators/date.rs` / `datetime.rs` | le → lt → ge → gt (ctx is a string) |
+| list / set / dict | §1.4, §3.14 | |
 
-**`pattern` の詳細**:
+**Details of `pattern`**:
 
-- **照合**: Rust の `regex` crate（既定のエンジン `rust-regex`）の `is_match` で照合する。**探索なので位置を固定しない**（`"\d"` は `"a1"` に一致する [VERIFIED]）。
-- **エンジンの切り替え**: config の `regex_engine='python-re'` で Python の `re.search` に切り替わる。
-- **コンパイルの失敗**: スキーマ構築時のエラーになる。フォールバックはない（`string.rs:Pattern::compile`）。
-- **Go の RE2 との差**:
-  - Rust `regex` の `\d` / `\w` / `\s` は Unicode を対象にするが、Go RE2 は ASCII だけを対象にする。
-  - 例: pydantic は `^\d+$` で `"٣"` を受理するが、Go は拒否する。
-  - 扱いは報告の decisions_needed D4。
+- **Matching**: uses `is_match` of Rust's `regex` crate (the default engine `rust-regex`). **It is a search, so it does not anchor the position** (`"\d"` matches `"a1"` [VERIFIED]).
+- **Switching engines**: with the config `regex_engine='python-re'`, it switches to Python's `re.search`.
+- **Compile failure**: it is an error when the schema is built. There is no fallback (`string.rs:Pattern::compile`).
+- **Differences from Go's RE2**:
+  - In Rust `regex`, `\d` / `\w` / `\s` cover Unicode, but Go RE2 covers only ASCII.
+  - For example, pydantic accepts `"٣"` with `^\d+$`, but Go rejects it.
+  - The handling is decisions_needed D4 in the report.
 
-**構築時の検査**: 制約値の型が合わない場合（int フィールドに `gt=0.5` など）、pydantic はスキーマ構築時に失敗する（"'gt' must be coercible to an integer"）[VERIFIED]。Go では `Build()` エラーに当たる。
+**Check at build time**: if the constraint value's type does not match (for example `gt=0.5` on an int field), pydantic fails when it builds the schema ("'gt' must be coercible to an integer") [VERIFIED]. In Go, this corresponds to a `Build()` error.
 
-### 3.19 JSON モード（`validate_json`）との違い（参考）
+### 3.19 Differences from JSON mode (`validate_json`) (for reference)
 
-FastAPI は JSON モードを使わない。JSON モードで変わるのは主に msg のテンプレート（§2 の JSON 列）である。
+FastAPI does not use JSON mode. JSON mode mainly changes the msg templates (the JSON columns in §2).
 
 - `none_required` → null
-- 配列系（`list_type` など）→ "Input should be a valid array"
-- オブジェクト系（`dict_type` など）→ "Input should be an object"
+- Array types (`list_type` and so on) → "Input should be a valid array"
+- Object types (`dict_type` and so on) → "Input should be an object"
 - `time_delta_*` → "duration"
 
-**Go で JSON 用テンプレートを使ってはいけない。**
+**Do not use the JSON templates in Go.**
 
 ---
 
-## 4. JSON Schema の生成規則
+## 4. JSON Schema generation rules
 
-### 4.0 FastAPI での生成の流れ（P1-07 の golden に効く）
+### 4.0 Generation flow in FastAPI (affects the P1-07 golden)
 
-**pydantic 側**（`fa:_compat/v2.py:get_definitions`、`py:json_schema.py:GenerateJsonSchema.generate_definitions`）:
+**pydantic side** (`fa:_compat/v2.py:get_definitions`, `py:json_schema.py:GenerateJsonSchema.generate_definitions`):
 
-1. **入力を集める。**
-   - FastAPI は全ルートの ModelField を集める。リクエスト側は `mode="validation"`、レスポンス側は `mode="serialization"` にする。
-   - 平坦化したモデル一覧を足す。
-2. **生成器は 1 つだけ使う。**
-   - `GenerateJsonSchema(ref_template="#/components/schemas/{model}")` のインスタンス 1 つで全入力を処理する。
-   - そのため、命名と衝突の状態はドキュメント全体で共有される。
-3. **2 パスで生成する。**
-   - 1 パス目で全入力を生成する。
-   - remapping（§4.7）を作る。
-   - 2 パス目で各フィールドを生成し直し、remap する。
-   - 最後に `$defs` を remap してから `sort()` する。
-4. **`sort()` で並べ替える**（`py:json_schema.py:GenerateJsonSchema.sort` / `_sort_recursive`）。
-   - キーを再帰的にアルファベット順に並べる。
-   - ただし `properties` と `default` の直下は並べ替えない。プロパティは宣言順のまま、default の値もそのままになる。
-   - 癖 1: `examples` などに入った dict のキーも並べ替わる。FastAPI の出力で `[{"price":1,"name":"Foo"}]` が `[{"name":"Foo","price":1}]` になる [VERIFIED]。
-   - 癖 2: `properties` / `default` という名前のプロパティでは、その中身が並べ替わらない。
+1. **Collect the inputs.**
+   - FastAPI collects the ModelFields of all routes. The request side uses `mode="validation"`, and the response side uses `mode="serialization"`.
+   - Adds a flattened list of models.
+2. **Use only one generator.**
+   - All inputs are processed by one instance of `GenerateJsonSchema(ref_template="#/components/schemas/{model}")`.
+   - So the naming and collision state is shared across the whole document.
+3. **Generate in two passes.**
+   - The first pass generates all inputs.
+   - Builds the remapping (§4.7).
+   - The second pass regenerates each field and remaps it.
+   - Finally, remaps `$defs` and then calls `sort()`.
+4. **Sort with `sort()`** (`py:json_schema.py:GenerateJsonSchema.sort` / `_sort_recursive`).
+   - Sorts keys alphabetically, recursively.
+   - However, the keys directly under `properties` and `default` are not sorted. Properties keep declaration order, and the default value stays as it is.
+   - Quirk 1: dict keys inside `examples` and similar values are also sorted. In FastAPI output, `[{"price":1,"name":"Foo"}]` becomes `[{"name":"Foo","price":1}]` [VERIFIED].
+   - Quirk 2: for properties named `properties` / `default`, their contents are not sorted.
 
-**FastAPI 側の後処理**（P4 の範囲だが、比較時に必ず効く）[FA]:
+**Post-processing on the FastAPI side** (in the scope of P4, but always applies when comparing) [FA]:
 
-- **description の切り詰め**: 各定義の `description` を `\f` の手前で切る。
-- **トップレベルの title**: パラメータと body の最上位スキーマに `$ref` がなければ、`title` を `field_info.title or alias.title().replace("_", " ")` で付ける。
-  - **`strip()` しない**ので、pydantic の規則と違う。`q_` → `"Q "`（末尾に空白）[VERIFIED]。
-  - `Optional[Model]` の body には `{"anyOf":[{"$ref":...},{"type":"null"}],"title":"M"}` が付く [VERIFIED]。
-- **最終出力**: `jsonable_encoder(OpenAPI(**output), by_alias=True, exclude_none=True)` で作る。
-  - **キー順**: 各スキーマオブジェクトのキー順は、FastAPI の `fa:openapi/models.py:Schema` モデルのフィールド定義順になる。未知のキーは元の順で後ろに付く。pydantic のアルファベット順はここで上書きされる。定義順の前半は次のとおり。
+- **Truncating description**: cuts each definition's `description` before `\f`.
+- **Top-level title**: if the top-level schema of a parameter or body has no `$ref`, adds `title` as `field_info.title or alias.title().replace("_", " ")`.
+  - **Does not call `strip()`**, so this differs from the pydantic rule. `q_` → `"Q "` (with a trailing space) [VERIFIED].
+  - A body of `Optional[Model]` gets `{"anyOf":[{"$ref":...},{"type":"null"}],"title":"M"}` [VERIFIED].
+- **Final output**: built with `jsonable_encoder(OpenAPI(**output), by_alias=True, exclude_none=True)`.
+  - **Key order**: the key order of each schema object follows the field declaration order of FastAPI's `fa:openapi/models.py:Schema` model. Unknown keys are appended at the end in their original order. The alphabetical order from pydantic is overwritten here. The first part of the declaration order is as follows.
     - `$schema, $vocabulary, $id, $anchor, $dynamicAnchor, $ref, $dynamicRef, $defs, $comment`
     - `allOf, anyOf, oneOf, not, if, then, else, dependentSchemas, prefixItems, items, contains, properties, patternProperties, additionalProperties, propertyNames, unevaluatedItems, unevaluatedProperties`
     - `type, enum, const, multipleOf, maximum, exclusiveMaximum, minimum, exclusiveMinimum, maxLength, minLength, pattern, maxItems, minItems, uniqueItems, maxContains, minContains, maxProperties, minProperties, required, dependentRequired`
     - `format, contentEncoding, contentMediaType, contentSchema`
     - `title, description, default, deprecated, readOnly, writeOnly, examples`
     - `discriminator, xml, externalDocs, example`
-  - **数値キーワードは float に変わる**: FastAPI の `Schema` モデルが `float` 型で持つ `multipleOf`, `maximum`, `exclusiveMaximum`, `minimum`, `exclusiveMinimum` は float に変換される。
-    - int フィールドの `ge=1` も **`"minimum": 1.0`** になる [VERIFIED]。
-    - JSON は Python の float の repr になる（`1.0`、`0.1`、`1e+20`。指数が −4 未満または 16 以上なら指数表記）。
-    - 長さ系（`maxLength` など）は int のまま。`default` / `examples` / `const` / `enum` は Any 型なので元の型のまま。
-  - **None の除去**: 値が None のキーは再帰的に除かれる。したがって `"default": null` は出ない。
-- **bytes の上書き**: FastAPI は `bytes_schema` を上書きし、`{"type":"string","contentMediaType":"application/octet-stream"}` を出す（設定があれば `contentEncoding: base64` も付く）。pydantic 本来の出力は `{"type":"string","format":"binary"}`。
-- **推奨する分担**: `schema` パッケージは pydantic と同じ構造の JSON Schema（順序付き）を出す。上の FastAPI 固有の後処理は `openapi` パッケージで行う。FastAPI の調査ノートにない後処理（数値の float 化など）は報告の followups に挙げた。
+  - **Numeric keywords become floats**: `multipleOf`, `maximum`, `exclusiveMaximum`, `minimum`, and `exclusiveMinimum`, which FastAPI's `Schema` model holds as `float`, are converted to float.
+    - Even `ge=1` on an int field becomes **`"minimum": 1.0`** [VERIFIED].
+    - JSON uses Python's float repr (`1.0`, `0.1`, `1e+20`. Exponent notation is used when the exponent is less than -4 or 16 or more).
+    - Length keywords (such as `maxLength`) stay int. `default` / `examples` / `const` / `enum` are of type Any, so they keep their original types.
+  - **Removing None**: keys whose value is None are removed recursively. So `"default": null` does not appear.
+- **Overriding bytes**: FastAPI overrides `bytes_schema` and outputs `{"type":"string","contentMediaType":"application/octet-stream"}` (with `contentEncoding: base64` too when configured). pydantic's own output is `{"type":"string","format":"binary"}`.
+- **Recommended split**: the `schema` package outputs JSON Schema with the same structure as pydantic (ordered). The FastAPI-specific post-processing above is done in the `openapi` package. Post-processing that is not in the FastAPI research notes (such as converting numbers to float) is listed in the report's followups.
 
-### 4.1 型からスキーマへの対応
+### 4.1 Mapping from types to schemas
 
-主な原典は `py:json_schema.py` の `*_schema` メソッド。[VERIFIED] は pydantic 単体の出力で確認した。
+The main original source is the `*_schema` methods in `py:json_schema.py`. [VERIFIED] means confirmed with pydantic's output alone.
 
-**スカラー型**:
+**Scalar types**:
 
-| Python の型（core schema） | JSON Schema | Go の候補 |
+| Python type (core schema) | JSON Schema | Go candidate |
 |---|---|---|
 | bool | `{"type":"boolean"}` | `bool` |
-| int | `{"type":"integer"}` + 数値制約（±inf の値は落とす） | `int*` / `uint*` |
-| float | `{"type":"number"}` + 数値制約 | `float32` / `float64` |
+| int | `{"type":"integer"}` + numeric constraints (values of ±inf are dropped) | `int*` / `uint*` |
+| float | `{"type":"number"}` + numeric constraints | `float32` / `float64` |
 | str | `{"type":"string"}` + `minLength` / `maxLength` / `pattern` | `string` |
-| bytes | pydantic: `{"type":"string","format":"binary"}`（base64 設定なら `base64url`）。FastAPI は §4.0 の上書き | `[]byte` |
+| bytes | pydantic: `{"type":"string","format":"binary"}` (`base64url` if base64 is configured). FastAPI overrides it as in §4.0 | `[]byte` |
 | datetime | `{"type":"string","format":"date-time"}` | `time.Time` |
-| date | `{"type":"string","format":"date"}` | （日付型を設ける場合） |
+| date | `{"type":"string","format":"date"}` | (if a date type is added) |
 | time | `{"type":"string","format":"time"}` | |
-| timedelta | `{"type":"string","format":"duration"}`（serialization で `ser_json_timedelta='float'` なら `{"type":"number"}`） | `time.Duration` |
+| timedelta | `{"type":"string","format":"duration"}` (`{"type":"number"}` if `ser_json_timedelta='float'` in serialization) | `time.Duration` |
 | UUID | `{"type":"string","format":"uuid"}` | `schema.UUID` |
-| Decimal | validation: `{"anyOf":[{"type":"number", 数値制約を float にしたもの}, {"type":"string"}]}`<br>serialization: `{"type":"string"}`<br>`max_digits` / `decimal_places` は出さない（`get_decimal_pattern` が既定で None を返す） | — |
-| AnyUrl | `{"type":"string","format":"uri","minLength":1}`（HttpUrl は `"maxLength":2083` が付く） | `url.URL` |
-| IPv4Address / IPv6Address / IPvAnyAddress | `format` が `ipv4` / `ipv6` / `ipvanyaddress` | `netip.Addr` |
-| IPv4Network / IPvAnyNetwork | `format` が `ipv4network` / `ipvanynetwork`（interface 系は要確認） | `netip.Prefix` |
+| Decimal | validation: `{"anyOf":[{"type":"number", with numeric constraints as float}, {"type":"string"}]}`<br>serialization: `{"type":"string"}`<br>`max_digits` / `decimal_places` do not appear (`get_decimal_pattern` returns None by default) | — |
+| AnyUrl | `{"type":"string","format":"uri","minLength":1}` (HttpUrl also gets `"maxLength":2083`) | `url.URL` |
+| IPv4Address / IPv6Address / IPvAnyAddress | `format` is `ipv4` / `ipv6` / `ipvanyaddress` | `netip.Addr` |
+| IPv4Network / IPvAnyNetwork | `format` is `ipv4network` / `ipvanynetwork` (interface types need confirmation) | `netip.Prefix` |
 | Any | `{}` | `any` |
 | None | `{"type":"null"}` | |
 
-**コレクション型**:
+**Collection types**:
 
-| Python の型（core schema） | JSON Schema | Go の候補 |
+| Python type (core schema) | JSON Schema | Go candidate |
 |---|---|---|
 | list[T] | `{"type":"array","items":T}` + `minItems` / `maxItems` | `[]T` |
-| set[T] | 上に `"uniqueItems": true` が付く | |
+| set[T] | `"uniqueItems": true` is added on top of the above | |
 | tuple[T, ...] | `{"type":"array","items":T}` | |
-| tuple[A, B] | `{"type":"array","prefixItems":[A,B],"minItems":2,"maxItems":2}` | `[N]T`（要検討） |
-| dict[K, V] | 下の規則 | `map[string]V` |
+| tuple[A, B] | `{"type":"array","prefixItems":[A,B],"minItems":2,"maxItems":2}` | `[N]T` (to be considered) |
+| dict[K, V] | the rules below | `map[string]V` |
 
-**dict[K, V] の規則**（`_common_dict_schema`）:
+**Rules for dict[K, V]** (`_common_dict_schema`):
 
-- 基本形は `{"type":"object","additionalProperties":V}`。V の `title` は外す。
-- V が Any なら `"additionalProperties": true`。
-- K に `pattern` があれば `"patternProperties": {pattern: V}`。
-- K がそれ以外の制約付き文字列か `$ref` なら `propertyNames` も付ける。
-- K が int なら単に `additionalProperties` になる。
+- The basic form is `{"type":"object","additionalProperties":V}`. Remove the `title` of V.
+- If V is Any, `"additionalProperties": true`.
+- If K has a `pattern`, `"patternProperties": {pattern: V}`.
+- If K is another constrained string or a `$ref`, also add `propertyNames`.
+- If K is int, it is simply `additionalProperties`.
 
-**合成型**:
+**Composite types**:
 
-| Python の型（core schema） | JSON Schema | Go の候補 |
+| Python type (core schema) | JSON Schema | Go candidate |
 |---|---|---|
-| Literal | §4.6 | `enum` タグ（D2） |
-| Enum | `$defs` に入れる（§4.6）。フィールドは `$ref` | 名前付きの列挙型（D2） |
-| BaseModel | `$defs` に入れる（§4.4）。フィールドは `$ref` | struct |
-| Optional[T] | `anyOf:[T, {"type":"null"}]`（§4.5） | `*T` |
-| Union | `anyOf`（§4.5） | |
+| Literal | §4.6 | `enum` tag (D2) |
+| Enum | Put in `$defs` (§4.6). The field is `$ref` | Named enum type (D2) |
+| BaseModel | Put in `$defs` (§4.4). The field is `$ref` | struct |
+| Optional[T] | `anyOf:[T, {"type":"null"}]` (§4.5) | `*T` |
+| Union | `anyOf` (§4.5) | |
 
-### 4.2 制約からキーワードへの写像（`py:json_schema.py:GenerateJsonSchema.ValidationsMapping`、`update_with_validations`）
+### 4.2 Mapping from constraints to keywords (`py:json_schema.py:GenerateJsonSchema.ValidationsMapping`, `update_with_validations`)
 
-| 対象 | 制約 → キーワード |
+| Target | Constraint → keyword |
 |---|---|
-| 数値（int / float） | `multiple_of` → `multipleOf`<br>`le` → `maximum`<br>`ge` → `minimum`<br>`lt` → `exclusiveMaximum`<br>`gt` → `exclusiveMinimum` |
+| Numeric (int / float) | `multiple_of` → `multipleOf`<br>`le` → `maximum`<br>`ge` → `minimum`<br>`lt` → `exclusiveMaximum`<br>`gt` → `exclusiveMinimum` |
 | str | `min_length` → `minLength`<br>`max_length` → `maxLength`<br>`pattern` → `pattern` |
 | bytes | `minLength` / `maxLength` |
-| 配列（list / tuple / set） | `min_length` → `minItems`<br>`max_length` → `maxItems` |
-| オブジェクト（dict） | `min_length` → `minProperties`<br>`max_length` → `maxProperties` |
+| Array (list / tuple / set) | `min_length` → `minItems`<br>`max_length` → `maxItems` |
+| Object (dict) | `min_length` → `minProperties`<br>`max_length` → `maxProperties` |
 
-- **値の型**: Python の値をそのまま入れる。pydantic 単体なら int は int のままで、FastAPI が後で float にする（§4.0）。
-- **Decimal**: 数値制約は number 側の候補に float として入る。
-- **出力しない制約**: date / datetime の比較制約、`allow_inf_nan`、`strip_whitespace` など。
-- **Optional に付けた制約**: 内側の型に掛かる。
-  - `Optional[Annotated[list[int], Field(min_length=1)]]` → `anyOf:[{"type":"array","items":{...},"minItems":1},{"type":"null"}]` [VERIFIED]。
-  - FastAPI の `Query(max_length=5)` を `str | None` に付けた場合も同じ [VERIFIED]。
-- **型に合わない制約**: `py:_internal/_known_annotated_metadata.py` の `constraint_schema_pairings` が型ごとに許す制約を決める。許されない組み合わせは、Python 側のバリデータと `pydantic_js_updates` で補う。Go では登録時エラーにするのが自然である。
+- **Value type**: the Python value is put in as it is. For pydantic alone, int stays int, and FastAPI converts it to float later (§4.0).
+- **Decimal**: numeric constraints go into the number candidate as float.
+- **Constraints not output**: comparison constraints on date / datetime, `allow_inf_nan`, `strip_whitespace`, and so on.
+- **Constraints on Optional**: they apply to the inner type.
+  - `Optional[Annotated[list[int], Field(min_length=1)]]` → `anyOf:[{"type":"array","items":{...},"minItems":1},{"type":"null"}]` [VERIFIED].
+  - The same holds when FastAPI's `Query(max_length=5)` is put on `str | None` [VERIFIED].
+- **Constraints that do not fit the type**: `constraint_schema_pairings` in `py:_internal/_known_annotated_metadata.py` decides which constraints each type allows. Disallowed combinations are filled in by the Python-side validator and `pydantic_js_updates`. In Go, it is natural to make this an error at registration.
 
-### 4.3 フィールド
+### 4.3 Fields
 
-原典: `py:json_schema.py` の `_named_required_fields_schema` / `_get_alias_name` / `field_title_should_be_set` / `get_title_from_name` / `field_is_required` / `default_schema` / `encode_default` / `handle_ref_overrides`。
+Original source: `_named_required_fields_schema` / `_get_alias_name` / `field_title_should_be_set` / `get_title_from_name` / `field_is_required` / `default_schema` / `encode_default` / `handle_ref_overrides` in `py:json_schema.py`.
 
-**properties のキー**:
+**Keys of properties**:
 
-- alias を使う。validation モードでは `validation_alias`、serialization モードでは `serialization_alias`。
-- Go では両方とも json タグの名前になる。
+- Uses the alias. In validation mode, `validation_alias`. In serialization mode, `serialization_alias`.
+- In Go, both are the json tag name.
 
 **required**:
 
-- default を持たないフィールド（core schema の型が `default` でないもの）を宣言順に並べる。空なら `required` キーを出さない。
-- serialization モードでも同じである（`json_schema_serialization_defaults_required` の既定は False）。例外は `exclude_if` を持つフィールド。
+- Lists fields that have no default (fields whose core schema type is not `default`), in declaration order. If empty, the `required` key is omitted.
+- The same applies in serialization mode (the default of `json_schema_serialization_defaults_required` is False). The exception is fields with `exclude_if`.
 
 **title**:
 
-- **付ける条件**: フィールドのスキーマに `title` がなく、`field_title_should_be_set` が真なら付ける。
-- **導出の規則**: `get_title_from_name(name)` = Python の `name.title().replace('_', ' ').strip()`。`name` は alias である。
-- **Python の `str.title()` の意味論**:
-  - 大文字小文字の区別がある文字（cased）の連続を 1 語とする。
-  - 各語の先頭を titlecase にし、残りを小文字にする。
-  - 数字、`_`、`-`、`'`、`.` などの後の文字は新しい語の先頭になる。
-- **例** [VERIFIED]:
+- **When it is added**: added when the field's schema has no `title` and `field_title_should_be_set` is true.
+- **Derivation**: `get_title_from_name(name)` = Python's `name.title().replace('_', ' ').strip()`. `name` is the alias.
+- **Semantics of Python's `str.title()`**:
+  - A run of cased characters (characters with case distinction) is treated as one word.
+  - The first character of each word is titlecased, and the rest is lowercased.
+  - A character after a digit, `_`, `-`, `'`, `.`, and so on starts a new word.
+- **Examples** [VERIFIED]:
 
   | name | title |
   |---|---|
@@ -994,7 +994,7 @@ FastAPI は JSON モードを使わない。JSON モードで変わるのは主�
   | `HTTPStatus` | `Httpstatus` |
   | `3d_model` | `3D Model` |
   | `a1b2c3` | `A1B2C3` |
-  | `x__y` | `X  Y`（空白 2 つ） |
+  | `x__y` | `X  Y` (two spaces) |
   | `_private` | `Private` |
   | `trailing_` | `Trailing` |
   | `x-token` | `X-Token` |
@@ -1003,144 +1003,144 @@ FastAPI は JSON モードを使わない。JSON モードで変わるのは主�
   | `snake_case_ID` | `Snake Case Id` |
   | `ß_straße` | `Ss Straße` |
 
-  - 最後の例は Unicode の完全なケースマッピングによる。Go の `unicode.ToTitle` は単純マッピングしかしないので差が出る（compat_notes）。
-- **title を付けない場合**: スキーマが ref を持つ場合（モデル、enum、再帰定義）と `definition-ref` の場合。判定は `default` / `nullable` / 関数ラッパーを再帰的にたどって行う。
-  - したがって `Optional[Model]` と `Model` のフィールドには title がない。`list[Model]` には title が付く [VERIFIED]。
-- **明示した title**: `Field(title=...)` は常に使う。
+  - The last example depends on Unicode full case mapping. Go's `unicode.ToTitle` only does simple mapping, so the results differ (compat_notes).
+- **When no title is added**: when the schema has a ref (models, enums, recursive definitions) and when it is `definition-ref`. The check is done by recursively following `default` / `nullable` / function wrappers.
+  - So fields of `Optional[Model]` and `Model` have no title. `list[Model]` gets a title [VERIFIED].
+- **Explicit title**: `Field(title=...)` is always used.
 
-**その他のメタデータ**:
+**Other metadata**:
 
-- `description`、`examples`（list）、`deprecated: true`、`json_schema_extra`（dict ならマージ、callable なら呼び出し）を付ける。
-- 付け方は metadata の `pydantic_js_updates` / `pydantic_js_extra` / `pydantic_js_functions`（`py:json_schema.py:generate_inner`）。
+- Adds `description`, `examples` (list), `deprecated: true`, and `json_schema_extra` (merged if it is a dict, called if it is callable).
+- The way they are added is via the metadata `pydantic_js_updates` / `pydantic_js_extra` / `pydantic_js_functions` (`py:json_schema.py:generate_inner`).
 
 **default**:
 
-- `encode_default` は `TypeAdapter(type(default)).dump_python(default, mode='json', by_alias=True)` で JSON 値にする。型ごとの結果は次のとおり [VERIFIED]。
+- `encode_default` turns the value into a JSON value with `TypeAdapter(type(default)).dump_python(default, mode='json', by_alias=True)`. The results by type are as follows [VERIFIED].
 
-  | 型 | default の JSON |
+  | Type | default in JSON |
   |---|---|
-  | int / float | 元の型のまま（float フィールドでも `= 1` なら `1`） |
-  | Enum | 値（`"red"`） |
-  | set | **ソートした list**（`default_schema` で `sorted`） |
+  | int / float | Same type as the original (even on a float field, `= 1` gives `1`) |
+  | Enum | The value (`"red"`) |
+  | set | **A sorted list** (`sorted` in `default_schema`) |
   | tuple | list |
-  | datetime | `"2020-01-02T03:04:05Z"`（UTC は `Z`、マイクロ秒があれば 6 桁） |
+  | datetime | `"2020-01-02T03:04:05Z"` (UTC is `Z`, and 6 digits if there are microseconds) |
   | date | `"2020-01-01"` |
   | time | `"01:02:00"` |
-  | timedelta | ISO 8601 の期間（`"PT1M30S"`、`"P1D"`、`"P1Y35D"`（400 日）、`"-PT1S"`、`"PT0S"`） |
-  | Decimal | 文字列（`"1.5"`） |
-  | bytes | UTF-8 文字列 |
-  | UUID | 文字列 |
-  | モデル | dict（キーは alias） |
-  | None | `null`（FastAPI が除去する） |
+  | timedelta | ISO 8601 durations (`"PT1M30S"`, `"P1D"`, `"P1Y35D"` (400 days), `"-PT1S"`, `"PT0S"`) |
+  | Decimal | String (`"1.5"`) |
+  | bytes | UTF-8 string |
+  | UUID | String |
+  | Model | dict (keys are aliases) |
+  | None | `null` (FastAPI removes it) |
 
-- 直列化できない値は default を省き、警告を出す。
+- If a value cannot be serialized, the default is omitted and a warning is issued.
 
-**`$ref` と兄弟キー**:
+**`$ref` and sibling keys**:
 
-- フィールドのスキーマは `{"$ref": ..., "default": ..., "description": ...}` のように、`$ref` と兄弟キーを並べる（`allOf` で包まない）[VERIFIED]。
-- `handle_ref_overrides` は、参照先の定義と同じ値を持つ兄弟キーを削除する。
+- A field's schema puts `$ref` next to sibling keys, such as `{"$ref": ..., "default": ..., "description": ...}`, without wrapping them in `allOf` [VERIFIED].
+- `handle_ref_overrides` removes sibling keys that have the same value as the referenced definition.
 
-**serialization モードだけの規則**:
+**Rules for serialization mode only**:
 
-- computed field を含める。`readOnly: true` が付き、`exclude_if` がなければ required になる [VERIFIED]。
-- `exclude=True` のフィールドを含めない（`field_is_present`）。
+- Includes computed fields. They get `readOnly: true`, and they become required when there is no `exclude_if` [VERIFIED].
+- Does not include fields with `exclude=True` (`field_is_present`).
 
-### 4.4 モデル（`py:json_schema.py:model_schema` / `_update_class_schema` / `model_fields_schema`）
+### 4.4 Models (`py:json_schema.py:model_schema` / `_update_class_schema` / `model_fields_schema`)
 
-- **基本形**: `{"type":"object","properties":{...},"required":[...]}`。
-- **title**: 次の優先順で決める。
+- **Basic form**: `{"type":"object","properties":{...},"required":[...]}`.
+- **title**: decided by the following priority.
   1. `model_config["title"]`
   2. `model_title_generator`
-  3. `cls.__name__`（パラメータ付きの generic は `"Page[Item]"`、`"Page[Union[int, NoneType]]"` などになる）[VERIFIED]
-- **description**: docstring を `inspect.cleandoc` で整えたもの（FastAPI は `\f` で切る）。`BaseModel` 自身には付けない。
-- **additionalProperties**: `extra='forbid'` なら `false`、`'allow'` なら `true`（extras のスキーマがあればそれ）、`'ignore'` なら出さない。
-- **その他**: config の `json_schema_extra` をモデルの階層でマージする。`@deprecated` が付いていれば `deprecated: true`。
-- **再帰モデル**: 自分自身への `$ref` になり、定義は 1 つだけ作る [VERIFIED]。
+  3. `cls.__name__` (a generic with parameters becomes `"Page[Item]"`, `"Page[Union[int, NoneType]]"`, and so on) [VERIFIED]
+- **description**: the docstring cleaned with `inspect.cleandoc` (FastAPI cuts it at `\f`). It is not added to `BaseModel` itself.
+- **additionalProperties**: `false` for `extra='forbid'`, `true` for `'allow'` (or the extras schema if there is one), and omitted for `'ignore'`.
+- **Other**: merges the config's `json_schema_extra` at the model level. If `@deprecated` is applied, `deprecated: true`.
+- **Recursive models**: they become a `$ref` to themselves, and only one definition is created [VERIFIED].
 
-### 4.5 anyOf と null（`py:json_schema.py:nullable_schema` / `union_schema` / `get_union_of_schemas` / `get_flattened_anyof`）
+### 4.5 anyOf and null (`py:json_schema.py:nullable_schema` / `union_schema` / `get_union_of_schemas` / `get_flattened_anyof`)
 
-- **nullable**: 内側が `{"type":"null"}` そのものならそれを返す。それ以外は `anyOf:[inner, {"type":"null"}]`（null は最後）。
+- **nullable**: if the inner schema is `{"type":"null"}` itself, returns it. Otherwise `anyOf:[inner, {"type":"null"}]` (null is last).
 - **union**:
-  - 各候補を生成する。省略や生成不能の候補は飛ばす。
-  - 1 個だけならそのスキーマを返す。
-  - 2 個以上なら `get_flattened_anyof` を通す。キーが `anyOf` だけの候補はその中身を展開し、等しいスキーマを除き（先勝ち）、残りが 1 個ならそれを返す。
-  - 例: `Union[int, Optional[str]]` → `anyOf:[integer, string, null]` [VERIFIED]。
-- **union_format**: 既定の `'any_of'` を使う（FastAPI は変えない）。
-- **判別 union**: `oneOf` + `discriminator` になる（`tagged_union_schema`。未実測。要確認）。
+  - Generates each candidate. Skips candidates that are omitted or cannot be generated.
+  - If only one remains, returns its schema.
+  - If there are two or more, passes them through `get_flattened_anyof`. A candidate whose only key is `anyOf` is expanded, equal schemas are removed (the first one wins), and if one remains, it is returned.
+  - Example: `Union[int, Optional[str]]` → `anyOf:[integer, string, null]` [VERIFIED].
+- **union_format**: uses the default `'any_of'` (FastAPI does not change it).
+- **Discriminated union**: becomes `oneOf` + `discriminator` (`tagged_union_schema`. Not measured. Needs confirmation).
 
-### 4.6 Enum と Literal（`py:json_schema.py:enum_schema` / `literal_schema`）
+### 4.6 Enum and Literal (`py:json_schema.py:enum_schema` / `literal_schema`)
 
 **Enum**:
 
-- 形は `{"title": クラス名, "description": cleandoc(docstring), "enum": [値の JSON], "type": ...}`。
-  - docstring が空か `"An enumeration."` なら description を省く。
-- `type` は次の規則で決める。
-  - str を継承しているか、値がすべて str → `string`。
-  - int → `integer`、float → `number`。
-  - 値がすべて bool → `boolean`、すべて list → `array`。
-  - 型が混在していれば `type` を出さない。
-- ref を持つので `$defs` に入る。フィールドは `{"$ref"}`（+ 値の default）になる。
+- Shape: `{"title": class name, "description": cleandoc(docstring), "enum": [JSON of values], "type": ...}`.
+  - If the docstring is empty or `"An enumeration."`, omit the description.
+- `type` is decided by the following rules.
+  - Inherits from str, or all values are str → `string`.
+  - int → `integer`, float → `number`.
+  - All values are bool → `boolean`, all are list → `array`.
+  - If the types are mixed, `type` is omitted.
+- It has a ref, so it goes into `$defs`. The field is `{"$ref"}` (plus the default value).
 
 **Literal**:
 
-- 値が 1 個なら `const`、複数なら `enum`。
-- 値の Python の型がすべて同じなら `type` を付ける（str / int / float / bool / list / None → `"null"`）。
-- `Literal[1, True]` は型が `{int, bool}` に分かれるので `type` なし。
+- With one value, `const`. With several, `enum`.
+- If all values have the same Python type, add `type` (str / int / float / bool / list / None → `"null"`).
+- `Literal[1, True]` splits into the types `{int, bool}`, so no `type`.
 
-### 4.7 `$defs` の命名と衝突時の規則（P1-14 の素材）
+### 4.7 Naming of `$defs` and rules for collisions (material for P1-14)
 
-原典:
-- `py:json_schema.py` の `get_defs_ref` / `normalize_name` / `_DefinitionsRemapping.from_prioritized_choices` / `_build_definitions_remapping`
+Original source:
+- `py:json_schema.py` `get_defs_ref` / `normalize_name` / `_DefinitionsRemapping.from_prioritized_choices` / `_build_definitions_remapping`
 - `py:_internal/_type_refs.py`
 - `py:_internal/_repr.py:display_as_type`
 
-**1. core ref の書式**:
+**1. Format of the core ref**:
 
-- モデル: `{module}.{qualname}:{id(origin)}{args}`。
-  - args は、型引数ごとの `display_as_type(arg) + ":" + id(arg)` を `,` でつなぎ、`[...]` で囲む。
-  - 型引数の表示に **モジュール名は付かない**（クラスは `__qualname__`）。
-- enum: `{module}.{qualname}:{id}`。
-- dataclass / TypedDict: モデルと同様。
+- Model: `{module}.{qualname}:{id(origin)}{args}`.
+  - args joins `display_as_type(arg) + ":" + id(arg)` for each type argument with `,`, and wraps the result in `[...]`.
+  - The display of type arguments has **no module name** (classes use `__qualname__`).
+- enum: `{module}.{qualname}:{id}`.
+- dataclass / TypedDict: same as models.
 
-**2. `display_as_type` の表示**:
+**2. Display by `display_as_type`**:
 
-| 型 | 表示 |
+| Type | Display |
 |---|---|
-| クラス | `Item` |
-| generic alias | `list[int]`、`dict[str, int]` |
-| Union / Optional | `Union[int, NoneType]`（`, ` でつなぐ。`int \| None` も同じ） |
+| Class | `Item` |
+| Generic alias | `list[int]`, `dict[str, int]` |
+| Union / Optional | `Union[int, NoneType]` (joined with `, `. `int \| None` is the same) |
 | Literal | `Literal['a', 'b']` |
 
-**3. `get_defs_ref` が作る候補**（優先順）:
+**3. Candidates made by `get_defs_ref`** (in priority order):
 
-| 順 | 候補 | 例（`__main__.Page[Item]`、validation） |
+| Order | Candidate | Example (`__main__.Page[Item]`, validation) |
 |---|---|---|
-| 1 | short ref を正規化したもの（各要素のモジュールパスを除く） | `Page_Item_` |
+| 1 | Short ref, normalized (module paths of each element removed) | `Page_Item_` |
 | 2 | 1 + `-Input` / `-Output` | `Page_Item_-Input` |
-| 3 | ID を除いた完全な ref を正規化したもの | `__main____Page_Item_` |
-| 4 | 3 + モード | `__main____Page_Item_-Input` |
+| 3 | Full ref without the ID, normalized | `__main____Page_Item_` |
+| 4 | 3 + mode | `__main____Page_Item_-Input` |
 | 5 | 3 + `__{occurrence}` | `__main____Page_Item___1` |
-| 6 | 4 + `__{occurrence}`（内部で使う一意なキー） | |
+| 6 | 4 + `__{occurrence}` (a unique key used internally) | |
 
-- `normalize_name`: `[a-zA-Z0-9.\-_]` 以外の文字を `_` にし、そのあと `.` を `__` にする。
-- `occurrence`: 同じ「完全な ref（ID なし）」で異なるクラスオブジェクト（ID 違い）に、出現順で 1, 2, … を振る。
+- `normalize_name`: replaces characters other than `[a-zA-Z0-9.\-_]` with `_`, and then replaces `.` with `__`.
+- `occurrence`: for different class objects (different IDs) with the same "full ref (without ID)", numbers 1, 2, ... are assigned in order of appearance.
 
-**4. remapping の手順**:
+**4. Remapping steps**:
 
-- 各定義について、候補を先頭から調べる。
-- 「その候補を共有するすべての定義のスキーマを JSON の等価性で重複除去したら 1 種類になる」最初の候補を採用する。
-- 内側の定義が単純な名前になると外側の比較結果が変わるので、不動点まで繰り返す（最大 100 回）。
+- For each definition, checks the candidates from the top.
+- Adopts the first candidate for which "all definitions sharing that candidate, deduplicated by JSON equality, become one kind".
+- When an inner definition gets a simple name, the outer comparison results change, so repeat until a fixed point is reached (at most 100 times).
 
-**5. 帰結** [VERIFIED]:
+**5. Consequences** [VERIFIED]:
 
-- **片方のモードでしか使わないモデル**: 単純な名前（`Item`）になる。
-- **両方のモードで使い、スキーマが同じモデル**: 単純な名前になる（例: default 付きフィールドしか差がない `WithDefault`）。
-- **両方のモードで使い、スキーマが異なるモデル**: `Item-Input` / `Item-Output` になる。ネストしたモデルが分かれると、参照先が変わるので外側のモデルも分かれる。
-- **短い名前が衝突する別モデル**: 衝突した **すべて** がモジュール修飾名になる。
-  - 例: `__main____Item`、`pkg__moda__Item`、`pkg__modb__Item`（`__main__` のものも修飾される）。
-- **generics**:
+- **A model used in only one mode**: gets a simple name (`Item`).
+- **A model used in both modes with the same schema**: gets a simple name (for example `WithDefault`, which differs only in fields with defaults).
+- **A model used in both modes with different schemas**: becomes `Item-Input` / `Item-Output`. If a nested model splits, its reference changes, so the outer model also splits.
+- **Different models whose short names collide**: **all** of the colliding ones get module-qualified names.
+  - Example: `__main____Item`, `pkg__moda__Item`, `pkg__modb__Item` (the one in `__main__` is qualified too).
+- **Generics**:
 
-  | Python の型 | 定義名 |
+  | Python type | Definition name |
   |---|---|
   | `Page[int]` | `Page_int_` |
   | `Page[Item]` | `Page_Item_` |
@@ -1150,63 +1150,63 @@ FastAPI は JSON モードを使わない。JSON モードで変わるのは主�
   | `Pair[int, Union[str, int]]` | `Pair_int_Union_str__int__` |
   | `Page[Page[int]]` | `Page_Page_int__` |
 
-  - title は `"Page[Item]"` などになる。
+  - The title becomes `"Page[Item]"` and so on.
 
-**6. validation と serialization でスキーマが変わる主な原因**（= `-Input` / `-Output` に分かれる条件）:
+**6. Main causes of schema differences between validation and serialization** (= conditions that split into `-Input` / `-Output`):
 
-- Decimal（anyOf と string の差）
-- computed field（readOnly のプロパティが増える）
+- Decimal (the difference between anyOf and string)
+- computed field (adds readOnly properties)
 - `exclude=True`
-- `serialization_alias` と validation の alias が異なる場合
-- `PlainSerializer` などの `return_schema`
-- before / wrap バリデータの `json_schema_input_type`
+- when `serialization_alias` and the validation alias differ
+- `return_schema` of `PlainSerializer` and similar
+- `json_schema_input_type` of before / wrap validators
 - `Json[T]`
 - `ser_json_timedelta='float'`
 - `json_schema_serialization_defaults_required=True`
 
-**7. PLAN の Q-07 への答え**: Go でも、全モデルについて両モードのスキーマを生成し、上の remapping で名前を決めればよい。差の判定を個別の規則で作る必要はない。
+**7. Answer to Q-07 in PLAN**: In Go too, generate schemas for both modes for every model, and decide names with the remapping above. There is no need to build separate rules for detecting differences.
 
-**8. FastAPI での最終形**: `components.schemas` はキーでソートされ [FA]、参照は `#/components/schemas/{name}` になる。
+**8. Final form in FastAPI**: `components.schemas` is sorted by key [FA], and references become `#/components/schemas/{name}`.
 
-### 4.8 Go への写像メモ（P1-07 / P1-14 への申し送り）
+### 4.8 Notes on mapping to Go (handoff to P1-07 / P1-14)
 
-- **命名アルゴリズム**: §4.7 をそのまま移植するのが最も確実である。
-  - core ref に当たるキーは「パッケージパス + 型名 + 型引数 + 型の同一性」で作る。
-  - Go の `reflect.Type.String()` / `Name()` は、generic の型引数に **完全なパッケージパス** を含む（例: `Page[github.com/x/m.Item]`）。`display_as_type` 相当の、パッケージ名を除いた表示を P1-14 で定める必要がある。
-- **関数内のローカル型**: `PkgPath` と `Name` が同じになるので、occurrence の番号で区別する（§4.7）。
-- **名前付きの非 struct 型**（`type Tags []string`）: Python の型エイリアスと同様にインライン展開するのが自然である。列挙型だけは `$defs` に入れる（D2）。P1-14 で決める。
-- **ポインタ**: `*T` は `Optional[T] = None` に当たる。anyOf + null、required に含めない、`default` を出さない（FastAPI が除去する）。`*Model` のフィールドには title が付かない。
-- **float フィールドの default**: Python は `= 1` と `= 1.0` で出力が変わる（`1` / `1.0`）。Go の `default:"1"` タグをどう表すかは P1-07 で決める（要確認）。
-- **数値の書式**: FastAPI の後処理（float 化と Python の repr）は `openapi` 側で再現する（§4.0）。
-
----
-
-## 5. 要確認・未確定の事項
-
-- **jiter の整数文法**: `NumberInt::try_from` の正確な文法（§3.2 の 1）。挙動は実測で補ったが、原典は未読。
-- **uuid の group 4**: braced / urn の入力で、グループ 4 の長さの算出が範囲の外を含む点（§3.11）。
-- **datetime のタイムスタンプの下限**: speedate の doc コメント（1600 年）と実装（0000 年）の食い違い（§3.6）。
-- **union のラベル**: 制約付きの型（`constrained-str` など）でのラベル名（§3.16）。
-- **判別 union**: 検証と JSON Schema の挙動は未実測。
-- **EmailStr**: reason の文言（email-validator ライブラリ）。
-- **timedelta の比較制約**: ctx の文字列表現。`gt=timedelta(seconds=1)` で `"1 second"` になり、input も `0.0` で出た。出所は未確認。
-- **Python 版による差**: Python の `json.loads` の文言は Python の版で異なる（付録 A は 3.13 での値）。FastAPI の golden をどの Python で作るかに依存する。
-- **Unicode の titlecase**（`ß` → `Ss`）と、Rust regex と Go RE2 の Unicode クラスの差。報告の compat_notes と decisions_needed に挙げた。
+- **Naming algorithm**: porting §4.7 as it is is the most reliable.
+  - The key corresponding to a core ref is built from "package path + type name + type arguments + type identity".
+  - Go's `reflect.Type.String()` / `Name()` include the **full package path** in generic type arguments (for example `Page[github.com/x/m.Item]`). P1-14 needs to define a display equivalent to `display_as_type` that leaves out package paths.
+- **Local types inside functions**: `PkgPath` and `Name` are the same, so they are distinguished by occurrence number (§4.7).
+- **Named non-struct types** (`type Tags []string`): inlining them, as with Python type aliases, is natural. Only enum types go into `$defs` (D2). P1-14 decides.
+- **Pointers**: `*T` corresponds to `Optional[T] = None`. Use anyOf + null, do not put it in required, and do not output `default` (FastAPI removes it). Fields of `*Model` get no title.
+- **Default for float fields**: Python's output differs between `= 1` and `= 1.0` (`1` / `1.0`). How to express a Go `default:"1"` tag is decided in P1-07 (needs confirmation).
+- **Number format**: the openapi side reproduces FastAPI's post-processing (conversion to float and Python's repr) (§4.0).
 
 ---
 
-## 付録 A. Python の `json.loads` のエラー（FastAPI の `json_invalid`。Python 3.13 で確認）
+## 5. Items to confirm and items not yet decided
 
-- FastAPI は body の `JSONDecodeError` を次の形に変換する（`fastapi-core.md` §6）。
+- **jiter integer grammar**: the exact grammar of `NumberInt::try_from` (§3.2, item 1). The behavior was supplemented by measurement, but the original source has not been read.
+- **uuid group 4**: for braced / urn input, the length calculation for group 4 includes characters outside the range (§3.11).
+- **Lower bound of datetime timestamps**: the speedate doc comment (1600) and the implementation (0000) do not match (§3.6).
+- **union labels**: label names for constrained types (such as `constrained-str`) (§3.16).
+- **Discriminated union**: the validation and JSON Schema behavior is not measured.
+- **EmailStr**: the reason text (email-validator library).
+- **Comparison constraints on timedelta**: the string form in ctx. With `gt=timedelta(seconds=1)` it became `"1 second"`, and the input also appeared as `0.0`. The source has not been confirmed.
+- **Differences by Python version**: the `json.loads` messages differ between Python versions (Appendix A gives the values for 3.13). It depends on which Python is used to create FastAPI's golden files.
+- **Unicode titlecase** (`ß` → `Ss`) and the difference in Unicode classes between Rust regex and Go RE2. Listed in compat_notes and decisions_needed in the report.
+
+---
+
+## Appendix A. Errors from Python's `json.loads` (FastAPI's `json_invalid`; checked on Python 3.13)
+
+- FastAPI converts a body `JSONDecodeError` into this form (`fastapi-core.md` §6).
   ```
   {"type":"json_invalid","loc":["body", e.pos],"msg":"JSON decode error","input":{},"ctx":{"error": e.msg}}
   ```
-- **`pos` は文字単位の位置**であり、バイト位置ではない。
-- 文言は pydantic ではなく CPython の `json` モジュールが出す [VERIFIED]。
+- **`pos` is a character position**, not a byte position.
+- The messages come from CPython's `json` module, not pydantic [VERIFIED].
 
-| 入力 | `e.msg` | `e.pos` |
+| Input | `e.msg` | `e.pos` |
 |---|---|---|
-| （空文字列） | Expecting value | 0 |
+| (empty string) | Expecting value | 0 |
 | `{` | Expecting property name enclosed in double quotes | 1 |
 | `{"a":` | Expecting value | 5 |
 | `{"a" 1}` | Expecting ':' delimiter | 5 |
@@ -1221,4 +1221,4 @@ FastAPI は JSON モードを使わない。JSON モードで変わるのは主�
 | `tru` | Expecting value | 0 |
 | `{1:2}` | Expecting property name enclosed in double quotes | 1 |
 
-- `NaN` / `Infinity` / `-Infinity` は**エラーにならない**（§0.2。報告の decisions_needed D3）。
+- `NaN` / `Infinity` / `-Infinity` **do not give an error** (§0.2; decisions_needed D3 in the report).

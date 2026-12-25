@@ -69,7 +69,7 @@ func FuzzParseSource(f *testing.F) {
 }
 
 func FuzzParseNavAndTables(f *testing.F) {
-	for _, s := range []string{"nav:\n  - a.md\n  - S:\n    - b.md\n", "nav:\n - a.md", "<!-- docscheck:pages:begin -->\n| a |\n<!-- docscheck:pages:end -->", "### 3.1 tutorial\n| 1 | `a.md` | x | 完了 |"} {
+	for _, s := range []string{"nav:\n  - a.md\n  - S:\n    - b.md\n", "nav:\n - a.md", "<!-- docscheck:pages:begin -->\n| a |\n<!-- docscheck:pages:end -->", "### 3.1 tutorial\n| 1 | `a.md` | x | Done |"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

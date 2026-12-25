@@ -301,7 +301,7 @@ func TestHookPostEditLintsTheSplitPlan(t *testing.T) {
 		}
 	}
 	// An error in a task file is reported when the task file is edited ...
-	write(t, root, "docs/plan/tasks-P1.md", texts["docs/plan/tasks-P1.md"]+"- [ ] **P1-01** 重複 — deps: なし — agent: `impl`\n  - 内容: x\n  - DoD: y\n")
+	write(t, root, "docs/plan/tasks-P1.md", texts["docs/plan/tasks-P1.md"]+"- [ ] **P1-01** Duplicate — deps: none — agent: `impl`\n  - Content: x\n  - DoD: y\n")
 	code, stderr := post(filepath.Join(root, "docs/plan/tasks-P1.md"))
 	if code != 2 || !strings.Contains(stderr, "docs/plan/tasks-P1.md:14: duplicate task ID P1-01") {
 		t.Errorf("broken task file: exit %d, stderr %q", code, stderr)

@@ -60,19 +60,19 @@
   "PhaseFiles": [
     {
       "Phase": "P0",
-      "Name": "基盤（M0）",
+      "Name": "Foundation (M0)",
       "Path": "docs/plan/tasks-P0.md",
       "Line": 33
     },
     {
       "Phase": "PH",
-      "Name": "ハーネス（M0）",
+      "Name": "Harness (M0)",
       "Path": "docs/plan/tasks-PH.md",
       "Line": 34
     },
     {
       "Phase": "P1",
-      "Name": "ライブラリ（M1）",
+      "Name": "Library (M1)",
       "Path": "docs/plan/tasks-P1.md",
       "Line": 35
     }

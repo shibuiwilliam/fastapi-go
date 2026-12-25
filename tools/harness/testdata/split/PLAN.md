@@ -1,45 +1,45 @@
 # PLAN.md — Fixture plan
 
-- 最終更新: 2026-12-20（A-01 完了）
+- Last updated: 2026-12-20 (A-01 done)
 
 ---
 
-## 0. 進捗サマリ
+## 0. Progress summary
 
-| Phase | 名称 | Milestone | 完了 / 総数 | 状態 |
+| Phase | Name | Milestone | Done / Total | Status |
 |---|---|---|---|---|
-| P0 | 基盤 | M0 | 1 / 3 | 着手中 |
-| PH | ハーネス | M0 | 0 / 2 | 未着手 |
-| P1 | ライブラリ | M1 | 0 / 3 | 未着手 |
-| **合計** | | | **1 / 8** | |
+| P0 | Foundation | M0 | 1 / 3 | In progress |
+| PH | Harness | M0 | 0 / 2 | Not started |
+| P1 | Library | M1 | 0 / 3 | Not started |
+| **Total** | | | **1 / 8** | |
 
-### 現在のフォーカス
-- 例
+### Current focus
+- Example
 
 ---
 
-## 1. マイルストーン
+## 1. Milestones
 
-| ID | 名称 | 完了条件（Exit Criteria） |
+| ID | Name | Exit Criteria |
 |---|---|---|
-| M0 | 基盤整備 | 基盤が揃う |
-| M1 | Hello | 動く |
+| M0 | Foundation ready | The foundation is in place |
+| M1 | Hello | It runs |
 
 ---
 
-## 2. タスク一覧
+## 2. Task list
 
-| Phase | 名称 | ファイル |
+| Phase | Name | File |
 |---|---|---|
-| P0 | 基盤（M0） | [`docs/plan/tasks-P0.md`](docs/plan/tasks-P0.md) |
-| PH | ハーネス（M0） | [`docs/plan/tasks-PH.md`](docs/plan/tasks-PH.md) |
-| P1 | ライブラリ（M1） | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |
+| P0 | Foundation (M0) | [`docs/plan/tasks-P0.md`](docs/plan/tasks-P0.md) |
+| PH | Harness (M0) | [`docs/plan/tasks-PH.md`](docs/plan/tasks-PH.md) |
+| P1 | Library (M1) | [`docs/plan/tasks-P1.md`](docs/plan/tasks-P1.md) |
 
 ---
 
-## 3. 決定ログ（Decision Log）
+## 3. Decision log
 
-[`docs/plan/decisions.md`](docs/plan/decisions.md)（D-001 から。追記専用）
+[`docs/plan/decisions.md`](docs/plan/decisions.md) (from D-001; append-only)
 
 ---
 

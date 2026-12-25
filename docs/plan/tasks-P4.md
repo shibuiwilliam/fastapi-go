@@ -1,46 +1,46 @@
-# P4 OpenAPI・ドキュメント UI（M1–M2）
+# P4 OpenAPI and documentation UI (M1–M2)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P4-01** OpenAPI モデル — deps: P1-09 — agent: `impl`（2026-12-23 完了。Schema の文字列は *string。生成器(P4-02)は raw *Map[any] + DocumentFromMap を推奨。EmailStr/AnyUrl 検証・lax 強制は未実装（compat 記録））
-  - 内容:
-    - `openapi/models.go`: フィールド順を保持する。`x-` などの拡張キーを保持する。null を除去する。
-    - 全オブジェクトを用意する: Info、Server、PathItem、Operation、Parameter、RequestBody、MediaType、Response、Components、SecurityScheme 群、OAuthFlows、Tag、ExternalDocumentation、Example、Link、Header、Encoding、Schema。
-  - DoD: シリアライズの golden が一致する。
-- [x] **P4-02** 生成器（パスとオペレーション） — deps: P4-01, P1-07, P2-11 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - operation の metadata（tags、summary、description、operationId と重複時の警告、deprecated）。
-    - parameters: path → query → header → cookie の順。重複は `(in, name)` で除去し、required を優先する。examples。
-    - requestBody: メディアタイプ、`Body_<unique_id>` の合成。
+- [x] **P4-01** OpenAPI model — deps: P1-09 — agent: `impl` (2026-12-23 done. The Schema string is *string. The generator (P4-02) recommends raw *Map[any] + DocumentFromMap. EmailStr/AnyUrl validation and lax enforcement are not implemented (recorded in compat).)
+  - Content:
+    - `openapi/models.go`: keep the field order. Keep extension keys such as `x-`. Remove nulls.
+    - Prepare all objects: Info, Server, PathItem, Operation, Parameter, RequestBody, MediaType, Response, Components, the SecurityScheme group, OAuthFlows, Tag, ExternalDocumentation, Example, Link, Header, Encoding, and Schema.
+  - DoD: The serialization golden matches.
+- [x] **P4-02** Generator (paths and operations) — deps: P4-01, P1-07, P2-11 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - Operation metadata (tags, summary, description, operationId with a warning on duplicates, deprecated).
+    - parameters: path, then query, then header, then cookie. Remove duplicates by `(in, name)`, and prefer required. examples.
+    - requestBody: media type, and synthesis of `Body_<unique_id>`.
     - responses:
-      - メインのレスポンス。
-      - 追加の responses のマージ（`NXX`、`default` の説明文の規則）。
-      - 既定の 422 と ValidationError / HTTPValidationError の schema。
-    - callbacks、webhooks、openapi_extra（deep merge。リストは連結する）。
-    - servers と root_path_in_servers。
-    - components はソートする。
-  - DoD: P2-15 の全ページで OpenAPI の golden が一致する。
-- [x] **P4-03** ストリームと特殊な schema — deps: P4-02, P5-05, P5-06 — agent: `impl`（2026-12-24 完了。既存の生成器が既に FastAPI と一致。golden 4 ケースを追加）
-  - 内容: JSONL の `itemSchema`、SSE の itemSchema（data / event / id / retry、型付きの場合は contentSchema）、file / binary の schema。
-  - DoD: stream-json-lines と server-sent-events の OpenAPI golden が一致する。
-- [x] **P4-04** ドキュメント UI — deps: P4-02 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - Swagger UI: 既定の CDN、`swagger_ui_parameters` のマージ、HTML 安全な JSON、init_oauth、oauth2-redirect ページ（swagger-ui 由来の資産なので NOTICE に記載する）。
-    - ReDoc（Google Fonts の有無を選べる）。
-    - root_path を前置する。URL を空にすると無効になる。
-  - DoD: HTML の golden が一致する。configure-swagger-ui と custom-docs-ui-assets の互換テストが通る。
-- [x] **P4-05** OpenAPI のキャッシュと拡張 — deps: P4-02 — agent: `impl`（2026-12-23 完了。レビュー待ち。レビュー指摘を修正済み）
-  - 内容:
-    - 生成済みの JSON バイト列をキャッシュし、ルートが変わったら再生成する。
-    - `app.SetOpenAPIFunc` で生成処理を差し替えられるようにする（extending-openapi）。
-    - conditional-openapi に対応する。
-  - DoD: how-to の互換テストが通る。
-- [x] **P4-06** separate_input_output_schemas — deps: P4-02 — agent: `impl`（2026-12-24 完了。13 ケースの golden が一致。Q-07 は D-026 の等価比較で確定（D-086））
-  - 内容: `-Input` / `-Output` の分離と、False のときの挙動。
-  - DoD: separate-openapi-schemas の golden が一致する。
-- [x] **P4-07** OpenAPI golden の一括比較 — deps: P4-02, P3-10, P2-15 — agent: `test`（2026-12-24 完了。271 ケースの /openapi.json が実物の FastAPI とバイト一致（sha256）。既知の差は 0。横断ケース 54）
-  - 内容: P2・P3 の全チュートリアルについて、FastAPI が生成した openapi.json とバイト単位（キー順を含む）で一致することを CI で検証する。
-  - DoD: CI で全ケースが通る。
-- [x] **P4-08** generate-clients 互換の確認 — deps: P4-07 — agent: `test`（2026-12-24 完了。examples/generate-clients（tutorial001〜004）と golden 3 件が実物の FastAPI と一致。openapi-ts・OpenAPI Generator は手動確認）
-  - 内容: openapi-generator など代表的なクライアント生成ツールに通し、unique id 関数をカスタマイズした例を用意する。
-  - DoD: advanced/generate-clients 相当のサンプルがある。
+      - The main response.
+      - Merge of additional responses (`NXX`, and the rules for the description of `default`).
+      - The default 422 and the schema of ValidationError / HTTPValidationError.
+    - callbacks, webhooks, and openapi_extra (deep merge; lists are concatenated).
+    - servers and root_path_in_servers.
+    - Components are sorted.
+  - DoD: The OpenAPI golden matches for all P2-15 pages.
+- [x] **P4-03** Streams and special schemas — deps: P4-02, P5-05, P5-06 — agent: `impl` (2026-12-24 done. The existing generator already matches FastAPI. Four golden cases added.)
+  - Content: JSONL `itemSchema`, the SSE itemSchema (data, event, id, retry; contentSchema when typed), and the file and binary schemas.
+  - DoD: The OpenAPI goldens of stream-json-lines and server-sent-events match.
+- [x] **P4-04** Documentation UI — deps: P4-02 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - Swagger UI: default CDN, merge of `swagger_ui_parameters`, HTML-safe JSON, init_oauth, and the oauth2-redirect page (the asset comes from swagger-ui, so record it in NOTICE).
+    - ReDoc (you can choose whether to use Google Fonts).
+    - Prepend root_path. An empty URL disables the page.
+  - DoD: The HTML golden matches. The compatibility tests of configure-swagger-ui and custom-docs-ui-assets pass.
+- [x] **P4-05** OpenAPI cache and extension — deps: P4-02 — agent: `impl` (2026-12-23 done. Waiting for review. Review findings fixed.)
+  - Content:
+    - Cache the generated JSON bytes, and regenerate them when the routes change.
+    - Allow the generation function to be replaced with `app.SetOpenAPIFunc` (extending-openapi).
+    - Support conditional-openapi.
+  - DoD: The compatibility tests of the how-to pages pass.
+- [x] **P4-06** separate_input_output_schemas — deps: P4-02 — agent: `impl` (2026-12-24 done. Golden of 13 cases matches. Q-07 is decided by the equality comparison in D-026 (D-086).)
+  - Content: The split into `-Input` and `-Output`, and the behavior when the option is False.
+  - DoD: The golden of separate-openapi-schemas matches.
+- [x] **P4-07** Batch comparison of OpenAPI goldens — deps: P4-02, P3-10, P2-15 — agent: `test` (2026-12-24 done. The /openapi.json of 271 cases matches the real FastAPI byte for byte (sha256). Known differences: 0. Cross-cutting cases: 54.)
+  - Content: For all P2 and P3 tutorials, verify in CI that the generated openapi.json matches FastAPI's output byte for byte, including key order.
+  - DoD: All cases pass in CI.
+- [x] **P4-08** Check compatibility with generate-clients — deps: P4-07 — agent: `test` (2026-12-24 done. examples/generate-clients (tutorial001 to 004) and 3 golden files match the real FastAPI. openapi-ts and OpenAPI Generator were checked manually.)
+  - Content: Run representative client generators such as openapi-generator through it, and prepare an example that customizes the unique ID function.
+  - DoD: A sample equivalent to advanced/generate-clients exists.

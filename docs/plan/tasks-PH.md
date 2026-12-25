@@ -1,118 +1,118 @@
-# PH 開発ハーネス（M0）
+# PH development harness (M0)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-サブエージェント開発のためのハーネスを作る。設計は CLAUDE.md §16。
-PH-01 と PH-02 はハーネスがまだ無い段階で行うため、オーケストレータ（メインセッション、Opus 5.5）が直接行う。
-PH-03 以降は、PH-01 で作ったエージェントを使い、CLAUDE.md §15 の手順で進める（スキルができるまでは手動で起動する）。
+Build the harness for developing with sub-agents. The design is in CLAUDE.md §16.
+PH-01 and PH-02 are done before the harness exists, so the orchestrator (the main session, Opus 5.5) does them directly.
+From PH-03 on, use the agents made in PH-01 and follow the steps in CLAUDE.md §15. Until the skills exist, start the agents by hand.
 
-- [x] **PH-01** サブエージェント定義 5 種 — deps: なし — agent: `main`（2026-12-23 完了。5 種すべてのスモークテストで、システムプロンプト上のモデル ID がピン留めどおり（designer=`claude-opus-5-5`、implementer / tester / reviewer=`claude-sonnet-5-5`、docwriter=`claude-haiku-5-5`）で、有効な `harness-report` を返すことを確認）
-  - 内容:
-    - `.claude/agents/` に fa-designer / fa-implementer / fa-tester / fa-reviewer / fa-docwriter を作る（CLAUDE.md §16.3 の表に従う）。
+- [x] **PH-01** Five sub-agent definitions — deps: none — agent: `main` (2026-12-23 done. The smoke tests of all 5 agents confirmed that the model ID in each system prompt matches its pin, and that each agent returns a valid `harness-report`. The pins are designer=`claude-opus-5-5`, implementer / tester / reviewer=`claude-sonnet-5-5`, docwriter=`claude-haiku-5-5`.)
+  - Content:
+    - Create fa-designer / fa-implementer / fa-tester / fa-reviewer / fa-docwriter in `.claude/agents/` (follow the table in CLAUDE.md §16.3).
     - frontmatter:
       - `name`
-      - `description`（オーケストレータが選びやすい書き方にする）
-      - `model`（フル ID でピン留め）
+      - `description` (write it so that the orchestrator can choose the agent easily)
+      - `model` (pinned with the full ID)
       - `tools`
-      - `disallowedTools: Agent`（入れ子の禁止）
-    - 本文:
-      - 役割と必読箇所（CLAUDE.md の該当節、調査ノート）
-      - 禁止事項
-      - 手順: impl / test はテスト先行、review はレビュー観点（正しさ、互換性、並行安全性、規約、DoD）
-      - 報告契約（§16.6 の `harness-report` ブロック）
+      - `disallowedTools: Agent` (no nesting)
+    - Body:
+      - Role and required reading (the relevant CLAUDE.md sections and the research notes)
+      - Prohibited actions
+      - Procedure: impl / test write tests first. review uses the review points (correctness, compatibility, concurrency safety, conventions, DoD).
+      - Report contract (the `harness-report` block in §16.6)
   - DoD:
-    - 各エージェントのスモークテストで、次の 2 点を確認する。
-      1. 指定したモデルで動いている（システムプロンプト上のモデル名を報告させる）。
-      2. 有効な `harness-report` を返す。
-    - モデル ID が無効だった場合は代替のピン留め方法に切り替え、決定ログに記録する。
-- [x] **PH-02** プロジェクト設定（settings.json と gitignore） — deps: PH-01 — agent: `main`（2026-12-23 完了。`Agent(model:haiku)` の呼び出しと `.ref/` への書き込みが拒否されることを確認済み）
-  - 内容:
-    - `.claude/settings.json` に permissions（CLAUDE.md §16.9）と `worktree.baseRef: "head"` を書く。フックの配線は PH-05 で追加する。
-    - `.gitignore` に `.harness/`、`.claude/worktrees/`、`.claude/settings.local.json` を追加する。
-  - DoD: `Agent(model:…)` の deny が効くこと、`.ref/` の編集が拒否されることを確認する。
-- [x] **PH-03** harness CLI の基盤と `plan` サブコマンド — deps: P0-01 — agent: `impl`（2026-12-23 完了）
-  - 内容:
-    - `tools/harness`（package main、stdlib のみ）と `scripts/harness`（ビルドをキャッシュするラッパー）を作る。
-    - PLAN.md のパーサ: タスク行（ID、状態、deps、agent）、内容と DoD、決定ログ、進捗サマリ表を読む。
-    - サブコマンド `plan list / show / next / set / lint / summary`（§16.5）。
-      - `set` は状態マーカー・完了日・進捗サマリ・最終更新をまとめて更新する。
-      - `next` は deps を解決し、並列化できる候補を示す。
-  - DoD: 現在の PLAN.md で `plan lint` が通る。パーサと `set` の golden テストがある。
-- [x] **PH-04** `brief`・`report`・`scope`・`metrics` サブコマンド — deps: PH-03 — agent: `impl`（2026-12-23 完了）
-  - 内容:
-    - `brief`: ロール別のテンプレート（`tools/harness/templates/*.md` を embed）に、次の情報を差し込む。生成した依頼文は `.harness/runs/<ID>/` に保存する。
-      - タスクの内容と DoD
-      - 参照箇所
-      - スコープ
-      - メイン作業ツリーの絶対パス
-    - `report`: エージェントの出力から `harness-report` ブロックを抽出し、スキーマを検証して記録する。
-    - `scope`: スナップショットを取り、差分を検査する。許可 glob の外の変更と、PLAN.md・`.ref/` の変更を検出する。
-    - `metrics`: `.harness/metrics.jsonl` を集計する。
-  - DoD: 各サブコマンドのテストが通る。review 用の依頼文に実装者の結論が含まれないことをテストで確認している。
-- [x] **PH-05** フック — deps: PH-02, PH-04 — agent: `impl`（2026-12-23 完了。実機確認: PLAN.md 編集・git commit・.claude/settings.json 編集の拒否、レポート欠落の差し戻し、gofmt 自動適用。verify-quick 失敗の差し戻しはテストで確認。D-038/D-039）
-  - 内容:
-    - `harness hook <event>` として Go で実装する（§16.7）。対象のイベントは次のとおり。
+    - In the smoke test of each agent, check the following two points.
+      1. The agent runs on the specified model (have it report the model name in its system prompt).
+      2. It returns a valid `harness-report`.
+    - If a model ID is invalid, switch to an alternative pinning method and record it in the decision log.
+- [x] **PH-02** Project settings (settings.json and gitignore) — deps: PH-01 — agent: `main` (2026-12-23 done. Confirmed that the call `Agent(model:haiku)` and writes to `.ref/` are denied.)
+  - Content:
+    - Write permissions (CLAUDE.md §16.9) and `worktree.baseRef: "head"` in `.claude/settings.json`. Hook wiring is added in PH-05.
+    - Add `.harness/`, `.claude/worktrees/`, and `.claude/settings.local.json` to `.gitignore`.
+  - DoD: Confirm that the deny for `Agent(model:…)` works and that edits to `.ref/` are denied.
+- [x] **PH-03** Harness CLI foundation and the `plan` subcommand — deps: P0-01 — agent: `impl` (2026-12-23 done)
+  - Content:
+    - Create `tools/harness` (package main, standard library only) and `scripts/harness` (a wrapper that caches the build).
+    - PLAN.md parser: reads task lines (ID, state, deps, agent), content and DoD, the decision log, and the progress summary table.
+    - Subcommands `plan list / show / next / set / lint / summary` (§16.5).
+      - `set` updates the state marker, the done date, the progress summary and the last-updated line together.
+      - `next` resolves deps and shows the candidates that can run in parallel.
+  - DoD: `plan lint` passes on the current PLAN.md. There are golden tests for the parser and for `set`.
+- [x] **PH-04** `brief`, `report`, `scope`, and `metrics` subcommands — deps: PH-03 — agent: `impl` (2026-12-23 done)
+  - Content:
+    - `brief`: inserts the following information into the per-role templates (`tools/harness/templates/*.md`, embedded). The generated brief is saved to `.harness/runs/<ID>/`.
+      - Task content and DoD
+      - References
+      - Scope
+      - Absolute path of the main working tree
+    - `report`: extracts the `harness-report` block from the agent's output, validates it against the schema, and records it.
+    - `scope`: takes a snapshot and checks the diff. Detects changes outside the allowed globs and changes to PLAN.md and `.ref/`.
+    - `metrics`: aggregates `.harness/metrics.jsonl`.
+  - DoD: The tests for each subcommand pass. A test confirms that the brief for review does not include the implementer's conclusion.
+- [x] **PH-05** Hooks — deps: PH-02, PH-04 — agent: `impl` (2026-12-23 done. Confirmed in a live session: rejection of edits to PLAN.md, git commit, and edits to .claude/settings.json; sending back when the report is missing; automatic gofmt. Sending back when verify-quick fails is confirmed by tests. D-038/D-039)
+  - Content:
+    - Implement as `harness hook <event>` in Go (§16.7). The target events are:
       - session-start
       - subagent-start
-      - pre-tool（ガード）
-      - post-edit（gofmt / plan lint）
-      - subagent-stop（レポート検証、品質ゲート、スコープ検査）
-    - `.claude/settings.json` に配線する。
-    - ハーネス自体が壊れていても作業を止めない（fail-open）。ただしガードの判定ロジックはテストで担保する。
+      - pre-tool (guard)
+      - post-edit (gofmt / plan lint)
+      - subagent-stop (report validation, quality gate, scope check)
+    - Wire it up in `.claude/settings.json`.
+    - Do not stop work even if the harness itself is broken (fail-open). However, the guard's decision logic is guaranteed by tests.
   - DoD:
-    - サンプル JSON 入力によるテーブルテストが通る。
-    - 実際のセッションで次の 3 点を確認する。
-      1. サブエージェントによる PLAN.md の編集と `git commit` が拒否される。
-      2. レポートが無いか壊れている場合、または verify-quick が失敗した場合に、SubagentStop で差し戻される。
-      3. gofmt が自動で適用される。
-- [x] **PH-06** Makefile の検証ターゲット — deps: P0-02, PH-03 — agent: `impl`（2026-12-23 完了）
-  - 内容:
-    - `verify`: gofmt チェック、vet、build、`test -race`、lint、`plan lint`。
-    - `verify-quick`: 変更のあるパッケージだけを対象に gofmt / vet / build / test を行う。
-    - `harness`: CLI をビルドする。
-  - DoD: 各ターゲットが動く。小さな変更なら `verify-quick` が数秒で終わる。
-- [x] **PH-07** スキル — deps: PH-05, PH-06 — agent: `design`（2026-12-25 完了。6 スキルを `.claude/skills/` に配置。D-116。`/task P0-03` は完了済みなので `rehearsal` で DoD を満たす。フォークしたスキルでフックが動くかは `/review-task` の最初の実行で確認）（2026-12-25 完了）
-  - 内容:
-    - `.claude/skills/` に `/task`、`/next`、`/batch`、`/review-task`、`/plan-status`、`/handoff` を作る（§16.8）。
-    - 副作用のあるスキルには `disable-model-invocation: true` を付ける。
-  - DoD: `/task P0-03` でパイプラインが最後まで通る（PH-11 の最初のケース）。
-- [-] **PH-08** 保存済みワークフローの検証と作成 — deps: PH-07 — agent: `design`（取りやめ: Workflow ツールはユーザーの明示がないと呼べず検証できない。/task と /batch のスキルで代替（D-122））
-  - 内容:
-    - Workflow の `agent()` で、カスタムサブエージェント（fa-*）とピン留めしたモデルを使えるかを検証する。
-    - 使える場合: `.claude/workflows/task-pipeline.js`（impl → review → 修正のループ、スキーマ付き）と `batch.js`（独立タスクの並列実行）を作る。
-    - 使えない場合: このタスクを `[-]` にし、`/task` と `/batch` のスキルで代替する理由を決定ログに記録する。
-  - DoD: 判断を記録している。作成した場合は、パイロットで 1 タスクを通している。
-- [x] **PH-09** CLAUDE.md の分割（スリム化） — deps: P0-05 — agent: `design`（2026-12-23 完了。ユーザー指示（2026-12-23）により承認済み。CLAUDE.md と PLAN.md を分割する。CLAUDE.md 1,018→296 行。PLAN.md の分割は PH-13）
-  - 内容:
-    - サブエージェントは起動するたびに CLAUDE.md 全体を読み込む（公式は 200 行程度を推奨）。そこで CLAUDE.md を目的・原則・規約・運用の要点（目安 250 行以内）にとどめ、詳細は別ファイルに移す。
-    - 移動先の案:
+    - Table tests with sample JSON input pass.
+    - Confirm the following three points in a real session.
+      1. Edits to PLAN.md and `git commit` by a sub-agent are rejected.
+      2. If the report is missing or broken, or verify-quick fails, SubagentStop sends the agent back.
+      3. gofmt is applied automatically.
+- [x] **PH-06** Verification targets in the Makefile — deps: P0-02, PH-03 — agent: `impl` (2026-12-23 done)
+  - Content:
+    - `verify`: gofmt check, vet, build, `test -race`, lint, `plan lint`.
+    - `verify-quick`: runs gofmt / vet / build / test only for the packages that changed.
+    - `harness`: builds the CLI.
+  - DoD: Each target works. For a small change, `verify-quick` finishes in a few seconds.
+- [x] **PH-07** Skills — deps: PH-05, PH-06 — agent: `design` (2026-12-25 done. Six skills placed in `.claude/skills/`. D-116. Because `/task P0-03` is already done, the DoD is met by `rehearsal`. Whether hooks run in a forked skill is checked by the first run of `/review-task`.) (2026-12-25 done)
+  - Content:
+    - Create `/task`, `/next`, `/batch`, `/review-task`, `/plan-status`, and `/handoff` in `.claude/skills/` (§16.8).
+    - Set `disable-model-invocation: true` on skills that have side effects.
+  - DoD: The pipeline runs end to end with `/task P0-03` (the first case of PH-11).
+- [-] **PH-08** Verify and create saved workflows — deps: PH-07 — agent: `design` (dropped: the Workflow tool cannot be called without an explicit request from the user, so it cannot be verified. The /task and /batch skills replace it, see D-122.)
+  - Content:
+    - Verify whether the Workflow `agent()` can use the custom sub-agents (fa-*) and the pinned models.
+    - If it works: create `.claude/workflows/task-pipeline.js` (a loop of impl → review → fix, with a schema) and `batch.js` (parallel execution of independent tasks).
+    - If it does not work: mark this task `[-]` and record in the decision log why the /task and /batch skills replace it.
+  - DoD: The decision is recorded. If the workflows are created, one task has been run through them in a pilot.
+- [x] **PH-09** Split CLAUDE.md (slim it down) — deps: P0-05 — agent: `design` (2026-12-23 done. Approved by the user's instruction of 2026-12-23. Split CLAUDE.md and PLAN.md. CLAUDE.md went from 1,018 lines to 296. The PLAN.md split is PH-13.)
+  - Content:
+    - A sub-agent reads all of CLAUDE.md each time it starts (the official guidance recommends about 200 lines). So keep CLAUDE.md to the purpose, principles, conventions, and key operating points (guideline: within 250 lines), and move the details to other files.
+    - Proposed destinations:
       - §5 → `docs/design/api.md`
-      - §6〜§9 → `docs/design/architecture.md`、`graphql.md`、`grpc.md`
-      - §15〜§16 の詳細 → `docs/harness/orchestration.md`、`docs/harness/design.md`（D-035。運用ガイドの `README.md` は PH-12）
-    - 実施前の承認（Q-08）は、2026-12-23 のユーザーの指示で得た。
-  - DoD: 承認を得たうえで分割している。リンク切れが無い。
-- [ ] **PH-10** ハーネスの自己テストと CI — deps: PH-05, P0-04 — agent: `test`
-  - 内容: `go test ./tools/harness/...`、`plan lint`、フックのテーブルテストを CI に組み込む。
-  - DoD: CI が緑になる。
-- [ ] **PH-11** パイロット運用と改善 — deps: PH-07 — agent: `main`
-  - 内容:
-    - 種類の異なる 3 つのタスクを `/task` で通す: P0-03（impl）、P0-07（docs）、P0-08（design）。
-    - 次の項目を計測する。
-      - レビューの往復回数
-      - 重大度別の指摘数
-      - ゲートによる差し戻しの回数
-      - verify の失敗
-      - オーケストレータが手で補正した箇所
-    - 結果をもとに、テンプレート、エージェント定義、フック、`maxTurns` / `effort` を調整する。
-  - DoD: 計測結果と改善内容を決定ログに記録している。
-- [ ] **PH-12** ハーネスの運用ガイド — deps: PH-11 — agent: `docs`
-  - 内容: `docs/harness/README.md` に使い方、各スキルの説明、トラブルシュート（フックの無効化、fail-open 時の確認、worktree の扱い）を書く。
-  - DoD: 新しいセッションがガイドだけを見てパイプラインを回せる。
+      - §6 to §9 → `docs/design/architecture.md`, `graphql.md`, `grpc.md`
+      - Details of §15 to §16 → `docs/harness/orchestration.md`, `docs/harness/design.md` (D-035. The operations guide `README.md` is PH-12)
+    - The approval before the work (Q-08) was obtained from the user's instruction on 2026-12-23.
+  - DoD: The split is done after approval. There are no broken links.
+- [x] **PH-10** Harness self-tests and CI — deps: PH-05, P0-04 — agent: `test` (2026-12-25 done. The harness job of ci.yml runs go test of tools/harness and plan lint (it passed on Go 1.25 runs); make verify runs the same locally. Per D-124 CI is manual-only.)
+  - Content: Add `go test ./tools/harness/...`, `plan lint`, and the hook table tests to CI.
+  - DoD: CI is green.
+- [ ] **PH-11** Pilot operation and improvement — deps: PH-07 — agent: `main`
+  - Content:
+    - Run three tasks of different kinds through `/task`: P0-03 (impl), P0-07 (docs), and P0-08 (design).
+    - Measure the following items.
+      - Number of review round trips
+      - Number of findings by severity
+      - Number of sent-back cases caused by the gates
+      - verify failures
+      - Places where the orchestrator corrected the work by hand
+    - Based on the results, adjust the templates, agent definitions, hooks, `maxTurns` / `effort`.
+  - DoD: The measurement results and the improvements are recorded in the decision log.
+- [ ] **PH-12** Harness operations guide — deps: PH-11 — agent: `docs`
+  - Content: Write `docs/harness/README.md` with usage, a description of each skill, and troubleshooting (disabling hooks, checking fail-open cases, how to handle worktrees).
+  - DoD: A new session can run the pipeline by reading only the guide.
 
-- [x] **PH-13** harness の PLAN 分割対応（マルチファイル化） — deps: PH-05, PH-09 — agent: `impl`（2026-12-23 完了。PLAN.md を索引 + docs/plan/ に分割（152 タスク・42 決定・10 質問・12 リスクが一致）。docs 更新（CLAUDE.md §13、docs/harness/*）は docs 担当）
-  - 内容:
-    - PLAN.md を「索引（進捗サマリ・現在のフォーカス・マイルストーン・フェーズ一覧）」と `docs/plan/` 配下に分割する設計（`docs/design/doc-structure.md`、PH-09 で作成）に、harness CLI を対応させる。
-    - `plan` サブコマンドが PLAN.md と `docs/plan/*.md`（フェーズ別のタスク、決定ログ、リスク）を横断して読み、`set` は該当タスクのあるファイルを更新し、進捗サマリと最終更新は PLAN.md を更新する。
-    - フック（PH-05）のサブエージェント保護と scope check の保護対象に `docs/plan/**` を加える。fa-docwriter の書き込み許可から `docs/plan/**` を除く。
-    - 分割の実施（PLAN.md の物理的な分割）はオーケストレータが、この対応が入った後にスクリプトで行う（欠落がないことを `plan lint` と全タスク ID の突き合わせで確認する）。
-  - DoD: 分割後の PLAN.md 群で `plan lint` が通る。タスク数・決定ログ数・リスク数が分割前と一致する。`make verify` が通る。
+- [x] **PH-13** Harness support for the split PLAN (multi-file) — deps: PH-05, PH-09 — agent: `impl` (2026-12-23 done. PLAN.md was split into an index and docs/plan/. The counts of 152 tasks, 42 decisions, 10 questions, and 12 risks match. The docs updates (CLAUDE.md §13, docs/harness/*) belong to the docs owner.)
+  - Content:
+    - Make the harness CLI support the design that splits PLAN.md into an index ("progress summary, current focus, milestones, phase list") and files under `docs/plan/` (`docs/design/doc-structure.md`, created in PH-09).
+    - The `plan` subcommands read across PLAN.md and `docs/plan/*.md` (tasks by phase, the decision log, and risks). `set` updates the file that holds the task. The progress summary and the last-updated line are updated in PLAN.md.
+    - Add `docs/plan/**` to the sub-agent protection of the hooks (PH-05) and to the scope check. Remove `docs/plan/**` from fa-docwriter's write permissions.
+    - The orchestrator performs the split of PLAN.md (the physical split) with a script after this support is in place. Confirm that nothing is missing by running `plan lint` and matching all task IDs.
+  - DoD: `plan lint` passes on the PLAN.md files after the split. The numbers of tasks, decision log entries, and risks match the numbers before the split. `make verify` passes.

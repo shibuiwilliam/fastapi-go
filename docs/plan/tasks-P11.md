@@ -1,61 +1,60 @@
-# P11 gRPC（M6）
+# P11 gRPC (M6)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P11-01** gRPC の設計を確定する — deps: P3-10, P0-05 — agent: `design`（2026-12-24 完了。D-095。`docs/design/grpc.md` §9.0〜§9.19。RPC-1〜RPC-5 は Q-16 で暫定進行）
-  - 内容: `docs/design/grpc.md` に標準モード、コードファースト、同一ポートと専用ポートの選択、status への写像表を書く。
-  - DoD: 設計を確定し、決定ログ D-008 を更新している。
-- [x] **P11-02** 標準サービスのマウント — deps: P11-01, P11-11, P8-07 — agent: `impl`（2026-12-24 完了。grpcx 標準モード（自前の同一ポートトランスポート、NativeServer）。grpc-go interop 14 ケースが両モードで通る。レビュー中）
-  - 内容:
-    - `grpcx.Of(app, opts...)`（`grpc.ServiceRegistrar` を実装）を用意し、`pb.RegisterXServer(grpcx.Of(app), impl)` で登録できるようにする（`grpcx.Register` は型推論できないので採らない。RPC-2）。
-    - grpc-go を v1.84.1、protobuf-go を v1.36.12 に固定して go.mod に足す（D-095。NOTICE に追記）。
-    - deadline の扱い（P11-06 から移す）。同一ポートは net/http の上の自前トランスポート、専用ポートは `NativeServer`。
-    - Content-Type で振り分け、専用ポートでの配信も選べるようにする。
-    - h2c を自動で有効にする。
-  - DoD: grpc-go のクライアントで結合テストが通る。grpc-go の interop 14 ケースを移植して通す。
-- [x] **P11-03** コードファーストの記述子生成 — deps: P11-01, P1-02 — agent: `impl`（2026-12-24 完了。grpcx/internal/protogen（pb タグ・記述子・.proto 出力）。protoc 29.3 との等価性を確認）
-  - 内容:
-    - Go の struct から FileDescriptorProto を作る。
-      - `pb` タグは必須とする。
-      - スカラー、repeated、map、ネスト、enum、oneof、well-known types（Timestamp、Duration、Empty、wrappers）に対応する。
-    - `.proto` テキストをエクスポートする。
-  - DoD: 生成した記述子が `protodesc` の検証を通る。.proto の golden が一致する。
-- [x] **P11-04** コーデック — deps: P11-03, P11-12 — agent: `impl`（2026-12-24 完了。grpcx/internal/wire（コードファーストのコーデック）。proto.Marshal と両方向で相互運用。レビュー中。grpcx/internal/wire + レビュー指摘（エラー数の上限・配列アキュムレータ・default のマージ）を修正。再現テストを先に書いて失敗を確認）
-  - 内容: struct と protobuf ワイヤ形式を相互変換する（protowire を使い、コンパイル済みのプランで処理する）。
-  - DoD: `proto.Marshal` と相互運用できることをテストで確認する。fuzz テストがある。
-- [x] **P11-05** メソッドの種類 — deps: P11-04, P11-02 — agent: `impl`（2026-12-24 完了。コードファーストの 4 種類のメソッド（同一ポート・専用ポート）、grpcurl で呼べる。レビュー中）
-  - 内容: unary、server-stream（`iter.Seq2`）、client-stream、bidi。
-  - DoD: 全種類の結合テストが通る。
-- [x] **P11-06** DI・metadata・エラーの写像 — deps: P11-05, P11-11, P3-04 — agent: `impl`（2026-12-24 完了。gRPC の DI・metadata・エラー写像・interceptor・ParallelDependencies。レビュー中）
-  - 内容:
-    - `metadata:"..."` タグ、`depends`、interceptor チェーン、deadline を ctx に反映する。
-    - HTTPException と検証エラーを status に写像する（`google.rpc.BadRequest` を付ける）。
-  - DoD: 写像表のテストが通る。ハンドラの panic・stream の途中の early return・`SolveInto` のエラーのあとでも、cleanup と `max_concurrency` の単位が戻ることをテストで確認する（D-098）。
-- [x] **P11-07** reflection・health・`.proto` の配信 — deps: P11-03, P11-02 — agent: `impl`（2026-12-24 完了。reflection（v1/v1alpha）・health・.proto 配信。grpcurl の list/describe/health/unary が両トランスポートで通る）
-  - 内容: grpcurl で動くことを確認する。`/proto` のエンドポイントと CLI でのエクスポート。
-  - DoD: grpcurl でのシナリオが通る。
-- [x] **P11-08** telemetry とログの interceptor — deps: P11-06, P12-01 — agent: `impl`（2026-12-24 完了。gRPC の telemetry（新しい rpc semconv: rpc.system.name 等）とログ。同一ポート・専用ポートの両方）
-  - 内容: OTel の rpc 系セマンティック規約に従う。P12-01 の実際の `Instrumentation` と `RequestObserver` の形に合わせる（grpc.md §9.12）。
-  - DoD: span と属性をテストで確認する。
-- [x] **P11-09** 統一ハンドラのサンプル — deps: P11-06, P10-05 — agent: `impl`（2026-12-24 完了。examples/unified（REST・gRPC・GraphQL で同じハンドラ）と grpc-standard・dedicated-port・code-first・errors・reflection。3 プロトコルの e2e が通る）
-  - 内容: 同じハンドラを REST・gRPC・GraphQL で配信する `examples/unified`。
-  - DoD: 3 つのプロトコルすべてで e2e テストが通る。
-- [x] **P11-10** gRPC-Web（Connect は見送り。grpc.md §9.16） — deps: P11-05 — agent: `impl`（2026-12-25 完了。レビュー R2（major 1・minor 2 を修正、ReadTimeout の頭打ちも追加。再確認中）。D-115。`GRPCWeb` の既定 true は Q-16 の RPC-6）（2026-12-25 完了）
-  - 内容: 自前トランスポートの上に gRPC-Web（`application/grpc-web`・`grpc-web-text`）を実装する。Connect は proto3 の JSON 写像が要るので見送る（D-095）。
-  - DoD: gRPC-Web のクライアント相当のテストが通る。
-- [x] **P11-11** core の橋の gRPC 向け拡張 — deps: P11-01, P10-11 — agent: `impl`（2026-12-24 完了。レビュー R2 必須。ExtProtocol・AttachExtInputs・SolveInto・ルート外セッション・RequiresHTTP2（レビュー中））
-  - 内容: grpc.md §9.7・§9.15 に従い、GraphQL（P10-11）と共有する橋に gRPC 向けの (A) ミドルウェアより前の振り分け `ExtProtocol`、(B) App に付ける `ExtInputs`、(C) `ExtSpec.Owned` と `SolveInto`、(D) 終了処理の 2 段（`EndFunction` / `End`。GraphQL の WebSocket でも使う）、(E) ルートの外のセッションを足す。公開 API は `(*App).RequiresHTTP2` だけ。
-  - DoD: 橋を使う最小のテスト（core 外のパッケージが REST と同じ依存を解決し、2 段の cleanup が動く）が通る。facadegen の検査が通る。
-- [x] **P11-12** schema の補助 API — deps: P11-01, P1-02 — agent: `impl`（2026-12-24 完了。schema の補助 API（Opt・UnionN・CheckValue・CallHook・FieldDefault）。Decoder と同じエラーになることをテストで確認）
-  - 内容: grpc.md §9.15 に従い、`Opt` / `UnionN` の読み書き、`CheckValue`、`CallHook`、変換済みの既定値を `schema` に足す（コーデックが使う）。
-  - DoD: 各 API にテストがある。既存の schema のテストと golden が変わらない。
-- [x] **P11-13** P11-05/06 のレビュー指摘の修正 — deps: P11-06, P11-08 — agent: `impl`（2026-12-24 完了。レビュー R2。P11-05/06 のレビュー指摘を修正（wrap された status の文言、トレーラの検証と hop-by-hop の除外、報告の抑制範囲、フィールドパスの上限ほか））
-  - 内容（`docs/plan/backlog.md` の P11-05・P11-06 の項）:
-    - `errmap.go`: wrap された status エラーのメッセージは内側の status のメッセージだけを使う（`fmt.Errorf("…: %w", status.Error(…))` の wrapper の文言を出さない）。`ErrClientDisconnect` の文言。`Unknown` + `err.Error()`（RPC-5）に当たったときのログと、`ErrorHandler[error]` で隠す方法への導線（godoc・`doc.go`）。
-    - `HTTPException.Headers` のトレーラ送信: `SetTrailer` の戻り値を捨てない（検証失敗を報告）、同一ポートと専用ポートで挙動を揃える（不正な値・CRLF・不正なキー）、Trailers-Only で実際の HTTP ヘッダになる hop-by-hop・フレーミングのヘッダ（`content-length`・`transfer-encoding`・`connection`・`trailer`・`set-cookie` など）を除く。
-    - `quietContext` の抑制範囲（二重報告だけを抑え、後から起きる別のエラーの報告は落とさない）、`reportPanic` が既に `*srverr.PanicError` ならそのまま使う（`ParallelDependencies` の二重ラップ）。
-    - `fieldPath` が map のキーを無制限に status・BadRequest へ入れる件（バイト数の上限）。
-    - D-098 のテストの欠けている経路（同一ポートの `ErrAbortHandler` で単位が戻る、interceptor が成功後に panic/エラー、client-stream で `reqs` の検証エラーを返す、server-stream の `(nil, err)`・function スコープ cleanup の失敗）、検証エラーの status・BadRequest に入力値が含まれないテスト、`metadata` の重複キー・不正な base64 の `-bin`。
-    - nit: `chainUnary`/`chainStream` を Build 時に前計算（interceptor 付きの `BenchmarkGRPCUnary` も）、「`or more`」の判定、`metadata` を `foreignTagKeys` から外した影響を compat.md に記録。
-  - DoD: 各項目に回帰テスト。`go test -race -count=3 ./grpcx/...`。
-
+- [x] **P11-01** Finalize the gRPC design — deps: P3-10, P0-05 — agent: `design` (2026-12-24 done. D-095. `docs/design/grpc.md` §9.0 to §9.19. RPC-1 to RPC-5 are in progress provisionally under Q-16)
+  - Content: In `docs/design/grpc.md`, write the standard mode, code-first, the choice between the same port and a dedicated port, and the mapping table to status.
+  - DoD: The design is decided, and decision log D-008 is updated.
+- [x] **P11-02** Mount the standard service — deps: P11-01, P11-11, P8-07 — agent: `impl` (2026-12-24 done. grpcx standard mode (our own same-port transport, NativeServer). The grpc-go interop 14 cases pass in both modes. Under review)
+  - Content:
+    - Provide `grpcx.Of(app, opts...)`, which implements `grpc.ServiceRegistrar`, so that registration works with `pb.RegisterXServer(grpcx.Of(app), impl)`. (`grpcx.Register` cannot infer types, so it is not used. RPC-2.)
+    - Add grpc-go v1.84.1 and protobuf-go v1.36.12 to go.mod, pinned (D-095. Add an entry to NOTICE).
+    - Deadline handling (moved from P11-06). Same port: our own transport on top of net/http. Dedicated port: `NativeServer`.
+    - Dispatch by Content-Type, and allow serving on a dedicated port as well.
+    - Enable h2c automatically.
+  - DoD: The integration tests pass with a grpc-go client. The 14 grpc-go interop cases are ported and pass.
+- [x] **P11-03** Code-first descriptor generation — deps: P11-01, P1-02 — agent: `impl` (2026-12-24 done. grpcx/internal/protogen (pb tags, descriptors, .proto output). Equivalence with protoc 29.3 confirmed.)
+  - Content:
+    - Build a FileDescriptorProto from a Go struct.
+      - The `pb` tag is required.
+      - Support scalars, repeated, map, nested, enum, oneof, and well-known types (Timestamp, Duration, Empty, wrappers).
+    - Export `.proto` text.
+  - DoD: The generated descriptors pass `protodesc` validation. The `.proto` golden matches.
+- [x] **P11-04** Codec — deps: P11-03, P11-12 — agent: `impl` (2026-12-24 done. grpcx/internal/wire (code-first codec). Interoperates with proto.Marshal in both directions. Under review. Fixed grpcx/internal/wire and the review findings (limit on the number of errors, array accumulator, merging of default). Wrote the reproduction tests first and confirmed they failed.)
+  - Content: Convert between structs and the protobuf wire format (use protowire, and process with a compiled plan).
+  - DoD: Tests confirm interoperability with `proto.Marshal`. There are fuzz tests.
+- [x] **P11-05** Method kinds — deps: P11-04, P11-02 — agent: `impl` (2026-12-24 done. The four kinds of code-first methods (same port and dedicated port). Callable with grpcurl. Under review.)
+  - Content: unary, server-stream (`iter.Seq2`), client-stream, bidi.
+  - DoD: Integration tests for all kinds pass.
+- [x] **P11-06** DI, metadata, and error mapping — deps: P11-05, P11-11, P3-04 — agent: `impl` (2026-12-24 done. gRPC DI, metadata, error mapping, interceptors, and ParallelDependencies. Under review.)
+  - Content:
+    - `metadata:"..."` tags, `depends`, interceptor chain, reflect the deadline in ctx.
+    - Map HTTPException and validation errors to status (attach `google.rpc.BadRequest`).
+  - DoD: The mapping table tests pass. Confirm with tests that cleanup and the `max_concurrency` units are restored even after a handler panic, an early return in the middle of a stream, or an error from `SolveInto` (D-098).
+- [x] **P11-07** reflection, health, and `.proto` serving — deps: P11-03, P11-02 — agent: `impl` (2026-12-24 done. reflection (v1/v1alpha), health, and .proto serving. The grpcurl list/describe/health/unary commands pass on both transports.)
+  - Content: Confirm that it works with grpcurl. The `/proto` endpoint and export through the CLI.
+  - DoD: The grpcurl scenario passes.
+- [x] **P11-08** telemetry and log interceptors — deps: P11-06, P12-01 — agent: `impl` (2026-12-24 done. gRPC telemetry (new rpc semconv: rpc.system.name, etc.) and logs. Both same port and dedicated port.)
+  - Content: Follow the OTel rpc semantic conventions. Match the actual shape of P12-01's `Instrumentation` and `RequestObserver` (grpc.md §9.12).
+  - DoD: Spans and attributes are confirmed by tests.
+- [x] **P11-09** Unified handler sample — deps: P11-06, P10-05 — agent: `impl` (2026-12-24 done. examples/unified (same handler over REST, gRPC, and GraphQL), plus grpc-standard, dedicated-port, code-first, errors, and reflection. e2e tests for the three protocols pass.)
+  - Content: `examples/unified`, which serves the same handler over REST, gRPC, and GraphQL.
+  - DoD: The e2e tests pass for all three protocols.
+- [x] **P11-10** gRPC-Web (Connect is skipped on purpose. grpc.md §9.16) — deps: P11-05 — agent: `impl` (2026-12-25 done. Review R2 (major 1 and minor 2 fixed; a ReadTimeout cap was also added. Re-checking). D-115. The default of `GRPCWeb` (true) is RPC-6 under Q-16.) (2026-12-25 done)
+  - Content: Implement gRPC-Web (`application/grpc-web` and `grpc-web-text`) on top of our own transport. Connect is skipped on purpose, because it needs the proto3 JSON mapping (D-095).
+  - DoD: Tests equivalent to a gRPC-Web client pass.
+- [x] **P11-11** Bridge extensions in core for gRPC — deps: P11-01, P10-11 — agent: `impl` (2026-12-24 done. Review R2 required. ExtProtocol, AttachExtInputs, SolveInto, sessions outside routes, RequiresHTTP2 (under review))
+  - Content: Following grpc.md §9.7 and §9.15, add the following gRPC items to the bridge shared with GraphQL (P10-11): (A) dispatch `ExtProtocol`, which runs before the middleware, (B) `ExtInputs`, attached to App, (C) `ExtSpec.Owned` and `SolveInto`, (D) two-step termination (`EndFunction` / `End`, also used by GraphQL WebSockets), and (E) sessions outside routes. The only public API is `(*App).RequiresHTTP2`.
+  - DoD: The minimal test that uses the bridge passes (a package outside core resolves the same dependencies as REST, and the two-step cleanup runs). The facadegen check passes.
+- [x] **P11-12** Auxiliary schema API — deps: P11-01, P1-02 — agent: `impl` (2026-12-24 done. Auxiliary schema API (Opt, UnionN, CheckValue, CallHook, FieldDefault). Confirmed by tests that it gives the same errors as Decoder.)
+  - Content: Following grpc.md §9.15, add to `schema` the reading and writing of `Opt` / `UnionN`, `CheckValue`, `CallHook`, and converted default values (used by the codec).
+  - DoD: Each API has tests. The existing schema tests and golden do not change.
+- [x] **P11-13** Fix the review findings of P11-05/06 — deps: P11-06, P11-08 — agent: `impl` (2026-12-24 done. Review R2. Fixed the review findings of P11-05/06 (wording of wrapped status, verification of trailers and exclusion of hop-by-hop, scope of report suppression, limit on field path, and others).)
+  - Content: (see the P11-05 and P11-06 entries in `docs/plan/backlog.md`):
+    - `errmap.go`: The message of a wrapped status error uses only the message of the inner status (do not show the wording of the `fmt.Errorf("…: %w", status.Error(…))` wrapper). The message of `ErrClientDisconnect`. The log when `Unknown` + `err.Error()` (RPC-5) is hit, and a pointer to how to hide it with `ErrorHandler[error]` (godoc and `doc.go`).
+    - Trailer sending for `HTTPException.Headers`: Do not discard the return value of `SetTrailer` (report validation failures). Make the behavior the same on the same port and on a dedicated port (invalid values, CRLF, invalid keys). For Trailers-Only, exclude the hop-by-hop and framing headers that would become real HTTP headers (`content-length`, `transfer-encoding`, `connection`, `trailer`, `set-cookie`, and so on).
+    - The scope of `quietContext` suppression (suppress only duplicate reports, and do not drop reports of other errors that occur later). If `reportPanic` already receives a `*srverr.PanicError`, use it as is (double wrapping in `ParallelDependencies`).
+    - `fieldPath` puts map keys into status and BadRequest without limit (add a byte limit).
+    - Missing test paths for D-098: the unit is restored on `ErrAbortHandler` on the same port; an interceptor panics or returns an error after success; client-stream returns a validation error from `reqs`; server-stream `(nil, err)` and failure of the function-scope cleanup. Test that the status and BadRequest of validation errors do not contain input values. Test `metadata` duplicate keys and invalid base64 in `-bin`.
+    - nit: precompute `chainUnary`/`chainStream` at Build time (including `BenchmarkGRPCUnary` with interceptors), the check for "or more", and record in compat.md the effect of removing `metadata` from `foreignTagKeys`.
+  - DoD: Each item has a regression test. `go test -race -count=3 ./grpcx/...`.

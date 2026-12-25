@@ -238,7 +238,7 @@ func (c *checker) glossaryTerms() []glossaryTerm {
 	return terms
 }
 
-var parenRE = regexp.MustCompile(`[（(][^）)]*[）)]`)
+var parenRE = regexp.MustCompile(`\([^)]*\)`)
 
 func stripParens(s string) string { return parenRE.ReplaceAllString(s, "") }
 

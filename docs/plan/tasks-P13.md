@@ -1,52 +1,51 @@
-# P13 品質・性能・リリース（M8）
+# P13 Quality, performance, and release (M8)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+The index is [`PLAN.md`](../../PLAN.md). The format and operating rules are in `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [x] **P13-01** 比較ベンチマーク — deps: M3 — agent: `test`（2026-12-24 完了。結果は `docs/benchmarks.md` §10。1 プロセス比で 1.3〜5.8 倍、hello・検証・DI は 2.7〜4.3 倍。フレームワークだけなら 23〜36 倍（nested は 3.1 倍）。Q-05 の 10 倍は共有マシンの macOS では未達、hello の 8 allocs/op は達成。17 リクエストが FastAPI とバイト一致）
-  - 内容: FastAPI + uvicorn と比べる。シナリオは hello、パス / クエリの検証、ネストした body、DI 3 段、JSONL、静的ファイル。計測には oha / wrk を使う。
-  - DoD: 結果と再現手順を `docs/benchmarks.md` に公開している。
-- [x] **P13-02** プロファイリングと最適化 — deps: P13-01 — agent: `impl`（2026-12-24 完了）
-  - 内容: allocation の削減、デコーダの単一パス化、バッファのプール化、ルートマッチの高速化。
-  - DoD: 目標（Q-05）を達成するか、達成できない理由を記録している。
-  - 入力（P13-01 の測定）: (1) hello・nested は CPU の 94〜98% が read/write の syscall。リクエスト当たりの syscall 数と net/http・uvicorn 層の確保（readMIMEHeader、Header.Clone、newGuardWriter）を見る。(2) jsonl は行ごとの Flush が CPU の 99.4%。バッファが 4〜16KB に達するか生成側が詰まるときだけ Flush し、観測できる挙動は変えない。(3) nested の decode は 343 allocs/op で 67% が `jsonx.(*parser).str` と `(*Object).Set`。struct への単一パスにする。(4) 256 接続の jsonl は p99 が 4〜7 秒、最大 20 秒超。(2) の後に再測定する。(5) StaticFiles が uvicorn の ResponseWriter ラッパ越しでも sendfile（`io.ReaderFrom`）を使うか確認。(6) 静かな Linux で再測定してから 10 倍を主張する。
-- [x] **P13-03** fuzz テストの拡充 — deps: P9-01, P5-04 — agent: `test`（2026-12-24 完了。新規 fuzz 42 件（13 パッケージ）、make fuzz-short、週次の CI fuzz ジョブ。本体バグ 2 件（schema の classEscape、ParseEmail の Punycode 大文字）を修正）
-  - 内容: ルーティング、multipart、JSON、WebSocket フレーム、Range、Cookie、GraphQL、protobuf。
-  - DoD: CI で短時間の fuzz を回している。
-- [x] **P13-04** 互換マトリクスの完成 — deps: P12-* — agent: `docs`（2026-12-25 完了。§3 の 99 行を確定: 互換 88、代替 10、非対応（理由付き） 1。§1・§4 の古い記述を直した。「互換」は example のテストが FastAPI と同じ結果を確かめている状態（golden 必須ではない））（2026-12-25 完了）
-  - 内容: `docs/compat.md` で全ページの状態を確定させる。
-  - DoD: 全ページが「互換」「代替」「非対応（理由付き）」のいずれかになっている。
-- [-] **P13-05** ユーザードキュメント — deps: P13-04 — agent: `docs`（取りやめ: P14（公開ドキュメント）に統合）
-  - 内容: README、`docs/` のユーザーガイド、godoc の Example 関数。
-  - DoD: 公開 API のすべてに godoc がある。
-- [x] **P13-06** examples の完成 — deps: P13-04 — agent: `impl`（2026-12-25 完了。106 個の example（チュートリアル・高度なガイド・how-to の各ページ）のテストが `make verify` で通る。総合サンプルは既存で満たす: `unified`（REST・GraphQL・gRPC を 1 つのハンドラ・DI・DB セッションで）、`sql-databases-sqlite`（実 DB の CRUD）、`websockets`（チャット）。ルーム・認証つきの大きなチャットと todo の例は backlog）
-  - 内容: チュートリアル各ページのサンプルと、総合サンプル（todo + DB、チャット（WebSocket）、GraphQL + gRPC）。
-  - DoD: 全サンプルのテストが通る。
-- [x] **P13-07** API レビューと安定化 — deps: P13-05 — agent: `design`（2026-12-24 完了。`docs/design/api-review.md`。D-109。AR-1〜AR-3 は Q-17 で暫定進行）
-  - 内容: 公開 API を見直し（命名、オプション、エラー型）、破壊的変更をまとめて行う。
-  - DoD: 決定ログに記録している。
-- [ ] **P13-08** v0.1.0 リリース — deps: P13-14, P14-28 — agent: `main`
-  - 内容: CHANGELOG を書き、タグを打ち、pkg.go.dev での表示を確認する。
-  - DoD: リリースを公開している。
-- [x] **P13-09** fuzz で見つかった本体の問題の調査と修正 — deps: P13-03, P3-09 — agent: `impl`（2026-12-24 完了。レビュー R2。並列 DI の cleanup 順序のバグ（失敗・panic した共有依存）、httpguard、\Q の拒否、wsproto の制御文字。レビュー済み（approve））
-  - 内容:
-    - 【要調査】`core` の `FuzzParallelDifferential` が負荷時に落ちる（`seed=253, qmask=48129`。逐次の cleanup `[k7 k5]` が並列の `[k5 k7]` の順序付き部分列でない）。並列 DI のエラー経路で cleanup の順序が完了順に依存していないか（D-076 の「cleanup 順序は逐次と同じ」の保証）を調べる。テスト側の実時間 20µs の不安定さなら synctest 化する。
-    - `uvicorn/httpguard.go`: 開始済みと見なしたのに net/http へ何も出ていない状態（0 バイトの `ReadFrom`、宣言した `Content-Length` を超えて拒否された `Write`）のあとの `WriteHeader` が効き、ログのステータスと実際のステータスが食い違う。`start` 後の `WriteHeader` を無視する。
-    - `schema`: pattern の `\Q...\E` を Build で拒否する（Rust regex は拒否する）。または `unicodeClasses` が引用部分を飛ばす。
-    - `internal/wsproto` の `Upgrade`: `Options.Header` と `Subprotocol` の値の制御文字（CR/LF/tab 以外）を拒否する。
-  - DoD: 各項目に回帰テスト。FuzzParallelDifferential が `-count=50` で安定する。
-- [x] **P13-10** 破壊的変更 1: ルート・core・計装 — deps: P13-07 — agent: `impl`（2026-12-24 完了。レビュー R2）
-  - 内容: `docs/design/api-review.md` §4.1・付録 A の A1（`ErrMultipartNotImplemented` の削除）、A3（`Provide`・`ProvideWithCleanup` の型引数を `[T, In]` に。`Override[T, In]` ほかと順を揃える。推論で呼ぶコードは変わらない）、B1 の Cookie（`CookieHTTPOnly`・`CookieSecure`・`CookiePartitioned` を bool 引数に）、B3（`MaxConcurrency`→`ProvideMaxConcurrency`）、B4（`RequestObserverFrom`→`RequestObserverFromContext`）、B5（`(*WebSocket).Shutdown(ctx, code, reason)`。`internal/wsconfig`・uvicorn を含む）、B7（`graphql.TraceFields`→`FieldSpans`）、B8（`Operation` とその定数→`TelemetryOperation…`）。`tools/facadegen/api.txt` を直して `go generate ./...`。`examples/`・`site/docs`・`docs/design` の古い名前も直す（grep で 0）。
-  - DoD: 古い名前の grep が 0。facadegen の検査が通る。T1 が通る。`examples/` が動く。
-- [x] **P13-11** 破壊的変更 2: サブパッケージ — deps: P13-07 — agent: `impl`（2026-12-24 完了。レビュー R2）
-  - 内容: A2（`openapi.OpenIdConnect`→`OpenIDConnect`）、B1 の schema と settings（`schema.ExcludeUnset`・`ExcludeDefaults`・`ExcludeNone`、`settings.CaseSensitive`・`IgnoreEmpty`・`RedactInputs` を bool 引数に）、B2（`schema.Patch`/`PatchFrom`→`ApplyPatch`/`ApplyPatchFrom`）、B6（`fastapitest.WebSocketDenial`→`WebSocketDenialError`）、B9（`graphql.Description`/`TypeName` が返す無名 interface に名前（`DocOption`/`NameOption`））。P13-10 と並列。重なる `core/di.go` の doc の `OpenIdConnect` は P13-10 が直す。ルートの生成物は両方で変わりうるので統合時に `go generate` をやり直す。
-  - DoD: 古い名前の grep が 0。T1 が通る。
-- [x] **P13-12** godoc の整理 — deps: P13-10, P13-11 — agent: `impl`（2026-12-24 完了）
-  - 内容: `grpcx.ErrorHandler` の godoc が空行で切れる（`grpcx/errmap.go:116`）、`go doc -all` に残る内部の ID（タスク ID P… 約 17 件・決定 ID D-… 約 15 件・`CLAUDE.md` 4 件）を除く、古い記述（`ParameterExamples` の「decision pending」、`schema/messages.go` の「unstable until P1-05」）、`schema` のエンジン API に「Unstable」を表示、`TelemetryData` を別 goroutine から読むときの契約、ルートが再公開する型のフィールドの doc。
-  - DoD: `go doc -all` の各パッケージに内部の ID が無い。
-- [x] **P13-13** 設計文書とサイトの追従 — deps: P13-10, P13-11 — agent: `impl`（2026-12-24 完了。`docs/design` は design の確認）
-  - 内容: `docs/design/api.md` に命名規則 R-1〜R-12 と互換性方針の節を足す（api-review.md §2・§5）。新しい名前に直す: `architecture.md` §7（`ParallelDependencies()`/`Concurrent()` は bool を取る）、`docs/compat.md` の「`telemetry=` に当たるオプションが無い」（今は `fastapi.Telemetry`）、cli.md の vet のインストール、`site/docs` の古い名前（約 7 ページ）。
-  - DoD: 古い名前の grep が 0。docscheck が通る。
-- [x] **P13-14** リリース準備 — deps: P13-12, P13-13 — agent: `main`（2026-12-25 完了）
-  - 内容: `cmd/fastapi-go-vet/go.mod` の `replace` を外す手順（ルートの版を require してから `cmd/fastapi-go-vet/vX.Y.Z` のタグ。開発中は `go.work`）、CHANGELOG の雛形、タグの順序（ルート → vet）。`go install …@vX` が通ることの確認。
-  - DoD: 手順が `docs/` にあり、P13-08 が従える。
-
+- [x] **P13-01** Comparison benchmark — deps: M3 — agent: `test` (2026-12-24 done. Results are in `docs/benchmarks.md` §10. 1.3 to 5.8 times faster per process; hello, validation, and DI are 2.7 to 4.3 times. Framework only: 23 to 36 times (nested is 3.1 times). The 10 times target of Q-05 is not reached on shared macOS machines. The 8 allocs/op for hello is reached. 17 requests match FastAPI byte for byte.)
+  - Content: Compare with FastAPI + uvicorn. Scenarios: hello, path and query validation, nested body, 3-level DI, JSONL, and static files. Use oha / wrk for measurement.
+  - DoD: The results and reproduction steps are published in `docs/benchmarks.md`.
+- [x] **P13-02** Profiling and optimization — deps: P13-01 — agent: `impl` (2026-12-24 done)
+  - Content: Reduce allocations, make the decoder single-pass, pool buffers, and speed up route matching.
+  - DoD: Either reach the target (Q-05), or record why it cannot be reached.
+  - Input (measurements of P13-01): (1) For hello and nested, 94 to 98% of CPU is in read/write syscalls. Check the number of syscalls per request and the allocations in the net/http and uvicorn layers (readMIMEHeader, Header.Clone, newGuardWriter). (2) For jsonl, a Flush per line takes 99.4% of CPU. Flush only when the buffer reaches 4 to 16 KB or when the producer is blocked. Do not change the observable behavior. (3) The nested decode is 343 allocs/op, and 67% of it is in `jsonx.(*parser).str` and `(*Object).Set`. Make it a single pass into the struct. (4) For jsonl with 256 connections, p99 is 4 to 7 seconds, and the maximum is over 20 seconds. Measure again after (2). (5) Check whether StaticFiles uses sendfile (`io.ReaderFrom`) even through uvicorn's ResponseWriter wrapper. (6) Measure again on a quiet Linux machine before claiming 10 times.
+- [x] **P13-03** Expand fuzz tests — deps: P9-01, P5-04 — agent: `test` (2026-12-24 done. 42 new fuzz tests (13 packages), make fuzz-short, and a weekly CI fuzz job. Fixed two bugs in the main code (classEscape in schema, uppercase Punycode in ParseEmail).)
+  - Content: Routing, multipart, JSON, WebSocket frames, Range, Cookie, GraphQL, protobuf.
+  - DoD: Short fuzz runs are running in CI.
+- [x] **P13-04** Complete the compatibility matrix — deps: P12-* — agent: `docs` (2026-12-25 done. The 99 rows of §3 are decided: compatible 88, alternative 10, unsupported (with reason) 1. Outdated descriptions in §1 and §4 fixed. "Compatible" means the state where the example tests confirm the same results as FastAPI (golden is not required).) (2026-12-25 done)
+  - Content: Decide the status of every page in `docs/compat.md`.
+  - DoD: Every page is one of "compatible", "alternative", or "unsupported (with reason)".
+- [-] **P13-05** User documentation — deps: P13-04 — agent: `docs` (dropped: merged into P14 (public documentation))
+  - Content: README, the user guide in `docs/`, and godoc Example functions.
+  - DoD: Every public API has godoc.
+- [x] **P13-06** Complete the examples — deps: P13-04 — agent: `impl` (2026-12-25 done. The tests of 106 examples (the pages of the tutorial, the advanced guide, and how-to) pass in `make verify`. The comprehensive samples are already covered by: `unified` (REST, GraphQL, and gRPC with one handler, DI, and DB session), `sql-databases-sqlite` (CRUD on a real DB), and `websockets` (chat). The large chat with rooms and authentication, and the todo example, are in the backlog.)
+  - Content: Samples for each tutorial page, and comprehensive samples (todo + DB, chat over WebSocket, GraphQL + gRPC).
+  - DoD: The tests of all samples pass.
+- [x] **P13-07** API review and stabilization — deps: P13-05 — agent: `design` (2026-12-24 done. `docs/design/api-review.md`. D-109. AR-1 to AR-3 are in progress provisionally under Q-17.)
+  - Content: Review the public API (naming, options, error types), and make the breaking changes together.
+  - DoD: Recorded in the decision log.
+- [ ] **P13-08** Release v0.1.0 — deps: P13-14, P14-28 — agent: `main`
+  - Content: Write the CHANGELOG, create the tag, and check how it is displayed on pkg.go.dev.
+  - DoD: The release is published.
+- [x] **P13-09** Investigate and fix problems in the main code found by fuzzing — deps: P13-03, P3-09 — agent: `impl` (2026-12-24 done. Review R2. A bug in the cleanup order of parallel DI (a shared dependency that failed or panicked), httpguard, rejection of \Q, and control characters in wsproto. Reviewed (approve))
+  - Content:
+    - [To investigate] `FuzzParallelDifferential` in `core` fails under load (`seed=253, qmask=48129`. The sequential cleanup `[k7 k5]` is not an ordered subsequence of the parallel `[k5 k7]`). Check whether the cleanup order in the parallel DI error path depends on completion order (the guarantee in D-076 that "the cleanup order is the same as sequential"). If the instability comes from the real time of 20µs on the test side, convert the test to synctest.
+    - `uvicorn/httpguard.go`: After a state where the response was treated as started but nothing was sent to net/http (a 0-byte `ReadFrom`, or a `Write` rejected because it exceeds the declared `Content-Length`), a later `WriteHeader` takes effect, so the status in the log and the actual status differ. Ignore `WriteHeader` after `start`.
+    - `schema`: Reject `\Q...\E` in patterns at Build (Rust regex also rejects it). Or make `unicodeClasses` skip quoted parts.
+    - `internal/wsproto` `Upgrade`: Reject control characters (other than CR, LF, and tab) in the values of `Options.Header` and `Subprotocol`.
+  - DoD: Each item has a regression test. FuzzParallelDifferential is stable with `-count=50`.
+- [x] **P13-10** Breaking change 1: routes, core, and instrumentation — deps: P13-07 — agent: `impl` (2026-12-24 done. Review R2)
+  - Content: From `docs/design/api-review.md` §4.1 and appendix A: A1 (delete `ErrMultipartNotImplemented`), A3 (change the type arguments of `Provide` and `ProvideWithCleanup` to `[T, In]`, to match the order of `Override[T, In]` and others. Code that calls them with type inference does not change), the Cookie part of B1 (`CookieHTTPOnly`, `CookieSecure`, and `CookiePartitioned` take bool arguments), B3 (`MaxConcurrency` → `ProvideMaxConcurrency`), B4 (`RequestObserverFrom` → `RequestObserverFromContext`), B5 (`(*WebSocket).Shutdown(ctx, code, reason)`, including `internal/wsconfig` and uvicorn), B7 (`graphql.TraceFields` → `FieldSpans`), B8 (`Operation` and its constants → `TelemetryOperation…`). Fix `tools/facadegen/api.txt` and run `go generate ./...`. Also fix old names in `examples/`, `site/docs`, and `docs/design` (grep gives 0).
+  - DoD: The grep for old names gives 0. The facadegen check passes. T1 passes. `examples/` runs.
+- [x] **P13-11** Breaking change 2: sub-packages — deps: P13-07 — agent: `impl` (2026-12-24 done. Review R2)
+  - Content: A2 (`openapi.OpenIdConnect` → `OpenIDConnect`), the schema and settings part of B1 (`schema.ExcludeUnset`, `ExcludeDefaults`, and `ExcludeNone`; `settings.CaseSensitive`, `IgnoreEmpty`, and `RedactInputs` take bool arguments), B2 (`schema.Patch`/`PatchFrom` → `ApplyPatch`/`ApplyPatchFrom`), B6 (`fastapitest.WebSocketDenial` → `WebSocketDenialError`), B9 (give names, `DocOption`/`NameOption`, to the anonymous interfaces returned by `graphql.Description`/`TypeName`). Runs in parallel with P13-10. The `OpenIdConnect` in the doc of `core/di.go`, which overlaps, is fixed by P13-10. Generated files in the root may change in both, so re-run `go generate` at integration.
+  - DoD: The grep for old names gives 0. T1 passes.
+- [x] **P13-12** Organize godoc — deps: P13-10, P13-11 — agent: `impl` (2026-12-24 done)
+  - Content: The godoc of `grpcx.ErrorHandler` is cut off by an empty line (`grpcx/errmap.go:116`). Remove the internal IDs that remain in `go doc -all` (about 17 task IDs P…, about 15 decision IDs D-…, and 4 references to `CLAUDE.md`). Fix outdated text ("decision pending" in `ParameterExamples`, "unstable until P1-05" in `schema/messages.go`). Show "Unstable" for the engine API of `schema`. The contract for reading `TelemetryData` from another goroutine. The docs of the fields of types that the root re-exports.
+  - DoD: `go doc -all` for each package has no internal IDs.
+- [x] **P13-13** Follow up the design docs and the site — deps: P13-10, P13-11 — agent: `impl` (2026-12-24 done. `docs/design` is confirmed by design)
+  - Content: Add a section on naming rules R-1 to R-12 and on the compatibility policy to `docs/design/api.md` (api-review.md §2 and §5). Update to the new names: `architecture.md` §7 (`ParallelDependencies()`/`Concurrent()` take a bool), the statement in `docs/compat.md` that "there is no option corresponding to `telemetry=`" (now `fastapi.Telemetry`), the install of vet in cli.md, and the old names in `site/docs` (about 7 pages).
+  - DoD: The grep for old names gives 0. docscheck passes.
+- [x] **P13-14** Release preparation — deps: P13-12, P13-13 — agent: `main` (2026-12-25 done)
+  - Content: Steps to remove the `replace` in `cmd/fastapi-go-vet/go.mod` (require the root version first, then tag `cmd/fastapi-go-vet/vX.Y.Z`; use `go.work` during development), the CHANGELOG template, and the order of tags (root, then vet). Confirm that `go install ...@vX` works.
+  - DoD: The steps are in `docs/`, and P13-08 can follow them.

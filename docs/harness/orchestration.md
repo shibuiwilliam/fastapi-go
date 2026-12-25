@@ -1,154 +1,154 @@
-# サブエージェントによる開発の運用（元 CLAUDE.md §11 後半・§15）
+# Operation of development with sub-agents (originally CLAUDE.md §11 second half and §15)
 
-元 `CLAUDE.md` の冒頭にあった体制の要約、§11 の「1 タスクの進め方」、§15.2〜§15.4 を、PH-09（2026-12-23）で逐語のまま移した文書である。§11 のコマンド一覧と §15.1（体制とモデルの割り当て）は全員に必要なので `CLAUDE.md` に残した。
+This document moves, verbatim in PH-09 (2026-12-23), the summary of the structure at the top of the original `CLAUDE.md`, "How one task is run" in §11, and §15.2 to §15.4. The command list in §11 and the structure and model assignment in §15.1 are needed by everyone, so they stay in `CLAUDE.md`.
 
-- **節番号は元 `CLAUDE.md` の番号をそのまま使う。** 「CLAUDE.md §15.4」という参照は本書の §15.4 を指す。
-- **いつ読むか**: オーケストレータ（メインセッション）がタスクを回すとき、依頼文を書く・`brief` の出力を補うとき、並列実行（worktree）をするとき。サブエージェントが自分の工程の前後を確かめたいとき。
-- 本文中の「§N」は元 `CLAUDE.md` の節番号である。§13・§15.1・§16.6 は `CLAUDE.md`、§16 のそれ以外は [`design.md`](design.md) にある。
+- **Section numbers are the same as in the original `CLAUDE.md`.** A reference such as "CLAUDE.md §15.4" points to §15.4 of this document.
+- **When to read**: when the orchestrator (main session) runs tasks, when writing a brief or supplementing the output of `brief`, and when running in parallel (worktree). Also when a sub-agent wants to check the steps before and after its own step.
+- "§N" in the text refers to the section numbers of the original `CLAUDE.md`. §13, §15.1, and §16.6 are in `CLAUDE.md`. The rest of §16 is in [`design.md`](design.md).
 
 ---
 
-## 0. 体制の要約（元 CLAUDE.md 冒頭）
+## 0. Summary of the structure (originally at the top of CLAUDE.md)
 
-**開発は Claude Code のサブエージェントで進める。** メインセッションがオーケストレータを務め、タスクの区分に応じてモデルを割り当てる。
-- 設計: **Opus 5.5**
-- 開発・実装・レビュー・テスト: **Sonnet 5.5**
-- ドキュメント執筆: **Haiku 5.5**
+**Development proceeds with Claude Code sub-agents.** The main session acts as the orchestrator and assigns a model according to the category of the task.
+- Design: **Opus 5.5**
+- Development, implementation, review, and testing: **Sonnet 5.5**
+- Documentation writing: **Haiku 5.5**
 
-運用の詳細は §15、そのための開発ハーネス（エージェント定義、フック、スキル、ハーネス CLI）の設計は §16 を参照。
+For operating details, see §15. For the design of the development harness that supports it (agent definitions, hooks, skills, harness CLI), see §16.
 
-## 11. 開発ワークフロー（後半: 1 タスクの進め方）
+## 11. Development workflow (second half: how one task is run)
 
-前半の「コマンド」は `CLAUDE.md` §11 に残している。
+The first half, the "commands", stays in `CLAUDE.md` §11.
 
-### 1 タスクの進め方
-各工程の担当（オーケストレータ / サブエージェント）とモデルの割り当ては §15 に従う。
+### How one task is run
+The owner of each step (orchestrator / sub-agent) and the model assignment follow §15.
 
-1. **オーケストレータ**: `PLAN.md` からタスクを選び、`[~]`（着手）にする。
-   - 依存タスクが完了しているかを確認する。
-   - タスクの `agent:` を見て、起動するサブエージェントとモデルを決める。
-2. **担当サブエージェント**: 対応する参照実装（`.ref/`）と調査ノート（`docs/reference/`）を読む。挙動が曖昧なときは参照実装のテストを見る。
-3. **impl / test（Sonnet）**: **互換テストを先に書く。**
-   - 期待値は参照実装の挙動から導く。
-   - 可能なら `compat/` の golden を使う。
-   - チュートリアル相当の機能なら `examples/` にサンプルを追加し、そのテストも書く。
-4. **impl（Sonnet）**: 実装する。公開 API には godoc を書き、対応する FastAPI の API 名を明記する。
-5. **impl（Sonnet）**: **タスク単位の検証（T1）**だけを通す（§15.5）。変更したパッケージの `gofmt`・`go vet`・`go test -race -count=1`（新規テストは `-count=3` まで）・`golangci-lint run <変更したパッケージ>`。全件テスト・長い fuzz・`-count=20` 以上の反復・ベンチマークの比較は**ここでは行わない**（バッチ回帰（T3）で行う）。
-6. **review（Sonnet。作成者とは別のインスタンス）**: **§15.5 の表でリスク区分が R2 のタスクだけ**独立にレビューする（R1 はオーケストレータの差分確認、R0 はレビューなし）。**修正に戻すのは blocker と major だけ**で、minor と nit は `docs/plan/backlog.md` に積み、まとめて掃除する。修正後の再レビューは、R2 の major を直したときだけ（同じ reviewer に再確認させる。範囲は指摘箇所のみ）。
-7. **オーケストレータ**: **ウェーブ単位の検証（T2）**: 変更した範囲の `go build ./...`・`go vet ./...`・`facadegen -check`・変更したパッケージのテスト。通ったらすぐコミットして main に統合する（push はバッチ回帰の後）。サブエージェントの報告は、失敗した項目と範囲外のコンパイルエラーだけを確認する。
-8. **docs（Haiku）**: 必要なら `docs/compat.md`（非互換の記録）とユーザードキュメントを更新する。設計判断はオーケストレータが `PLAN.md` の決定ログに記録する。
-9. **オーケストレータ**: `PLAN.md` のタスクを `[x]` にし、完了日を書く。進捗サマリも更新する。新しく見つかったタスクは追加する。
-10. **オーケストレータ**: 小さな単位でコミットする（Conventional Commits: `feat(schema): ...`、`fix(uvicorn): ...`）。
+1. **Orchestrator**: selects a task from `PLAN.md` and marks it `[~]` (start).
+   - Checks that the dependency tasks are complete.
+   - Reads the task's `agent:` and decides which sub-agent and model to start.
+2. **Owner sub-agent**: reads the corresponding reference implementation (`.ref/`) and research notes (`docs/reference/`). When the behavior is unclear, reads the tests of the reference implementation.
+3. **impl / test (Sonnet)**: **Writes the compatibility tests first.**
+   - Derives the expected values from the behavior of the reference implementation.
+   - Uses golden files in `compat/` if possible.
+   - For a feature equivalent to a tutorial, adds a sample to `examples/` and writes its test too.
+4. **impl (Sonnet)**: implements. Writes godoc for public APIs and states the corresponding FastAPI API name.
+5. **impl (Sonnet)**: runs **only the task-level verification (T1)** (§15.5). `gofmt`, `go vet`, and `go test -race -count=1` for the changed packages (new tests up to `-count=3`), and `golangci-lint run <changed packages>`. Full test runs, long fuzzing, repetitions with `-count=20` or more, and benchmark comparisons are **not done here** (they are done in the batch regression (T3)).
+6. **review (Sonnet. A different instance from the author)**: **only tasks whose risk class is R2 in the table of §15.5** are reviewed independently (R1 is checked by the orchestrator against the diff; R0 has no review). **Only blocker and major findings are sent back for fixes.** Minor and nit findings go into `docs/plan/backlog.md` and are cleaned up together. Re-review after a fix happens only when a major finding of R2 has been fixed (the same reviewer confirms again; the scope is only the locations of the findings).
+7. **Orchestrator**: **wave-level verification (T2)**: `go build ./...`, `go vet ./...`, `facadegen -check`, and the tests of the changed packages, for the changed scope. When it passes, commits immediately and merges into main (push comes after the batch regression). For the sub-agent's report, only the failed items and compile errors outside the scope are checked.
+8. **docs (Haiku)**: if needed, updates `docs/compat.md` (record of incompatibilities) and the user documentation. The orchestrator records design decisions in the decision log in `PLAN.md`.
+9. **Orchestrator**: marks the task in `PLAN.md` as `[x]` and writes the completion date. Also updates the progress summary. Adds newly found tasks.
+10. **Orchestrator**: commits in small units (Conventional Commits: `feat(schema): ...`, `fix(uvicorn): ...`).
 
-## 15. サブエージェント運用
+## 15. Sub-agent operation
 
-### 15.1 体制とモデルの割り当て
+### 15.1 Structure and model assignment
 
-`CLAUDE.md` §15.1 にある（移していない）。
+It is in `CLAUDE.md` §15.1 (not moved).
 
-### 15.2 規則
+### 15.2 Rules
 
-**起動のしかた**
-- **定義済みのサブエージェントで起動する。** Agent ツールの `subagent_type` に `fa-designer` / `fa-implementer` / `fa-tester` / `fa-reviewer` / `fa-docwriter` を指定する（定義は §16.3）。
-- **Agent ツールの `model` パラメータは渡さない。**
-  - モデルは定義ファイルの frontmatter でフル ID にピン留めしてある。
-  - 呼び出し時の `model` は frontmatter を上書きする。しかも `opus` / `sonnet` のエイリアスは新しい版（5.6 系など）に解決されることがあり、指定したモデルと違うものが動いてしまう。
-  - permissions で deny して強制する（§16.9）。
-- **起動の順序。** エージェント定義を作る PH-01 より前は、サブエージェントを起動しない。PH-01 と PH-02 はオーケストレータが直接行う。
-- **定義はセッション起動時に読み込まれる。** `.claude/agents/` に定義を追加・変更したら、Claude Code を再起動（または `/agents` で再読み込み）しないと `subagent_type` として使えない（`Agent type not found` になる）。再起動を済ませるまで、`fa-*` の代わりに汎用エージェントをモデル指定で起動してはならない（deny されるうえ、ピン留めが崩れる）。
-- **起動しすぎない。** 数回のツール呼び出しで済む作業（`PLAN.md` の更新、1 行の修正、確認のための実行）は、オーケストレータが直接行う。
+**How to start**
+- **Start with the defined sub-agents.** Specify `fa-designer` / `fa-implementer` / `fa-tester` / `fa-reviewer` / `fa-docwriter` as the `subagent_type` of the Agent tool (the definitions are in §16.3).
+- **Do not pass the `model` parameter of the Agent tool.**
+  - The model is pinned to its full ID in the frontmatter of the definition file.
+  - A `model` given at call time overrides the frontmatter. Moreover, the `opus` / `sonnet` aliases may resolve to a newer version (such as the 5.6 series), so a model different from the one specified may run.
+  - Enforced by a deny in permissions (§16.9).
+- **Order of startup.** Before PH-01, which creates the agent definitions, no sub-agent is started. PH-01 and PH-02 are done directly by the orchestrator.
+- **Definitions are loaded at session start.** After adding or changing a definition in `.claude/agents/`, it cannot be used as a `subagent_type` until Claude Code is restarted (or reloaded with `/agents`); otherwise you get `Agent type not found`. Until the restart is done, do not start a general-purpose agent with a specified model in place of `fa-*` (it is denied, and the pinning breaks).
+- **Do not start too many.** Work that takes only a few tool calls (updating `PLAN.md`, a one-line fix, a run to confirm something) is done directly by the orchestrator.
 
-**役割の分担**
-- **テスト先行。** 互換性が重要な機能では、test / impl エージェントが参照実装から期待値を導き、失敗するテストを先に書く。
-  - 小さなタスクでは、1 つの impl エージェントがテストと実装を両方担当してよい。
-  - 大きなタスクでは、テスト作成（test）と実装（impl）を別のエージェントに分けてもよい。
-- **レビューは別インスタンスで行う。** review エージェントには作成者の結論を渡さず、次のものだけを渡す。
-  - 差分
-  - タスクの DoD
-  - 参照箇所
-- 指摘への修正は、元の impl エージェント（SendMessage で継続）か、新しい impl エージェントが行う。
+**Division of roles**
+- **Test first.** For features where compatibility matters, the test / impl agents derive the expected values from the reference implementation and write the failing tests first.
+  - For a small task, one impl agent may handle both the tests and the implementation.
+  - For a large task, test writing (test) and implementation (impl) may be split between different agents.
+- **Review is done by a separate instance.** The review agent is not given the author's conclusions. Only the following is given.
+  - The diff
+  - The task's DoD
+  - The reference locations
+- Fixes for findings are made either by the original impl agent (continued with SendMessage) or by a new impl agent.
 
-**エスカレーションと検証**
-- **設計上の曖昧さは上に上げる。** impl / test エージェントが仕様の曖昧さや設計判断が必要な箇所に当たったら、推測で進めずに報告させる。
-  - オーケストレータは自分で判断するか、design（Opus）エージェントに検討させる。
-  - 決めたことは決定ログに記録する。
-  - 公開 API や互換性方針に関わる大きな判断はユーザーに確認する。
-- **ドキュメントの事実確認。** docs（Haiku）エージェントには、API のシグネチャ・既定値・挙動といった事実をオーケストレータが依頼文で渡す。API の挙動を説明する文書には review（Sonnet）を通す。
-- **検証はオーケストレータの責任。** サブエージェントの報告を鵜呑みにせず、完了と判断する前に `make test lint`（必要なら `make compat`、`make bench`）を自分で実行する。
+**Escalation and verification**
+- **Escalate design ambiguities.** When an impl / test agent meets a spec ambiguity or a point that needs a design decision, have it report instead of guessing.
+  - The orchestrator either decides itself, or has the design (Opus) agent examine it.
+  - Record what is decided in the decision log.
+  - Major decisions that involve the public API or the compatibility policy are confirmed with the user.
+- **Fact checking of documents.** The orchestrator gives the docs (Haiku) agent the facts in the brief, such as API signatures, default values, and behavior. Documents that explain API behavior go through review (Sonnet).
+- **Verification is the orchestrator's responsibility.** Do not take a sub-agent's report at face value. Before judging a task complete, run `make test lint` yourself (`make compat` and `make bench` if needed).
 
-**並列実行と状態の管理**
-- **並列化の単位。** 互いに依存しないタスク（別パッケージ）は、サブエージェントを同時に起動して並列で進める。
-  - 同じ作業ツリーを同時に編集させる場合は `isolation: "worktree"` を使う。
-  - マージはオーケストレータが行う。
-- **worktree の注意点。**
-  - worktree には gitignore 済みの `.ref/` が存在しない。SubagentStart フックがメイン作業ツリーの `.ref/` の絶対パスを注入する（§16.7）。
-  - worktree は現在の HEAD から作る設定にする（`worktree.baseRef: "head"`）。未コミットの変更は worktree に入らないので、並列実行の前にコミットしておく。
-  - worktree 内のサブエージェントは、worktree 側ではなくメイン作業ツリーの CLAUDE.md を読み込む。
-- **状態の一元管理。** `PLAN.md`・決定ログ・コミットはオーケストレータだけが扱う。サブエージェントはファイルを編集してよいが、`PLAN.md` と `docs/plan/` は編集せず、コミットもしない。
+**Parallel execution and state management**
+- **Unit of parallelism.** Tasks that do not depend on each other (different packages) are run in parallel by starting sub-agents at the same time.
+  - When several agents edit the same working tree at once, use `isolation: "worktree"`.
+  - The orchestrator does the merging.
+- **Notes on worktrees.**
+  - A worktree does not have `.ref/`, which is gitignored. The SubagentStart hook injects the absolute path of `.ref/` in the main working tree (§16.7).
+  - Worktrees are set to be created from the current HEAD (`worktree.baseRef: "head"`). Uncommitted changes do not enter a worktree, so commit before running in parallel.
+  - A sub-agent inside a worktree reads the CLAUDE.md of the main working tree, not the one on the worktree side.
+- **Centralized state management.** Only the orchestrator handles `PLAN.md`, the decision log, and commits. Sub-agents may edit files, but they do not edit `PLAN.md` or `docs/plan/`, and they do not commit.
 
-### 15.3 タスクごとの標準パイプライン
+### 15.3 Standard pipeline for each task
 
 ```
-design : design(Opus) ─→ オーケストレータが確認 ─→ 決定ログ / docs/design に反映（大きな判断はユーザーに確認）
-impl   : impl(Sonnet: テスト先行 + 実装 + T1) ─→ [R2 のみ review(Sonnet)] ─→ [blocker/major の修正] ─→ T2 ─→ コミット ─→ [docs(Haiku)]
-test   : test(Sonnet: T1) ─→ T2 ─→ コミット（golden は実物の FastAPI 由来なのでレビュー省略。ハーネスの変更を含むときだけ R2）
-docs   : docs(Haiku) ─→ [review(Sonnet): 事実の出どころが依頼文外にあるときだけ] ─→ docscheck ─→ コミット
-batch  : 数ウェーブ分をまとめて T3（バッチ回帰）─→ 失敗は task 単位の修正に戻す ─→ push
+design : design(Opus) ─→ orchestrator confirms ─→ reflected in decision log / docs/design (major decisions are confirmed with the user)
+impl   : impl(Sonnet: test first + implementation + T1) ─→ [review(Sonnet) only for R2] ─→ [fix blocker/major] ─→ T2 ─→ commit ─→ [docs(Haiku)]
+test   : test(Sonnet: T1) ─→ T2 ─→ commit (golden files come from the real FastAPI, so review is skipped. R2 only when harness changes are included)
+docs   : docs(Haiku) ─→ [review(Sonnet): only when the source of a fact is outside the brief] ─→ docscheck ─→ commit
+batch  : T3 (batch regression) over several waves at once ─→ failures go back to fixes per task ─→ push
 ```
 
-### 15.5 検証の階層とレビューの要否（D-084）
+### 15.5 Verification tiers and whether review is needed (D-084)
 
-速度のため、検証を 3 階層に分け、**タスクごとには必要な最小の検証とレビューだけ**を行う。回帰テストと全件テストはバッチ回帰（T3）でまとめて行う。
+For speed, verification is split into three tiers, and **for each task only the minimum necessary verification and review is done**. Regression tests and full test runs are done together in the batch regression (T3).
 
-| 階層 | 誰が・いつ | 内容 | やらないこと |
+| Tier | Who and when | Content | Not done |
 |---|---|---|---|
-| **T1 タスク** | 担当サブエージェント。タスクの完了前 | 変更したパッケージの `gofmt -l`・`go vet <pkg>`・`go test -race -count=1 <pkg>`（新規テストは `-count=3` まで）・`golangci-lint run <pkg>`。golden と変異テスト（境界値の数個）。ホットパスに触れるときだけ hello の allocs 確認 | 全件 `go test ./...`・repo 全体の lint・fuzz（10 秒を超えるもの）・`-count=10` 以上・`-cpu` の組み合わせ・ベンチマークの比較・他のエージェントのパッケージの検証 |
-| **T2 ウェーブ** | オーケストレータ。ウェーブ（並行して走らせた複数タスク）の終了時 | `go build ./...`・`go vet ./...`・`go run ./tools/facadegen -check`・`plan lint`・変更したパッケージのテスト。通ればコミット（push は T3 の後） | 全件テスト・全 lint |
-| **T3 バッチ回帰** | オーケストレータが専用のテスト担当（`fa-tester`）に依頼して並行で走らせる。**2〜3 ウェーブごと、フェーズの区切り、マイルストーン、push の前** | `make verify`（gofmt・vet・build・`go test -race ./...`・`golangci-lint run ./...`・plan lint）、`make compat`／`compat-ref`、短い fuzz（各 20 秒）、並行系の反復（`-count=20`、`-cpu 1,2,4,8`）、ベンチマークの比較（`docs/benchmarks.md` のしきい値）、flaky の洗い出し | — |
+| **T1 task** | Owner sub-agent. Before the task is complete | `gofmt -l`, `go vet <pkg>`, `go test -race -count=1 <pkg>` (new tests up to `-count=3`), and `golangci-lint run <pkg>` for the changed packages. Golden tests and mutation tests (a few boundary values). Check hello's allocs only when the hot path is touched | Full `go test ./...`, lint for the whole repo, fuzzing (anything over 10 seconds), `-count=10` or more, combinations of `-cpu`, benchmark comparisons, verification of other agents' packages |
+| **T2 wave** | Orchestrator. At the end of a wave (several tasks run in parallel) | `go build ./...`, `go vet ./...`, `go run ./tools/facadegen -check`, `plan lint`, and the tests of the changed packages. If they pass, commit (push comes after T3) | Full test runs, full lint |
+| **T3 batch regression** | The orchestrator asks the dedicated test owner (`fa-tester`) and runs it in parallel. **Every 2 to 3 waves, at phase boundaries, at milestones, and before push** | `make verify` (gofmt, vet, build, `go test -race ./...`, `golangci-lint run ./...`, plan lint), `make compat` / `compat-ref`, short fuzzing (20 seconds each), repetitions of concurrent tests (`-count=20`, `-cpu 1,2,4,8`), benchmark comparison (thresholds in `docs/benchmarks.md`), and finding flaky tests | — |
 
-**レビューの要否（リスク区分）**
+**Whether review is needed (risk class)**
 
-| 区分 | 対象 | レビュー |
+| Class | Target | Review |
 |---|---|---|
-| **R0** | test タスク（実物の FastAPI の golden と比較するもの）、example の移植、docs（docscheck で足りるもの）、plan・設計書の更新、レビュー指摘の minor/nit の掃除、機械的なリファクタ | なし（T1・T2 のみ） |
-| **R1** | 通常の impl（既存の設計に沿った機能追加・バグ修正） | **オーケストレータが差分と報告を確認**する。独立レビューは立てない |
-| **R2** | **セキュリティに関わるもの**（認証・認可・署名・暗号・信頼できない入力のパーサ・ヘッダ/ログ/SSE などのインジェクション）、**並行性の基盤**（goroutine・ロック・セマフォ・キャッシュ・ライフサイクル）、**公開 API の追加・変更**、互換性に重要な挙動の新規実装 | **独立した `fa-reviewer` を 1 つ**立てる。重点観点だけを依頼文に書く（全項目を網羅させない） |
+| **R0** | test tasks (those compared with golden files from the real FastAPI), porting of examples, docs (those that docscheck is enough for), updates to plan and design documents, cleanup of minor/nit review findings, mechanical refactoring | None (T1 and T2 only) |
+| **R1** | Ordinary impl (feature addition or bug fix in line with the existing design) | **The orchestrator checks the diff and the report.** No independent review is set up |
+| **R2** | **Security-related items** (authentication, authorization, signing, cryptography, parsers of untrusted input, injection through headers, logs, SSE, and so on), **concurrency foundations** (goroutines, locks, semaphores, caches, lifecycles), **additions or changes to the public API**, and new implementation of behavior that is important for compatibility | **Set up one independent `fa-reviewer`.** Write only the focus points in the brief (do not have it cover every item) |
 
-- 修正に戻すのは **blocker と major のみ**。minor と nit は `docs/plan/backlog.md` に積み、バッチ回帰の直前に 1 つの掃除タスク（R0）でまとめて直す。ただし**セキュリティ上の minor は即時に直す**。
-- 修正後の再レビューは、R2 で major を直したときに、同じ reviewer に指摘箇所だけを再確認させる。それ以外は T1・T2 で足りる。
-- 1 つのウェーブに並行して走らせるタスクは、ファイル範囲が重ならないものにする（従来どおり）。
-- T3 は、コミット済みのスナップショットに対して実行する（ハーネスのガードが `git worktree` と `.ref` の symlink を拒否するので、`git archive <commit> | tar -x -C <scratchpad>/reg` で書き出し、`FASTAPI_REF=<main>/.ref/fastapi` を環境変数で渡す。終わったら削除する）。メインの作業ツリーで走っている次のウェーブの変更に影響されない。
-  - スナップショットには `.git` が無いので、`make verify` の `fmt-check`（`git ls-files` を使う）は何も検査せずに通る。T3 は `gofmt -l .` と各工程（vet、build、`go test -race ./...`、lint、`make vet-module`、`make examples-modules`、docs-check、plan lint）を個別に実行する（`.claude/skills/batch/t3-brief.md`）。
-- T3 で失敗したら、原因のタスクの担当に戻す。T3 は**回帰の検出**が目的で、新しい機能の検証は T1・T2 で済ませる。
+- Only **blocker and major** findings are sent back for fixes. Minor and nit findings go into `docs/plan/backlog.md` and are fixed together in one cleanup task (R0) just before the batch regression. However, **minor findings on security are fixed immediately**.
+- Re-review after a fix: when a major finding of R2 has been fixed, the same reviewer re-checks only the locations of the findings. Otherwise T1 and T2 are enough.
+- Tasks run in parallel in one wave must have file scopes that do not overlap (as before).
+- T3 runs against a committed snapshot. (The harness guard rejects `git worktree` and a symlink to `.ref`, so write it out with `git archive <commit> | tar -x -C <scratchpad>/reg`, pass `FASTAPI_REF=<main>/.ref/fastapi` as an environment variable, and delete it when finished.) It is not affected by changes of the next wave that is running in the main working tree.
+  - The snapshot has no `.git`, so `fmt-check` of `make verify` (which uses `git ls-files`) passes without checking anything. T3 runs `gofmt -l .` and each step (vet, build, `go test -race ./...`, lint, `make vet-module`, `make examples-modules`, docs-check, plan lint) separately (`.claude/skills/batch/t3-brief.md`).
+- If T3 fails, send it back to the owner of the task that caused it. The purpose of T3 is to **detect regressions**. Verification of new features is done in T1 and T2.
 
-### 15.4 依頼テンプレート
+### 15.4 Brief template
 
-サブエージェントは CLAUDE.md を自動で読み込むが、会話の文脈は持たない。依頼文には次の項目を必ず含めること。
-ハーネスが稼働した後は `./scripts/harness brief <ID> --role <役割>` がこのテンプレートを埋めた依頼文を生成する（テンプレートは `tools/harness/templates/` に置く）。オーケストレータはそれを確認し、必要な事実を補ってから渡す。
+Sub-agents read CLAUDE.md automatically, but they do not have the conversation context. The brief must always include the following items.
+Once the harness is running, `./scripts/harness brief <ID> --role <role>` generates a brief that fills in this template (the template is in `tools/harness/templates/`). The orchestrator checks it, adds the necessary facts, and then passes it on.
 
 ```
-## タスク
-PLAN.md の <ID>: <タイトル>（agent: <区分>）
+## Task
+PLAN.md <ID>: <title> (agent: <owner role>)
 
-## 目的と DoD
-<PLAN.md の内容と DoD をそのまま、または具体化して書く>
+## Purpose and DoD
+<Write the content and DoD of PLAN.md as they are, or made more specific>
 
-## 参照
-- 参照実装: <絶対パス>/.ref/<repo>/<file>:<関数名>
-- 調査ノート: docs/reference/<file>.md §<節>
-- 関連する設計: CLAUDE.md §<節>、docs/design/<file>.md
+## References
+- Reference implementation: <absolute path>/.ref/<repo>/<file>:<function name>
+- Research notes: docs/reference/<file>.md §<section>
+- Related design: CLAUDE.md §<section>, docs/design/<file>.md
 
-## 範囲
-- 編集してよいファイル / パッケージ: <...>
-- 触らないもの: PLAN.md と docs/plan/、範囲外のパッケージ、コミット
+## Scope
+- Files / packages that may be edited: <...>
+- Not to be touched: PLAN.md and docs/plan/, packages outside the scope, commits
 
-## 制約
-- CLAUDE.md の §3（設計原則）、§10（互換性）、§12（規約・依存ポリシー）に従う。
-- 設計判断が必要になったら、推測で進めずに止めて報告する。
+## Constraints
+- Follow §3 (design principles), §10 (compatibility), and §12 (conventions and dependency policy) of CLAUDE.md.
+- If a design decision is needed, stop and report it instead of guessing.
 
-## 報告してほしいこと
-- 変更したファイルの一覧と要点
-- 実行したテストのコマンドと結果（失敗があれば出力も）
-- 未解決の点、判断を保留した点、互換性の差異（docs/compat.md に記録すべきもの）
-- 最後に harness-report ブロック（CLAUDE.md §16.6）
+## What to report
+- List of changed files and key points
+- Test commands run and their results (include output if there are failures)
+- Unresolved points, points where a decision was held, and compatibility differences (those that should be recorded in docs/compat.md)
+- Finally, the harness-report block (CLAUDE.md §16.6)
 ```

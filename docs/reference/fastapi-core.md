@@ -1,6 +1,6 @@
-<!-- FastAPI コア実装の調査ノート
-     参照実装: fastapi 0.168.4 @7cc661e (2026-12-22) / starlette @a82d635 (2026-12-19) / uvicorn @2a9369d (2026-12-19)
-     ソースは .ref/ 配下（make ref で取得）。2026-12-23 にソース精読で作成。実装時は必ず原典で再確認すること。 -->
+<!-- Research notes on the FastAPI core implementation
+     Reference implementations: fastapi 0.168.4 @7cc661e (2026-12-22) / starlette @a82d635 (2026-12-19) / uvicorn @2a9369d (2026-12-19)
+     Sources are under .ref/ (fetched with make ref). Written on 2026-12-23 by reading the source closely. When implementing, always re-check against the original source. -->
 
 # FastAPI 0.168.4 core inventory (for FastAPI Go)
 

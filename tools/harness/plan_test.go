@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -101,38 +102,56 @@ func TestLintDetects(t *testing.T) {
 			return strings.Replace(s, "**P0-02** Makefile", "**P0-01** Makefile", 1)
 		}, "duplicate task ID P0-01", false},
 		{"unknown dep", func(s string) string {
-			return strings.Replace(s, "deps: P0-02 — agent: `impl`\n  - 内容: 型を作る", "deps: P9-99 — agent: `impl`\n  - 内容: 型を作る", 1)
+			return strings.Replace(s, "deps: P0-02 — agent: `impl`\n  - Content: Build the types", "deps: P9-99 — agent: `impl`\n  - Content: Build the types", 1)
 		}, "unknown task P9-99", false},
-		{"bad range", func(s string) string { return strings.Replace(s, "P1-01〜P1-02", "P1-02〜P1-01", 1) }, "reversed", false},
+		{"bad range", func(s string) string { return strings.Replace(s, "P1-01~P1-02", "P1-02~P1-01", 1) }, "reversed", false},
 		{"unknown milestone", func(s string) string { return strings.Replace(s, ", M0 —", ", M7 —", 1) }, "unknown milestone M7", false},
 		{"cycle", func(s string) string {
-			return strings.Replace(s, "**P0-01** 骨格 — deps: なし", "**P0-01** 骨格 — deps: P0-02", 1)
+			return strings.Replace(s, "**P0-01** Skeleton — deps: none", "**P0-01** Skeleton — deps: P0-02", 1)
 		}, "dependency cycle: P0-01 -> P0-02 -> P0-01", false},
 		{"self dep", func(s string) string { return strings.Replace(s, "deps: P1-01 — agent", "deps: P1-02 — agent", 1) }, "depends on itself", false},
 		{"bad agent", func(s string) string { return strings.Replace(s, "agent: `design`", "agent: `review`", 1) }, `invalid agent "review"`, false},
 		{"summary count", func(s string) string {
-			return strings.Replace(s, "| P0 | 基盤 | M0 | 1 / 3 | 着手中 |", "| P0 | 基盤 | M0 | 2 / 3 | 着手中 |", 1)
+			return strings.Replace(s, "| P0 | Foundation | M0 | 1 / 3 | In progress |", "| P0 | Foundation | M0 | 2 / 3 | In progress |", 1)
 		}, "P0 says 2 / 3 but tasks give 1 / 3", false},
 		{"summary state", func(s string) string {
-			return strings.Replace(s, "| P1 | ライブラリ | M1 | 0 / 3 | 未着手 |", "| P1 | ライブラリ | M1 | 0 / 3 | 完了 |", 1)
-		}, `state is "完了" but should be "未着手"`, false},
+			return strings.Replace(s, "| P1 | Library | M1 | 0 / 3 | Not started |", "| P1 | Library | M1 | 0 / 3 | Done |", 1)
+		}, `state is "Done" but should be "Not started"`, false},
 		{"summary total", func(s string) string { return strings.Replace(s, "**1 / 8**", "**1 / 9**", 1) }, "total says 1 / 9", false},
 		{"missing phase row", func(s string) string {
-			return strings.Replace(s, "| P1 | ライブラリ | M1 | 0 / 3 | 未着手 |\n", "", 1)
+			return strings.Replace(s, "| P1 | Library | M1 | 0 / 3 | Not started |\n", "", 1)
 		}, "phase P1 has tasks but no row", false},
 		{"done without date", func(s string) string {
-			return strings.Replace(s, "（2026-12-19 完了。メモ（括弧入り）あり）", "", 1)
+			return strings.Replace(s, " (2026-12-19 done. Has a note (with parentheses))", "", 1)
 		}, "no completion date", false},
 		{"malformed task", func(s string) string {
-			return strings.Replace(s, "— deps: P0-01 — agent: `impl`\n  - 内容: ターゲット", "— agent: `impl`\n  - 内容: ターゲット", 1)
+			return strings.Replace(s, "— deps: P0-01 — agent: `impl`\n  - Content: Create the targets", "— agent: `impl`\n  - Content: Create the targets", 1)
 		}, "malformed task line", false},
 		{"bad decision date", func(s string) string {
 			return strings.Replace(s, "| D-001 | 2026-12-19 |", "| D-001 | 2026-13-19 |", 1)
 		}, "invalid date", false},
 		{"duplicate decision", func(s string) string { return strings.Replace(s, "| D-002 |", "| D-001 |", 1) }, "duplicate decision ID D-001", false},
 		{"blocked without reason", func(s string) string { return strings.Replace(s, "- [ ] **P0-02**", "- [!] **P0-02**", 1) }, "needs a reason", false},
+		{"none combined with a dependency", func(s string) string {
+			return strings.Replace(s, "**PH-01** Agents — deps: none —", "**PH-01** Agents — deps: none, P0-01 —", 1)
+		}, `"none" cannot be combined with other dependencies`, false},
+		{"done date must say done", func(s string) string {
+			return strings.Replace(s, "(2026-12-19 done.", "(2026-12-19 finished.", 1)
+		}, "no completion date", false},
+		{"blocked with an empty reason", func(s string) string {
+			return strings.Replace(s, "- [ ] **P0-02** Makefile — deps: P0-01 — agent: `impl`", "- [!] **P0-02** Makefile — deps: P0-01 — agent: `impl` ( )", 1)
+		}, "needs a reason", false},
+		{"missing Content", func(s string) string {
+			return strings.Replace(s, "  - Content: Create the targets.\n", "", 1)
+		}, `missing "Content"`, true},
+		{"no last updated line", func(s string) string {
+			return strings.Replace(s, "- Last updated: 2026-12-20 (A-01 done)\n", "", 1)
+		}, `no "Last updated" line`, true},
+		{"bad last updated date", func(s string) string {
+			return strings.Replace(s, "- Last updated: 2026-12-20 ", "- Last updated: 2026-13-20 ", 1)
+		}, "invalid last-updated date", false},
 		{"missing DoD", func(s string) string {
-			return strings.Replace(s, "  - DoD: 動く。\n- [ ] **P0-03**", "- [ ] **P0-03**", 1)
+			return strings.Replace(s, "  - DoD: It works.\n- [ ] **P0-03**", "- [ ] **P0-03**", 1)
 		}, `missing "DoD"`, true},
 	}
 	for _, tt := range tests {
@@ -160,7 +179,7 @@ func TestDepExpansion(t *testing.T) {
 		err  string
 	}{
 		{"P0-02", []string{"P0-02"}, ""},
-		{"P1-01〜P1-02", []string{"P1-01", "P1-02"}, ""},
+		{"P1-01~P1-02", []string{"P1-01", "P1-02"}, ""},
 		{"P0-*", []string{"P0-01", "P0-02", "P0-03"}, ""},
 		{"M0", []string{"P0-01", "P0-02", "P0-03", "PH-01", "PH-02"}, ""},
 		{"M1", []string{"P0-01", "P0-02", "P0-03", "PH-01", "PH-02", "P1-01", "P1-02", "P1-03"}, ""},
@@ -179,11 +198,17 @@ func TestDepExpansion(t *testing.T) {
 			t.Errorf("%s: got %v, %v; want %v", tt.tok, got, err, tt.want)
 		}
 	}
-	if got := DepTokens("P3-04、P1-01，P2-02"); !reflect.DeepEqual(got, []string{"P3-04", "P1-01", "P2-02"}) {
-		t.Errorf("DepTokens full-width separators: %v", got)
+	if got := DepTokens("P3-04, P1-01,P2-02"); !reflect.DeepEqual(got, []string{"P3-04", "P1-01", "P2-02"}) {
+		t.Errorf("DepTokens separators: %v", got)
 	}
-	if got := DepTokens("なし"); got != nil {
-		t.Errorf("DepTokens(なし) = %v", got)
+	if got := DepTokens("none"); got != nil {
+		t.Errorf("DepTokens(none) = %v", got)
+	}
+	// "~" is the range separator; the wave dash (U+301C) of older plans still works.
+	for _, tok := range []string{"P1-01~P1-02", "P1-01\u301cP1-02"} {
+		if got, err := p.ExpandDep(tok); err != nil || !reflect.DeepEqual(got, []string{"P1-01", "P1-02"}) {
+			t.Errorf("ExpandDep(%q) = %v, %v", tok, got, err)
+		}
 	}
 }
 
@@ -257,7 +282,7 @@ func TestSetGolden(t *testing.T) {
 			{id: "P0-02", to: StatusDone, date: "2026-12-20"},
 		}},
 		{"done_two_same_day", []step{
-			{id: "P0-02", to: StatusDone, date: "2026-12-20", note: "検証済み"},
+			{id: "P0-02", to: StatusDone, date: "2026-12-20", note: "verified"},
 			{id: "PH-01", to: StatusDone, date: "2026-12-20"},
 		}},
 		{"done_keeps_existing_note", []step{{id: "P0-03", to: StatusDone, date: "2026-12-22", force: true}}},
@@ -372,10 +397,10 @@ func TestCLISetAndQuery(t *testing.T) {
 	data, _ := os.ReadFile(path)
 	text := string(data)
 	for _, want := range []string{
-		"- [x] **P0-02** Makefile — deps: P0-01 — agent: `impl`（2026-12-25 完了。ok）",
-		"| P0 | 基盤 | M0 | 2 / 3 | 着手中 |",
+		"- [x] **P0-02** Makefile — deps: P0-01 — agent: `impl` (2026-12-25 done. ok)",
+		"| P0 | Foundation | M0 | 2 / 3 | In progress |",
 		"**2 / 8**",
-		"- 最終更新: 2026-12-25（P0-02 完了）",
+		"- Last updated: 2026-12-25 (P0-02 done)",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("PLAN.md missing %q", want)
@@ -385,7 +410,7 @@ func TestCLISetAndQuery(t *testing.T) {
 		t.Errorf("lint after set: %d %s", code, errw)
 	}
 
-	if code := run("plan", "list", "--status", "done"); code != 0 || out.String() != "[x] P0-01   impl       骨格\n[x] P0-02   impl       Makefile\n" {
+	if code := run("plan", "list", "--status", "done"); code != 0 || out.String() != "[x] P0-01   impl       Skeleton\n[x] P0-02   impl       Makefile\n" {
 		t.Errorf("list --status done: %d %q", code, out)
 	}
 	if code := run("plan", "list", "--agent", "docs", "--phase", "PH"); code != 0 || !strings.Contains(out.String(), "PH-02") || strings.Contains(out.String(), "P0-") {
@@ -409,10 +434,10 @@ func TestCLISetAndQuery(t *testing.T) {
 		t.Errorf("ready = %v, want %v", got, want)
 	}
 
-	if code := run("plan", "show", "P0-03"); code != 0 || !strings.Contains(out.String(), "unmet: PH-01") || !strings.Contains(out.String(), "  - DoD: 文書がある。") {
+	if code := run("plan", "show", "P0-03"); code != 0 || !strings.Contains(out.String(), "unmet: PH-01") || !strings.Contains(out.String(), "  - DoD: The document exists.") {
 		t.Errorf("show: %d %q", code, out)
 	}
-	if code := run("plan", "show", "D-002"); code != 0 || !strings.Contains(out.String(), "別のこと<br>二行目") {
+	if code := run("plan", "show", "D-002"); code != 0 || !strings.Contains(out.String(), "Another thing<br>second line") {
 		t.Errorf("show decision: %d %q", code, out)
 	}
 	if code := run("plan", "summary"); code != 0 || !strings.Contains(out.String(), "Total  2 / 8") {
@@ -463,7 +488,7 @@ func TestCLILintFailureExitCode(t *testing.T) {
 // Intent: on a day that already lists completions, starting, reopening,
 // blocking or dropping a task must not overwrite that completion history.
 func TestLastUpdatedKeepsCompletionList(t *testing.T) {
-	const want = "- 最終更新: 2026-12-20（A-01 完了）"
+	const want = "- Last updated: 2026-12-20 (A-01 done)"
 	tests := []struct {
 		id   string
 		to   Status
@@ -480,7 +505,7 @@ func TestLastUpdatedKeepsCompletionList(t *testing.T) {
 			t.Fatalf("%s -> %s: %v", tt.id, tt.to, err)
 		}
 		if got := q.Lines[q.LastUpdated.Line]; got != want {
-			t.Errorf("%s -> %s: 最終更新 = %q, want %q", tt.id, tt.to, got, want)
+			t.Errorf("%s -> %s: last updated = %q, want %q", tt.id, tt.to, got, want)
 		}
 	}
 	// On another day the line describes that day's change.
@@ -488,13 +513,13 @@ func TestLastUpdatedKeepsCompletionList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := q.Lines[q.LastUpdated.Line]; got != "- 最終更新: 2026-12-21（P0-02 ブロック）" {
-		t.Errorf("next-day 最終更新 = %q", got)
+	if got := q.Lines[q.LastUpdated.Line]; got != "- Last updated: 2026-12-21 (P0-02 blocked)" {
+		t.Errorf("next-day last updated = %q", got)
 	}
 }
 
 // Intent: a blocked / dropped reason lives and dies with its state, while
-// remarks written before it (here "並列可") survive every transition.
+// remarks written before it (here "parallel OK") survive every transition.
 func TestReasonRemovedWhenLeavingState(t *testing.T) {
 	p := ParsePlan(readFixture(t))
 	note := func(p *Plan) string { return p.Task("P0-03").Note }
@@ -503,13 +528,13 @@ func TestReasonRemovedWhenLeavingState(t *testing.T) {
 		note     string
 		wantNote string
 	}{
-		{StatusBlocked, "waiting", "並列可。ブロック: waiting"},
-		{StatusBlocked, "more", "並列可。ブロック: waiting。more"}, // same state: the reason grows
-		{StatusDropped, "obsolete", "並列可。取りやめ: obsolete"}, // old reason is replaced
-		{StatusDoing, "", "並列可"},
-		{StatusBlocked, "again", "並列可。ブロック: again"},
-		{StatusTodo, "", "並列可"},
-		{StatusDone, "", "2026-12-22 完了。並列可"},
+		{StatusBlocked, "waiting", "parallel OK. blocked: waiting"},
+		{StatusBlocked, "more", "parallel OK. blocked: waiting. more"}, // same state: the reason grows
+		{StatusDropped, "obsolete", "parallel OK. dropped: obsolete"},  // old reason is replaced
+		{StatusDoing, "", "parallel OK"},
+		{StatusBlocked, "again", "parallel OK. blocked: again"},
+		{StatusTodo, "", "parallel OK"},
+		{StatusDone, "", "2026-12-22 done. parallel OK"},
 	}
 	for i, s := range steps {
 		q, _, err := p.SetStatus("P0-03", s.to, SetOptions{Date: "2026-12-22", Note: s.note, Force: true})
@@ -554,5 +579,96 @@ func TestWriteFileAtomicKeepsSymlink(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(realDir, ".plan-*")); len(left) != 0 {
 		t.Errorf("temporary files left behind: %v", left)
+	}
+}
+
+// TestParseNoteForms: the trailing note is written in ASCII parentheses, with
+// or without a space before it, and may contain parentheses itself.
+func TestParseNoteForms(t *testing.T) {
+	tests := []struct {
+		line, note string
+		hasNote    bool
+		doneDate   string
+	}{
+		{"- [x] **P0-01** T — deps: none — agent: `impl` (2026-12-19 done)", "2026-12-19 done", true, "2026-12-19"},
+		{"- [x] **P0-01** T — deps: none — agent: `impl`(2026-12-19 done. remark)", "2026-12-19 done. remark", true, "2026-12-19"},
+		{"- [x] **P0-01** T — deps: none — agent: `impl`  (2026-12-19 done. a (b) c)  ", "2026-12-19 done. a (b) c", true, "2026-12-19"},
+		{"- [x] **P0-01** T — deps: none — agent: `impl` (2026-12-19 donee)", "2026-12-19 donee", true, ""},
+		{"- [!] **P0-01** T — deps: none — agent: `impl` (blocked: waiting)", "blocked: waiting", true, ""},
+		{"- [-] **P0-01** T — deps: none — agent: `impl` (dropped: not needed)", "dropped: not needed", true, ""},
+		{"- [ ] **P0-01** T — deps: none — agent: `impl`", "", false, ""},
+	}
+	for _, tt := range tests {
+		p := ParsePlan(tt.line + "\n")
+		task := p.Task("P0-01")
+		if task == nil {
+			t.Errorf("%q: not parsed: %v", tt.line, p.Problems)
+			continue
+		}
+		if task.Note != tt.note || task.HasNote != tt.hasNote || task.DoneDate() != tt.doneDate {
+			t.Errorf("%q: note=%q hasNote=%v doneDate=%q", tt.line, task.Note, task.HasNote, task.DoneDate())
+		}
+	}
+	// A task line with the old full-width parentheses is not a task line any more.
+	if p := ParsePlan("- [ ] **P0-01** T — deps: none — agent: `impl`\uff08x\uff09\n"); p.Task("P0-01") != nil {
+		t.Error("full-width parentheses should not parse as a note")
+	}
+}
+
+// TestParseLastUpdatedForms: "- Last updated: DATE (note)".
+func TestParseLastUpdatedForms(t *testing.T) {
+	tests := []struct{ line, date, note string }{
+		{"- Last updated: 2026-12-20 (A-01 done)", "2026-12-20", "A-01 done"},
+		{"- Last updated: 2026-12-20(A-01, A-02 done)", "2026-12-20", "A-01, A-02 done"},
+		{"- Last updated: 2026-12-20 (a (b))", "2026-12-20", "a (b)"},
+		{"- Last updated: 2026-12-20", "2026-12-20", ""},
+	}
+	for _, tt := range tests {
+		p := ParsePlan(tt.line + "\n")
+		if p.LastUpdated == nil || p.LastUpdated.Date != tt.date || p.LastUpdated.Note != tt.note {
+			t.Errorf("%q: got %+v", tt.line, p.LastUpdated)
+		}
+	}
+}
+
+// TestSectionNames: the sections are found by their English names.
+func TestSectionNames(t *testing.T) {
+	p := ParsePlan("# x\n\n## 0. Progress summary\n\n## 1. Milestones\n\n## 2. Task list\n\n## 3. Decision log\n\n## 4. Open Questions / Risks\n")
+	for _, key := range []string{"Progress summary", "Milestones", "Task list", "Decision log", "Open Questions"} {
+		if _, _, ok := p.sectionRange(key); !ok {
+			t.Errorf("section %q not found", key)
+		}
+	}
+	msgs := fmt.Sprint(p.Problems)
+	if strings.Contains(msgs, "not found") {
+		t.Errorf("unexpected problems: %s", msgs)
+	}
+	q := ParsePlan("# x\n\n## 0. Summary\n")
+	for _, want := range []string{`section "Progress summary" not found`, `section "Milestones" not found`, `section "Decision log" not found`} {
+		if !strings.Contains(fmt.Sprint(q.Problems), want) {
+			t.Errorf("problems lack %q: %v", want, q.Problems)
+		}
+	}
+}
+
+// TestShowOtherLabels: "plan show" prints English labels for decisions,
+// questions and risks.
+func TestShowOtherLabels(t *testing.T) {
+	c, out, errw, _ := newTestCLI(t)
+	for id, wants := range map[string][]string{
+		"D-001": {"decision: Decided something", "rationale: Reason"},
+		"Q-01":  {"question: Something", "when to decide: P1", "current policy: Policy"},
+		"R-01":  {"risk: Something", "impact: High", "mitigation: Mitigation"},
+	} {
+		out.Reset()
+		errw.Reset()
+		if code := c.run([]string{"plan", "show", id}); code != 0 {
+			t.Fatalf("show %s: %d %s", id, code, errw)
+		}
+		for _, want := range wants {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("show %s lacks %q:\n%s", id, want, out)
+			}
+		}
 	}
 }

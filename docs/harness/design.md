@@ -1,184 +1,184 @@
-# 開発ハーネスの設計（元 CLAUDE.md §16）
+# Design of the development harness (originally CLAUDE.md §16)
 
-元 `CLAUDE.md` §16（開発ハーネス）のうち §16.6（報告契約）以外を、PH-09（2026-12-23）で逐語のまま移した文書である。§16.6 は全サブエージェントが毎回従う契約なので `CLAUDE.md` に残した。
+This document moves, verbatim in PH-09 (2026-12-23), the parts of the original `CLAUDE.md` §16 (development harness) other than §16.6 (report contract). §16.6 is the contract that every sub-agent follows on every run, so it stays in `CLAUDE.md`.
 
-- **節番号は元 `CLAUDE.md` の番号をそのまま使う。** 「CLAUDE.md §16.7」という参照は本書の §16.7 を指す。
-- **いつ読むか**: ハーネス（`tools/harness`、フック、スキル、`.claude/`）を作る・直すとき（PH タスク）、パイプラインや CLI・フック・権限の仕様を確かめるとき。日々の運用手順は [`orchestration.md`](orchestration.md)、使い方のガイドは PH-12 で作る `README.md`（予定）にある。
-- 本文中の「§N」は元 `CLAUDE.md` の節番号である。§15 は [`orchestration.md`](orchestration.md)、§11〜§13・§16.6 は `CLAUDE.md` にある。
-- PLAN.md の分割（PH-13）に伴う `plan` コマンド・フック・scope の変更要件は [`../design/doc-structure.md`](../design/doc-structure.md) §5 にある。PH-13（2026-12-23 完了）で、本書の §16.2・§16.3・§16.5・§16.7・§16.9 を現在の構造に合わせて更新した。
+- **Section numbers are the same as in the original `CLAUDE.md`.** A reference such as "CLAUDE.md §16.7" points to §16.7 of this document.
+- **When to read**: when building or changing the harness (`tools/harness`, hooks, skills, `.claude/`) (PH tasks), and when checking the specification of the pipeline, the CLI, the hooks, or the permissions. Daily operating procedures are in [`orchestration.md`](orchestration.md). The usage guide is `README.md` (planned, to be written in PH-12).
+- "§N" in the text refers to the section numbers of the original `CLAUDE.md`. §15 is in [`orchestration.md`](orchestration.md). §11 to §13 and §16.6 are in `CLAUDE.md`.
+- Requirements for changes to the `plan` command, hooks, and scope that come with splitting PLAN.md (PH-13) are in [`../design/doc-structure.md`](../design/doc-structure.md) §5. In PH-13 (complete, 2026-12-23), §16.2, §16.3, §16.5, §16.7, and §16.9 of this document were updated to match the current structure.
 
 ---
 
-## 16. 開発ハーネス
+## 16. Development harness
 
-サブエージェントによる開発を、再現でき、検証でき、低コストに回すための仕組みである。計画とタスクは `PLAN.md` の PH フェーズで管理する。
+This is a mechanism for running sub-agent development so that it is reproducible, verifiable, and low-cost. Plans and tasks are managed in the PH phases of `PLAN.md`.
 
-### 16.1 原則
-1. **決定的な処理はコードで行い、判断はエージェントに任せる。**
-   - 次の処理は `tools/harness`（Go）で行う。
-     - PLAN.md の解析と更新
-     - 依頼文の生成
-     - レポートの検証
-     - 差分のスコープ検査
-     - 品質ゲート
-   - エージェントには判断と実装だけを任せる。
-2. **破ってはいけない規則は、フックと権限で機械的に強制する。** CLAUDE.md の記述は指針でしかない。次の規則はフックと権限で強制する。
-   - PLAN.md の保護
-   - `.ref/` を読み取り専用にすること
-   - モデルのピン留め
-   - git 操作の制限
-3. **完了は客観的に判定する。** サブエージェントの自己申告ではなく、`make verify`、互換 golden、構造化レポートで判定する。
-4. **状態は 1 か所で管理する。** 計画と進捗は PLAN.md、実行記録は `.harness/` に置く。PLAN.md を更新するのはオーケストレータだけ。
-5. **権限は最小にする。**
-   - レビュアーはファイルを書き換えられない。
-   - ドキュメント担当は docs 配下だけを書ける。
-   - サブエージェントはサブエージェントを起動できない。
-6. **ハーネスが壊れても開発を止めない。** ハーネス自体の不具合（ビルド失敗など）で作業が止まらないよう、フックは fail-open にして警告だけを出す。ただし判定ロジックはテストで担保する。
-7. **コストを意識する。**
-   - 小さな作業はオーケストレータが直接行う。
-   - レビューの往復は最大 3 回までにする。
-   - 依頼文は必要十分にする。
+### 16.1 Principles
+1. **Deterministic work is done by code, and judgment is left to the agents.**
+   - The following work is done by `tools/harness` (Go).
+     - Parsing and updating PLAN.md
+     - Generating briefs
+     - Validating reports
+     - Scope checks on diffs
+     - Quality gates
+   - Agents handle only judgment and implementation.
+2. **Rules that must not be broken are enforced mechanically by hooks and permissions.** The text in CLAUDE.md is only guidance. The following rules are enforced by hooks and permissions.
+   - Protection of PLAN.md
+   - Keeping `.ref/` read-only
+   - Pinning models
+   - Restrictions on git operations
+3. **Completion is judged objectively.** It is judged by `make verify`, compatibility golden files, and structured reports, not by the sub-agent's self-report.
+4. **State is managed in one place.** Plans and progress are in PLAN.md, and execution records are in `.harness/`. Only the orchestrator updates PLAN.md.
+5. **Permissions are kept to the minimum.**
+   - Reviewers cannot rewrite files.
+   - The docs role can write only under docs.
+   - Sub-agents cannot start sub-agents.
+6. **Development does not stop when the harness breaks.** So that work does not stop because of a fault in the harness itself (such as a build failure), hooks fail open and only print a warning. The decision logic, however, is covered by tests.
+7. **Keep cost in mind.**
+   - Small tasks are done directly by the orchestrator.
+   - Limit review round trips to 3 at most.
+   - Make briefs sufficient but not excessive.
 
-### 16.2 構成
+### 16.2 Structure
 
 ```
-PLAN.md              索引（運用の要点、担当区分、進捗サマリ、現在のフォーカス、マイルストーン、フェーズ一覧）
-docs/plan/           tasks-<Phase>.md（フェーズ別のタスク）、decisions.md（決定ログ。追記専用）、risks.md（Open Questions / Risks）
+PLAN.md              index (operating essentials, owner roles, progress summary, current focus, milestones, phase list)
+docs/plan/           tasks-<Phase>.md (tasks per phase), decisions.md (decision log; append only), risks.md (Open Questions / Risks)
 .claude/
 ├── agents/          fa-designer / fa-implementer / fa-tester / fa-reviewer / fa-docwriter
 ├── skills/          task / next / batch / review-task / plan-status / handoff
-├── workflows/       task-pipeline.js / batch.js（PH-08 で実現性を検証してから作る）
-└── settings.json    permissions / hooks / worktree 設定（共有。個人設定は settings.local.json）
-tools/harness/       ハーネス CLI（package main、stdlib のみ）
-                     plan / brief / report / scope / hook / metrics、templates/（embed）
-scripts/harness      CLI のラッパー（.harness/bin にビルドしてキャッシュする。ビルドに失敗したら警告して exit 0）
-.harness/            gitignore。runs/<task>/（brief、report、review、scope、verify のログ）、
-                     metrics.jsonl、handoff.md、bin/
+├── workflows/       task-pipeline.js / batch.js (created after feasibility is verified in PH-08)
+└── settings.json    permissions / hooks / worktree settings (shared. Personal settings go in settings.local.json)
+tools/harness/       harness CLI (package main, standard library only)
+                     plan / brief / report / scope / hook / metrics, templates/ (embedded)
+scripts/harness      wrapper for the CLI (builds into .harness/bin and caches it. If the build fails, it warns and exits 0)
+.harness/            gitignored. runs/<task>/ (logs of brief, report, review, scope, verify),
+                     metrics.jsonl, handoff.md, bin/
 Makefile             verify / verify-quick / harness
 ```
 
-### 16.3 サブエージェント定義（`.claude/agents/*.md`）
+### 16.3 Sub-agent definitions (`.claude/agents/*.md`)
 
-| name | model（フル ID でピン留め） | tools | 書き込みの制限（フックで強制） | 終了時（SubagentStop）のゲート |
+| name | model (pinned by full ID) | tools | Write restrictions (enforced by hooks) | Gate at exit (SubagentStop) |
 |---|---|---|---|---|
-| `fa-designer` | `claude-opus-5-5` | Read, Grep, Glob, Edit, Write, Bash, WebFetch | 共通制限のみ | レポートの検証 |
-| `fa-implementer` | `claude-sonnet-5-5` | Read, Grep, Glob, Edit, Write, Bash | 共通制限のみ | レポートの検証 + verify-quick + スコープ検査 |
-| `fa-tester` | `claude-sonnet-5-5` | Read, Grep, Glob, Edit, Write, Bash | 共通制限のみ | レポートの検証 + verify-quick + スコープ検査 |
-| `fa-reviewer` | `claude-sonnet-5-5` | Read, Grep, Glob, Bash | ファイル編集は禁止。Bash は読み取り系コマンドの allowlist のみ | レビューレポートの検証 |
-| `fa-docwriter` | `claude-haiku-5-5` | Read, Grep, Glob, Edit, Write | `docs/**`（`docs/plan/**` を除く）、`README.md`、`CHANGELOG.md`、`NOTICE`、`examples/**/README.md` のみ | レポートの検証 |
+| `fa-designer` | `claude-opus-5-5` | Read, Grep, Glob, Edit, Write, Bash, WebFetch | Common restrictions only | Report validation |
+| `fa-implementer` | `claude-sonnet-5-5` | Read, Grep, Glob, Edit, Write, Bash | Common restrictions only | Report validation + verify-quick + scope check |
+| `fa-tester` | `claude-sonnet-5-5` | Read, Grep, Glob, Edit, Write, Bash | Common restrictions only | Report validation + verify-quick + scope check |
+| `fa-reviewer` | `claude-sonnet-5-5` | Read, Grep, Glob, Bash | File edits are prohibited. Bash is limited to an allowlist of read-only commands | Review report validation |
+| `fa-docwriter` | `claude-haiku-5-5` | Read, Grep, Glob, Edit, Write | Only `docs/**` (except `docs/plan/**`), `README.md`, `CHANGELOG.md`, `NOTICE`, and `examples/**/README.md` | Report validation |
 
-- **共通制限**
-  - `PLAN.md` と `.ref/**` は編集禁止。
-  - `docs/plan/**`・`.claude/settings.json`・`.claude/settings.local.json`・`.claude/agents/**`・`.claude/skills/**`・`.claude/workflows/**`・`.git/**` はサブエージェントが編集できない（オーケストレータが行う）。
-  - 履歴や作業ツリーを変える git 操作は禁止（`commit`、`push`、`reset`、`rebase`、`checkout --`、`clean` など）。
-  - `Agent` は `disallowedTools` で外し、サブエージェントの入れ子を禁止する。
-- **モデルのピン留め**
-  - `model` はフル ID で指定する。
-  - エイリアス（`opus` / `sonnet`）は新しい版（5.6 系など）に解決されることがあるので使わない。
-  - 呼び出し時の `model` パラメータは frontmatter を上書きするので渡さない（§16.9 で deny する）。
-  - 環境変数 `CLAUDE_CODE_SUBAGENT_MODEL` / `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` は設定しない。
-- **本文（システムプロンプト）**
-  - 書く内容: 役割、必読箇所、禁止事項、手順（テスト先行など）、報告契約（§16.6）。
-  - CLAUDE.md はサブエージェントにも自動で読み込まれるので、本文で CLAUDE.md の内容を繰り返さず、役割固有の内容に絞る。
-- **調整**: `maxTurns` と `effort` はパイロット（PH-11）の結果を見て調整する。
+- **Common restrictions**
+  - `PLAN.md` and `.ref/**` must not be edited.
+  - Sub-agents cannot edit `docs/plan/**`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agents/**`, `.claude/skills/**`, `.claude/workflows/**`, or `.git/**` (the orchestrator does this).
+  - Git operations that change history or the working tree are prohibited (`commit`, `push`, `reset`, `rebase`, `checkout --`, `clean`, and so on).
+  - `Agent` is removed through `disallowedTools`, which prohibits nesting sub-agents.
+- **Model pinning**
+  - Specify `model` by full ID.
+  - Do not use aliases (`opus` / `sonnet`), because they may resolve to a newer version (such as the 5.6 series).
+  - Do not pass the `model` parameter at call time, because it overrides the frontmatter (denied in §16.9).
+  - Do not set the environment variables `CLAUDE_CODE_SUBAGENT_MODEL` / `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.
+- **Body (system prompt)**
+  - What to write: role, required reading, prohibitions, procedure (such as test first), report contract (§16.6).
+  - CLAUDE.md is also loaded automatically by sub-agents, so the body does not repeat its contents. It is limited to role-specific content.
+- **Tuning**: `maxTurns` and `effort` are adjusted based on the results of the pilot (PH-11).
 
-### 16.4 タスクパイプライン（状態遷移）
+### 16.4 Task pipeline (state transitions)
 
 ```
-          plan set doing        brief 生成 + scope snapshot
- [ ] ready ────────────→ [~] ─────────────────────────────→ 担当エージェントを実行
-                                                              │ SubagentStop: レポート検証 / verify-quick / スコープ検査
-                                                              │   （不合格なら差し戻して作業を続けさせる）
+          plan set doing        brief generation + scope snapshot
+ [ ] ready ────────────→ [~] ─────────────────────────────→ run the owner agent
+                                                              │ SubagentStop: report validation / verify-quick / scope check
+                                                              │   (if it fails, send back and make it continue the work)
                      ┌──────── status = blocked / needs_design ┤
                      ↓                                         │ status = done
-     オーケストレータが判断する、または fa-designer で検討する    ↓
-     （大きな判断はユーザーに確認）→ 決定ログ → 再開         fa-reviewer（別インスタンス）
-                                                              │ request_changes（blocker / major）→ 修正 → 再レビュー
-                                                              │   （最大 3 往復。超えたらエスカレーション）
+     the orchestrator decides, or fa-designer examines it      ↓
+     (major decisions are confirmed with the user) → decision log → resume   fa-reviewer (a separate instance)
+                                                              │ request_changes (blocker / major) → fix → re-review
+                                                              │   (at most 3 round trips. Escalate beyond that)
                                                               ↓ approve
-                                    オーケストレータが make verify（必要なら make compat）
+                                    orchestrator runs make verify (make compat if needed)
                                                               ↓
-                                    [docs] fa-docwriter →（技術的な記述があれば）fa-reviewer
+                                    [docs] fa-docwriter → (if there are technical statements) fa-reviewer
                                                               ↓
-                                    plan set done → 決定ログ → コミット → [x]
+                                    plan set done → decision log → commit → [x]
 ```
 
-### 16.5 harness CLI（`./scripts/harness <command>`）
+### 16.5 harness CLI (`./scripts/harness <command>`)
 
-| コマンド | 用途 |
+| Command | Purpose |
 |---|---|
-| `plan list [--phase P1] [--status todo\|doing\|done] [--agent impl]` | タスクの一覧 |
-| `plan show <ID>` | タスク（ID）、決定（`D-xxx`）、質問（`Q-xx`）、リスク（`R-xx`）、マイルストーン（`Mn`）の全文を、ファイルと行とともに表示する |
-| `plan next [--limit N]` | 着手できるタスク（deps が完了していて未着手のもの）と、並列化できる組み合わせ |
-| `plan set <ID> <todo\|doing\|done\|blocked\|dropped> [--note "..."]` | 状態を更新する。該当タスクのあるファイルの状態マーカーと完了日、および `PLAN.md` の進捗サマリと最終更新を直す |
-| `plan lint` | 形式の検査: ID の一意性、deps の存在、循環、agent の妥当性、進捗サマリとの整合。決定ログの追記専用の検査として、HEAD と比べて既存の決定の削除や「決定」の書き換えを警告する（警告のみ。git が使えない環境では省く） |
-| `plan summary [--json] [--write]` | 進捗をフェーズ別に全タスクから計算する。`--write` は `PLAN.md` の進捗サマリ表を計算し直して書く |
-| `plan split [--dry-run]` | 単一ファイル形式の `PLAN.md` を索引と `docs/plan/` に分割する（`design/doc-structure.md` §5.2）。`--dry-run` は書き込まずに出力先を表示する |
-| `brief <ID> --role <design\|impl\|test\|review\|docs> [--scope <glob>...]` | 依頼文を生成する（§15.4 のテンプレート）。review 用には実装者の結論を含めない |
-| `scope snapshot <ID>` / `scope check <ID> [--allow <glob>...]` | 差分のスコープ検査 |
-| `report record\|show\|validate` | 構造化レポートの記録・表示・検証 |
-| `hook <event>` | フックの実体（§16.7） |
-| `metrics [--task <ID>]` | 実行記録の集計 |
+| `plan list [--phase P1] [--status todo\|doing\|done] [--agent impl]` | List of tasks |
+| `plan show <ID>` | Shows in full, with file and line, the task (ID), decision (`D-xxx`), question (`Q-xx`), risk (`R-xx`), and milestone (`Mn`) |
+| `plan next [--limit N]` | Tasks that can be started (not started, with deps complete), and combinations that can run in parallel |
+| `plan set <ID> <todo\|doing\|done\|blocked\|dropped> [--note "..."]` | Updates the state. Fixes the state marker and the completion date in the file that holds the task, and the progress summary and last-updated line of `PLAN.md` |
+| `plan lint` | Format checks: uniqueness of IDs, existence of deps, cycles, validity of `agent`, consistency with the progress summary. As a check that the decision log is append-only, it warns (warning only) when existing decisions have been deleted or a "decision" has been rewritten, compared with HEAD. Skipped in environments where git is not available |
+| `plan summary [--json] [--write]` | Computes progress per phase from all tasks. `--write` recomputes and writes the progress summary table in `PLAN.md` |
+| `plan split [--dry-run]` | Splits a single-file `PLAN.md` into an index and `docs/plan/` (`design/doc-structure.md` §5.2). `--dry-run` shows the output destinations without writing |
+| `brief <ID> --role <design\|impl\|test\|review\|docs> [--scope <glob>...]` | Generates a brief (the template of §15.4). For review, the implementer's conclusion is not included |
+| `scope snapshot <ID>` / `scope check <ID> [--allow <glob>...]` | Scope check of the diff |
+| `report record\|show\|validate` | Records, shows, and validates structured reports |
+| `hook <event>` | The body of the hooks (§16.7) |
+| `metrics [--task <ID>]` | Totals of execution records |
 
-`plan` は索引（`PLAN.md`）とリンク先の `docs/plan/` を横断して読む。単一ファイル形式の `PLAN.md` も読める。
+`plan` reads across the index (`PLAN.md`) and the linked `docs/plan/`. It can also read a single-file `PLAN.md`.
 
-### 16.6 報告契約
+### 16.6 Report contract
 
-`CLAUDE.md` §16.6 にある（全サブエージェントが常に従う契約なので移していない）。
+It is in `CLAUDE.md` §16.6 (not moved, because it is a contract that all sub-agents always follow).
 
-### 16.7 フック
+### 16.7 Hooks
 
-すべて `scripts/harness hook <event>` として Go で実装する（jq などの外部コマンドに依存しない）。
-サブエージェント内のツール呼び出しには、フック入力に `agent_id` / `agent_type` が付く。これで役割を判定する。
+All of them are implemented in Go as `scripts/harness hook <event>` (no dependency on external commands such as jq).
+Tool calls inside a sub-agent carry `agent_id` / `agent_type` in the hook input. This is used to determine the role.
 
-| イベント | matcher / 条件 | 処理 | 失敗時 |
+| Event | matcher / condition | Action | On failure |
 |---|---|---|---|
-| SessionStart | — | `PLAN.md` と `docs/plan/` から、着手中のタスク、着手できるタスク、`.harness/handoff.md` を短く出力する（文脈に入る） | 何も出さずに続行 |
-| SubagentStart | `fa-.*` | メイン作業ツリーの `.ref/` の絶対パスと、役割固有の注意を `additionalContext` で注入する（worktree 対策） | 続行 |
-| PreToolUse | `Edit\|Write\|Bash` | ガード。次を検査し、違反は exit 2 で拒否する。<br>・共通制限<br>・fa-reviewer の書き込み禁止と Bash allowlist<br>・fa-docwriter の書き込み範囲（`docs/plan/**` を除く）<br>・サブエージェントによる `harness plan set` / `plan split` / `plan summary --write` の実行 | 判定自体に失敗したら警告して通す（fail-open） |
-| PostToolUse | `Edit\|Write\|MultiEdit`（フック内で判定する） | Go ファイルは `gofmt -w` を適用する。`PLAN.md` または `docs/plan/` を編集したあとは、計画全体を `plan lint` し、問題があれば Claude に返す | 警告のみ |
-| SubagentStop | `fa-.*` | 次を順に行い、不合格なら差し戻す。<br>(1) `harness-report` の抽出・検証・記録<br>(2) impl / test で Go の変更があれば verify-quick<br>(3) スコープ検査（報告された `files_changed` だけを対象にする。決定 D-038）<br>`status` が blocked / needs_design のときはゲートを省く | 判定自体に失敗したら警告して通す |
+| SessionStart | — | Prints briefly, from `PLAN.md` and `docs/plan/`, the tasks in progress, the tasks that can be started, and `.harness/handoff.md` (enters the context) | Continue silently with no output |
+| SubagentStart | `fa-.*` | Injects, as `additionalContext`, the absolute path of `.ref/` in the main working tree and role-specific notes (worktree countermeasure) | Continue |
+| PreToolUse | `Edit\|Write\|Bash` | Guard. Checks the following and rejects violations with exit 2.<br>- Common restrictions<br>- Write prohibition and Bash allowlist for fa-reviewer<br>- Write scope of fa-docwriter (except `docs/plan/**`)<br>- Running `harness plan set` / `plan split` / `plan summary --write` by sub-agents | If the check itself fails, warn and let it through (fail-open) |
+| PostToolUse | `Edit\|Write\|MultiEdit` (checked inside the hook) | For Go files, applies `gofmt -w`. After editing `PLAN.md` or `docs/plan/`, runs `plan lint` on the whole plan, and returns any problems to Claude | Warning only |
+| SubagentStop | `fa-.*` | Does the following in order, and sends back on failure.<br>(1) Extract, validate, and record the `harness-report`<br>(2) For impl / test with Go changes, verify-quick<br>(3) Scope check (only the reported `files_changed` are checked. Decision D-038)<br>When `status` is blocked / needs_design, the gates are skipped | If the check itself fails, warn and let it through |
 
-- **差し戻しの方式**: 公式に記述のある JSON 方式（`decision: "block"` + `reason`）を使う。連続差し戻しの上限に達したら打ち切り、オーケストレータに委ねる。
-- **前提**: フック設定は、ワークスペースを信頼（trust）した後でなければ動かない。
+- **Send-back method**: uses the JSON form documented officially (`decision: "block"` + `reason`). When the limit of consecutive send-backs is reached, it stops and leaves the matter to the orchestrator.
+- **Prerequisite**: hook settings do not run until the workspace is trusted.
 
-### 16.8 スキルとワークフロー
+### 16.8 Skills and workflows
 
-| スキル | 起動するのは | 内容 |
+| Skill | Invoked by | Content |
 |---|---|---|
-| `/task <ID> [rehearsal]` | ユーザー（`disable-model-invocation: true`） | §16.4 のパイプライン（`orchestration.md` §15.5 のリスク区分と T2 を含む）をメインセッションで実行する。最後に PLAN.md を更新してコミットする（push はしない）。`rehearsal` は完了済みのタスクで、状態とコミットを変えずに流す |
-| `/next` | ユーザー / モデル | 着手できるタスク、担当、リスク区分、編集範囲と、範囲が重ならない並列の組を示す（読み取り専用） |
-| `/batch [--worktree] [--t3] <ID...>` | ユーザー（`disable-model-invocation: true`） | 独立したタスクを 1 ウェーブとして並列に実行し、T2 の後にタスクごとにコミットする。既定は共有の作業ツリーで編集範囲を分け（brief の `--scope` は必須）、`--worktree` で `isolation: "worktree"` に隔離してオーケストレータが取り込む。`--t3` で T3（`fa-tester`、ラベル `REG-<n>`）も行う。Claude Code 同梱の `/batch` を置き換える（PR を作らない） |
-| `/review-task <ID> [rev-range] [観点]` | ユーザー（`disable-model-invocation: true`） | `context: fork` + `agent: fa-reviewer` + `background: false` で、作業ツリーの差分（またはリビジョン範囲）を独立にレビューする。DoD はレビュアーが `plan show` で読む（スキルに `model` は書かない） |
-| `/plan-status [ID]` | ユーザー / モデル | 進捗サマリ、着手中・ブロック中のタスク、`plan lint` の結果、`.harness` の最近の実行記録（読み取り専用） |
-| `/handoff [メモ]` | ユーザー（`disable-model-invocation: true`） | 次のセッション向けの引き継ぎを `.harness/handoff.md` に書く（SessionStart が先頭 4,000 バイトを表示するので 3,500 バイト以内） |
+| `/task <ID> [rehearsal]` | User (`disable-model-invocation: true`) | Runs the pipeline of §16.4 (including the risk classes and T2 of `orchestration.md` §15.5) in the main session. At the end, updates PLAN.md and commits (does not push). `rehearsal` is for completed tasks, and runs the flow without changing state or commits |
+| `/next` | User / model | Shows the tasks that can be started, their owner, risk class, edit scope, and the parallel combinations whose scopes do not overlap (read-only) |
+| `/batch [--worktree] [--t3] <ID...>` | User (`disable-model-invocation: true`) | Runs independent tasks in parallel as one wave, and after T2 commits each task separately. By default, the edit scopes are split in the shared working tree (`--scope` in the brief is required). `--worktree` isolates each task in `isolation: "worktree"`, and the orchestrator imports the results. `--t3` also runs T3 (`fa-tester`, label `REG-<n>`). Replaces the `/batch` bundled with Claude Code (does not create PRs) |
+| `/review-task <ID> [rev-range] [focus]` | User (`disable-model-invocation: true`) | With `context: fork` + `agent: fa-reviewer` + `background: false`, independently reviews the working tree diff (or a revision range). The reviewer reads the DoD with `plan show` (no `model` is written in the skill) |
+| `/plan-status [ID]` | User / model | Progress summary, tasks in progress and blocked, the result of `plan lint`, recent execution records in `.harness` (read-only) |
+| `/handoff [note]` | User (`disable-model-invocation: true`) | Writes the handoff for the next session to `.harness/handoff.md` (SessionStart shows the first 4,000 bytes, so keep it within 3,500 bytes) |
 
-- ユーザーが `/task` を起動した場合、そのタスクについてパイプライン全体（コミットまで）の実行を依頼されたものとして扱う。
-- `/task`・`/batch` は `allowed-tools` で `git add`・`git commit` を許可し、`disallowed-tools` で `git push`・全体のステージ・`--amend`・`--no-verify` を拒否する（起動したターンの間だけ）。読み取り専用のスキルには `disallowed-tools` を付けない（同じターンの後続の作業まで拒否してしまうため）。
-- frontmatter の YAML が解析できないとスキルはフィールドなしで読み込まれ、`disable-model-invocation` が外れる。`[` で始まる `argument-hint` は引用符で囲む（D-116。配置の手順と検査は `docs/harness/skill-drafts/README.md`）。
-- 保存済みワークフロー（`.claude/workflows/*.js`。`/<name> [json]` で起動）は、`agent()` で fa-* エージェントとピン留めしたモデルを使えることを PH-08 で確認してから採用する。
+- When the user starts `/task`, it is treated as a request to run the whole pipeline for that task (up to the commit).
+- `/task` and `/batch` permit `git add` and `git commit` with `allowed-tools`, and reject `git push`, staging everything, `--amend`, and `--no-verify` with `disallowed-tools` (only during the turn in which they are started). Read-only skills do not get `disallowed-tools`, because it would also reject later work in the same turn.
+- If the YAML in the frontmatter cannot be parsed, the skill loads without its fields, and `disable-model-invocation` is silently lost. Quote an `argument-hint` that starts with `[` (D-116; placement steps and checks are in `docs/harness/skill-drafts/README.md`).
+- Saved workflows (`.claude/workflows/*.js`, started with `/<name> [json]`) are adopted only after PH-08 confirms that `agent()` can use the fa-* agents with pinned models.
 
-### 16.9 権限（`.claude/settings.json`）
+### 16.9 Permissions (`.claude/settings.json`)
 
-- **allow**: `go`、`gofmt`、`make`、`golangci-lint`、`./scripts/harness`、読み取り系の git（status / diff / log / show）。
-- **ask**: `git push`。
+- **allow**: `go`, `gofmt`, `make`, `golangci-lint`, `./scripts/harness`, and read-only git (status / diff / log / show).
+- **ask**: `git push`.
 - **deny**:
-  - `Edit(/.ref/**)` — 参照実装は読み取り専用。
-  - `Agent(model:opus)`、`Agent(model:sonnet)`、`Agent(model:haiku)`、`Agent(model:fable)` — 呼び出し時のモデル指定を禁止し、定義のピン留めを守らせる。
-- **保護対象（PLAN.md・`docs/plan/**`・`.claude/`・`.git/`）**: オーケストレータだけが編集する。これらは `permissions.deny` には入れておらず（現在の `.claude/settings.json` のとおり）、PreToolUse ガードでサブエージェントの編集を拒否する。SubagentStop のゲートでもスコープ検査で拒否する（決定 D-039）。対象は `docs/plan/**`、`.claude/settings.json`、`.claude/settings.local.json`、`.claude/agents/**`、`.claude/skills/**`、`.claude/workflows/**`、`.git/**` で、`.claude/worktrees/**` は対象外。
-- **worktree**: `worktree.baseRef: "head"`。
+  - `Edit(/.ref/**)`: the reference implementations are read-only.
+  - `Agent(model:opus)`, `Agent(model:sonnet)`, `Agent(model:haiku)`, `Agent(model:fable)`: prohibits specifying a model at call time, so that the pinning in the definitions is kept.
+- **Protected targets (PLAN.md, `docs/plan/**`, `.claude/`, `.git/`)**: only the orchestrator edits them. They are not in `permissions.deny` (as in the current `.claude/settings.json`), and sub-agent edits are rejected by the PreToolUse guard. They are also rejected by the scope check at the SubagentStop gate (decision D-039). The targets are `docs/plan/**`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agents/**`, `.claude/skills/**`, `.claude/workflows/**`, and `.git/**`. `.claude/worktrees/**` is not a target.
+- **worktree**: `worktree.baseRef: "head"`.
 
-### 16.10 記録と引き継ぎ
+### 16.10 Records and handoff
 
-| 場所 | 内容 |
+| Location | Content |
 |---|---|
-| `.harness/runs/<ID>/` | `NNN-<role>-brief.md`、`NNN-<role>-report.json`、`scope-*.json`、`verify-*.log` |
-| `.harness/metrics.jsonl` | 1 実行 1 行（task、role、status / verdict、重大度別の指摘数、ゲートによる差し戻し回数、日時） |
-| `.harness/handoff.md` | `/handoff` で書き、次のセッションの SessionStart で表示される |
+| `.harness/runs/<ID>/` | `NNN-<role>-brief.md`, `NNN-<role>-report.json`, `scope-*.json`, `verify-*.log` |
+| `.harness/metrics.jsonl` | One run per line (task, role, status / verdict, number of findings by severity, number of send-backs by gates, date and time) |
+| `.harness/handoff.md` | Written by `/handoff`, shown by SessionStart of the next session |
 
-`.harness/` はローカル専用でコミットしない。永続的に残すべき判断は PLAN.md の決定ログに書く。
+`.harness/` is local only and is not committed. Decisions that should be kept permanently are written in the decision log in PLAN.md.
 
-### 16.11 ハーネス自体の品質
-- `tools/harness` には単体テスト（PLAN.md パーサの golden、フックのテーブルテスト）を用意し、CI で回す。
-- ハーネスの変更も通常のタスクと同じく PLAN.md の PH タスクとして扱う。
-- パイロット（PH-11）の計測結果に基づいて改善する。
+### 16.11 Quality of the harness itself
+- `tools/harness` has unit tests (golden tests of the PLAN.md parser, table tests of the hooks), run in CI.
+- Harness changes are handled, like ordinary tasks, as PH tasks in PLAN.md.
+- Improvements are based on the measurements of the pilot (PH-11).

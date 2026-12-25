@@ -1,6 +1,6 @@
-<!-- uvicorn 実装の調査ノート
-     参照実装: fastapi 0.168.4 @7cc661e (2026-12-22) / starlette @a82d635 (2026-12-19) / uvicorn @2a9369d (2026-12-19)
-     ソースは .ref/ 配下（make ref で取得）。2026-12-23 にソース精読で作成。実装時は必ず原典で再確認すること。 -->
+<!-- uvicorn implementation research notes
+     Reference implementation: fastapi 0.168.4 @7cc661e (2026-12-22) / starlette @a82d635 (2026-12-19) / uvicorn @2a9369d (2026-12-19)
+     Sources are under .ref/ (fetched with make ref). Created on 2026-12-23 by reading the source. Always recheck against the original source when implementing. -->
 
 # uvicorn inventory for a Go server layer (source as of Dec 2026, HEAD 2a9369d, after 0.54.0)
 

@@ -1,13 +1,13 @@
-# P1 ライブラリ（M1）
+# P1 Library (M1)
 
-索引は [`PLAN.md`](../../PLAN.md)。書式と運用ルールは `CLAUDE.md` §13。このファイルはオーケストレータだけが編集する。
+Index: [`PLAN.md`](../../PLAN.md). Format and operating rules: `CLAUDE.md` §13. Only the orchestrator edits this file.
 
-- [ ] **P1-01** 型 — deps: P0-02 — agent: `impl`
-  - 内容: 型を作る。
-  - DoD: 通る。
-- [ ] **P1-02** 型その 2 — deps: P1-01 — agent: `impl`
-  - 内容: 続き。
-  - DoD: 通る。
-- [ ] **P1-03** 統合テスト — deps: P1-01〜P1-02, M0 — agent: `test`
-  - 内容: テスト。
-  - DoD: 通る。
+- [ ] **P1-01** Types — deps: P0-02 — agent: `impl`
+  - Content: Build the types.
+  - DoD: It passes.
+- [ ] **P1-02** Types part 2 — deps: P1-01 — agent: `impl`
+  - Content: The rest.
+  - DoD: It passes.
+- [ ] **P1-03** Integration tests — deps: P1-01~P1-02, M0 — agent: `test`
+  - Content: Tests.
+  - DoD: It passes.

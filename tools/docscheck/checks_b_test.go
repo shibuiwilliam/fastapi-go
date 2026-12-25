@@ -107,22 +107,22 @@ func TestC06Compat(t *testing.T) {
 	expect(t, check(t, baseFiles(), false, "C06"))
 
 	// a matrix row without a page
-	files := with(baseFiles(), map[string]string{"docs/compat.md": strings.Replace(baseCompat, "## 4. next", "| 3 | `tutorial/extra.md` | — | 完了 | |\n\n## 4. next", 1)})
+	files := with(baseFiles(), map[string]string{"docs/compat.md": strings.Replace(baseCompat, "## 4. next", "| 3 | `tutorial/extra.md` | — | Done | |\n\n## 4. next", 1)})
 	// (the table already ended with a blank line; the row is appended after it)
-	files["docs/compat.md"] = strings.Replace(baseCompat, "| 2 | `tutorial/index.md` | — | 完了 | 目次 |\n", "| 2 | `tutorial/index.md` | — | 完了 | 目次 |\n| 3 | `tutorial/extra.md` | — | 完了 | |\n", 1)
+	files["docs/compat.md"] = strings.Replace(baseCompat, "| 2 | `tutorial/index.md` | — | Done | Contents |\n", "| 2 | `tutorial/index.md` | — | Done | Contents |\n| 3 | `tutorial/extra.md` | — | Done | |\n", 1)
 	expect(t, check(t, files, false, "C06"),
 		"docs/compat.md:11: error: [C06] compat: T03 tutorial/extra.md has no page at site/docs/en/tutorial/extra.md")
 
 	// an unknown state
-	files = with(baseFiles(), map[string]string{"docs/compat.md": strings.Replace(baseCompat, "| 1 | `tutorial/body.md` | P2-15 | 完了", "| 1 | `tutorial/body.md` | P2-15 | 謎", 1)})
+	files = with(baseFiles(), map[string]string{"docs/compat.md": strings.Replace(baseCompat, "| 1 | `tutorial/body.md` | P2-15 | Done", "| 1 | `tutorial/body.md` | P2-15 | Mystery", 1)})
 	expect(t, check(t, files, false, "C06"),
-		`docs/compat.md:9: error: [C06] compat: unknown state "謎" for T01 in docs/compat.md; add it to the status table (public-docs.md section 4.5)`,
-		`site/docs/en/tutorial/body.md:15: error: [C06] compat: unknown state "謎" for T01 in docs/compat.md; add it to the status table (public-docs.md section 4.5)`)
+		`docs/compat.md:9: error: [C06] compat: unknown state "Mystery" for T01 in docs/compat.md; add it to the status table (public-docs.md section 4.5)`,
+		`site/docs/en/tutorial/body.md:15: error: [C06] compat: unknown state "Mystery" for T01 in docs/compat.md; add it to the status table (public-docs.md section 4.5)`)
 
 	// not verified is an error only with -release
-	files = with(baseFiles(), map[string]string{"docs/compat.md": strings.Replace(baseCompat, "| 2 | `tutorial/index.md` | — | 完了", "| 2 | `tutorial/index.md` | — | 未着手", 1)})
+	files = with(baseFiles(), map[string]string{"docs/compat.md": strings.Replace(baseCompat, "| 2 | `tutorial/index.md` | — | Done", "| 2 | `tutorial/index.md` | — | Not started", 1)})
 	expect(t, check(t, files, false, "C06"))
-	expectContains(t, check(t, files, true, "C06"), `docs/compat.md:10: error: [C06] compat: T02 tutorial/index.md is still "未着手" (not verified against FastAPI)`)
+	expectContains(t, check(t, files, true, "C06"), `docs/compat.md:10: error: [C06] compat: T02 tutorial/index.md is still "Not started" (not verified against FastAPI)`)
 
 	// a matrix ID of the appendix that compat.md does not have
 	files = with(baseFiles(), map[string]string{"docs/design/public-docs.md": strings.Replace(baseAppendix, "| ST-01 | index.md | — |", "| T09 | index.md | T09 |", 1)})

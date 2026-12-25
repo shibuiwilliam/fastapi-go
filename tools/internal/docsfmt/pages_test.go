@@ -61,11 +61,11 @@ func TestValidPageID(t *testing.T) {
 
 func TestParseCompat(t *testing.T) {
 	t.Parallel()
-	rows := ParseCompat(compatMD + "\n| 1 | `ignored.md` | x | 完了 | |\n")
+	rows := ParseCompat(compatMD + "\n| 1 | `ignored.md` | x | Done | |\n")
 	if len(rows) != 3 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if rows[0].ID != "T01" || rows[0].Path != "tutorial/body.md" || rows[0].Status != "完了" || rows[0].Tasks != "P2-15" {
+	if rows[0].ID != "T01" || rows[0].Path != "tutorial/body.md" || rows[0].Status != "Done" || rows[0].Tasks != "P2-15" {
 		t.Errorf("row 0 = %+v", rows[0])
 	}
 	if rows[2].ID != "A01" || rows[2].Path != "advanced/odd.md" {
@@ -76,9 +76,10 @@ func TestParseCompat(t *testing.T) {
 func TestStatusKey(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
-		"互換": StatusCompatible, "完了": StatusCompatible, "一部近似": StatusApprox, "一部未対応": StatusPartial, "代替": StatusAlternative,
-		"非対応（理由付き）": StatusUnsupported, "非対応(理由付き)": StatusUnsupported, "未着手": StatusUnverified, " 完 了 ": StatusCompatible,
-		"": "", "謎": "", "done": "",
+		"Compatible": StatusCompatible, "Done": StatusCompatible, "Approximate": StatusApprox, "Partial": StatusPartial, "Alternative": StatusAlternative,
+		"Unsupported": StatusUnsupported, "Unsupported (reason)": StatusUnsupported, "unsupported(because of X)": StatusUnsupported, "Not started": StatusUnverified,
+		" dOnE ": StatusCompatible, "NOT   started": StatusUnverified, "  not\tstarted ": StatusUnverified, "Unsupported  (a b)": StatusUnsupported,
+		"": "", "Mystery": "", "finished": "", "Unsupportedish": "", "Not": "", "未着手": "", "完了": "", "互換": "",
 	}
 	for in, want := range cases {
 		if got := StatusKey(in); got != want {

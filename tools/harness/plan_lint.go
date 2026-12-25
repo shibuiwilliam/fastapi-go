@@ -83,13 +83,13 @@ func (p *Plan) Lint() []Issue {
 		switch t.Status {
 		case StatusDone:
 			if date == "" {
-				errorIn(t.File.Path, t.Line, "%s: done task has no completion date (expected note starting with \"YYYY-MM-DD 完了\")", t.ID)
+				errorIn(t.File.Path, t.Line, "%s: done task has no completion date (expected note starting with \"YYYY-MM-DD done\")", t.ID)
 			} else if !validDate(date) {
 				errorIn(t.File.Path, t.Line, "%s: invalid completion date %q", t.ID, date)
 			}
 		case StatusBlocked, StatusDropped:
 			if strings.TrimSpace(t.Note) == "" {
-				errorIn(t.File.Path, t.Line, "%s: %s task needs a reason in the trailing （...）", t.ID, t.Status)
+				errorIn(t.File.Path, t.Line, "%s: %s task needs a reason in the trailing (...)", t.ID, t.Status)
 			}
 			fallthrough
 		default:
@@ -97,14 +97,14 @@ func (p *Plan) Lint() []Issue {
 				warnIn(t.File.Path, t.Line, "%s: %s task carries a completion date", t.ID, t.Status)
 			}
 		}
-		var hasNaiyo, hasDoD bool
+		var hasContent, hasDoD bool
 		for i := t.Line + 1; i < t.End; i++ {
 			l := t.File.Lines[i]
-			hasNaiyo = hasNaiyo || strings.HasPrefix(l, "  - 内容")
+			hasContent = hasContent || strings.HasPrefix(l, "  - Content")
 			hasDoD = hasDoD || strings.HasPrefix(l, "  - DoD")
 		}
-		if !hasNaiyo {
-			warnIn(t.File.Path, t.Line, "%s: missing \"内容\" item", t.ID)
+		if !hasContent {
+			warnIn(t.File.Path, t.Line, "%s: missing \"Content\" item", t.ID)
 		}
 		if !hasDoD {
 			warnIn(t.File.Path, t.Line, "%s: missing \"DoD\" item", t.ID)
@@ -118,8 +118,8 @@ func (p *Plan) Lint() []Issue {
 			continue
 		}
 		toks := DepTokens(t.DepsRaw)
-		if strings.Contains(t.DepsRaw, "なし") && len(toks) > 0 {
-			errorIn(t.File.Path, t.Line, "%s: \"なし\" cannot be combined with other dependencies", t.ID)
+		if strings.Contains(t.DepsRaw, "none") && len(toks) > 0 {
+			errorIn(t.File.Path, t.Line, "%s: \"none\" cannot be combined with other dependencies", t.ID)
 		}
 		ids, errs := p.DepIDs(t)
 		for _, err := range errs {
@@ -174,9 +174,9 @@ func (p *Plan) Lint() []Issue {
 
 	// Last updated.
 	if p.LastUpdated == nil {
-		warnf(-1, "no \"最終更新\" line in the header")
+		warnf(-1, "no \"Last updated\" line in the header")
 	} else if !validDate(p.LastUpdated.Date) {
-		errorf(p.LastUpdated.Line, "invalid 最終更新 date %q", p.LastUpdated.Date)
+		errorf(p.LastUpdated.Line, "invalid last-updated date %q", p.LastUpdated.Date)
 	}
 
 	// Milestones and decisions.
