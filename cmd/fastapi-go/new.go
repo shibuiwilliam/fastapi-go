@@ -135,10 +135,13 @@ func runNew(ctx context.Context, st streams, args []string) int {
 		d.Replace = abs
 	}
 	if d.Version == "" && !latest {
-		if v := version(); strings.HasPrefix(v, "v") {
+		if d.Replace != "" {
+			// The replace directive decides, so the version is a fixed placeholder. A
+			// build from a tagged checkout reports a pseudo-version that would make the
+			// generated go.mod depend on where the CLI was built.
+			d.Version = "v0.0.0"
+		} else if v := version(); strings.HasPrefix(v, "v") {
 			d.Version = v
-		} else if d.Replace != "" {
-			d.Version = "v0.0.0" // the replace directive decides
 		}
 	}
 	if err := makeProject(dir, d); err != nil {
