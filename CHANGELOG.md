@@ -8,9 +8,9 @@ can break the API, and a patch version does not.
 
 <!--docs:start releases-->
 
-## Unreleased
+## 0.1.0 - 2026-12-25
 
-The first release, v0.1.0, is in preparation.
+The first release.
 
 ### Stable track and experimental track
 
