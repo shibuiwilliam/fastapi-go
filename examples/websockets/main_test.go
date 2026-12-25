@@ -247,10 +247,18 @@ func TestTutorial002Refused(t *testing.T) {
 func TestTutorial003(t *testing.T) {
 	t.Parallel()
 	addr := serve(t, tutorial003())
+	// The server registers a connection after it accepted it: let each be registered by
+	// a round trip before the next one connects (a connection that is not registered yet
+	// would miss a broadcast).
 	c1 := connect(t, addr, "/ws/1234", nil)
+	send(t, c1, "ready")
+	if got := receive(t, c1); got != "You wrote: ready" {
+		t.Fatalf("got %q", got)
+	}
+	if got := receive(t, c1); got != "Client #1234 says: ready" {
+		t.Fatalf("got %q", got)
+	}
 	c2 := connect(t, addr, "/ws/5678", nil)
-	// The server registers a connection after it accepted it: let both be registered
-	// by a round trip each.
 	send(t, c2, "hello")
 	if got := receive(t, c2); got != "You wrote: hello" {
 		t.Fatalf("got %q", got)
