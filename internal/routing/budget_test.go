@@ -70,14 +70,17 @@ func TestAttackMatchIsFast(t *testing.T) {
 	}
 }
 
-// The time of one Match grows linearly with the subject: doubling the subject
-// must not make it four times as long (quadratic) or worse. The ratio does not
-// depend on the speed of the machine or on the race detector, unlike an
-// absolute limit.
+// The time of one Match grows linearly with the subject: making the subject four
+// times as long must not make the match 16 times as long (quadratic) or worse.
+// The ratio does not depend on the speed of the machine or on the race detector,
+// unlike an absolute limit. A factor of four, with a limit of eight times, keeps a
+// wide gap between linear (4) and quadratic (16): on a busy CI machine with the race
+// detector, GC pauses and parallel subtests moved a factor-of-two ratio from 2 to
+// 3.25, which is why the limit is not tight.
 func TestAttackMatchIsLinear(t *testing.T) {
 	t.Parallel()
 	reg := attackRegistry(t)
-	small, large := attacksScaled(1), attacksScaled(2)
+	small, large := attacksScaled(1), attacksScaled(4)
 	for i, a := range small {
 		t.Run(a.name, func(t *testing.T) {
 			p, err := reg.Compile(a.pattern)
@@ -86,7 +89,7 @@ func TestAttackMatchIsLinear(t *testing.T) {
 			}
 			timeOf := func(subject string) time.Duration {
 				best := time.Hour
-				for range 3 {
+				for range 5 {
 					start := time.Now()
 					p.Match(subject, new(Params))
 					best = min(best, time.Since(start))
@@ -94,8 +97,8 @@ func TestAttackMatchIsLinear(t *testing.T) {
 				return best
 			}
 			ts, tl := timeOf(a.subject), timeOf(large[i].subject)
-			// linear is about 2, quadratic about 4; the constant absorbs timer noise.
-			if limit := ts*3 + 10*time.Millisecond; tl > limit {
+			// linear is about 4, quadratic about 16; the constant absorbs timer noise.
+			if limit := ts*8 + 10*time.Millisecond; tl > limit {
 				t.Errorf("subject of %d bytes took %v, of %d bytes took %v (limit %v): more than linear",
 					len(a.subject), ts, len(large[i].subject), tl, limit)
 			}
