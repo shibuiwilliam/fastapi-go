@@ -4,7 +4,7 @@
 
 - 状態マーカー: `[ ]` 未着手 / `[~]` 着手中 / `[x]` 完了 / `[!]` ブロック中 / `[-]` 取りやめ
 - 各タスクの書式: **ID** タイトル — `deps:` 依存タスク — `agent:` 担当区分。続く行に内容と DoD（完了条件）、ref（参照箇所）を書く。
-- 最終更新: 2026-12-25（P13-14・P14-17・P12-05・PH-07・P14-34・P14-22・P14-24・P14-25・P14-21・P11-10・P14-09・P13-04・P14-23・P14-20・P14-18・P14-27・P14-26・P13-06 完了）
+- 最終更新: 2026-12-25（P13-06 完了。残りはユーザー待ち。現在のフォーカス参照）
 
 ### 担当区分（`agent:`）とモデル
 
@@ -51,14 +51,16 @@
 | **合計** | | | **212 / 221** | |
 
 ### 現在のフォーカス
-M1（REST の最小動作）と M2 の大半は到達済みで、チュートリアル 24 ページを実物の FastAPI と比較できる状態。次の順に進める。
 
-1. **（直近）** P7-02〜P7-04 のレビュー指摘の反映、全体検証、コミットと push。
-2. **REST の残り**: P3-09（依存の並列解決）、P5-05/07/08/10（JSONL・BackgroundTasks・レスポンス操作・`[]byte`）、P6-05/06（security と OpenAPI・JWT）、P7-05/06/08（Sessions・ProxyHeaders・Frontend）、P4-06/07/08。
-3. **型の穴埋め**: P1-18〜P1-21（union）、P1-22（set・date・time・EmailStr・HttpUrl）、P2-27（順序付きオブジェクトの jsonable ほか）、P1-14/15。
-4. **サーバ**: P8-09（reload・proxy headers）、P8-10（supervisor）、P8-12。
-5. **WebSocket**（P9-03 以降）、**GraphQL**（P10）、**gRPC**（P11）、**CLI・otel・vet**（P12）、**性能・fuzz・リリース**（P13）。
-6. **確認待ちの設計判断はない**（SECURITY の連絡先とカスタムドメインは不要と確定。D-075）。リポジトリの設定変更（GitHub Pages・private vulnerability reporting の有効化）は P14-28 の前にユーザーへ依頼する。Q-11〜Q-14 と、`Opt`・OpenAPI の公開 API・`DepMaxConcurrency`・TrustedHost・HTTP/2 の既定は D-072〜D-074 で確定済み（実装は P6-07・P5-11）。
+実装と公開ドキュメントの執筆は完了し、残りは**ユーザーの操作と判断を待つもの**だけである（2026-12-25 時点。212 / 221）。`make verify`・`make fuzz-short` は緑。CI は 1.25 が緑、1.26 は `examples/websockets` の競合テストを直した `97eadcb` を push して確認する段階（P0-04）。
+
+1. **P0-04（CI）**: `main` の最新コミットで `ci.yml` が全ジョブ緑になったら完了にする。これが PH-10 の前提。
+2. **PH-11 / PH-12（パイロット運用と運用ガイド）**: ユーザーが `/task` か `/batch` を起動する必要がある（`disable-model-invocation`。オーケストレータは起動できない）。PH-12 は PH-11 の後。
+3. **P14-28（サイトの公開）**: リポジトリを public にする、GitHub Pages・private vulnerability reporting・Discussions を有効にする、`docs.yml` の `&& false` を外す、ラベル 5 種（`bug`・`compatibility`・`enhancement`・`documentation`・`needs-triage`）を作る、履歴に残る `unified` バイナリ（`3901dae`。D-121）を書き換えるかを決める。**公開の前にユーザーの確認が要る。** 後続は P14-29（日本語版）・P14-33（Zensical の評価）と P13-08。
+4. **P13-08（v0.1.0）**: タグと push は、ユーザーが明示したときだけ（`docs/release.md`）。その前に Q-15〜Q-18 の暫定判断への回答をもらう（`risks.md`）。
+5. **P2-25**（`internal/dispatch` の切り出し）は任意で、意図的に見送っている。
+6. **未確認の暫定判断**: Q-15（G-1〜G-5）、Q-16（RPC-1〜RPC-6。`GRPCWeb` の既定は true）、Q-17（AR-1〜AR-3）、Q-18（OQ-1〜OQ-8）、D-101・D-107・D-108・D-110〜D-112、PID-1 の終了コード 0、`api.md` §14・§15（暫定）。`/task`・`/batch` スキルは `git add`・`git commit` を事前許可している（push・`-A`・`--amend`・`--no-verify` は不許可）。
+7. **性能の主張**: Q-05（10 倍）は未達（D-110）。倍率はドキュメントに書かない（`docs/release.md` §2）。
 
 ---
 
