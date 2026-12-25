@@ -594,6 +594,52 @@ func TestTaskParkDuringReacquireLeavesNoSlot(t *testing.T) {
 	})
 }
 
+// Two Reacquires of one task wait for a slot at the same time: the first was the last of
+// the earlier parks, then another goroutine parked and was woken, and its Reacquire is the
+// last one again. When the slot comes to the first, the task holds it, and the second must
+// return at once instead of waiting for a second slot: with one slot (or when the other
+// slots are taken) the task's own slot would never be given back, because the resolver
+// waits for this very goroutine (a deadlock that showed up as a hung operation in CI).
+func TestTaskTwoReacquiresWaitingForOneSlot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newScheduler(1)
+		s.running = 3
+		other := s.newTask()
+		_ = other.acquire(context.Background()) // the only slot
+		tk := s.newTask()
+		tk.parked = 1 // a goroutine of tk is parked, and was woken
+		tk.woken = 1
+		first := make(chan error, 1)
+		go func() { first <- tk.Reacquire(context.Background()) }() // the last: waits for the slot
+		synctest.Wait()
+		second := make(chan error, 1)
+		go func() {
+			tk.Park() // another goroutine parks and is woken at once
+			tk.WillWake(1)
+			second <- tk.Reacquire(context.Background()) // the last again: waits for the slot
+		}()
+		synctest.Wait()
+		other.release() // one slot, two waiters of the same task
+		for i, c := range []chan error{first, second} {
+			select {
+			case err := <-c:
+				if err != nil {
+					t.Errorf("reacquire %d: %v", i, err)
+				}
+			case <-time.After(time.Minute):
+				t.Fatalf("reacquire %d is waiting for a second slot that its own task holds", i)
+			}
+		}
+		if !tk.isHeld() || len(s.sem) != 1 {
+			t.Errorf("the task must hold exactly one slot: held=%v slots=%d", tk.isHeld(), len(s.sem))
+		}
+		tk.release()
+		if len(s.sem) != 0 {
+			t.Errorf("slots=%d", len(s.sem))
+		}
+	})
+}
+
 // The accounting holds under many goroutines that park and are woken at random.
 func TestTaskFanOutIsRaceFree(t *testing.T) {
 	t.Parallel()

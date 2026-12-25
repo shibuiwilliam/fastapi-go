@@ -1,63 +1,63 @@
-# GraphQL の設計（`graphql/`）
+# GraphQL design (`graphql/`)
 
-元 `CLAUDE.md` §8 を PH-09（2026-12-23）で移した初期設計を、P10-01（2026-12-24）で実装できる粒度の設計に書き直したものである。初期設計の本文は付録 B に逐語で残した。`CLAUDE.md` §8 には要点だけを残している。
+This document rewrites the initial design, which was moved from original `CLAUDE.md` §8 in PH-09 (2026-12-23), into a design detailed enough to implement in P10-01 (2026-12-24). The body of the initial design is kept verbatim in appendix B. `CLAUDE.md` §8 keeps only the key points.
 
-- **状態**: 設計確定（P10-01）。ただし §8.11.1 の G-1〜G-5 はユーザー確認待ちで、本書は各項の推奨案で書いてある。決定ログは D-007 の更新と §8.11.2 の新規案。
-- **いつ読むか**: P10（GraphQL）のタスク。担当ごとの読む節は §8.10.1 の表。統一ハンドラ（REST / GraphQL / gRPC に同じ関数を登録する）に関わる設計では [`api.md`](api.md) §1.5 も読む。DI の橋（§8.5）は [`api.md`](api.md) §5.2.1〜§5.2.6 と [`layout.md`](layout.md) §2.4・§3.5 を前提にする。
-- 節番号は元 `CLAUDE.md` の §8 を保ち、細目は §8.N に置く。本文中の「§N」（N が 8 以外）は `api.md` の節番号である（「api.md」を省いた箇所も含む）。
-- 正（authority）: GraphQL の意味論は GraphQL 仕様（September 2025 版）と参照実装 graphql-js v16 の挙動、HTTP は GraphQL over HTTP（§8.6.2 に版の扱い）、WebSocket は graphql-ws の `PROTOCOL.md`（graphql-transport-ws）、SSE は graphql-sse の `PROTOCOL.md`（distinct connections mode）。FastAPI 側の互換の対象は、公式ドキュメントの `how-to/graphql.md`（Strawberry の例、`docs_src/graphql_/tutorial001.py` とそのテスト）だけである（§8.9）。
+- **Status**: design decided (P10-01). However, G-1 to G-5 in §8.11.1 await the user's confirmation, and this document is written with the recommended option for each item. The decision log has the update to D-007 and the new proposal in §8.11.2.
+- **When to read**: the P10 (GraphQL) tasks. For the sections each owner role reads, see the table in §8.10.1. For designs involving the unified handler (the same function is registered for REST, GraphQL, and gRPC), also read [`api.md`](api.md) §1.5. The DI bridge (§8.5) assumes [`api.md`](api.md) §5.2.1 to §5.2.6 and [`layout.md`](layout.md) §2.4 and §3.5.
+- Section numbers keep the §8 of the original `CLAUDE.md`, and details are placed under §8.N. A "§N" in the body (where N is not 8) is a section number of `api.md` (including places where "api.md" is omitted).
+- Authority: the semantics of GraphQL follow the GraphQL specification (September 2025 edition) and the behavior of the reference implementation graphql-js v16. HTTP follows GraphQL over HTTP (the handling of editions is in §8.6.2). WebSocket follows `PROTOCOL.md` of graphql-ws (graphql-transport-ws). SSE follows `PROTOCOL.md` of graphql-sse (distinct connections mode). The FastAPI compatibility target is only the official documentation's `how-to/graphql.md` (the Strawberry example, `docs_src/graphql_/tutorial001.py` and its tests) (§8.9).
 
 ---
 
-## 8. GraphQL の設計（`graphql/`）
+## 8. GraphQL design (`graphql/`)
 
-### 8.0 結論（要約）
+### 8.0 Conclusions (summary)
 
-| 項目 | 決定 |
+| Item | Decision |
 |---|---|
-| 方式 | コードファースト（Strawberry 流）。Go の型からスキーマを作り、REST と同じモデル struct・入力 struct・DI・制約タグを使う |
-| リゾルバ | REST と同じ `func(ctx context.Context, in In) (Out, error)`。登録はパッケージ関数（`graphql.Query(s, "item", getItem)`）。フィールドリゾルバは `graphql.Field[Src]`（クロージャ）と `graphql.Method` / `MethodArgs`（メソッド式）で**明示的に**登録する（G-2） |
-| 名前 | `graphql` タグ（引数は `arg` タグ）があればそのまま。無ければ REST 側の名前（json タグ、ソースタグの名前、snake_case）を camelCase にする（`item_id` → `itemId`。G-3） |
-| nullability | ポインタ・`Opt[T]`・interface・map は nullable、それ以外は Non-Null。`[]T` は `[T!]!`（nil は `[]` で出す。G-3） |
-| エンジン | パース・スキーマの検証・クエリの検証は `github.com/vektah/gqlparser/v2`。変数と引数の型変換、実行器、introspection、SDL の出力は自前（§8.8 の ADR-1） |
-| 実行 | クエリは上限付きで並列（既定 64 本の同時実行。リゾルバのコードを実行している goroutine の数を数える）、mutation のルートは直列。DataLoader は「全タスクが待ちに入った瞬間」にバッチを発行し、時間窓（既定 1 ms）は保険にする |
-| エラー | `errors` は結果の位置の前順で並べ、決定的にする。制約違反は `extensions.code = "BAD_USER_INPUT"` と、REST の 422 と同じ形の `extensions.detail`。未知のエラーはマスクして報告する |
-| DI | core に `//fastapi:internal` の橋（`core/export_ext.go`。`ExtInputs` / `ExtSession`）を置き、Build・lifespan・override・キャッシュ・cleanup を REST と共有する（G-4）。入力 struct の注入型は `HTTPConnection` と `SecurityScopes` だけ（G-1） |
-| HTTP | `graphql.Mount(r, "/graphql", s)` が GET・POST の API ルート（OpenAPI に載る。Strawberry の `GraphQLRouter` と同じ形）と WebSocket ルートを登録する。ステータスは GraphQL over HTTP の 2024 年版の規則（G-5） |
-| 購読 | graphql-transport-ws（P9 の `WebSocket`）と graphql-sse の distinct connections mode（P5-06 の SSE の部品） |
-| 既定の制限 | Strawberry・graphql-js と同じく無制限。`graphql.SafeLimits()` で深さ・複雑度・トークン数などをまとめて設定する（`fastapi.SafeLimits()` と同じ考え方。D-073） |
+| Approach | Code-first (in the Strawberry style). The schema is built from Go types, and it uses the same model structs, input structs, DI, and constraint tags as REST |
+| Resolver | Same as REST: `func(ctx context.Context, in In) (Out, error)`. Registration is by package function (`graphql.Query(s, "item", getItem)`). Field resolvers are registered **explicitly** with `graphql.Field[Src]` (closures) and with `graphql.Method` / `MethodArgs` (method expressions) (G-2) |
+| Names | Used as is if there is a `graphql` tag (arguments use the `arg` tag). Otherwise, the REST name (the json tag, the name in the source tag, or snake_case) is converted to camelCase (`item_id` → `itemId`; G-3) |
+| Nullability | Pointers, `Opt[T]`, interfaces, and maps are nullable. Everything else is Non-Null. `[]T` is `[T!]!` (nil is output as `[]`; G-3) |
+| Engine | Parsing, schema validation, and query validation use `github.com/vektah/gqlparser/v2`. Variable and argument type conversion, the executor, introspection, and SDL output are implemented in-house (ADR-1 in §8.8) |
+| Execution | Queries run in parallel with an upper limit (default 64 concurrent executions; count the goroutines that are running resolver code). Root mutation fields run in series. A DataLoader issues a batch "at the moment all tasks are waiting", and the time window (default 1 ms) is only a safety net |
+| Errors | `errors` are sorted in order of their positions in the result, so the result is deterministic. A constraint violation gives `extensions.code = "BAD_USER_INPUT"` and an `extensions.detail` in the same form as the REST 422. Unknown errors are masked when reported |
+| DI | Core has a `//fastapi:internal` bridge (`core/export_ext.go`, `ExtInputs` / `ExtSession`). Build, lifespan, override, cache, and cleanup are shared with REST (G-4). The only injectable types in input structs are `HTTPConnection` and `SecurityScopes` (G-1) |
+| HTTP | `graphql.Mount(r, "/graphql", s)` registers GET and POST API routes (listed in OpenAPI, in the same form as Strawberry's `GraphQLRouter`) and a WebSocket route. Status codes follow the rules of the 2024 edition of GraphQL over HTTP (G-5) |
+| Subscriptions | graphql-transport-ws (`WebSocket` from P9) and the distinct connections mode of graphql-sse (the SSE component from P5-06) |
+| Default limits | Unlimited, as in Strawberry and graphql-js. `graphql.SafeLimits()` sets the depth, complexity, token count, and so on all at once (same idea as `fastapi.SafeLimits()`; D-073) |
 
-### 8.1 範囲・非目標・参照
+### 8.1 Scope, non-goals, and references
 
-**範囲**: スキーマの構築と SDL、Query / Mutation / Subscription、フィールドリゾルバ、object / input / enum / scalar / interface / union、REST と共有する DI と検証、DataLoader、introspection、GraphiQL、GraphQL over HTTP（GET / POST / multipart upload / 任意のバッチと APQ）、graphql-transport-ws、graphql-sse、深さ・複雑度の制限、SDL のエクスポート、telemetry のフック。
+**Scope**: schema construction and SDL, Query / Mutation / Subscription, field resolvers, object / input / enum / scalar / interface / union, DI and validation shared with REST, DataLoader, introspection, GraphiQL, GraphQL over HTTP (GET / POST / multipart upload / optional batching and APQ), graphql-transport-ws, graphql-sse, depth and complexity limits, SDL export, and telemetry hooks.
 
-**非目標（本フェーズでは作らない。必要なら後続タスク）**:
+**Non-goals (not built in this phase. Later tasks if needed)**:
 
-- スキーマファースト（SDL からの生成）、コード生成。
-- `@defer` / `@stream` の段階的な配信。`@defer` は gqlparser の prelude にあるので検証は通るが、**指定を無視して通常どおり実行する**（§8.9）。
-- `@oneOf` 入力 object の生成、ユーザー定義のディレクティブ、Apollo Federation、persisted documents（信頼済み文書のみ許可）。
-- 旧プロトコル `subscriptions-transport-ws`（サブプロトコル `graphql-ws`）と graphql-sse の single connection mode。
-- 入力の union（GraphQL に無い）。
-- Mount しない単体の `http.Handler`（DI が App を要るため。§8.10.3 の followup）。
+- Schema-first (generating from SDL), and code generation.
+- Incremental delivery with `@defer` / `@stream`. `@defer` is in the gqlparser prelude, so validation passes, but **the directive is ignored and the operation runs normally** (§8.9).
+- Generating `@oneOf` input objects, user-defined directives, Apollo Federation, and persisted documents (only trusted documents are allowed).
+- The legacy protocol `subscriptions-transport-ws` (subprotocol `graphql-ws`), and the single connection mode of graphql-sse.
+- Input unions (GraphQL does not have them).
+- A standalone `http.Handler` that is not mounted (because DI needs the App; followup in §8.10.3).
 
-**参照**:
+**References**:
 
-| 対象 | 場所 |
+| Target | Location |
 |---|---|
-| GraphQL 仕様 | https://spec.graphql.org/September2025/（6 章 Execution、7 章 Response。用語は "execution error"・"request error"・"response position"） |
-| graphql-js v16 | `src/execution/execute.js`、`values.js`、`src/type/scalars.js`、`src/validation/rules/custom/NoSchemaIntrospectionCustomRule.js`（メッセージの文言） |
-| GraphQL over HTTP | https://http-spec.graphql.org/draft/（現行の作業草案）と、その 2024 年版（graphql-http の audit が検査する版） |
+| GraphQL specification | https://spec.graphql.org/September2025/ (chapter 6 Execution, chapter 7 Response. Terms: "execution error", "request error", "response position") |
+| graphql-js v16 | `src/execution/execute.js`, `values.js`, `src/type/scalars.js`, `src/validation/rules/custom/NoSchemaIntrospectionCustomRule.js` (the message wording) |
+| GraphQL over HTTP | https://http-spec.graphql.org/draft/ (the current working draft), and its 2024 edition (the edition checked by the graphql-http audit) |
 | graphql-transport-ws | https://github.com/enisdenjo/graphql-ws/blob/master/PROTOCOL.md |
 | graphql-sse | https://github.com/enisdenjo/graphql-sse/blob/master/PROTOCOL.md |
 | multipart upload | https://github.com/jaydenseric/graphql-multipart-request-spec |
-| gqlparser | `github.com/vektah/gqlparser/v2`（2026-12-24 の時点で公開から 14 日以上経った最新は v2.5.64。2026-10-22 公開） |
-| FastAPI | `.ref/fastapi/docs/en/docs/how-to/graphql.md`、`docs_src/graphql_/tutorial001.py`、`tests/test_tutorial/test_graphql/test_tutorial001.py` |
+| gqlparser | `github.com/vektah/gqlparser/v2` (the latest release at least 14 days old as of 2026-12-24 is v2.5.64, published 2026-10-22) |
+| FastAPI | `.ref/fastapi/docs/en/docs/how-to/graphql.md`, `docs_src/graphql_/tutorial001.py`, `tests/test_tutorial/test_graphql/test_tutorial001.py` |
 
-### 8.2 公開 API
+### 8.2 Public API
 
-公開 API はパッケージ `graphql` だけである（`graphql/internal/...` は実装）。シグネチャの型は `fastapi.X` で書く（`core.X` と同じ型だが、利用者が読む名前に揃える。layout.md §2.2）。gqlparser の型は公開 API に出さない（§8.8）。
+The only public package is `graphql` (`graphql/internal/...` is implementation). Types in signatures are written as `fastapi.X` (they are the same types as `core.X`, but use the names that users read; layout.md §2.2). gqlparser types are not exposed in the public API (§8.8).
 
-#### 8.2.1 全体像
+#### 8.2.1 Overview
 
 ```go
 type Item struct {
@@ -66,12 +66,12 @@ type Item struct {
 	Name  string     `json:"name" max_length:"50"`
 	Price float64    `json:"price" gt:"0"`
 	Tax   *float64   `json:"tax"`
-	owner int        // 非公開フィールドは出さない
+	owner int        // unexported fields are not output
 }
 
 type GetItemIn struct {
-	ItemID int         `path:"item_id" ge:"1"` // REST の path、GraphQL の引数 itemId: Int!
-	User   CurrentUser `depends:""`            // REST と同じプロバイダ
+	ItemID int         `path:"item_id" ge:"1"` // REST path; GraphQL argument itemId: Int!
+	User   CurrentUser `depends:""`            // same provider as REST
 }
 
 func getItem(ctx context.Context, in GetItemIn) (*Item, error) { /* ... */ }
@@ -95,30 +95,30 @@ func newApp() *fastapi.App {
 	}, graphql.ListSizeArg("first"))
 	graphql.Method(s, "owner", (*Item).Owner) // func (i *Item) Owner(ctx context.Context) (*User, error)
 
-	graphql.Mount(app, "/graphql", s) // GET・POST（OpenAPI に載る）、WebSocket、SSE、GraphiQL
+	graphql.Mount(app, "/graphql", s) // GET and POST (listed in OpenAPI), WebSocket, SSE, GraphiQL
 	return app
 }
 ```
 
-`fastapitest` で `POST /graphql`（`{"query": "{ item(itemId: 1) { name } }"}`）を送ってテストする。スキーマ単体の実行関数（`Schema.Execute`）は設けない（DI が App を要るため）。
+Test by sending `POST /graphql` (`{"query": "{ item(itemId: 1) { name } }"}`) with `fastapitest`. There is no standalone schema execution function (`Schema.Execute`), because DI needs the App.
 
-#### 8.2.2 スキーマ
+#### 8.2.2 Schema
 
 ```go
 type Schema struct{ /* unexported */ }
 func NewSchema(opts ...SchemaOption) *Schema
-func (s *Schema) Build() error          // 型の構築・SDL・gqlparser でのロード。DI は見ない。冪等
-func (s *Schema) SDL() (string, error)  // Build してから SDL を返す
+func (s *Schema) Build() error          // builds types, SDL, and loads gqlparser. Does not look at DI. Idempotent
+func (s *Schema) SDL() (string, error)  // calls Build, then returns the SDL
 type SchemaOption interface{ /* sealed */ }
-func AutoCamelCase(enabled bool) SchemaOption // 既定 true（Strawberry の auto_camel_case）
-// Description(string) は SchemaOption でもある（スキーマの description）
+func AutoCamelCase(enabled bool) SchemaOption // default true (Strawberry's auto_camel_case)
+// Description(string) is also a SchemaOption (the schema's description)
 ```
 
-- 登録関数はすべてスキーマを**凍結前**にだけ受け付ける。最初の `Build`（`Schema.Build`、`SDL`、または Mount した App の `Build`）で凍結し、以後の登録は panic（`graphql: schema is already built`。登録時に局所的に分かるプログラミングエラー。CLAUDE.md §3.7）。
-- `Mount` は Build を呼ばない。Mount した App の `Build()` が、core の橋（§8.5.2 の `Prepare`）を通じて `Schema.Build` を呼び、そのエラーを App の `*BuildError` に集約する（fail fast）。したがって `Mount` の後に `graphql.Query` を書いてもよい。
-- 1 つの `Schema` を複数の App・パスに Mount してよい（Build は 1 回。`sync.Once`）。
+- Registration functions accept a schema **only before it is frozen**. The first `Build` (`Schema.Build`, `SDL`, or the `Build` of a mounted App) freezes it. Later registrations panic (`graphql: schema is already built`. This is a programming error that can be found locally at registration time. CLAUDE.md §3.7).
+- `Mount` does not call Build. The `Build()` of the mounted App calls `Schema.Build` through the core bridge (`Prepare` in §8.5.2), and collects its errors into the App's `*BuildError` (fail fast). So `graphql.Query` may be written after `Mount`.
+- One `Schema` may be mounted on multiple Apps and paths (Build runs once, via `sync.Once`).
 
-#### 8.2.3 ルートフィールド
+#### 8.2.3 Root fields
 
 ```go
 func Query[In, Out any](s *Schema, name string, fn func(ctx context.Context, in In) (Out, error), opts ...FieldOption)
@@ -126,13 +126,13 @@ func Mutation[In, Out any](s *Schema, name string, fn func(ctx context.Context, 
 func Subscription[In, Out any](s *Schema, name string, fn func(ctx context.Context, in In) (iter.Seq2[Out, error], error), opts ...FieldOption)
 ```
 
-- `name` はそのまま GraphQL のフィールド名（camelCase 化しない。不正な名前・`__` で始まる名前は panic）。同じルート型の重複は Build エラー。
-- `In` は struct（値型）。入力が無ければ `struct{}`。規則は §8.2.6。
-- `Out` の写像は §8.3。`Out` が `Responder`・`iter.Seq`・chan・func は Build エラー。
-- `Subscription` の関数は戻り値の型を `iter.Seq2[Out, error]` と**宣言する**こと（`func(func(*Item, error) bool)` と書くと型推論が失敗する。スパイクで確認）。関数自体が返す `error` は購読の開始の失敗（§8.4.9）、イテレータが yield する `error` はストリームの失敗。
-- Query が 1 つも無いスキーマは Build エラー（GraphQL は Query 型を必須とする）。
+- `name` is used as the GraphQL field name as it is (not converted to camelCase). An invalid name, or a name starting with `__`, panics. A duplicate on the same root type is a Build error.
+- `In` is a struct (value type). If there is no input, use `struct{}`. Rules are in §8.2.6.
+- The mapping of `Out` is in §8.3. If `Out` is a `Responder`, `iter.Seq`, chan, or func, it is a Build error.
+- The `Subscription` function **must declare** its return type as `iter.Seq2[Out, error]` (writing `func(func(*Item, error) bool)` makes type inference fail; confirmed in a spike). The `error` returned by the function itself is a failure to start the subscription (§8.4.9). An `error` yielded by the iterator is a failure of the stream.
+- A schema with no Query is a Build error (GraphQL requires a Query type).
 
-#### 8.2.4 フィールドリゾルバ
+#### 8.2.4 Field resolvers
 
 ```go
 func Field[Src, In, Out any](s *Schema, name string, fn func(ctx context.Context, src *Src, in In) (Out, error), opts ...FieldOption)
@@ -140,79 +140,79 @@ func Method[Src, Out any](s *Schema, name string, m func(src *Src, ctx context.C
 func MethodArgs[Src, In, Out any](s *Schema, name string, m func(src *Src, ctx context.Context, in In) (Out, error), opts ...FieldOption)
 ```
 
-- `Field[Item](s, "owner", fn)` は型 `Item` の object に `owner` を足す（`In`・`Out` は推論される。`Src` も推論できるが、明示すると読みやすい）。
-- `Method(s, "owner", (*Item).Owner)` はメソッド式を渡す。値レシーバのメソッドも `(*Item).Owner` で渡せる。
-- **メソッドを自動では検出しない**（G-2）。`(ctx) (X, error)` の形のメソッドを自動で公開すると、`Delete(ctx) (int, error)` のような副作用のあるメソッドがクエリのフィールドになりうるからである。
-- `src` には常にポインタを渡す。親の値がアドレスを取れない（値で返された）ときは実行器がコピーを作る（1 alloc）。
-- struct のフィールドと同じ GraphQL 名のリゾルバは Build エラー（どちらを使うか曖昧。フィールド側に `graphql:"-"` を付ける）。
-- タグの無い埋め込み struct（`api.md` §4.1 と同じ展開）のリゾルバは、埋め込む側の型にも引き継ぐ（`src` には埋め込まれた値のポインタを渡す）。
+- `Field[Item](s, "owner", fn)` adds `owner` to the object of type `Item` (`In` and `Out` are inferred. `Src` can also be inferred, but writing it out is easier to read).
+- `Method(s, "owner", (*Item).Owner)` passes a method expression. A method with a value receiver can also be passed as `(*Item).Owner`.
+- **Methods are not detected automatically** (G-2). If methods of the form `(ctx) (X, error)` were exposed automatically, a method with side effects such as `Delete(ctx) (int, error)` could become a query field.
+- A pointer is always passed as `src`. If the parent value cannot have its address taken (it was returned as a value), the executor makes a copy (1 alloc).
+- A resolver with the same GraphQL name as a struct field is a Build error (it is unclear which one to use. Add `graphql:"-"` to the field).
+- A resolver of an embedded struct without a tag (expanded the same way as `api.md` §4.1) is also inherited by the embedding type (the pointer to the embedded value is passed as `src`).
 
-#### 8.2.5 型の登録
+#### 8.2.5 Type registration
 
 ```go
-func Object[T any](s *Schema, opts ...TypeOption)   // 名前・説明の変更、到達しない型の登録
-func Input[T any](s *Schema, opts ...TypeOption)    // 入力側の名前（既定は <Name>Input）
-func Enum[T any](s *Schema, opts ...TypeOption)     // schema.Enum を実装する型の名前・説明
-func Scalar[T any](s *Schema, name string, opts ...TypeOption) // TextMarshaler/TextUnmarshaler の型をスカラーとして名付ける
-func Union[U any](s *Schema, opts ...AbstractOption)            // Go の interface U を GraphQL の union に
-func Interface[I, F any](s *Schema, opts ...AbstractOption)     // Go の interface I を GraphQL の interface に。F はフィールドを持つ struct
-func Member[T any]() AbstractOption                            // union / interface のメンバー（object 型）
+func Object[T any](s *Schema, opts ...TypeOption)   // changes the name and description, registers types that are not reachable
+func Input[T any](s *Schema, opts ...TypeOption)    // name on the input side (default is <Name>Input)
+func Enum[T any](s *Schema, opts ...TypeOption)     // name and description of a type that implements schema.Enum
+func Scalar[T any](s *Schema, name string, opts ...TypeOption) // names a TextMarshaler/TextUnmarshaler type as a scalar
+func Union[U any](s *Schema, opts ...AbstractOption)            // turns the Go interface U into a GraphQL union
+func Interface[I, F any](s *Schema, opts ...AbstractOption)     // turns the Go interface I into a GraphQL interface. F is a struct that has the fields
+func Member[T any]() AbstractOption                            // a member (object type) of a union or interface
 
 type TypeOption interface{ /* sealed */ }
-type AbstractOption interface{ /* sealed。TypeOption の値と Member を受ける */ }
-type NameOption interface{ TypeOption; AbstractOption }   // sealed（TypeName が返す）
+type AbstractOption interface{ /* sealed. Accepts TypeOption values and Member */ }
+type NameOption interface{ TypeOption; AbstractOption }   // sealed (returned by TypeName)
 func TypeName(name string) NameOption
 ```
 
-- 型は**到達するものだけ**がスキーマに入る（ルートフィールドの `In` と `Out` から辿る）。`Object` / `Input` / `Enum` / `Scalar` は名前や説明を変えたいときに書く。union / interface のメンバーは `Member` で必ず登録する（Go の interface は暗黙に満たされるので、実装を探索しない。決定的にするため）。
-- `Union[SearchResult](s, graphql.Member[User](), graphql.Member[Post]())`: Go の interface `SearchResult` を返すフィールドは union `SearchResult` になる。実行時の値の動的型（`User` でも `*User` でも）でメンバーを決める。
-- `Interface[Node, NodeFields](s, graphql.Member[User](), ...)`: interface `Node` のフィールドは struct `NodeFields` のフィールドと、`Field[NodeFields]` で足したリゾルバである。メンバーはそのフィールドを全部持つこと（`NodeFields` を埋め込めば自然に満たす）。満たさなければ gqlparser のスキーマ検証が Build エラーにする。
-- `Member[T]` の `T` は名前付き struct（object）でなければならない（Build エラー）。
-- 1 つの Go の interface を union と interface の両方に登録するのは Build エラー。
+- Only types that are **reachable** enter the schema (found by following `In` and `Out` from the root fields). Write `Object` / `Input` / `Enum` / `Scalar` when you want to change a name or description. Members of a union or interface must always be registered with `Member`. (Go interfaces are satisfied implicitly, so implementations are not searched. This keeps the result deterministic.)
+- `Union[SearchResult](s, graphql.Member[User](), graphql.Member[Post]())`: a field that returns the Go interface `SearchResult` becomes the union `SearchResult`. The member is chosen by the dynamic type of the value at run time (whether `User` or `*User`).
+- `Interface[Node, NodeFields](s, graphql.Member[User](), ...)`: the fields of the interface `Node` are the fields of the struct `NodeFields` and the resolvers added with `Field[NodeFields]`. Members must have all of those fields (embedding `NodeFields` satisfies this naturally). If they do not, the schema validation of gqlparser makes it a Build error.
+- `T` in `Member[T]` must be a named struct (object). Otherwise it is a Build error.
+- Registering one Go interface as both a union and an interface is a Build error.
 
-#### 8.2.6 リゾルバの入力 struct
+#### 8.2.6 Input structs of resolvers
 
-REST の入力 struct（`api.md` §4）と同じタグを使う。GraphQL での意味は次のとおり。
+They use the same tags as the REST input structs (`api.md` §4). Their meaning in GraphQL is as follows.
 
-| フィールド | ルートフィールド・フィールドリゾルバの `In` | プロバイダの `In`（DI） |
+| Field | `In` of root fields and field resolvers | `In` of providers (DI) |
 |---|---|---|
-| `arg:"name"`（ソースタグなし） | GraphQL の引数（名前はタグのまま）。制約タグ（`ge`・`max_length` など）を付けてよい。REST はこのタグを読まないので、**REST のルート・プロバイダ・struct 依存の入力にあると Build エラー**（P10-12。値が零のまま黙って渡るのを防ぐ）。REST と共有する引数はソースタグを併記する（`query:"first" arg:"first"`） | Build エラー（引数はリゾルバの入力にだけ置く） |
-| `path` / `query` / `body` / `form` / `file`（名前つき） | GraphQL の引数。名前は `arg` タグがあればそれ、無ければソースタグの名前を camelCase（`path:"item_id"` → `itemId`。§1.5 の統一ハンドラ） | `path` だけ可（GraphQL のルートのパスパラメータ。`/tenants/{tid}/graphql` に Mount したとき）。それ以外は Build エラー |
-| `arg:"-"` | 引数にしない（REST 専用のパラメータ。GraphQL では零値） | — |
-| param model（`query:""` などの名前なし struct） | Build エラー（引数を個別に書く。followup） | Build エラー |
-| `header` / `cookie` | GraphQL の HTTP リクエスト（WebSocket ならハンドシェイク）から REST と同じ規則で読む。違反は 422 と同じ形のエラー（§8.5.5） | 同左 |
-| `depends` / `security` | REST と同じ DI（§8.5） | 同左 |
-| `fastapi.HTTPConnection` | 注入する（HTTP なら `*Request`、WebSocket なら `*WebSocket`）。G-1 | 同左 |
-| `fastapi.SecurityScopes` | 注入する | 同左 |
-| `*fastapi.Request`・`*fastapi.WebSocket`・`*fastapi.Response`・`*fastapi.BackgroundTasks` | Build エラー（トランスポートに依存する。G-1） | 同左（グラフのどこにあってもエラー） |
-| タグの無いフィールド | 何もしない（REST と同じ） | 同左 |
+| `arg:"name"` (no source tag) | A GraphQL argument (the name is the tag's name). Constraint tags (such as `ge` and `max_length`) may be added. REST does not read this tag, so **if it appears in the input of a REST route, provider, or struct dependency, it is a Build error** (P10-12. This prevents a value from being passed silently as zero). An argument shared with REST also has its source tag written (`query:"first" arg:"first"`) | Build error (arguments are placed only in resolver inputs) |
+| `path` / `query` / `body` / `form` / `file` (with a name) | GraphQL arguments. The name is the `arg` tag if there is one; otherwise, the name in the source tag, in camelCase (`path:"item_id"` → `itemId`; the unified handler in §1.5) | Only `path` is allowed (a path parameter of a GraphQL root, when mounted on `/tenants/{tid}/graphql`). Anything else is a Build error |
+| `arg:"-"` | Not an argument (a parameter only for REST; zero value in GraphQL) | - |
+| param model (an unnamed struct such as `query:""`) | Build error (write the arguments individually; followup) | Build error |
+| `header` / `cookie` | Read from the GraphQL HTTP request (or from the handshake for WebSocket) by the same rules as REST. A violation is an error in the same form as a 422 (§8.5.5) | Same as left |
+| `depends` / `security` | Same DI as REST (§8.5) | Same as left |
+| `fastapi.HTTPConnection` | Injected (`*Request` for HTTP, `*WebSocket` for WebSocket). G-1 | Same as left |
+| `fastapi.SecurityScopes` | Injected | Same as left |
+| `*fastapi.Request`, `*fastapi.WebSocket`, `*fastapi.Response`, `*fastapi.BackgroundTasks` | Build error (depends on the transport. G-1) | Same as left (an error wherever it is in the graph) |
+| Field without a tag | Does nothing (same as REST) | Same as left |
 
-- **`arg` と REST の入力解析（P10-12）**: `internal/reflectx` は、`arg`（`-` 以外）を持つソースタグなしのフィールドには「ソースタグのない制約タグは無効」のエラーを出さず、`Plan.ArgFields`（と `params.Dependant.ArgFields`）に控える。このフィールドは REST の束縛・OpenAPI の入力に現れない（`Plan.Fields` に入らない）。`params.DependantOf` は受け付けるので、橋（§8.5.2）はリゾルバの `In` をそのまま通せる（引数は `RootArgs` / `SkipArgs` で呼び出し側が束縛）。それ以外の場所は `(*Dependant).ArgFieldsError()` で Build エラーにする。REST の API ルート・WebSocket ルート（`core/route_params.go`）、プロバイダの `In`、struct 依存（`internal/depgraph/provider.go`）。メッセージは `<型>.<フィールド> (arg:"name"): the arg tag is only valid in GraphQL and gRPC inputs, ...`。ソースタグを併記したフィールド（`query:"x" arg:"y"`）、`arg:"-"`、注入型のフィールドは対象外（REST の通常のフィールド）。タグの typo を検出する `cmd/fastapi-go-vet` は `arg` を既知の他ライブラリのキーとして扱っており、この変更で挙動は変わらない。
-- 引数の型の写像・必須・既定値は §8.3.3。制約タグ（`ge`、`max_length`、`pattern`、`enum`、`items_*`）は REST と同じ検証器で検査し、違反は `BAD_USER_INPUT`（§8.5.5）。引数の名前の重複は Build エラー。
-- `body:"item"` は引数 `item: ItemInput!`、`file:"doc"` は `doc: Upload`（nullable。Go の `*UploadFile` が non-null を表せないため。必須は実行時に強制され、欠落と明示の `null` は `BAD_USER_INPUT`。§8.3.3・§8.6.4a）になる。`embed` は意味を持たない（無視）。
-- `context.Context` は第 1 引数で受ける。フィールドの情報は `graphql.InfoFromContext(ctx)`（§8.2.10）。
+- **`arg` and REST input parsing (P10-12)**: `internal/reflectx` does not report the error "constraint tags without a source tag are invalid" for a field without a source tag that has `arg` (other than `-`). Instead, it records the field in `Plan.ArgFields` (and `params.Dependant.ArgFields`). This field does not appear in REST binding or in OpenAPI input (it is not in `Plan.Fields`). `params.DependantOf` accepts it, so the bridge (§8.5.2) can pass the resolver's `In` through as it is (the caller binds the arguments with `RootArgs` / `SkipArgs`). Everywhere else, `(*Dependant).ArgFieldsError()` makes it a Build error: the REST API route and WebSocket route (`core/route_params.go`), provider `In`, and struct dependencies (`internal/depgraph/provider.go`). The message is `<type>.<field> (arg:"name"): the arg tag is only valid in GraphQL and gRPC inputs, ...`. Fields that also have a source tag (`query:"x" arg:"y"`), `arg:"-"`, and fields of injected types are not covered (they are normal REST fields). `cmd/fastapi-go-vet`, which detects tag typos, treats `arg` as a key of other known libraries, so this change does not alter its behavior.
+- Type mapping, required status, and default values of arguments are in §8.3.3. Constraint tags (`ge`, `max_length`, `pattern`, `enum`, `items_*`) are checked by the same validator as REST, and a violation is `BAD_USER_INPUT` (§8.5.5). Duplicate argument names are a Build error.
+- `body:"item"` becomes the argument `item: ItemInput!`, and `file:"doc"` becomes `doc: Upload` (nullable, because a Go `*UploadFile` cannot express non-null. Being required is enforced at run time, and both a missing value and an explicit `null` are `BAD_USER_INPUT`; §8.3.3 and §8.6.4a). `embed` has no meaning (it is ignored).
+- `context.Context` is received as the first argument. Field information comes from `graphql.InfoFromContext(ctx)` (§8.2.10).
 
-#### 8.2.7 フィールドのオプション
+#### 8.2.7 Field options
 
 ```go
 type FieldOption interface{ /* sealed */ }
-type DocOption interface{ FieldOption; TypeOption; AbstractOption; SchemaOption }   // Description が返す
+type DocOption interface{ FieldOption; TypeOption; AbstractOption; SchemaOption }   // returned by Description
 func Description(s string) DocOption
-func Deprecated(reason string) FieldOption        // @deprecated(reason:)。"" は既定の "No longer supported"
-func Cost(n int) FieldOption                      // 複雑度の自分の重み（既定 1。§8.4.11）
-func ListSizeArg(arg string) FieldOption          // 子の複雑度に掛ける引数（first / limit など）
-func Dependencies(deps ...fastapi.Dependency) FieldOption // このリゾルバを呼ぶたびに解く副作用だけの依存（FastAPI の path operation の dependencies=）
+func Deprecated(reason string) FieldOption        // @deprecated(reason:). "" gives the default "No longer supported"
+func Cost(n int) FieldOption                      // the field's own weight in complexity (default 1; §8.4.11)
+func ListSizeArg(arg string) FieldOption          // argument that multiplies the complexity of children (such as first / limit)
+func Dependencies(deps ...fastapi.Dependency) FieldOption // dependencies that are resolved each time this resolver is called, for side effects only (FastAPI's dependencies= of a path operation)
 ```
 
-struct のフィールドには、タグで同じことを書く: `description:"..."`、`deprecated:""`（理由は `graphql:",deprecated=Use foo"`）、`graphql:"name"`、`graphql:"-"`。
+For struct fields, write the same things with tags: `description:"..."`, `deprecated:""` (the reason goes in `graphql:",deprecated=Use foo"`), `graphql:"name"`, and `graphql:"-"`.
 
-#### 8.2.8 エラー
+#### 8.2.8 Errors
 
 ```go
 type Error struct {
 	Message    string
-	Extensions map[string]any // JSON に書くときは "code" を先頭、残りをキーの昇順で書く
-	Err        error          // 原因（JSON には出さない。Unwrap が返す）
+	Extensions map[string]any // in JSON, "code" comes first and the rest are in ascending key order
+	Err        error          // the cause (not output in JSON; returned by Unwrap)
 }
 func (e *Error) Error() string
 func (e *Error) Unwrap() error
@@ -220,7 +220,7 @@ func (e *Error) Unwrap() error
 type ErrorPresenter func(ctx context.Context, err error) *Error
 ```
 
-リゾルバが返した `error` の扱いは §8.4.8。`*graphql.Error`（`errors.As`）はそのまま出す。
+How an `error` returned by a resolver is handled is in §8.4.8. A `*graphql.Error` (found with `errors.As`) is output as it is.
 
 #### 8.2.9 DataLoader
 
@@ -233,71 +233,71 @@ func (l *Loader[K, V]) Prime(key K, v V)
 func (l *Loader[K, V]) Clear(key K)
 
 type LoaderOption interface{ /* sealed */ }
-func LoaderMaxBatch(n int) LoaderOption       // 既定 0 = 無制限
-func LoaderWait(d time.Duration) LoaderOption // 保険の時間窓。既定 1ms
-func LoaderCache(enabled bool) LoaderOption   // 既定 true（同じ Loader の中で結果を覚える）
+func LoaderMaxBatch(n int) LoaderOption       // default 0 = unlimited
+func LoaderWait(d time.Duration) LoaderOption // safety time window. Default 1ms
+func LoaderCache(enabled bool) LoaderOption   // default true (results are remembered within the same Loader)
 ```
 
-- `fetch` の戻り値は `keys` と同じ長さの `[]V` と、`nil`・長さ 1（全キーに同じエラー）・`len(keys)` のいずれかの `[]error`。長さが合わなければ全キーをエラーにする（`graphql: loader fetch returned 3 values for 5 keys`）。
-- Loader は **DI で 1 operation に 1 つ**作る（`fastapi.Provide` のプロバイダが `NewLoader` を返す。既定のキャッシュで operation 内は同じインスタンス）。同じ `K`・`V` の Loader を 2 種類使うときは、DI のキーが衝突するので struct にまとめるか、キーの型を名前付き型にする（`type Email string`）。`ProvideValue` や lifespan で App 全体の Loader を作ると、キャッシュが operation をまたいで残る（非推奨。godoc に書く）。
-- バッチの発行の仕組みは §8.4.10。
+- The return values of `fetch` are a `[]V` of the same length as `keys`, and a `[]error` that is either `nil`, length 1 (the same error for all keys), or `len(keys)`. If the lengths do not match, every key gets an error (`graphql: loader fetch returned 3 values for 5 keys`).
+- A Loader is created **one per operation through DI** (a provider registered with `fastapi.Provide` returns `NewLoader`. With the default cache, the same instance is used within the operation). When two Loaders of the same `K` and `V` are used, the DI keys collide, so either group them in a struct or make the key a named type (`type Email string`). If a Loader for the whole App is created with `ProvideValue` or in the lifespan, the cache remains across operations (not recommended; write it in the godoc).
+- The mechanism for issuing batches is in §8.4.10.
 
-#### 8.2.10 context から読めるもの
+#### 8.2.10 What can be read from the context
 
 ```go
 type ResolveInfo struct {
-	FieldName     string // スキーマ上の名前
-	Alias         string // 応答のキー（別名が無ければ FieldName）
-	ParentType    string // "Query"、"Item" など
-	ReturnType    string // "[Review!]!" など
-	Path          []any  // 応答のパス（string と int）
+	FieldName     string // name in the schema
+	Alias         string // key in the response (FieldName if there is no alias)
+	ParentType    string // "Query", "Item", and so on
+	ReturnType    string // "[Review!]!", and so on
+	Path          []any  // path in the response (string and int)
 	OperationName string
 	OperationType string // "query" / "mutation" / "subscription"
 }
-func (i *ResolveInfo) SelectedFields() []string // 直下の選択のフィールド名（フラグメント・@skip/@include を展開済み、重複なし、選択順）
-func InfoFromContext(ctx context.Context) *ResolveInfo        // リゾルバの外では nil
-func InitPayloadFromContext(ctx context.Context) map[string]any // graphql-transport-ws の connection_init の payload。それ以外は nil
+func (i *ResolveInfo) SelectedFields() []string // names of the fields selected directly below (fragments and @skip/@include already expanded; no duplicates; in selection order)
+func InfoFromContext(ctx context.Context) *ResolveInfo        // nil outside a resolver
+func InitPayloadFromContext(ctx context.Context) map[string]any // payload of connection_init in graphql-transport-ws. nil otherwise
 ```
 
-プロバイダが受け取る ctx は operation の ctx で、`InfoFromContext` は nil（キャッシュされた値が呼び出し元のフィールドに依存しないように。§8.5.4）。`InitPayloadFromContext` はプロバイダからも読める（WebSocket の認証を payload で行うプロバイダを書ける）。
+The ctx that a provider receives is the operation's ctx, and `InfoFromContext` returns nil there (so that a cached value does not depend on the field of the caller; §8.5.4). `InitPayloadFromContext` can also be read from a provider (so you can write a provider that authenticates WebSocket connections with the payload).
 
-#### 8.2.11 Mount とトランスポートのオプション
+#### 8.2.11 Mount and transport options
 
 ```go
-func Mount(r fastapi.Registrar, path string, s *Schema, opts ...MountOption) // r に GET・POST・WebSocket のルートを登録する
-func NewRouter(s *Schema, opts ...MountOption) *fastapi.APIRouter            // Mount(router, "", s, ...) した APIRouter（Strawberry の GraphQLRouter と同じ使い方）
+func Mount(r fastapi.Registrar, path string, s *Schema, opts ...MountOption) // registers GET, POST, and WebSocket routes on r
+func NewRouter(s *Schema, opts ...MountOption) *fastapi.APIRouter            // an APIRouter with Mount(router, "", s, ...) applied (used the same way as Strawberry's GraphQLRouter)
 
 type MountOption interface{ /* sealed */ }
-// トランスポート
-func GraphiQL(enabled bool) MountOption                 // 既定 true
-func GraphiQLAssets(jsURL, cssURL string) MountOption   // CDN の差し替え
-func AllowGET(enabled bool) MountOption                 // GET でのクエリ。既定 true
-func WebSocketTransport(enabled bool) MountOption       // graphql-transport-ws。既定 true
-func SSETransport(enabled bool) MountOption             // graphql-sse。既定 true
-func ConnectionInitTimeout(d time.Duration) MountOption // 既定 3s（graphql-ws の既定）
+// transport
+func GraphiQL(enabled bool) MountOption                 // default true
+func GraphiQLAssets(jsURL, cssURL string) MountOption   // replace the CDN
+func AllowGET(enabled bool) MountOption                 // queries over GET. Default true
+func WebSocketTransport(enabled bool) MountOption       // graphql-transport-ws. Default true
+func SSETransport(enabled bool) MountOption             // graphql-sse. Default true
+func ConnectionInitTimeout(d time.Duration) MountOption // default 3s (the default of graphql-ws)
 func OnConnect(fn func(ctx context.Context, conn fastapi.HTTPConnection, payload map[string]any) (ack map[string]any, err error)) MountOption
-func MaxOperationsPerConnection(n int) MountOption      // 既定 0 = 無制限（SafeLimits は 32）
-func WebSocketAllowedOrigins(origins ...string) MountOption // 許す Origin（既定は同一 Origin だけ。§8.6.5 の P10-09 レビュー対応）
-func WebSocketCheckOrigin(fn func(origin string, r *http.Request) bool) MountOption // Origin の検査を差し替える
-func WebSocketMaxMessageSize(n int64) MountOption       // 受信メッセージの上限。既定はサーバの上限（SafeLimits は 1 MiB）
-func WebSocketWriteTimeout(d time.Duration) MountOption // 1 メッセージの書き込みの期限。既定 30s、0 以下で無効
-func UploadCSRFPrevention(enabled bool) MountOption     // 既定 true（§8.6.3）
-func Batching(max int) MountOption                      // 既定 0 = 無効
-func APQ(cache APQCache) MountOption                    // 既定 nil = 無効
-func SDLEndpoint(enabled bool) MountOption              // GET <path>/schema.graphql。既定 false
-func RouteOptions(opts ...fastapi.RouteOption) MountOption // GET・POST・SDL のルートに渡す（Tags、Dependencies、MaxBodySize ほか）。WebSocket のルートには効かない（§8.6.1）
-// 実行
-func Introspection(enabled bool) MountOption  // 既定 true
-func MaxDepth(n int) MountOption              // 既定 0 = 無制限
-func MaxComplexity(n int) MountOption         // 既定 0 = 無制限
-func DefaultListSize(n int) MountOption       // 大きさが分からないリストの倍率（ListSizeArg が無い、省略されて既定値も無い）。既定 1
-func MaxTokens(n int) MountOption             // 既定 0 = 無制限
-func SafeLimits() MountOption                 // §8.4.11 の値をまとめて設定（個別の指定が後なら勝つ）
-func MaxParallelism(n int) MountOption        // 既定 64。1 で逐次（§8.4.5）
-func DocumentCacheSize(n int) MountOption     // 既定 1000
-func MaskErrors(enabled bool) MountOption     // 既定は App が debug でなければ true
+func MaxOperationsPerConnection(n int) MountOption      // default 0 = unlimited (SafeLimits sets 32)
+func WebSocketAllowedOrigins(origins ...string) MountOption // allowed Origins (default is only the same Origin; the P10-09 review response in §8.6.5)
+func WebSocketCheckOrigin(fn func(origin string, r *http.Request) bool) MountOption // replaces the Origin check
+func WebSocketMaxMessageSize(n int64) MountOption       // limit on received messages. Default is the server limit (SafeLimits sets 1 MiB)
+func WebSocketWriteTimeout(d time.Duration) MountOption // deadline for writing one message. Default 30s; 0 or less disables it
+func UploadCSRFPrevention(enabled bool) MountOption     // default true (§8.6.3)
+func Batching(max int) MountOption                      // default 0 = disabled
+func APQ(cache APQCache) MountOption                    // default nil = disabled
+func SDLEndpoint(enabled bool) MountOption              // GET <path>/schema.graphql. Default false
+func RouteOptions(opts ...fastapi.RouteOption) MountOption // passed to the GET, POST, and SDL routes (Tags, Dependencies, MaxBodySize, and others). Has no effect on the WebSocket route (§8.6.1)
+// execution
+func Introspection(enabled bool) MountOption  // default true
+func MaxDepth(n int) MountOption              // default 0 = unlimited
+func MaxComplexity(n int) MountOption         // default 0 = unlimited
+func DefaultListSize(n int) MountOption       // multiplier for lists whose size is unknown (no ListSizeArg, and omitted with no default value). Default 1
+func MaxTokens(n int) MountOption             // default 0 = unlimited
+func SafeLimits() MountOption                 // sets the values of §8.4.11 all at once (an individual setting that comes later wins)
+func MaxParallelism(n int) MountOption        // default 64. 1 runs serially (§8.4.5)
+func DocumentCacheSize(n int) MountOption     // default 1000
+func MaskErrors(enabled bool) MountOption     // default is true unless the App is in debug mode
 func WithErrorPresenter(p ErrorPresenter) MountOption
-func WithTracer(t Tracer) MountOption         // P10-10（§8.6.10）
+func WithTracer(t Tracer) MountOption         // P10-10 (§8.6.10)
 
 type APQCache interface {
 	Get(ctx context.Context, sha256Hex string) (query string, ok bool)
@@ -306,301 +306,301 @@ type APQCache interface {
 func NewAPQMemoryCache(maxEntries int) APQCache
 ```
 
-- `Mount` は `App.Mount` と違い、**API ルートを登録する**（OpenAPI に載り、ルータの DI・ミドルウェア・例外ハンドラを使う）。名前は初期設計と公開ドキュメントの計画（GQ-09）に合わせて `Mount` のままにする。godoc で `App.Mount` との違いを書く。
-- 実行のオプションを Mount に置くのは、公開と内部で同じスキーマを別の制限で配信できるようにするためである。
+- Unlike `App.Mount`, `Mount` **registers API routes** (they appear in OpenAPI and use the router's DI, middleware, and exception handlers). The name stays `Mount`, to match the initial design and the public documentation plan (GQ-09). The godoc states the difference from `App.Mount`.
+- Execution options are placed on Mount so that the same schema can be served with different limits, for example publicly and internally.
 
-#### 8.2.12 公開シンボル一覧
+#### 8.2.12 List of public symbols
 
-`Schema`、`NewSchema`、`SchemaOption`、`AutoCamelCase`、`Description`、`Query`、`Mutation`、`Subscription`、`Field`、`Method`、`MethodArgs`、`FieldOption`、`Deprecated`、`Cost`、`ListSizeArg`、`Dependencies`、`Object`、`Input`、`Enum`、`Scalar`、`Union`、`Interface`、`Member`、`TypeOption`、`AbstractOption`、`TypeName`、`ID`、`Error`、`ErrorPresenter`、`Loader`、`NewLoader`、`LoaderOption`、`LoaderMaxBatch`、`LoaderWait`、`LoaderCache`、`ResolveInfo`、`InfoFromContext`、`InitPayloadFromContext`、`Mount`、`NewRouter`、`MountOption` と §8.2.11 の各オプション、`APQCache`、`NewAPQMemoryCache`、`Tracer`（P10-10）。すべてに godoc（対応する Strawberry / graphql-js / Apollo の名前）を書く。`ID` は `type ID string`。
+`Schema`, `NewSchema`, `SchemaOption`, `AutoCamelCase`, `Description`, `Query`, `Mutation`, `Subscription`, `Field`, `Method`, `MethodArgs`, `FieldOption`, `Deprecated`, `Cost`, `ListSizeArg`, `Dependencies`, `Object`, `Input`, `Enum`, `Scalar`, `Union`, `Interface`, `Member`, `TypeOption`, `AbstractOption`, `TypeName`, `ID`, `Error`, `ErrorPresenter`, `Loader`, `NewLoader`, `LoaderOption`, `LoaderMaxBatch`, `LoaderWait`, `LoaderCache`, `ResolveInfo`, `InfoFromContext`, `InitPayloadFromContext`, `Mount`, `NewRouter`, `MountOption` and each option in §8.2.11, `APQCache`, `NewAPQMemoryCache`, `Tracer` (P10-10). Every symbol gets a godoc (naming the corresponding Strawberry, graphql-js, or Apollo name). `ID` is `type ID string`.
 
-### 8.3 Go 型 → GraphQL 型
+### 8.3 Go types to GraphQL types
 
-#### 8.3.1 名前
+#### 8.3.1 Names
 
-| 対象 | 規則 |
+| Target | Rule |
 |---|---|
-| object・interface・union・enum の型名 | `TypeName` → Go の型名（パッケージなし）。別パッケージの同名型は Build エラー（`TypeName` で付け替えるよう案内する。GraphQL の名前に `.` は使えない） |
-| 入力 object | `Input[T]` の `TypeName` → `<型名>Input`。利用者の型名と衝突したら Build エラー |
-| generics | Strawberry の規則: 型引数の名前を前に並べ、元の型名を最後に置く（`Page[Item]` → `ItemPage`、`Page[[]Item]` → `ItemListPage`、`Page[*Item]` → `ItemOptionalPage`）。型引数がスカラーなら GraphQL 名（`Edge[int]` → `IntEdge`）。長ければ `Object[T](s, TypeName(...))` |
-| object・入力 object のフィールド | `graphql:"name"` → `AutoCamelCase` が有効なら `toCamel(基の名前)`、無効なら基の名前。基の名前は REST と同じ（`json` タグの名前、無ければ snake_case。`schema` の member 名） |
-| 引数 | `arg:"name"` → `toCamel(ソースタグの名前、無ければ snake_case)` |
-| ルートフィールド・リゾルバ | 登録時の `name` をそのまま |
-| union の自動名（`UnionN` を出力に使うとき） | メンバーの GraphQL 名を連結（`Union2[User, Post]` → `UserPost`。Strawberry と同じ）。使用箇所の `graphql:",union=SearchResult"` で付け替える |
+| Type names of object, interface, union, and enum | `TypeName`, otherwise the Go type name (without the package). Same-named types from different packages are a Build error (the message suggests renaming with `TypeName`. `.` cannot be used in a GraphQL name) |
+| Input object | `TypeName` of `Input[T]`, otherwise `<type name>Input`. A collision with a user's type name is a Build error |
+| generics | Strawberry's rule: put the names of the type arguments first, and the original type name last (`Page[Item]` → `ItemPage`, `Page[[]Item]` → `ItemListPage`, `Page[*Item]` → `ItemOptionalPage`). If a type argument is a scalar, use its GraphQL name (`Edge[int]` → `IntEdge`). If the name is long, use `Object[T](s, TypeName(...))` |
+| Fields of object and input object | `graphql:"name"`. If `AutoCamelCase` is on, `toCamel(base name)`; if off, the base name. The base name is the same as REST (the `json` tag name, or snake_case if there is none; the member name of `schema`) |
+| Arguments | `arg:"name"` → `toCamel(name of the source tag, or snake_case if there is none)` |
+| Root fields and resolvers | The `name` given at registration, as is |
+| Automatic union names (when `UnionN` is used for output) | The GraphQL names of the members are joined (`Union2[User, Post]` → `UserPost`, as in Strawberry). Rename at the point of use with `graphql:",union=SearchResult"` |
 
-- `toCamel` は Strawberry の `to_camel_case` と同じ: `_` で分け、先頭の語はそのまま、2 語目以降は先頭を大文字・残りを小文字にして連結する（`item_id` → `itemId`、`my_URL` → `myUrl`、`fullName` → `fullName`）。先頭・末尾・連続の `_` は Strawberry どおり（空の語は `_` のまま残す）。
-- `json:"-"`・`graphql:"-"`・非公開フィールドは出さない（REST で隠したフィールドは GraphQL でも隠す）。
-- 名前の検査（`/^[_A-Za-z][_0-9A-Za-z]*$/`、`__` で始まらない）と重複は Build エラー。
+- `toCamel` works like Strawberry's `to_camel_case`: split on `_`, keep the first word as it is, and from the second word on, capitalize the first letter, lowercase the rest, and join them (`item_id` → `itemId`, `my_URL` → `myUrl`, `fullName` → `fullName`). Leading, trailing, and consecutive `_` are handled as in Strawberry (an empty word stays as `_`).
+- `json:"-"`, `graphql:"-"`, and unexported fields are not output (a field hidden in REST is also hidden in GraphQL).
+- Name checks (`/^[_A-Za-z][_0-9A-Za-z]*$/`, not starting with `__`) and duplicates are Build errors.
 
-#### 8.3.2 出力の対応表
+#### 8.3.2 Output mapping table
 
-型の判定は `schema.Type` の `Kind`（`schema/types.go`）で行う（object のフィールドの列挙は `internal/reflectx.ModelOf` を使う。`schema.Compile` は空でない interface を拒むので、interface を含む object には使えない）。
+Types are determined by the `Kind` of `schema.Type` (`schema/types.go`). Enumerating the fields of an object uses `internal/reflectx.ModelOf`. `schema.Compile` rejects non-empty interfaces, so it cannot be used for an object that contains an interface.
 
-| Go の型（`schema.Kind`） | GraphQL | 値の書き方 |
+| Go type (`schema.Kind`) | GraphQL | How values are written |
 |---|---|---|
 | `bool` | `Boolean` | |
-| `int` 系・`uint` 系 | `Int` | 32 ビット符号付きの範囲外はフィールドのエラー（`Int cannot represent non 32-bit signed integer value: 3000000000`）。大きな ID は `graphql.ID` か `string` を使う |
-| `float32` / `float64` | `Float` | NaN・Inf はエラー（`Float cannot represent non numeric value: NaN`）。数値の書式は REST と同じ |
-| `string`（名前付きを含む） | `String` | |
-| `graphql.ID` | `ID` | 文字列 |
-| `time.Time`（KindTime） | `DateTime`（`@specifiedBy(url: "https://scalars.graphql.org/andimarek/date-time")`） | REST と同じ書式（pydantic。naive はオフセットなし） |
-| `schema.Date` / `schema.TimeOfDay` / `time.Duration` | `Date` / `Time` / `Duration` | REST と同じ |
-| `schema.UUID` / `netip.Addr` / `netip.Prefix` | `UUID` / `IPAddress` / `IPNetwork` | REST と同じ |
-| `url.URL`・`schema.HTTPURL`・`schema.AnyURL` | `URL` | REST と同じ |
+| `int` family, `uint` family | `Int` | A value outside the 32-bit signed range is a field error (`Int cannot represent non 32-bit signed integer value: 3000000000`). Use `graphql.ID` or `string` for large IDs |
+| `float32` / `float64` | `Float` | NaN and Inf are errors (`Float cannot represent non numeric value: NaN`). The number format is the same as REST |
+| `string` (including named types) | `String` | |
+| `graphql.ID` | `ID` | String |
+| `time.Time` (KindTime) | `DateTime` (`@specifiedBy(url: "https://scalars.graphql.org/andimarek/date-time")`) | The same format as REST (pydantic. A naive value has no offset) |
+| `schema.Date` / `schema.TimeOfDay` / `time.Duration` | `Date` / `Time` / `Duration` | The same as REST |
+| `schema.UUID` / `netip.Addr` / `netip.Prefix` | `UUID` / `IPAddress` / `IPNetwork` | The same as REST |
+| `url.URL`, `schema.HTTPURL`, `schema.AnyURL` | `URL` | The same as REST |
 | `schema.Email` | `String` | |
-| KindText（`encoding.TextMarshaler` と `TextUnmarshaler`） | Go の型名のスカラー（`Scalar[T]` で改名） | `MarshalText` |
-| KindEnum（`schema.Enum`） | enum（§8.3.7） | |
-| `any`・`json.RawMessage`・`map[K]V` | `JSON`（nullable） | REST の jsonable と同じ JSON |
-| 名前のない `struct{}` | `Void`（nullable。値は常に null。Strawberry の `Void`） | |
-| 名前付き struct（ポインタ可） | object | |
-| 名前のない struct | Build エラー（型名が要る） | |
-| `schema.UnionN`（メンバーがすべて名前付き struct） | union（自動名。§8.3.1） | 設定されたメンバー |
-| `schema.UnionN`（スカラーを含む） | Build エラー（`JSON` を使う） | |
-| `Union` / `Interface` で登録した Go の interface | union / interface | 動的型でメンバーを決める |
-| 登録していない Go の interface・`error`・func・chan | Build エラー | |
-| `[]byte`（KindBytes） | Build エラー（表現が一意でない。followup で `Base64`） | |
-| `[]T`・`[N]T`・`schema.Set[T]` | list | §8.3.5 |
-| `*T`・`schema.Opt[T]` | nullable | §8.3.4 |
-| `*fastapi.UploadFile` | Build エラー（入力専用） | |
+| KindText (`encoding.TextMarshaler` and `TextUnmarshaler`) | A scalar named after the Go type (rename with `Scalar[T]`) | `MarshalText` |
+| KindEnum (`schema.Enum`) | enum (§8.3.7) | |
+| `any`, `json.RawMessage`, `map[K]V` | `JSON` (nullable) | The same JSON as REST's jsonable |
+| Unnamed `struct{}` | `Void` (nullable. The value is always null. Strawberry's `Void`) | |
+| Named struct (pointers allowed) | object | |
+| Unnamed struct | Build error (a type name is needed) | |
+| `schema.UnionN` (all members are named structs) | union (automatic name; §8.3.1) | The members that are set |
+| `schema.UnionN` (contains scalars) | Build error (use `JSON`) | |
+| Go interface registered with `Union` / `Interface` | union / interface | The member is decided by the dynamic type |
+| Unregistered Go interface, `error`, func, chan | Build error | |
+| `[]byte` (KindBytes) | Build error (the representation is not unique. `Base64` in a followup) | |
+| `[]T`, `[N]T`, `schema.Set[T]` | list | §8.3.5 |
+| `*T`, `schema.Opt[T]` | nullable | §8.3.4 |
+| `*fastapi.UploadFile` | Build error (input only) | |
 
-- `DateTime` 以降のスカラーは**使われたときだけ** SDL に出る。値の書き出しは REST と同じ `schema` のエンコーダで行い、REST と GraphQL で同じ値が同じ JSON になるようにする。
-- `JSON` のスカラーには `@specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")` を付ける（Strawberry と同じ）。
+- Scalars from `DateTime` onward appear in the SDL **only when they are used**. Values are written by the same `schema` encoder as REST, so the same value gives the same JSON in REST and GraphQL.
+- The `JSON` scalar has `@specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")` (as in Strawberry).
 
-#### 8.3.3 入力（引数と入力 object）
+#### 8.3.3 Input (arguments and input objects)
 
-| Go の型 | GraphQL | 必須 | 既定値 |
+| Go type | GraphQL | Required | Default value |
 |---|---|---|---|
-| `T`（値型。スライスを含む） | `T!` | 必須 | `default` タグがあれば `T! = 既定値` で任意 |
-| `*T` | `T` | 任意（無ければ nil） | `default` があれば `T = 既定値` |
-| `*T` + `required` | `T`（GraphQL では「必須で null 可」を書けない） | 省略すると `missing`（BAD_USER_INPUT） | — |
-| `schema.Opt[T]` | `T` | 任意（未設定・null・値を区別する。部分更新の mutation に使う） | `default` があれば `T! = 既定値`（REST と同じく null 不可） |
-| 名前付き struct | 入力 object `<Name>Input` | 上と同じ | |
-| `*fastapi.UploadFile` / `[]*fastapi.UploadFile` | `Upload` / `[Upload!]!` | `file` タグ付きの `*UploadFile` は REST と同じく**既定で必須**（D-049。SDL は `Upload` のままで、省略すると `missing` の BAD_USER_INPUT。`file:"doc,optional"` で任意）。スライスは値型なので `[Upload!]!` | — |
-| `JSON` になる型（`any`、map） | `JSON` | 上と同じ | |
-| `schema.UnionN`、interface | Build エラー（GraphQL に入力の union は無い。`@oneOf` は followup） | | |
+| `T` (value type; includes slices) | `T!` | Required | If there is a `default` tag, `T! = default value`, and optional |
+| `*T` | `T` | Optional (nil if absent) | If `default` is given, `T = default value` |
+| `*T` + `required` | `T` (GraphQL cannot express "required but nullable") | If omitted, `missing` (BAD_USER_INPUT) | - |
+| `schema.Opt[T]` | `T` | Optional (distinguishes unset, null, and a value. Used for mutations that update partially) | If `default` is given, `T! = default value` (null is not allowed, as in REST) |
+| Named struct | Input object `<Name>Input` | Same as above | |
+| `*fastapi.UploadFile` / `[]*fastapi.UploadFile` | `Upload` / `[Upload!]!` | As in REST, a `*UploadFile` with a `file` tag is **required by default** (D-049. The SDL stays `Upload`; if omitted, `missing` BAD_USER_INPUT. Use `file:"doc,optional"` to make it optional). A slice is a value type, so `[Upload!]!` | - |
+| Types that become `JSON` (`any`, map) | `JSON` | Same as above | |
+| `schema.UnionN`, interface | Build error (GraphQL has no input unions. `@oneOf` is a followup) | | |
 
-- 既定値は REST と同じ規則で解釈し（`api.md` §4.2）、GraphQL のリテラルとして SDL と introspection の `defaultValue` に出す（文字列は graphql-js の `printString` と同じエスケープ、enum は名前、リストは `[1, 2]`、object は `{a: 1, b: "x"}`）。
-- 入力 object のフィールドも同じ規則。`extra:"forbid"` は意味を持たない（GraphQL の検証が未知のフィールドを拒む）。
-- 制約タグは SDL に出さない（description に書きたければ `description` タグ）。
+- Default values are interpreted by the same rules as REST (`api.md` §4.2), and are output as GraphQL literals in the SDL and in the `defaultValue` of introspection (strings are escaped the same way as graphql-js `printString`, enums are their names, lists are `[1, 2]`, and objects are `{a: 1, b: "x"}`).
+- Fields of input objects follow the same rules. `extra:"forbid"` has no meaning (GraphQL validation rejects unknown fields).
+- Constraint tags are not output in the SDL (use the `description` tag if you want them in the description).
 
 #### 8.3.4 nullability
 
-- 出力: `*T`・`Opt[T]`・interface（`any` を含む）・map は nullable、それ以外は Non-Null。ルートフィールドとリゾルバの `Out` も同じ（`*Item` は `Item`、`Item` は `Item!`）。
-- 入力: §8.3.3。
-- Non-Null の位置に nil が来たら、その位置のエラー（`Cannot return null for non-nullable field Item.name.`）にして親へ伝播する（§8.4.7）。
+- Output: `*T`, `Opt[T]`, interface (including `any`), and map are nullable. Everything else is Non-Null. The same applies to root fields and the `Out` of resolvers (`*Item` is `Item`, and `Item` is `Item!`).
+- Input: §8.3.3.
+- If nil appears in a Non-Null position, it becomes an error at that position (`Cannot return null for non-nullable field Item.name.`), and it propagates to the parent (§8.4.7).
 
 #### 8.3.5 list
 
-- `[]T` は `[T!]!`、`*[]T` は `[T!]`、`[]*T` は `[T]!`、`[][]T` は `[[T!]!]!`。
-- 出力で nil のスライスは `[]` を書く（Go の nil スライスを null にしない。Strawberry の `list[T]` と同じ型にするため）。null にしたければ `*[]T`。
-- 入力の `[N]T` は長さを REST と同じ検証器で検査する（`too_short` / `too_long`）。
-- 入力でリストでない値をリストの位置に渡すと、仕様の入力変換どおり 1 要素のリストにする。
+- `[]T` is `[T!]!`, `*[]T` is `[T!]`, `[]*T` is `[T]!`, and `[][]T` is `[[T!]!]!`.
+- In output, a nil slice is written as `[]` (a Go nil slice does not become null, so the type matches Strawberry's `list[T]`). To get null, use `*[]T`.
+- The length of an input `[N]T` is checked by the same validator as REST (`too_short` / `too_long`).
+- If a value that is not a list is passed where a list is expected in input, it becomes a list of one element, as the specification's input coercion says.
 
-#### 8.3.6 interface と union（union.md の `UnionN` との対応）
+#### 8.3.6 interface and union (correspondence with `UnionN` in union.md)
 
-| 書き方 | GraphQL | 用途 |
+| Way of writing | GraphQL | Use |
 |---|---|---|
-| Go の interface + `graphql.Union[U](s, Member[A](), ...)` | union `U` | 推奨。名前を Go の型で決められ、メンバーを増やしやすい |
-| Go の interface + `graphql.Interface[I, F](s, Member[A](), ...)` | interface `I`（フィールドは `F`） | 共通フィールドを持つ型の集合 |
-| `schema.UnionN[A, B]`（出力） | union（自動名 `AB`） | REST のモデルを GraphQL でもそのまま返す。判別子（`discriminator`）は出力では使わない（どのメンバーが入っているかで決まる） |
-| `schema.UnionN`（入力） | Build エラー | |
+| Go interface + `graphql.Union[U](s, Member[A](), ...)` | union `U` | Recommended. The name is decided by the Go type, and members are easy to add |
+| Go interface + `graphql.Interface[I, F](s, Member[A](), ...)` | interface `I` (fields are `F`) | A set of types that share common fields |
+| `schema.UnionN[A, B]` (output) | union (automatic name `AB`) | Returns a REST model as it is in GraphQL too. The discriminator is not used in output (it is determined by which member is set) |
+| `schema.UnionN` (input) | Build error | |
 
-- 実行時に値の動的型がメンバーでなければ、その位置のエラー（`Abstract type "SearchResult" must resolve to an Object type at runtime for field "Query.search"; the Go type *main.Ad is not a member.`）。
-- interface のフィールドの引数・型はメンバーと一致していなければならない（gqlparser の検証）。
+- If the dynamic type of the value at run time is not a member, it is an error at that position (`Abstract type "SearchResult" must resolve to an Object type at runtime for field "Query.search"; the Go type *main.Ad is not a member.`).
+- The arguments and types of interface fields must match those of the members (validated by gqlparser).
 
 #### 8.3.7 enum
 
-- `schema.Enum`（`EnumValues() []any`）を実装する型は enum になる。値の名前は `EnumValues()` の値**そのもの**（文字列で、GraphQL の名前として正しく、`true` / `false` / `null` でないこと）。REST の JSON の値と GraphQL の enum の値が同じになる。
-- 値が文字列でない、または名前として不正なら、型に `GraphQLEnumNames() []string`（`EnumValues()` と同じ順序・長さ）を実装させる。無ければ Build エラー（メッセージで案内する）。
-- 値の説明・deprecation は followup。
-- `enum:"a,b"` タグ（Literal）は enum にしない（`String` のまま、値は検証器が検査する）。
+- A type that implements `schema.Enum` (`EnumValues() []any`) becomes an enum. The names of the values are the values of `EnumValues()` **as they are** (they must be strings, valid as GraphQL names, and not `true`, `false`, or `null`). The REST JSON values and the GraphQL enum values are the same.
+- If the values are not strings, or are invalid as names, the type must implement `GraphQLEnumNames() []string` (same order and length as `EnumValues()`). Without it, it is a Build error (the message gives guidance).
+- Descriptions and deprecation of values are a followup.
+- The `enum:"a,b"` tag (Literal) does not make an enum (it stays `String`, and the validator checks the values).
 
-#### 8.3.8 description・deprecation・既定値の出どころ
+#### 8.3.8 Sources of descriptions, deprecation, and default values
 
-| 対象 | description | deprecation |
+| Target | description | deprecation |
 |---|---|---|
-| object・入力 object | ブランクフィールドの `description` タグ（`api.md` §4.3）、`Description` オプション（後勝ち） | — |
-| フィールド | `description` タグ | `deprecated:""`（理由は既定）、`graphql:",deprecated=理由"` |
-| リゾルバ・ルートフィールド | `Description` オプション | `Deprecated("理由")` |
-| 引数 | `description` タグ | `deprecated:""`（任意の引数だけ。必須の引数に付けると Build エラー。仕様の規則） |
-| enum | `Enum[T](s, Description(...))` | — |
+| object and input object | The `description` tag on blank fields (`api.md` §4.3), and the `Description` option (the later one wins) | - |
+| Field | `description` tag | `deprecated:""` (default reason), or `graphql:",deprecated=reason"` |
+| Resolver and root field | `Description` option | `Deprecated("reason")` |
+| Argument | `description` tag | `deprecated:""` (only for optional arguments. Adding it to a required argument is a Build error, a rule of the specification) |
+| enum | `Enum[T](s, Description(...))` | - |
 
-#### 8.3.9 SDL の出力規則（P10-02 の golden の基準）
+#### 8.3.9 SDL output rules (the golden basis for P10-02)
 
-graphql-js v16 の `printSchema` と同じ書式にする。
+The format is the same as `printSchema` in graphql-js v16.
 
-1. ルート型の名前は `Query` / `Mutation` / `Subscription` に固定なので、`schema { ... }` は出さない。スキーマの description があるときだけ `"""..."""` 付きで `schema { query: Query ... }` を出す。
-2. 組み込みスカラー（`Int`、`Float`、`String`、`Boolean`、`ID`）と組み込みディレクティブは出さない。
-3. 型の順序: `Query` → `Mutation` → `Subscription` から深さ優先で初めて到達した順（object / interface はまず interface、次にフィールドを宣言順に、各フィールドは型、次に引数の型の順。union はメンバーの登録順。入力 object はフィールドの宣言順）。どこからも到達しないメンバー（`Member` だけで登録した型）は最後に登録順。
-4. フィールドの順序: struct の宣言順（埋め込みの展開は `encoding/json` と同じ位置）、続いてリゾルバを登録順。
-5. description は `"""..."""`。改行を含まず 70 文字以下なら 1 行（`"""Get an item"""`）、改行を含むか 71 文字以上なら複数行でインデントを揃える（graphql-js の `printBlockString`。P10-02 で graphql-core 3.2.7 により確認）。
-6. deprecation は `@deprecated`（既定の理由のとき）または `@deprecated(reason: "...")`。
-7. 2 スペースのインデント、型の間は空行 1 つ、末尾に改行 1 つ。
-8. 生成した SDL を `gqlparser.LoadSchema` でロードし、スキーマの検証を gqlparser に任せる。ロードのエラーは Build エラーにする（メッセージに、関係する Go の型をできる範囲で添える）。
+1. The root type names are fixed as `Query` / `Mutation` / `Subscription`, so `schema { ... }` is not output. Output `schema { query: Query ... }` with a `"""..."""` description only when the schema has a description.
+2. Built-in scalars (`Int`, `Float`, `String`, `Boolean`, `ID`) and built-in directives are not output.
+3. Type order: the order of first reach in a depth-first walk from `Query` → `Mutation` → `Subscription`. (For an object or interface, first its interfaces, then its fields in declaration order; for each field, its type, then the types of its arguments. For a union, the registration order of its members. For an input object, the declaration order of its fields.) Members that cannot be reached from anywhere (types registered only with `Member`) come last, in registration order.
+4. Field order: the declaration order of the struct (embedded expansion is at the same position as in `encoding/json`), then the resolvers in registration order.
+5. A description is `"""..."""`. If it has no line break and is 70 characters or fewer, it is one line (`"""Get an item"""`). If it has a line break or is 71 characters or more, it is multi-line with aligned indentation (graphql-js `printBlockString`; confirmed with graphql-core 3.2.7 in P10-02).
+6. Deprecation is `@deprecated` (for the default reason) or `@deprecated(reason: "...")`.
+7. Two-space indentation, one blank line between types, and one newline at the end.
+8. Load the generated SDL with `gqlparser.LoadSchema`, and leave schema validation to gqlparser. Load errors become Build errors (the message adds the related Go types where possible).
 
-#### 8.3.10 Build の検査（すべて `Schema.Build` がまとめて返す）
+#### 8.3.10 Build checks (all returned together by `Schema.Build`)
 
-型の写像ができない（§8.3.2・§8.3.3 の Build エラーの行）、名前の不正と重複、`Member` の型が struct でない、union と interface の二重登録、Query が無い、リゾルバと struct フィールドの名前の衝突、入力 struct の不正（§8.2.6）、enum の名前が作れない、gqlparser のスキーマ検証の失敗。DI の検査（プロバイダ不足・循環・スコープ違反、プロバイダの不正なソース・注入型）は App の Build が §8.5.3 で行う。
+Types that cannot be mapped (the Build error rows in §8.3.2 and §8.3.3), invalid and duplicate names, a `Member` type that is not a struct, double registration of a union and an interface, no Query, a name collision between a resolver and a struct field, an invalid input struct (§8.2.6), an enum name that cannot be built, and failures of gqlparser schema validation. The DI checks (missing providers, cycles, scope violations, invalid sources of providers and injected types) are done by the App's Build in §8.5.3.
 
-### 8.4 実行モデル
+### 8.4 Execution model
 
-#### 8.4.1 1 リクエストの段階
+#### 8.4.1 Stages of one request
 
 ```
-transport が GraphQL のリクエスト（query, operationName, variables, extensions）を取り出す（§8.6）
-  → APQ の解決（有効なとき）
-  → 文書の取得: 文書キャッシュ（§8.4.2）か、parse（gqlparser、MaxTokens）→ validate（gqlparser の規則 + 本プロジェクトの規則）
-  → operation の選択（Must provide an operation. / Must provide operation name if query contains multiple operations. / Unknown operation named "X".）
-  → トランスポートの検査（GET の mutation は 405、subscription は streaming のトランスポートだけ）
-  → 変数の型変換（§8.4.4。失敗は request error）
-  → 深さ・複雑度（§8.4.11。変数の値を使うので変換の後）
-  → 実行（query: 並列、mutation: ルートを直列、subscription: §8.4.9）
-  → DI セッションの終了（§8.5.4）
-  → 応答の書き出し
+The transport extracts the GraphQL request (query, operationName, variables, extensions) (§8.6)
+  → APQ resolution (when enabled)
+  → get the document: from the document cache (§8.4.2), or parse (gqlparser, MaxTokens) → validate (gqlparser rules + this project's rules)
+  → select the operation (Must provide an operation. / Must provide operation name if query contains multiple operations. / Unknown operation named "X".)
+  → transport check (a mutation over GET is 405; a subscription is only allowed on streaming transports)
+  → convert variable types (§8.4.4. Failure is a request error)
+  → depth and complexity (§8.4.11. After conversion, because they use the variable values)
+  → execute (query: in parallel; mutation: root fields in series; subscription: §8.4.9)
+  → end the DI session (§8.5.4)
+  → write the response
 ```
 
-ここまでの request error（parse・validate・operation の選択・変数・制限・APQ）は `data` を持たない応答になる（仕様 7 章）。`extensions.code` は Apollo の慣例を使う: parse は `GRAPHQL_PARSE_FAILED`、validate・制限・introspection の無効化は `GRAPHQL_VALIDATION_FAILED`、operation の選択は `OPERATION_RESOLUTION_FAILURE`、変数は `BAD_USER_INPUT`、APQ は `PERSISTED_QUERY_NOT_FOUND` / `PERSISTED_QUERY_NOT_SUPPORTED`。
+Request errors up to this point (parse, validate, operation selection, variables, limits, APQ) produce a response without `data` (chapter 7 of the specification). For `extensions.code`, the Apollo convention is used: parse is `GRAPHQL_PARSE_FAILED`; validate, limits, and disabled introspection are `GRAPHQL_VALIDATION_FAILED`; operation selection is `OPERATION_RESOLUTION_FAILURE`; variables are `BAD_USER_INPUT`; APQ is `PERSISTED_QUERY_NOT_FOUND` / `PERSISTED_QUERY_NOT_SUPPORTED`.
 
-#### 8.4.2 文書キャッシュ
+#### 8.4.2 Document cache
 
-- キーは query の文字列、値は parse と validate を済ませた文書と、operation ごとの実行計画（ルートの CollectFields の結果、各選択集合の「リゾルバを含むか」の印）。validate の失敗も覚える（同じ不正な文書を何度も検証しない）。
-- Mount ごとに 1 つ（introspection の有無などで検証の規則が違うため）。上限は `DocumentCacheSize`（既定 1000 件）**と AST のメモリの概算（既定 64 MiB。ノード数からの見積もり。64 KiB の query の AST は本文よりずっと大きい）の両方**。超えたら古いものから捨てる（second chance 方式の LRU: 読み取りは読み取りロックだけで、エントリに「使った」印を付ける。印のある最古のものは 1 回見逃して先頭に戻す。全リクエストが 1 つの mutex に直列化しない）。query の長さが 64 KiB を超えるものは入れない。概算が上限全体を超える文書も入れない。
-- **同じ query の並行コンパイルは 1 回にまとめる**（single flight。キャッシュに入らない長い query にも効く）。先頭の呼び出しがコンパイルし、同時に来た呼び出しはその結果を待って使う。コンパイルが panic したら flight は終わらせ、待っていた呼び出しは自分でコンパイルし直す。
-- 文書と計画は不変で、全 goroutine が共有する（キャッシュされた検証の失敗 `errs` と、`MaxDepth` の失敗 `depthEr` も、そのまま全リクエストに返すので、誰も書き換えてはいけない）。
-- **コンパイル時の解析は文書の大きさに線形**でなければならない。フラグメントを 2 回ずつ参照する鎖（`F_i { a: t {...F_{i+1}} b: t {...F_{i+1}} }` を 30 段、2 KB）は展開すると 2^30 個のフィールドになるので、深さ・複雑度・「リゾルバを含むか」の印はどれも、フラグメントごと（印は選択集合の AST ノードと型ごと）に 1 回だけ計算して使い回す。「リゾルバを含むか」の印のために部分木の CollectFields を再帰的に先読みしない（abstract 型が自分自身を返すフィールドを持つと k^depth になる）。
+- The key is the query string. The value is the document after parsing and validation, plus an execution plan per operation (the result of CollectFields on the root, and a mark for each selection set that says whether it "contains a resolver"). Validation failures are cached too (the same invalid document is not validated again and again).
+- One cache per Mount (validation rules differ, for example depending on whether introspection is enabled). The limits are **both** `DocumentCacheSize` (default 1000 entries) **and** an estimate of the AST memory (default 64 MiB. Estimated from the node count. The AST of a 64 KiB query is much larger than the text itself). When a limit is exceeded, the oldest entries are dropped first (second-chance LRU: reads take only the read lock and set a "used" mark on the entry. The oldest entry with a mark is skipped once and moved to the front. Not all requests are serialized on one mutex). Queries longer than 64 KiB are not cached. Documents whose estimate exceeds the whole limit are not cached either.
+- **Concurrent compilation of the same query is merged into one** (single flight. This also works for long queries that are not cached). The first caller compiles, and callers that arrive at the same time wait for its result and use it. If the compilation panics, the flight is ended, and the waiting callers compile the query themselves.
+- Documents and plans are immutable and shared by all goroutines (the cached validation failure `errs` and the `MaxDepth` failure `depthEr` are returned to every request as they are, so nobody may modify them).
+- **Analysis at compile time must be linear in the size of the document**. A chain of fragments that each reference the next twice (`F_i { a: t {...F_{i+1}} b: t {...F_{i+1}} }`, 30 levels, 2 KB) expands to 2^30 fields. So the depth, the complexity, and the "contains a resolver" mark are each computed once per fragment (the mark is per AST node of the selection set and per type) and reused. Do not look ahead recursively with CollectFields on a subtree for the "contains a resolver" mark (if an abstract type has a field that returns itself, the cost becomes k^depth).
 
-#### 8.4.3 検証の規則
+#### 8.4.3 Validation rules
 
-- gqlparser の `rules.NewDefaultRules()` に本プロジェクトの規則を足した **Mount ごとの `*rules.Rules`** を使い、`validator.ValidateWithRules` を呼ぶ。gqlparser のグローバルな規則表（`validator.AddRule` など）は使わない（可変なグローバル状態。並行に変更すると壊れる）。
-- 足す規則:
-  - **Int のリテラルの範囲**: gqlparser は Int のリテラルの 32 ビットの範囲を見ないので検査する（`Int cannot represent non 32-bit signed integer value: 3000000000`）。
-  - **introspection の無効化**（`Introspection(false)`）: `__schema` / `__type` を拒む（graphql-js の `NoSchemaIntrospectionCustomRule` と同じ文言: `GraphQL introspection has been disabled, but the requested query contained the field "__schema".`）。`__typename` は許す。
-  - **深さ**（`MaxDepth`）: §8.4.11。複雑度は変数の値が要るので規則ではなく実行前の段で計算する。
-- gqlparser の `MaxIntrospectionDepth` 規則は既定の規則に入っており、常に有効にする。
+- Call `validator.ValidateWithRules` with a **`*rules.Rules` per Mount** that is made from gqlparser's `rules.NewDefaultRules()` plus this project's rules. Do not use gqlparser's global rule table (`validator.AddRule` and so on). It is mutable global state, and it breaks when changed concurrently.
+- Rules to add:
+  - **Range of Int literals**: gqlparser does not check that Int literals fit in 32 bits, so this rule checks it (`Int cannot represent non 32-bit signed integer value: 3000000000`).
+  - **Disabling introspection** (`Introspection(false)`): rejects `__schema` and `__type` (same message as graphql-js's `NoSchemaIntrospectionCustomRule`: `GraphQL introspection has been disabled, but the requested query contained the field "__schema".`). `__typename` is allowed.
+  - **Depth** (`MaxDepth`): see §8.4.11. Complexity needs the values of variables, so it is computed before execution, not as a rule.
+- gqlparser's `MaxIntrospectionDepth` rule is part of the default rules and is always enabled.
 
-#### 8.4.4 引数と変数の型変換、そして検証
+#### 8.4.4 Argument and variable coercion, then validation
 
-2 段で行う。
+This is done in two steps.
 
-1. **GraphQL の型変換**（仕様の CoerceVariableValues / CoerceArgumentValues。自前。gqlparser の `validator.VariableValues` と `ast.Value.Value` は使わない: 文言が graphql-js と違い、値の領域が本プロジェクトの JSON（`*jsonx.Object`、`int64` / `*big.Int`）と合わないため）。
-   - 変数は JSON（`jsonx.ParseOrdered`）から、リテラルは AST から、同じ規則で**正規の値**にする: `Int` → `int64`（32 ビットの範囲）、`Float` → `float64`（整数も可、有限）、`String` → `string`、`Boolean` → `bool`、`ID` → `string`（整数は 10 進の文字列に）、enum → `EnumValues()` の値、入力 object → `*jsonx.Object`（キーは**REST の member 名**に変える。§8.3.1 の逆写像）、list → `[]any`（単一値は 1 要素に）、`JSON` → そのまま、`Upload` → `*fastapi.UploadFile`（multipart の変数だけ）、それ以外のカスタムスカラー → 文字列であることだけを確かめてそのまま。
-   - 変数の失敗は request error（graphql-js の文言: `Variable "$id" of required type "Int!" was not provided.`、`Variable "$id" of non-null type "Int!" must not be null.`、`Variable "$id" got invalid value "x"; Int cannot represent non-integer value: "x"`。入れ子は `... got invalid value 1 at "input.items[0]"; ...`。値の表示は graphql-js の `inspect` ではなく compact な JSON。§8.9）。スカラーの理由の文言は graphql-js の `scalars.js`（`String cannot represent a non string value: 1`、`Boolean cannot represent a non boolean value: 1`、`ID cannot represent value: true`、`Float cannot represent non numeric value: "x"`）、enum は `Value "PURPLE" does not exist in "Color" enum.`、入力 object は `Field "x" is not defined by type "ItemInput".`、`Field "name" of required type "String!" was not provided.`、`Expected type "ItemInput" to be an object.`。
-   - リテラルの組み込みスカラーの誤りは検証（gqlparser と §8.4.3）で落ちているので、実行時の引数の変換で失敗するのはカスタムスカラーの種類違い（`DateTime` に数値など）と `Upload` のリテラルだけで、これはその位置のフィールドのエラー（BAD_USER_INPUT）にする。
-2. **REST と同じ検証**（`schema` の decoder）。引数ごとに `schema.CompileField` で作った型（制約タグ込み）の `Decoder.Decode(dst, 正規の値, loc)` を呼ぶ。制約違反・`Validate()` フック・カスタムスカラーの書式（`DateTime` の文字列が日時として読めないなど）・`missing`（`*T` + `required`）は pydantic と同じ `ErrorDetail` になり、§8.5.5 で BAD_USER_INPUT のエラーにする。
-   - loc は `["args", <引数名>, ...]`。decoder が返す loc の入力 object のキー（member 名）は、型を辿って GraphQL の名前に戻す。リストの添字はそのまま。
-   - GraphQL の変換を通った値は型が合っているので、pydantic の lax な変換（`"1"` → 1 など）が効く場面は無い。
-   - **既定値の扱い**: 変数の既定値（`query($n: Int = 5)`）は 1 段目で埋める。引数と入力 object のフィールドの既定値（`default` タグ由来。SDL の `= 10`）は 1 段目では埋めず、キーが無いまま 2 段目に渡して decoder（と params の既定値の処理）に任せる。値は同じになり、`Opt[T]` の「既定値を持つが未設定」（`api.md` §4.2）が REST と同じになる。
+1. **GraphQL type coercion** (CoerceVariableValues / CoerceArgumentValues in the spec. Written in-house. gqlparser's `validator.VariableValues` and `ast.Value.Value` are not used: their messages differ from graphql-js, and their value domain does not fit this project's JSON (`*jsonx.Object`, `int64` / `*big.Int`)).
+   - Variables come from JSON (`jsonx.ParseOrdered`) and literals come from the AST. The same rules turn both into **canonical values**: `Int` → `int64` (32-bit range), `Float` → `float64` (integers are also accepted, must be finite), `String` → `string`, `Boolean` → `bool`, `ID` → `string` (integers become decimal strings), enum → the value from `EnumValues()`, input object → `*jsonx.Object` (keys are changed to the **REST member names**, the inverse mapping of §8.3.1), list → `[]any` (a single value becomes a one-element list), `JSON` → as is, `Upload` → `*fastapi.UploadFile` (only for multipart variables), and any other custom scalar → only checked to be a string, then passed as is.
+   - A variable failure is a request error. The messages follow graphql-js (`Variable "$id" of required type "Int!" was not provided.`, `Variable "$id" of non-null type "Int!" must not be null.`, `Variable "$id" got invalid value "x"; Int cannot represent non-integer value: "x"`). For nested values the message is `... got invalid value 1 at "input.items[0]"; ...`. Values are shown as compact JSON, not with graphql-js's `inspect` (see §8.9). The scalar reason messages follow graphql-js's `scalars.js` (`String cannot represent a non string value: 1`, `Boolean cannot represent a non boolean value: 1`, `ID cannot represent value: true`, `Float cannot represent non numeric value: "x"`). For enums it is `Value "PURPLE" does not exist in "Color" enum.`. For input objects it is `Field "x" is not defined by type "ItemInput".`, `Field "name" of required type "String!" was not provided.`, and `Expected type "ItemInput" to be an object.`.
+   - Errors in built-in scalar literals are already caught by validation (gqlparser and §8.4.3). So the only argument coercion failures at run time are a custom scalar given the wrong kind of value (for example a number for `DateTime`) and `Upload` literals. These become field errors at that position (BAD_USER_INPUT).
+2. **Validation same as REST** (the `schema` decoder). For each argument, call `Decoder.Decode(dst, canonical value, loc)` on the type made by `schema.CompileField` (including the constraint tags). Constraint violations, `Validate()` hooks, custom scalar formats (for example a `DateTime` string that cannot be read as a date and time), and `missing` (`*T` + `required`) become the same `ErrorDetail` as in pydantic, and §8.5.5 turns them into BAD_USER_INPUT errors.
+   - loc is `["args", <argument name>, ...]`. The keys (member names) of input objects in the loc returned by the decoder are mapped back to GraphQL names by following the type. List indexes are kept as they are.
+   - Values that have passed GraphQL coercion already have the right type, so there are no cases where pydantic's lax conversion (such as `"1"` to 1) applies.
+   - **Default values**: variable defaults (`query($n: Int = 5)`) are filled in at step 1. Defaults for arguments and input object fields (from the `default` tag, the SDL `= 10`) are not filled in at step 1. The key stays missing and the value is passed to step 2, and the decoder (and the params default handling) takes care of it. The result is the same value, and `Opt[T]`'s "has a default but is not set" (`api.md` §4.2) behaves the same as in REST.
 
-#### 8.4.5 並列実行とスケジューラ（goroutine の所有と ctx）
+#### 8.4.5 Parallel execution and scheduler (goroutine ownership and ctx)
 
-- **タスク**: リゾルバ（ルートフィールド、`Field` / `Method`、DI の解決を含む）を 1 回呼ぶ単位。struct のフィールドを読むだけのフィールドと `__typename` は**タスクにせず**呼び出し元でその場で完成させる。選択集合の中にリゾルバを含まない部分木（計画の印）はリストでもその場で処理する（goroutine を作らない）。
-- **生成**: 1 つの選択集合でリゾルバのフィールドが k 個あれば、k−1 個を goroutine で、最後の 1 つを呼び出し元で走らせる。リストの要素で、要素の型の選択集合がリゾルバを含むなら、要素ごとにタスクを作る（全要素のタスクを**先に全部作ってから**待つ。要素ごとに待つと DataLoader がバッチにできない）。
-- **上限**（`MaxParallelism`、既定 64）: operation ごとのセマフォ（容量 n の channel、FIFO）で、**リゾルバのコードを実行している区間**（リゾルバ関数と DI の解決）だけを数える。子を待つ間、Loader の結果を待つ間はスロットを返す。上限は「同時に走るリゾルバのコードの数」であって goroutine の数ではない（goroutine の数は複雑度の制限で抑える）。`MaxParallelism(1)` は「リゾルバのコードを同時に 1 つだけ」走らせ、Loader を待つリゾルバだけが次に順番を譲る（バッチは効く）。**走る順番は応答の位置の順を保証しない**（スロットは FIFO だが、タスクの goroutine が待ち行列に入る順は起動の競争で決まる。位置順にするにはチケットが要り、バッチの窓と両立しにくい）。決定的なのは `data` と `errors` だけである。
-- **所有と終了**: タスクの goroutine の所有者はそれを作った選択集合の実行で、選択集合の実行は**自分が作った全タスクの終了を待ってから**戻る（goroutine は operation より長生きしない）。待ちは `defer` で行う: 呼び出し元の goroutine で走らせたフィールドが panic しても、作った子は必ず join してから戻る。
-- **goroutine の数**: リストの要素の型の選択集合がリゾルバを含むなら、要素ごとに goroutine を作る（Loader が全要素のキーを見てからバッチを発行できるように、チャンクにはしない）。100 万件のリストなら 100 万の goroutine になるので、リストの大きさは複雑度の制限（`MaxComplexity` + `ListSizeArg`）かリゾルバ自身で抑える（godoc に書く）。operation の実行関数が戻る時点で、Loader の発行用を含む全 goroutine が終わっている。
-- **ctx**: タスクの ctx は operation の ctx（HTTP ならリクエストの ctx、WebSocket なら operation ごとに作って `complete`・切断で取り消す ctx）に `ResolveInfo` を載せたもの。兄弟のエラーでは取り消さない（GraphQL はエラーを位置ごとに扱い、他のフィールドは続ける。取り消すと結果とエラーが時刻に依存して決定的でなくなる）。operation の ctx が終われば、待っているタスク（セマフォ、Loader）は待つのをやめ、リゾルバは ctx を見て戻る。
-- **panic**: リゾルバを含むフィールド（`async` のもの）は、**どの goroutine で走らせても**（タスクの goroutine でも呼び出し元でも）回収し、その位置のフィールドのエラー（§8.4.8。`*srverr.PanicError` で報告）にする。リゾルバ関数の呼び出しだけでなく、DI の `Solve`（プロバイダ）、引数の `Bind`（`Validate()` フック）、`Solve` が呼ぶ bind のコールバックも対象で、フィールドの位置が先頭でも末尾でも結果は同じ。リストの要素も同じ。`http.ErrAbortHandler` の panic だけは operation の goroutine に戻して再送出する（応答を中断する）。
-- **並行安全の注意**（godoc と公開ドキュメントに書く）: 同じ operation のリゾルバと、そのプロバイダ（キャッシュで共有した値を含む）は並行に走りうる。REST の `ParallelDependencies` の注意（`api.md` §5.2.6）と同じで、共有する値は利用者が同期するか、`MaxParallelism(1)` にする。
-- **観測される順序**: `data` と `errors` の内容と並び（§8.4.8）は並列でも逐次でも同じ。違うのはリゾルバ・プロバイダの副作用の開始順と、cleanup の順序（§8.5.4）だけで、**`MaxParallelism(1)` でもこの 2 つの順序は保証しない**。
+- **Task**: the unit that calls a resolver once (root fields, `Field` / `Method`, including DI resolution). Fields that only read a struct field, and `__typename`, are **not tasks**. The caller completes them on the spot. A subtree of a selection set that contains no resolver (per the plan's mark) is also handled on the spot, even inside a list (no goroutine is created).
+- **Creation**: if one selection set has k resolver fields, run k−1 of them in goroutines and run the last one on the caller's goroutine. For list items, if the selection set of the item type contains a resolver, create one task per item (create the tasks for **all** items **first**, then wait. If each item were waited for separately, the DataLoader could not batch).
+- **Limit** (`MaxParallelism`, default 64): a semaphore per operation (a channel of capacity n, FIFO) that counts **only the intervals in which resolver code runs** (the resolver function and DI resolution). While waiting for children or for Loader results, a task returns its slot. The limit is "the number of resolver code runs at the same time", not the number of goroutines (the number of goroutines is limited by the complexity limit). `MaxParallelism(1)` runs "only one resolver code at a time". Only a resolver that waits for a Loader yields its turn to the next one (batching still works). **The order in which resolvers run does not guarantee the order of the response positions.** (The slots are FIFO, but the order in which task goroutines enter the wait queue is decided by the race at start. To keep positional order, tickets would be needed, and they do not fit well with the batch window.) Only `data` and `errors` are deterministic.
+- **Ownership and exit**: the owner of a task goroutine is the execution of the selection set that created it. That execution returns only **after all the tasks it created have finished** (goroutines do not outlive the operation). The wait is done with `defer`: even if a field run on the caller's goroutine panics, the children it created are always joined before it returns.
+- **Number of goroutines**: if the selection set of the list item type contains a resolver, one goroutine is created per item (items are not chunked, so that a Loader can see the keys of all items before it issues a batch). A list of 1 million items would mean 1 million goroutines, so the list size is limited by the complexity limit (`MaxComplexity` + `ListSizeArg`) or by the resolver itself (document this in the godoc). When the operation's execution function returns, all goroutines have finished, including those that issue Loader batches.
+- **ctx**: a task's ctx is the operation's ctx (for HTTP, the request's ctx; for WebSocket, a ctx that is created per operation and cancelled on `complete` or on disconnect), with `ResolveInfo` added. A sibling's error does not cancel it. (GraphQL handles errors per position, and the other fields continue. Cancelling would make the results and errors depend on timing and so not be deterministic.) When the operation's ctx ends, waiting tasks (the semaphore, Loaders) stop waiting, and resolvers return after checking ctx.
+- **panic**: a field that contains a resolver (the `async` kind) recovers panics **whichever goroutine it runs on** (task goroutine or caller's goroutine). It is turned into an error for that field position (§8.4.8, reported as `*srverr.PanicError`). The recovery covers not only the resolver function call but also DI `Solve` (providers), argument `Bind` (the `Validate()` hook), and bind callbacks called by `Solve`. The result is the same whether the field is first or last in the position order. The same applies to list items. Only a panic of `http.ErrAbortHandler` is passed back to the operation's goroutine and re-raised there (this aborts the response).
+- **Concurrency safety note** (to be written in the godoc and the public docs): resolvers of the same operation, and their providers (including values shared through the cache), may run concurrently. As with the `ParallelDependencies` note in REST (`api.md` §5.2.6), users must synchronize any shared values or set `MaxParallelism(1)`.
+- **Observed order**: the content and order of `data` and `errors` (§8.4.8) are the same whether run in parallel or serially. Only the start order of the side effects of resolvers and providers, and the order of cleanups (§8.5.4), can differ. **Even with `MaxParallelism(1)`, these two orders are not guaranteed.**
 
-#### 8.4.6 mutation の直列実行
+#### 8.4.6 Serial execution of mutations
 
-- ルートの選択集合のフィールドを CollectFields の順に 1 つずつ実行し、そのフィールドの部分木（並列でよい）が完成してから次へ進む（仕様の "serially"）。
-- Non-Null のルートフィールドがエラーになったら（null 伝播で `data` が null になる）、**残りのフィールドを実行しない**（graphql-js の `executeFieldsSerially` と同じ）。nullable なら null とエラーを記録して続ける。
+- Run the fields of the root selection set one by one, in CollectFields order. Move to the next one only after the subtree of that field (which may run in parallel) is complete (the spec's "serially").
+- If a Non-Null root field fails (null propagation makes `data` null), **the remaining fields are not run** (same as graphql-js's `executeFieldsSerially`). If the field is nullable, record null and the error, and continue.
 
-#### 8.4.7 値の完成と null 伝播
+#### 8.4.7 Value completion and null propagation
 
-- 結果は木（object のノードはフィールドの順序付きの配列、list のノードは要素の配列、葉は書き出し済みの JSON の断片）に作り、全部そろってから書き出す。
-- 仕様の "Handling Execution Errors" どおり: エラーはその位置を null にし、その位置が Non-Null なら親の位置へ伝播する。リストの要素が Non-Null なら、リスト全体が null になる。ルートまで全部 Non-Null なら `data` は null。**1 つの位置に記録するエラーは 1 つ**（伝播で null になった親は新しいエラーを足さない）。
-- 伝播で捨てた部分木のエラーも残す（graphql-js v16 と同じ。そのフィールドは実行されたので）。
+- Build the result as a tree (an object node is an array of fields in order, a list node is an array of items, and a leaf is a JSON fragment that has already been written). Write it out only after everything is complete.
+- As in the spec's "Handling Execution Errors": an error makes its position null, and if that position is Non-Null, the null propagates to the parent position. If a list item is Non-Null, the whole list becomes null. If every position up to the root is Non-Null, `data` is null. **Each position records at most one error** (a parent that became null through propagation does not add a new error).
+- Errors from subtrees discarded by propagation are kept (same as graphql-js v16, because those fields did run).
 
-#### 8.4.8 エラーの形・順序・マスク
+#### 8.4.8 Error shape, order, and masking
 
-- 形と鍵の順: `{"message": ..., "locations": [{"line": L, "column": C}], "path": [...], "extensions": {...}}`。`locations` はフィールドの AST の位置（別名・フラグメントで同じ応答キーに複数あれば全部）。`path` は応答のキー（別名）と添字。request error は `path` を持たない。
-- **順序**: 結果の木を前順（フィールドの順、リストは添字順）に辿って集める。並列でも決定的になる。request error は検証の順（gqlparser が返す順）。
-- 応答の鍵の順: `errors`（あれば）→ `data`（request error では無い）→ `extensions`（あれば）。graphql-js v16 と同じ。
-- **リゾルバの `error` の写像**（既定の `ErrorPresenter`。`WithErrorPresenter` で差し替え。差し替えた関数が nil を返したら既定に回す）:
+- Shape and key order: `{"message": ..., "locations": [{"line": L, "column": C}], "path": [...], "extensions": {...}}`. `locations` are the positions of the field's AST (if the same response key appears several times through aliases or fragments, all of them). `path` is the response key (alias) and indexes. A request error has no `path`.
+- **Order**: collect the errors by walking the result tree in pre-order (fields in order, list items by index). This is deterministic even with parallel execution. Request errors are in validation order (the order gqlparser returns them).
+- Key order in the response: `errors` (if any), then `data` (not present for a request error), then `extensions` (if any). Same as graphql-js v16.
+- **Mapping of a resolver's `error`** (default `ErrorPresenter`. Replaceable with `WithErrorPresenter`. If the replacement function returns nil, the default is used):
 
-| エラー（`errors.As` でチェーンを辿る） | `message` | `extensions` | 報告 |
+| Error (the chain is followed with `errors.As`) | `message` | `extensions` | Reported |
 |---|---|---|---|
-| `*graphql.Error` | `Message` | `Extensions` | しない |
-| 引数・header・cookie の検証エラー（§8.5.5） | 先頭の詳細の `<loc を . で連結>: <msg>`、複数なら後ろに ` (and N more errors)` | `{"code": "BAD_USER_INPUT", "detail": [422 と同じ形]}` | しない |
-| `*fastapi.HTTPException` | `Detail` が文字列ならそれ、nil ならステータスのフレーズ、それ以外はフレーズ | `{"code": 写像, "status": N}`、`Detail` が文字列でなければ `"detail": Detail`。code は 400・422 → `BAD_USER_INPUT`、401 → `UNAUTHENTICATED`、403 → `FORBIDDEN`、404 → `NOT_FOUND`、それ以外の 4xx → `BAD_REQUEST`、5xx → `INTERNAL_SERVER_ERROR`。`Headers` は捨てる | 5xx だけ |
-| `fastapi.ValidationException`（プロバイダが返した 422 系） | 検証エラーの行と同じ | 同左 | しない |
-| `context.Canceled` / `DeadlineExceeded` | マスクの行と同じ | 同左 | しない |
-| それ以外・panic | `MaskErrors` が有効なら `Internal Server Error`、無効なら `err.Error()` | `{"code": "INTERNAL_SERVER_ERROR"}` | する（`srverr` の Reporter、無ければ slog。REST の 500 と同じ経路） |
+| `*graphql.Error` | `Message` | `Extensions` | No |
+| Validation errors for arguments, headers, and cookies (§8.5.5) | `<loc joined by ".">: <msg>` of the first detail. If there are several, ` (and N more errors)` is appended | `{"code": "BAD_USER_INPUT", "detail": [same shape as 422]}` | No |
+| `*fastapi.HTTPException` | If `Detail` is a string, that string. If it is nil, the status phrase. Otherwise, the status phrase | `{"code": mapped code, "status": N}`. If `Detail` is not a string, `"detail": Detail` is added. The code is: 400 and 422 → `BAD_USER_INPUT`, 401 → `UNAUTHENTICATED`, 403 → `FORBIDDEN`, 404 → `NOT_FOUND`, other 4xx → `BAD_REQUEST`, 5xx → `INTERNAL_SERVER_ERROR`. `Headers` is dropped | Only 5xx |
+| `fastapi.ValidationException` (422-type error returned by a provider) | Same as the validation error row | Same as left | No |
+| `context.Canceled` / `DeadlineExceeded` | Same as the masking row | Same as left | No |
+| Anything else, and panics | `Internal Server Error` if `MaskErrors` is enabled, otherwise `err.Error()` | `{"code": "INTERNAL_SERVER_ERROR"}` | Yes (the `srverr` Reporter, or slog if there is none. The same path as a REST 500) |
 
-- `MaskErrors` の既定は `conn.App().Debug()` の否定。
-- 例外ハンドラ（`fastapi.ExceptionHandler`）は GraphQL のフィールドのエラーには効かない（`Responder` を返す HTTP の仕組みなので）。
-- 出力の書き出しのエラー（Int の範囲外、enum の値が不正 `Enum "Color" cannot represent value: "purple"`、Non-Null の nil）はその位置のエラーで、報告はしない（スキーマの型と値の不一致として `extensions.code` は `INTERNAL_SERVER_ERROR`）。
+- The default of `MaskErrors` is the negation of `conn.App().Debug()`.
+- Exception handlers (`fastapi.ExceptionHandler`) do not apply to GraphQL field errors (they are part of the HTTP mechanism that returns a `Responder`).
+- Errors when writing output (an Int out of range, an invalid enum value `Enum "Color" cannot represent value: "purple"`, or nil for a Non-Null) are errors for that position and are not reported. They are treated as a mismatch between the schema type and the value, so `extensions.code` is `INTERNAL_SERVER_ERROR`.
 
-#### 8.4.9 subscription
+#### 8.4.9 Subscriptions
 
-- 仕様の Source Stream / Response Stream: 購読の関数（`func(ctx, In) (iter.Seq2[Out, error], error)`）を 1 回呼んでイテレータを得る（**関数が返す `error` は request error と同じ扱い**: graphql-transport-ws なら `error` メッセージ、SSE なら `next` に errors を入れて `complete`）。
-- イテレータは operation が所有する producer goroutine で回し、容量 1 の channel で背圧をかける（P5-05 / P5-06 と同じ）。各イベントの値を購読フィールドの値として選択集合を実行し（query と同じく並列。エラーはイベントごと）、1 つの結果を送る。
-- イテレータが yield した `error` はストリームの失敗: graphql-transport-ws は `error` メッセージ（`ErrorPresenter` を通した 1 件）を送って終える（以後 `complete` は送らない。プロトコルの規則）。SSE は `next`（errors のみ）を送って `complete`。
-- 取り消し（クライアントの `complete`、切断、Shutdown）は operation の ctx を取り消し、yield が false を返し、producer の終了を待つ。イテレータは ctx を見て戻る責任がある（REST のストリームと同じ）。
-- DI のセッションは購読全体で 1 つ（イベントごとのリゾルバも同じキャッシュを使う）。cleanup は購読の終了時（§8.5.4）。
+- The spec's Source Stream / Response Stream: call the subscribe function (`func(ctx, In) (iter.Seq2[Out, error], error)`) once to get an iterator (**an `error` returned by the function is handled like a request error**: with graphql-transport-ws it is an `error` message, with SSE it is `complete` after `next` with errors in it).
+- Run the iterator on a producer goroutine that the operation owns, and apply backpressure with a channel of capacity 1 (same as P5-05 / P5-06). For each event, execute the selection set with the event's value as the subscription field's value (in parallel, as for queries; errors are per event), and send one result.
+- An `error` yielded by the iterator is a stream failure. graphql-transport-ws sends one `error` message (one item, passed through `ErrorPresenter`) and ends (it does not send `complete` afterwards, per the protocol). SSE sends `next` (errors only) and then `complete`.
+- Cancellation (the client's `complete`, a disconnect, or Shutdown) cancels the operation's ctx, makes yield return false, and waits for the producer to finish. The iterator is responsible for checking ctx and returning (same as REST streams).
+- There is one DI session for the whole subscription (resolvers for each event use the same cache). Cleanup happens when the subscription ends (§8.5.4).
 
-#### 8.4.10 DataLoader のバッチ窓
+#### 8.4.10 DataLoader batch window
 
-基本: **operation の全タスクが「Loader の結果待ち」か「子の終了待ち」になった瞬間（静止）に、たまっているキーをすべて発行する**。時間窓は、他の I/O で静止しないときの保険である。
+Basic rule: **at the moment all tasks of the operation are either "waiting for a Loader result" or "waiting for children to finish" (quiescence), issue all the pending keys**. The time window is a safety net for when the operation does not become quiescent because of other I/O.
 
-- スケジューラ（operation ごと。ctx で Loader に渡す）は `running`（生きていて待っていないタスクの数）を持つ。
-  - タスクを作るとき、`go` の前に `running++`。タスクが終わるとき `running--`。子を待ち始めるとき `running--`、子が全部終わったら `running++`。
-  - `Load`: キーを Loader の保留中のバッチに積み、スロットを返し、`running--`。0 になったら**静止**として、このスケジューラに登録された全 Loader の保留中のバッチを発行する。結果を待つ。
-  - バッチの結果を配る側は、**起こす待ち手の数だけ先に `running` を増やしてから**起こす（起きるまでの隙間に偽の静止を作らない）。起きたタスクはスロットを取り直す。
-  - 発行は 1 バッチ 1 goroutine（スケジューラが所有。`running` に 1 と数える。`fetch` の中から別の Loader の `Load` を呼べるようにするため）。ctx は最初にキーを積んだタスクの operation の ctx。
-  - **同じリゾルバの ctx から複数の goroutine（リゾルバ内の fan-out、`ParallelDependencies` のプロバイダ）が `Load` する**と、全員が同じ `*Task` を共有する。タスクは park した goroutine の数（`parked`）と、起こすと告知された数（`woken`）を持ち、**スロットの解放は最初の park（0 → 1）、取り直しは最後の `Reacquire`（1 → 0）だけ**が行う。`running` に数えるのは「park が無い、または park した全員が告知済み」の間だけで、数が変わるのはこの状態の遷移のときだけ（n 個の fan-out でも 1 つ。他のタスクの数を奪わない）。告知（`Task.WillWake`）は `Park` より先に来てもよく、どの順序でも同じ数になる。park 済みのタスクがさらに park して静止になる場合も、フックを走らせる。`Reacquire` の待ちの途中で別の goroutine が park したときは、取ったスロットをすぐ返す（park 中のタスクはスロットを持たない）。
-  - 利用者が自分で作った goroutine から（リゾルバの ctx を使わずに）`Load` を呼ぶと数がずれるが、0 未満は 0 として扱う。**ずれてもバッチが小さくなるだけで、結果は正しい**（godoc に書く）。
-  - 解決した（または破棄した）エントリは `batch` への参照を手放す。キャッシュされたエントリが、バッチ経由でリクエストの ctx とスケジューラを持ち続けないようにするため（App で 1 つ作った Loader でもリークしない）。
-  - 共有 Loader では、別の operation が同じキーの送信中の読み込みを待つことがある。`fetch` は最初に積んだ operation の ctx で走るので、その operation が先に終わると待ち手は `context.Canceled` / `DeadlineExceeded` を受ける（そのキーは忘れられ、次の `Load` がやり直す）。godoc に書く。
-  - キャッシュはバッチ全体の失敗（`fetch` の panic、長さの不一致、長さ 1 の単一エラー）もキーごとに覚える（graphql-js は失敗したバッチのキーをキャッシュから消すが、この Loader は ctx の終了だけを消す。必要なら `Clear`）。長さ 1 で要素が nil の `errs` は、キーの数にかかわらず「失敗なし」として受け入れる。godoc に書く。
-- `LoaderMaxBatch(n)`: 保留中のキーが n に達したらその場で発行する。
-- `LoaderWait(d)`（既定 1 ms）: 最初のキーを積んでから d 経っても静止しなければ発行する。スケジューラの無い ctx（GraphQL の外、REST のハンドラ）では時間窓と `MaxBatch` だけで動く。
-- キャッシュ: Loader ごとにキー → 結果（成功もエラーも）を覚える。`LoaderCache(false)` で無効。`Prime` / `Clear` で操作する。同じキーの同時の `Load` は 1 つのバッチの 1 キーにまとめる。
-- `fetch` の panic は回収し、そのバッチの全キーのエラーにして報告する。
-- テストは `testing/synctest` で時間窓を検証する。N+1 の解消は「`users { posts { title } }` で `fetch` が 1 回、キーが全ユーザー」を数えて確かめる（P10-06 の DoD）。
+- The scheduler (one per operation, passed to Loaders through ctx) keeps `running` (the number of tasks that are alive and not waiting).
+  - When a task is created, do `running++` before `go`. When a task ends, do `running--`. When it starts waiting for children, do `running--`. When all children have ended, do `running++`.
+  - `Load`: add the key to the Loader's pending batch, return the slot, and do `running--`. When the count reaches 0, this counts as **quiescence**, and the pending batches of all Loaders registered with this scheduler are issued. Then wait for the result.
+  - The side that delivers batch results increases `running` **first, by the number of waiters it is about to wake**, and only then wakes them (so that no false quiescence appears in the gap before they wake). A woken task takes its slot again.
+  - Issuing uses one goroutine per batch (owned by the scheduler, counted as 1 in `running`, so that `fetch` can call `Load` on another Loader). Its ctx is the ctx of the operation of the task that first added a key.
+  - **When several goroutines (fan-out inside a resolver, providers of `ParallelDependencies`) call `Load` from the same resolver's ctx**, they all share the same `*Task`. The task keeps the number of goroutines that have parked (`parked`) and the number that were announced as to be woken (`woken`). **The slot is released only at the first park (0 → 1), and taken again only at the last `Reacquire` (1 → 0).** If two `Reacquire` calls of one task wait for a slot at the same time, the one that gets the slot makes the task hold it, and the other returns at once without taking a second slot (it would wait for a token that never comes when `MaxParallelism` is 1). `running` counts the task only while "there is no park, or every parked goroutine has been announced". The count changes only at transitions of this state. (Even with n fan-out goroutines it counts as one; it does not take the count away from other tasks.) The announcement (`Task.WillWake`) may come before `Park`, and the count ends the same in any order. If a task that is already parked parks again and the operation becomes quiescent, the hook still runs. If another goroutine parks while a `Reacquire` is waiting, the slot just taken is returned immediately (a parked task holds no slot).
+  - If users call `Load` from goroutines they created themselves (without the resolver's ctx), the count goes out of step, but a count below 0 is treated as 0. **Even if the count is off, the only effect is smaller batches. The results are still correct** (document this in the godoc).
+  - A resolved (or discarded) entry drops its reference to `batch`. This keeps a cached entry from holding the request's ctx and scheduler through the batch (so a Loader created once for the App does not leak).
+  - With a shared Loader, another operation may wait for an in-flight load of the same key. `fetch` runs with the ctx of the operation that added the key first. So if that operation ends first, the waiters receive `context.Canceled` / `DeadlineExceeded` (the key is forgotten, and the next `Load` retries it). Document this in the godoc.
+  - The cache also remembers, per key, failures of the whole batch (a panic in `fetch`, a length mismatch, a single error for a batch of length 1). (graphql-js removes the keys of a failed batch from the cache. This Loader removes only on ctx end. Use `Clear` if needed.) An `errs` of length 1 whose element is nil is accepted as "no failure", whatever the number of keys. Document this in the godoc.
+- `LoaderMaxBatch(n)`: when the pending keys reach n, issue the batch right away.
+- `LoaderWait(d)` (default 1 ms): if the operation has not become quiescent d after the first key was added, issue the batch. In a ctx without a scheduler (outside GraphQL, such as a REST handler), only the time window and `MaxBatch` apply.
+- Cache: each Loader remembers key → result (both successes and errors). Disable it with `LoaderCache(false)`. Operate it with `Prime` / `Clear`. Concurrent `Load` calls for the same key are merged into one key in one batch.
+- A panic in `fetch` is recovered and reported as an error for all keys in that batch.
+- Tests verify the time window with `testing/synctest`. Resolving N+1 is confirmed by counting: with `users { posts { title } }`, `fetch` is called once, with the keys of all users (P10-06 DoD).
 
-#### 8.4.11 深さ・複雑度・トークン数
+#### 8.4.11 Depth, complexity, and token count
 
-| 制限 | 計算 | 失敗の文言（request error、`GRAPHQL_VALIDATION_FAILED`） | `SafeLimits()` の値 |
+| Limit | Calculation | Failure message (request error, `GRAPHQL_VALIDATION_FAILED`) | Value in `SafeLimits()` |
 |---|---|---|---|
-| `MaxTokens(n)` | gqlparser の parser のトークン上限（`ParseQueryWithTokenLimit` 系） | gqlparser の文言（`exceeded token limit of N`。parse の失敗として `GRAPHQL_PARSE_FAILED`） | 15000 |
-| `MaxDepth(n)` | フラグメントを展開した選択の入れ子の最大（ルートのフィールドが 1。フラグメントごとに 1 回だけ計算する）。`__schema` / `__type` の部分木は数えない（gqlparser の `MaxIntrospectionDepth` が別に抑える）。`__typename` は数えない | `Query depth D exceeds the maximum allowed depth of N.` | 12 |
-| `MaxComplexity(n)` | 各フィールドの `Cost`（既定 1）+ 子の複雑度 × 倍率。倍率はリスト型のフィールドで `ListSizeArg` の引数の値（変数を適用後）。**省略されたとき（値のない変数を含む）は引数の既定値（整数のとき）、それも無ければ `DefaultListSize`**。リスト型以外は 1。フラグメントは展開（フラグメントごとに 1 回だけ計算する）、`@skip` / `@include` は変数を適用して評価。introspection の部分木は数えないが、**ルートの `__schema` / `__type` のフィールド 1 つにつき、スキーマの型の数（introspection の型を含む）の複雑度を足す**（alias で何百個も繰り返して、制限なしにスキーマ全体の走査をさせられないようにするため。graphql-js は何も数えず、`SafeLimits` の `MaxTokens` 15000 にも約 1000 個の alias が収まる。`MaxComplexity` が 0 のときは何も数えない。フラグメントの展開と `@skip` / `@include` は他のフィールドと同じ）。**加算と乗算は飽和する**（`int` の上限で止め、巻き戻って小さな値にならない。`ListSizeArg` に 2147483647 を 3 段重ねても制限を通らない） | `Query complexity C exceeds the maximum allowed complexity of N.` | 5000（`DefaultListSize` は 10） |
-| `Batching(max)` | 1 リクエストの操作の数 | `Batch size B exceeds the maximum of N.`（HTTP 400。§8.6.4） | 有効にしたとき 10 |
-| `MaxOperationsPerConnection(n)` | WebSocket の同時の operation 数 | 超えた `subscribe` に `error` メッセージ（`Too many operations`） | 32（P10-09 のレビューで 100 から変更。`SafeLimits` が実際に設定するようにした） |
-| `WebSocketMaxMessageSize(n)` | WebSocket で 1 メッセージの受信の上限（超えたら 1009）。`connection_init` の前にも効く | 1009 で接続を閉じる | 1 MiB（既定はサーバの 16 MiB） |
+| `MaxTokens(n)` | The token limit of gqlparser's parser (the `ParseQueryWithTokenLimit` family) | gqlparser's message (`exceeded token limit of N`. As a parse failure, `GRAPHQL_PARSE_FAILED`) | 15000 |
+| `MaxDepth(n)` | The maximum nesting of selections after fragments are expanded (root fields count as 1. Computed once per fragment). Subtrees of `__schema` / `__type` are not counted (gqlparser's `MaxIntrospectionDepth` limits them separately). `__typename` is not counted | `Query depth D exceeds the maximum allowed depth of N.` | 12 |
+| `MaxComplexity(n)` | The `Cost` of each field (default 1) plus the complexity of its children times a multiplier. For a list-typed field, the multiplier is the value of the `ListSizeArg` argument (after variables are applied). **If the argument is omitted (including a variable with no value), the multiplier is the argument's default value (if it is an integer), and if there is none, `DefaultListSize`**. For non-list types the multiplier is 1. Fragments are expanded (computed once per fragment), and `@skip` / `@include` are evaluated with variables applied. Introspection subtrees are not counted, but **for each root `__schema` / `__type` field, the complexity of the number of schema types (including the introspection types) is added** (so that repeating it with hundreds of aliases cannot make the server walk the whole schema without limit. graphql-js counts nothing, and about 1000 aliases fit in `SafeLimits`'s `MaxTokens` of 15000). When `MaxComplexity` is 0, nothing is counted. Fragment expansion and `@skip` / `@include` work the same as for other fields. **Addition and multiplication saturate** (they stop at the `int` maximum and do not wrap around to a small value. Even 2147483647 nested three levels deep in `ListSizeArg` does not pass the limit) | `Query complexity C exceeds the maximum allowed complexity of N.` | 5000 (`DefaultListSize` is 10) |
+| `Batching(max)` | The number of operations in one request | `Batch size B exceeds the maximum of N.` (HTTP 400. §8.6.4) | 10 when enabled |
+| `MaxOperationsPerConnection(n)` | The number of operations running at the same time on a WebSocket | A `subscribe` beyond the limit gets an `error` message (`Too many operations`) | 32 (changed from 100 in the P10-09 review. `SafeLimits` now actually sets it) |
+| `WebSocketMaxMessageSize(n)` | The limit on receiving one WebSocket message (1009 if exceeded). Also applies before `connection_init` | Closes the connection with 1009 | 1 MiB (the server default is 16 MiB) |
 
-`SafeLimits()` は opt-in で、`DefaultListSize(10)` も含む（既定の 1 だと、`ListSizeArg` の無いリストや省略した引数で複雑度を低く見積もれてしまう）。値は P10-08 / P10-10 の計測で見直してよい（変えたら本表と決定ログを直す）。
+`SafeLimits()` is opt-in, and it includes `DefaultListSize(10)`. (With the default of 1, lists without `ListSizeArg` and omitted arguments could be given an underestimated complexity.) The values may be revised based on the measurements in P10-08 / P10-10. (If they change, fix this table and the decision log.)
 
-#### 8.4.12 introspection
+#### 8.4.12 Introspection
 
-- `__schema`、`__type(name:)`、`__typename` を実行器が解決する。データは自前の型モデル（順序付き）から作り、gqlparser の `ast.Schema`（map で順序が無い）は使わない。
-- `__schema.types` の順序は SDL と同じ（§8.3.9 の 3）の後に、組み込みスカラーと introspection の型。`directives` は `include`、`skip`、`deprecated`、`specifiedBy`、`oneOf`（`defer` は載せない。§8.1）。`fields` / `args` / `inputFields` / `enumValues` の `includeDeprecated` は仕様どおり。`isOneOf` は入力 object で false、他の種類で null（P10-07 で graphql-core と一致を確認）。`specifiedByURL` は §8.3.2 のスカラーだけ。
-- golden（P10-07 の DoD）: 本プロジェクトの SDL を graphql-core（Python。`compat/` の uv 環境、開発専用）の `build_schema` に読ませて `get_introspection_query()` を実行した結果と比べる。`types` と `directives` の 2 つのリストだけは名前でソートして比べ、他は順序も比べる。
+- The executor resolves `__schema`, `__type(name:)`, and `__typename`. The data is built from the in-house type model (which is ordered). gqlparser's `ast.Schema` (a map with no order) is not used.
+- The order of `__schema.types` is the same as in SDL (§8.3.9, item 3), followed by the built-in scalars and the introspection types. `directives` are `include`, `skip`, `deprecated`, `specifiedBy`, and `oneOf` (`defer` is not included, §8.1). `includeDeprecated` on `fields` / `args` / `inputFields` / `enumValues` follows the spec. `isOneOf` is false for input objects and null for other kinds (confirmed to match graphql-core in P10-07). `specifiedByURL` is set only for the scalars in §8.3.2.
+- Golden (P10-07 DoD): compare with the result of loading this project's SDL into graphql-core's `build_schema` (Python, in the uv environment under `compat/`, for development only) and running `get_introspection_query()`. Only the two lists `types` and `directives` are sorted by name before comparing. Everything else is compared including order.
 
-**P10-07 の実装メモ（確定した細目）**
+**P10-07 implementation notes (decided details)**
 
-- 実装は `graphql/internal/exec/introspect.go`（データの構築とゲッター）、`introspect_texts.go`（生成物。説明文の表）。introspection の型（`__Schema`・`__Type`・`__TypeKind`・`__Field`・`__InputValue`・`__EnumValue`・`__Directive`・`__DirectiveLocation`）の形は、gqlparser のバリデータが検査に使う prelude から読む（実行器が答えられるフィールドと検証が通すフィールドが食い違わない）。各フィールドにはネイティブのゲッター（`fieldInfo.native`）を対応させる。ゲッターが無いフィールドがあれば `exec.New` が Build エラーにする。ゲッターは親を完成させる goroutine でそのまま走り、goroutine を起こさない（resolver ではないので `async` にしない）。
-- データ（`iSchema` ほか）は初回の introspection で 1 度だけ作り（`sync.Once`）、以後は読むだけで全リクエストが共有する。`types` はモデルの順序、続いて**参照されている**組み込みスカラー（graphql-js と同じく、どの型・ディレクティブからも参照されない `Int` / `Float` / `ID` は載せない。`String` と `Boolean` は常に載る。ディレクティブの引数が使うため）、続いて introspection の型。
-- `directives` は `include`、`skip`、`deprecated`、`specifiedBy`、`oneOf`。`isOneOf` は入力 object で false、他の種類で null（graphql-js と同じ。graphql-core 3.2.7 の出力と一致を確認）。
-- **説明文**は graphql-core 3.2.7 の文言を使う（gqlparser の prelude は `Float` が `http://`、`subscriptionType` が `support` など古い・誤植のある文言）。表は `graphql/testdata/gen_introspection.py` が graphql-core から生成する。
-- **意図した差（graphql-core 3.2.7 との）**: `__DirectiveLocation` に `DIRECTIVE_DEFINITION` がある（`@deprecated` の位置にも）。gqlparser の prelude が新しい仕様に従うため。golden の比較ではこの 1 点だけを両側から除く（`introspection_test.go` の `normalize`）。
-- 複雑度と深さの計算は `__` で始まるフィールドを数えない（変更なし）。`Introspection(false)` の検証規則（`NoSchemaIntrospection`）も変更なし。
-- golden: `graphql/testdata/gen_introspection.py`（`uv run --no-project --with graphql-core==3.2.7 python -I gen_introspection.py`）が、`shop.graphql`・`abstract.graphql`・`resolvers.graphql` から `introspection_<名前>.json`（graphql-core のすべてのオプションを有効にした標準の introspection クエリ `introspection_query.graphql` の結果）と、小さなクエリ集 `introspection_cases.json`（`__type(name:)`、`__typename`、`includeDeprecated` の変数、フラグメント、alias、`@skip` / `@include`、`isOneOf`）を作る。Go のテストは Python を走らせない。fuzz は `FuzzIntrospectionSubsets`（introspection のフィールドの任意の部分集合）。
+- Implementation: `graphql/internal/exec/introspect.go` (building the data and the getters) and `introspect_texts.go` (generated output: a table of descriptions). The shapes of the introspection types (`__Schema`, `__Type`, `__TypeKind`, `__Field`, `__InputValue`, `__EnumValue`, `__Directive`, and `__DirectiveLocation`) are read from the prelude that gqlparser's validator uses for checking. This way the fields the executor can answer and the fields validation accepts do not differ. Each field is paired with a native getter (`fieldInfo.native`). If a field has no getter, `exec.New` returns a Build error. Getters run as they are in the goroutine that completes the parent, and they do not start a goroutine. (They are not resolvers, so they are not marked `async`.)
+- The data (`iSchema` and others) is built once, on the first introspection, with `sync.Once`. After that it is only read and shared by all requests. `types` is in model order, then the built-in scalars that are **referenced** (same as graphql-js: `Int` / `Float` / `ID` are not included when no type or directive references them. `String` and `Boolean` are always included, because directive arguments use them), then the introspection types.
+- `directives` are `include`, `skip`, `deprecated`, `specifiedBy`, and `oneOf`. `isOneOf` is false for input objects and null for other kinds (same as graphql-js. Confirmed to match the output of graphql-core 3.2.7).
+- **Descriptions** use the wording of graphql-core 3.2.7. (gqlparser's prelude has old or misprinted wording, for example `Float` with `http://` and `subscriptionType` with `support`.) The table is generated from graphql-core by `graphql/testdata/gen_introspection.py`.
+- **Intended difference (from graphql-core 3.2.7)**: `__DirectiveLocation` has `DIRECTIVE_DEFINITION` (also at the position of `@deprecated`), because gqlparser's prelude follows the newer spec. In the golden comparison, only this one point is removed from both sides (`normalize` in `introspection_test.go`).
+- The complexity and depth calculations do not count fields that start with `__` (unchanged). The validation rule for `Introspection(false)` (`NoSchemaIntrospection`) is also unchanged.
+- Golden: `graphql/testdata/gen_introspection.py` (`uv run --no-project --with graphql-core==3.2.7 python -I gen_introspection.py`) creates, from `shop.graphql`, `abstract.graphql`, and `resolvers.graphql`, the files `introspection_<name>.json` (the result of the standard introspection query `introspection_query.graphql` with all graphql-core options enabled) and a small set of queries `introspection_cases.json` (`__type(name:)`, `__typename`, variables for `includeDeprecated`, fragments, aliases, `@skip` / `@include`, and `isOneOf`). The Go tests do not run Python. The fuzz test is `FuzzIntrospectionSubsets` (any subset of the introspection fields).
 
-### 8.5 DI と検証の統合
+### 8.5 DI and validation integration
 
-#### 8.5.1 方針
+#### 8.5.1 Policy
 
-- リゾルバの `In` とそのプロバイダは、**GraphQL のルート（Mount が登録した GET / POST / WebSocket のルート）を所有するルータ**から外側へのプロバイダの連鎖、App の Override、lifespan 依存、`max_concurrency` のセマフォを REST とまったく同じに使う。ソルバ（`core/pipeline_solve.go`）を作り直さず、core に橋を置いて再利用する。
-- 「リクエスト」スコープは **operation**（HTTP の 1 リクエストの 1 operation。バッチなら operation ごと。WebSocket なら `subscribe` 1 つ）。キャッシュはその operation の全リゾルバで共有する（`CurrentUser` は 1 回だけ解く）。
-- 橋は core の公開識別子になるので `//fastapi:internal` を付けて `core/export_ext.go` に置く。今の `facadegen` の検査 3 は core に `//fastapi:internal` を置くことを禁じているので、`core/export*.go` に限って許すよう緩める（G-4。layout.md §2.4・§4.2 の改訂）。
+- A resolver's `In` and its providers use exactly the same things as REST: the chain of providers from the router that **owns the GraphQL root routes (the GET / POST / WebSocket routes registered by Mount)** outward, App Overrides, lifespan dependencies, and the `max_concurrency` semaphore. The solver (`core/pipeline_solve.go`) is not rewritten. A bridge is placed in core and reused.
+- The "request" scope is an **operation** (one operation in one HTTP request. For a batch, each operation. For WebSocket, one `subscribe`). The cache is shared by all resolvers of that operation (`CurrentUser` is resolved only once).
+- The bridge becomes a public identifier of core, so it is placed in `core/export_ext.go` with `//fastapi:internal`. The current `facadegen` check 3 forbids `//fastapi:internal` in core, so it is relaxed to allow it only in `core/export*.go` (G-4. Revision of layout.md §2.4 and §4.2).
 
-#### 8.5.2 core の橋（`core/export_ext.go`）
+#### 8.5.2 Core bridge (`core/export_ext.go`)
 
-grpcx（P11）も使えるよう、GraphQL を知らない汎用の形にする。すべて `//fastapi:internal`（ルートは再公開しない）。
+It is shaped generically, without knowledge of GraphQL, so that grpcx (P11) can use it too. Everything is `//fastapi:internal` (the root does not re-export it).
 
 ```go
 // ExtEntry is one input struct that an extension solves (a GraphQL resolver's In).
@@ -662,434 +662,434 @@ func (s *ExtSession) End(err error)
 func (s *ExtSession) Finish(err error) error
 ```
 
-core 側の変更（P10-11。§8.10.2）:
+core-side changes (P10-11, §8.10.2):
 
-| 箇所 | 変更 |
+| Location | Change |
 |---|---|
-| `core/options.go`・`core/dispatch_route.go` | `WithExtInputs` を API ルートと WebSocket ルートの両方で受け付ける（WebSocket ルートが受け付けるオプションに足す） |
-| `core/app_build.go`・`core/di_graph.go` | ExtInputs を持つルートごとに `Prepare`（ExtInputs ごとに 1 回）→ 各エントリのグラフを、そのルートのプロバイダの連鎖・Override・`Limits`・エントリの `Dependencies` で `depgraph.CompileGraph` し、問題と `Check` の結果を `"<Label> (<ルートのラベル>): ..."` として `*BuildError` に足す。同じ問題は REST と同じく 1 件にまとめる |
-| `internal/depgraph` | `Route.SharedSlots *SlotTable`: 同じ ExtInputs のエントリのグラフで、同じ `NodeKey` のノードに同じキャッシュスロットを振る（セッションのキャッシュを 1 つにするため）。`Route.RootArgs`: ルートのノードの path / query / body / form / file を束縛しない（`Graph.Media` は none）|
-| `internal/params` | `BindOptions.SkipArgs`: path / query / body / form / file の束縛を飛ばす（header・cookie・注入は行う） |
-| `core/lifespan_deps.go` | lifespan 依存の収集に ExtInputs のグラフを含める（GraphQL のリゾルバだけが使う lifespan 依存も `Startup` で起動する） |
-| リクエスト | ExtInputs を持つルートのプランは、エントリのグラフを Override の世代ごとに作り直す（`routePlan.graphFor` と同じ）。`NewExtSession` は `conninfo.Info.Route` から実行中のルートのプランを引く。`own == false` のために、ルートのパイプラインはリクエストに `Request.ext *extHandoff` を持たせ、`own == false` のセッションはそこへ登録する。ハンドラが戻る（panic を含む）と、パイプラインが `extHandoff.moveTo` でセッションを閉じ、まだ持っている cleanup を引き取ってルート自身の cleanup のリストへ足す（function スコープは応答の前、request スコープは後）。`Finish` を呼び忘れても、ハンドラが panic しても、cleanup と `max_concurrency` の枠は解放される。引き取りの後は `NewExtSession`（`own == false`）と終了の呼び出しがエラーになる |
-| セッション | キャッシュは `parCache` と同じ 1 キー 1 セル（singleflight）で、全リゾルバが並行に使う。検証エラーで実行しなかった依存はセルを空のままにし、使用ごとに再束縛する（Q-02。REST と同じ）。cleanup は実行を終えた順にセッションのリストへ積む（mutex）。`max_concurrency` の保持（holds）と自己待ちの検出はセッション単位（枠を待つ `Solve` は、他の `Solve` が枠を cleanup まで持ち続けると分かったとき、つまりセッションの holds が増えたときに数え直し、全枠を自分で持っていれば待たずにエラーにする）。セッションが終わった後に完了した `Solve`（キャンセルされた operation の goroutine）は、cleanup の行き先が無いのでその場で実行し（枠も戻る）、エラーを返す。lifespan 依存は `Startup` の値を読む。セッションの中のプロバイダが受け取る `*Response` と `*BackgroundTasks` は nil（operation にサブレスポンスもタスクも無い）。`Solve` の ctx は operation の ctx で、全 `Solve` で同じものを渡す（共有されるキャッシュのセルは最初に解決した `Solve` の ctx の値を持つ）。1 回の `Solve` の中の辺は逐次に解く（`Node.Runs` は使わない。並列は実行器が担う）|
-| `tools/facadegen` | 検査 3 を「core では `export*.go` のファイルに限り `//fastapi:internal` を許す」に変える（G-4）。`surface.txt` に出る |
+| `core/options.go` and `core/dispatch_route.go` | `WithExtInputs` is accepted on both API routes and WebSocket routes (added to the options that WebSocket routes accept) |
+| `core/app_build.go` and `core/di_graph.go` | For each route that has ExtInputs: call `Prepare` (once per ExtInputs), then compile each entry's graph with `depgraph.CompileGraph` using that route's provider chain, Overrides, `Limits`, and the entry's `Dependencies`. Add the problems and the results of `Check` to the `*BuildError` as `"<Label> (<route label>): ..."`. As in REST, the same problem is reported as one item |
+| `internal/depgraph` | `Route.SharedSlots *SlotTable`: in the graphs of entries of the same ExtInputs, nodes with the same `NodeKey` get the same cache slot (so that the session has one cache). `Route.RootArgs`: the path / query / body / form / file of the route's nodes are not bound (`Graph.Media` is none) |
+| `internal/params` | `BindOptions.SkipArgs`: skips binding of path / query / body / form / file (header, cookie, and injection are still done) |
+| `core/lifespan_deps.go` | Collecting lifespan dependencies includes the graphs of ExtInputs (lifespan dependencies used only by GraphQL resolvers are also started by `Startup`) |
+| Request | The plan of a route that has ExtInputs rebuilds the entry graphs for each Override generation (same as `routePlan.graphFor`). `NewExtSession` looks up the plan of the running route from `conninfo.Info.Route`. For `own == false`, the route's pipeline keeps `Request.ext *extHandoff` on the request, and a session with `own == false` registers itself there. When the handler returns (including by panic), the pipeline closes the session with `extHandoff.moveTo`, takes over the cleanups it still holds, and adds them to the route's own cleanup list (function scope before the response, request scope after). Even if `Finish` is never called, or the handler panics, the cleanups and the `max_concurrency` slots are released. After the takeover, `NewExtSession` (with `own == false`) and the end calls return errors |
+| Session | The cache uses one cell per key, as `parCache` does (singleflight), and all resolvers use it concurrently. A dependency that was not run because of a validation error keeps its cell empty and is bound again on each use (Q-02. Same as REST). Cleanups are added to the session's list in the order in which they finish (mutex). The holds for `max_concurrency` and the detection of self-waiting are per session. (A `Solve` that waits for a slot is counted again when it finds that another `Solve` keeps holding a slot until cleanup, that is, when the session's holds increase. If it already holds all the slots itself, it returns an error without waiting.) A `Solve` that finishes after the session has ended (a goroutine of a cancelled operation) runs its cleanups on the spot, since there is no place to send them (its slot is also returned), and returns an error. Lifespan dependencies read the values from `Startup`. The `*Response` and `*BackgroundTasks` received by providers in a session are nil (an operation has neither a sub-response nor tasks). The ctx of `Solve` is the operation's ctx, and the same one is passed to every `Solve` (the shared cache cell holds the ctx value of the `Solve` that resolved it first). Edges within one `Solve` are solved sequentially (`Node.Runs` is not used. Parallelism is handled by the executor) |
+| `tools/facadegen` | Check 3 is changed to "in core, `//fastapi:internal` is allowed only in files named `export*.go`" (G-4). It appears in `surface.txt` |
 
-graphql 側（P10-05）は、Build の `Prepare` でスキーマを Build してリゾルバの入力を `ExtEntry` の列にし（ルートフィールドとフィールドリゾルバ。添字を実行計画が持つ）、`Check` で §8.2.6 の表のエラーを報告し、リクエストで `NewExtSession` → 各リゾルバで `Solve` → `Finish` を呼ぶ。入力に DI も header / cookie も注入も `Dependencies` も無いリゾルバは、`Solve` を呼ばずに引数だけを束縛する（速い経路。判定は `params.DependantOf(In)` で Build 時に済ませる）。
+On the GraphQL side (P10-05), `Prepare` in Build builds the schema and turns the resolver inputs into a list of `ExtEntry` (root fields and field resolvers. The execution plan keeps the indexes). `Check` reports the errors in the table of §8.2.6. For a request, call `NewExtSession`, then `Solve` for each resolver, then `Finish`. A resolver whose input has no DI, no header or cookie, no injection, and no `Dependencies` binds only its arguments without calling `Solve` (a fast path. The decision is made at Build time with `params.DependantOf(In)`).
 
-実装（P10-05。`graphql/bridge.go`、`graphql/present.go`）:
+Implementation (P10-05. `graphql/bridge.go`, `graphql/present.go`):
 
-- **足場**。`Mount` は P10-08 なので、`bridge`（非公開）が `newBridge(schema, bridgeConfig)` で `core.ExtInputs` を作り、`routeOption()`（`core.WithExtInputs`。Mount が GET / POST / WebSocket のルートに渡す）と `attach(app)`（`core.AttachExtInputs`。ルートを持たない App、gRPC と同じ）を提供する。operation は `begin(ctx, conn, own)`（`core.NewExtSession` を呼び、セッションを ctx に載せる）か、HTTP の 1 結果なら `execute(ctx, conn, req)`（`own = false`、`Finish(nil)` を defer する）で始める。`exec.Config.Inputs` は `bridge` 自身（`Solve` が ctx のセッションからリゾルバの添字を引く）。
-- **`Prepare`** は `Schema.Build()` の結果と、**登録順の全リゾルバ**（`Schema.registered()`。ルートフィールド・`Field`・`Method`・`MethodArgs`。埋め込みで継承されるリゾルバは 1 つ）を返す。スキーマの Build エラーがあっても、入力の解析に成功したリゾルバのエントリは返すので、スキーマの誤りと DI の誤り（プロバイダ不足・循環・スコープ違反・ゼロ値の `fastapi.Dependency`）が 1 回の `*BuildError` に入る。入力の解析（§8.2.6）に失敗したリゾルバは、その誤りを core が重ねて報告しないようにエントリへ入れない。エンジン（`exec.Engine`）は Build が通ったときだけ作る。
-- **`Check`** は、エントリのグラフの**プロバイダ**（ルートではない節点）に対し、`*Request`・`*WebSocket`・`*Response`・`*BackgroundTasks` の注入、`query` パラメータ、`body` / `form` / `file` パラメータをエラーにする（`path`・`header`・`cookie` は可）。エントリ自身の入力は登録時（`analyzeIn`）に検査済み。
-- **エラーの写像**（`present`）。`WithErrorPresenter` → `*graphql.Error`（実行器の既定へ nil を返す）→ `fastapi.ValidationException`（`*RequestValidationError`、`*schema.ValidationError` を含む。`BAD_USER_INPUT` と `extensions.detail`）→ `*fastapi.HTTPException`（§8.4.8 の表。5xx は報告する）→ それ以外（`context.Canceled` / `DeadlineExceeded` 以外は報告）。`MaskErrors` の既定は operation の開始時に `conn.App().Debug()` を ctx へ載せて決める（Mount は App を知らない `Registrar` を受けるため、リクエスト時に分かる値を使う）。
-- プロバイダに渡す ctx は、実行器が `Solve` に渡す ctx（operation の ctx に、スケジューラの印と `ResolveInfo` なしのフィールドの文脈が載ったもの）。`InfoFromContext` は nil になる（§8.2.10）。
+- **Scaffolding**. `Mount` is P10-08, so `bridge` (unexported) creates `core.ExtInputs` with `newBridge(schema, bridgeConfig)`, and provides `routeOption()` (`core.WithExtInputs`, which Mount passes to the GET / POST / WebSocket routes) and `attach(app)` (`core.AttachExtInputs`, for an App without routes, same as gRPC). An operation starts with `begin(ctx, conn, own)` (calls `core.NewExtSession` and puts the session in the ctx), or for a single HTTP result with `execute(ctx, conn, req)` (`own = false`, with `Finish(nil)` deferred). `exec.Config.Inputs` is `bridge` itself (`Solve` looks up the resolver index from the session in the ctx).
+- **`Prepare`** returns the result of `Schema.Build()` and **all resolvers in registration order** (`Schema.registered()`. Root fields, `Field`, `Method`, and `MethodArgs`. A resolver inherited through embedding counts as one). Even if the schema's Build has errors, entries are returned for resolvers whose input parsed successfully, so schema errors and DI errors (missing providers, cycles, scope violations, and a zero-value `fastapi.Dependency`) go into one `*BuildError`. A resolver whose input parsing fails (§8.2.6) is not put into an entry, so that core does not report the same error again. The engine (`exec.Engine`) is created only when Build succeeds.
+- **`Check`** makes the following errors for the **providers** in an entry's graph (nodes other than the root): injection of `*Request`, `*WebSocket`, `*Response`, or `*BackgroundTasks`, and `query`, `body`, `form`, and `file` parameters. (`path`, `header`, and `cookie` are allowed.) The entry's own input has already been checked at registration (`analyzeIn`).
+- **Error mapping** (`present`). `WithErrorPresenter` → `*graphql.Error` (a nil return falls back to the executor's default) → `fastapi.ValidationException` (includes `*RequestValidationError` and `*schema.ValidationError`. `BAD_USER_INPUT` and `extensions.detail`) → `*fastapi.HTTPException` (the table in §8.4.8. 5xx is reported) → anything else (reported except for `context.Canceled` / `DeadlineExceeded`). The default of `MaskErrors` is decided at the start of the operation by putting `conn.App().Debug()` into the ctx. (Mount receives a `Registrar` that does not know the App, so it uses a value known at request time.)
+- The ctx passed to providers is the ctx that the executor passes to `Solve` (the operation's ctx, with the scheduler mark and the field context without `ResolveInfo`). `InfoFromContext` returns nil (§8.2.10).
 
-#### 8.5.3 Build と lifespan
+#### 8.5.3 Build and lifespan
 
-- App の `Build()` が、Mount したルートの ExtInputs を通じて `Schema.Build`（型と SDL の検査）と全リゾルバの DI の検査を行い、まとめて `*BuildError` で返す。エラーの例（`fastapi: ...` の本文の後に `required by:` が続く REST の形式。リゾルバの注入は登録時の検査なので `graphql field <型>.<名>: <入力型>.<フィールド>: ...`）: `fastapi: no provider for type *graphql.Loader[graphql.ID,[]*main.Review]: ...` / `required by: graphql field Item.reviews (POST /graphql) (struct.Reviews (depends ""))`、`graphql field Query.me: GetMeIn.R: *fastapi.Request is not available in GraphQL; use fastapi.HTTPConnection (...)`。プロバイダが `*Request` を持つときは `graphql field Query.me (POST /graphql): provider for *main.X (loadX): LoadXIn.R: *fastapi.Request is not available in GraphQL; ...`。
-- 同じ ExtInputs を GET・POST・WebSocket の 3 ルートに付けるので、問題はルートごとに出うる。同じ型・同じ問題は REST の規則（1 件にまとめ、ルートを最大 5 件示す）で 1 件にする。
-- lifespan 依存は REST と同じく `Startup` で 1 回起動し、全 operation で共有する。
+- `Build()` on the App checks `Schema.Build` (types and SDL) and the DI of all resolvers through the ExtInputs of the mounted routes, and returns them together as a `*BuildError`. Examples of errors (in the REST format, `fastapi: ...` text followed by `required by:`. Injection in resolvers is checked at registration, so the form is `graphql field <type>.<name>: <input type>.<field>: ...`): `fastapi: no provider for type *graphql.Loader[graphql.ID,[]*main.Review]: ...` / `required by: graphql field Item.reviews (POST /graphql) (struct.Reviews (depends ""))`, `graphql field Query.me: GetMeIn.R: *fastapi.Request is not available in GraphQL; use fastapi.HTTPConnection (...)`. When a provider has a `*Request`, it is `graphql field Query.me (POST /graphql): provider for *main.X (loadX): LoadXIn.R: *fastapi.Request is not available in GraphQL; ...`.
+- The same ExtInputs is attached to three routes (GET, POST, and WebSocket), so a problem can appear once per route. The same type and the same problem are reported as one item, following the REST rule (one item, showing at most 5 routes).
+- As in REST, lifespan dependencies are started once by `Startup` and shared by all operations.
 
-#### 8.5.4 セッションの生存期間・スコープ・cleanup
+#### 8.5.4 Session lifetime, scopes, and cleanup
 
-| トランスポート | セッション | cleanup の実行 |
+| Transport | Session | When cleanup runs |
 |---|---|---|
-| HTTP の 1 結果（POST / GET の JSON） | 1 operation（バッチは operation ごと） | `own = false`。function スコープは応答を書く前、request スコープは書いた後の追跡付き goroutine（REST とまったく同じ。`api.md` §5.2.3）。function スコープの cleanup が返したエラーは REST と同じく例外層が応答にする（500 など。GraphQL の形ではない。§8.9） |
-| graphql-transport-ws の 1 operation | `subscribe` から `complete` / `error` / 切断まで | `own = true`。operation の結果を作り終えたら function スコープ（エラーなら `next` の代わりに `error` メッセージ）、`complete` を送った後に request スコープ |
-| graphql-sse の 1 operation | ストリームの全体 | `own = true`。最後のイベントの後、`complete` を送る前に function、送った後に request |
-| subscription（どちらでも） | 購読の全体 | 上の WebSocket / SSE の行と同じ（購読の終了時） |
+| One HTTP result (JSON for POST / GET) | One operation (for a batch, each operation) | `own = false`. Function-scope cleanups run before the response is written, and request-scope cleanups run in a tracked goroutine after it is written (exactly as in REST. `api.md` §5.2.3). An error returned by a function-scope cleanup is turned into the response by the exception layer, as in REST (for example a 500. Not in the GraphQL shape. §8.9) |
+| One operation of graphql-transport-ws | From `subscribe` until `complete` / `error` / disconnect | `own = true`. After the operation's result is built, the function scope runs (on error, an `error` message is sent instead of `next`). The request scope runs after `complete` is sent |
+| One operation of graphql-sse | The whole stream | `own = true`. After the last event, before `complete` is sent, the function scope runs. After it is sent, the request scope runs |
+| Subscription (either transport) | The whole subscription | Same as the WebSocket / SSE rows above (at the end of the subscription) |
 
-- 依存は、それを必要としたものより後に cleanup される（cleanup は解決を終えた順の逆に走る。複数の `Solve` が並行に走っても、依存はそれを使うものより先に解決を終えるので、この保証は変わらない）。
-- プロバイダの ctx は operation の ctx（`ResolveInfo` を載せない）。`own = true` の cleanup の ctx は `context.WithoutCancel`（REST と同じ。接続が切れても最後まで走る）。
-- 並列のリゾルバが共有する依存の cleanup の順序は「解決を終えた順の逆」で、並列のときは実行ごとに変わりうる（`MaxParallelism(1)` でもリゾルバの走る順は保証しないので、決定的とは言えない。決定的なのは `data` と `errors`）。REST の並列解決（辺の順に揃える）と違う点として §8.9 に記録する。
+- A dependency is cleaned up after the things that needed it (cleanups run in the reverse order in which resolution finished. Even if several `Solve` calls run concurrently, a dependency finishes resolving before the things that use it, so this guarantee does not change).
+- A provider's ctx is the operation's ctx (without `ResolveInfo`). The ctx of cleanups with `own = true` is `context.WithoutCancel` (same as REST. They run to the end even if the connection is lost).
+- For a dependency shared by parallel resolvers, the cleanup order is "the reverse of the order in which resolution finished". With parallel runs it can change from run to run. (Even with `MaxParallelism(1)` the order in which resolvers run is not guaranteed, so it is not deterministic. Only `data` and `errors` are deterministic.) This difference from REST's parallel resolution (which aligns to the order of the edges) is recorded in §8.9.
 
-#### 8.5.5 検証エラーの写像（BAD_USER_INPUT）
+#### 8.5.5 Mapping validation errors (BAD_USER_INPUT)
 
-- 1 つのリゾルバの `Solve` が返した検証エラー（サブ依存のエラーが先、次に header / cookie、最後に引数。REST の 422 と同じく最も深い依存から）を、その**フィールドの位置の 1 つのエラー**にする（§8.4.8 の表）。リゾルバは呼ばない。フィールドは null（Non-Null なら伝播）。
-- `extensions.detail` は REST の 422 の `detail` と同じエンコーダで書く（`type`、`loc`、`msg`、`input`、`ctx` の鍵と順序、`input` の書き方が REST とバイト単位で同じになる）。loc の先頭は `"args"`（引数）、`"header"`、`"cookie"`、`"path"`（プロバイダのパスパラメータ）。
-- 例（`item(itemId: 0)`）:
+- The validation errors returned by one resolver's `Solve` (errors of sub-dependencies first, then header / cookie, and arguments last. As in REST's 422, starting from the deepest dependency) become **one error at that field's position** (table in §8.4.8). The resolver is not called. The field is null (it propagates if Non-Null).
+- `extensions.detail` is written by the same encoder as the `detail` of REST's 422 (the keys and their order `type`, `loc`, `msg`, `input`, `ctx`, and the way `input` is written, are byte-for-byte the same as in REST). The first element of loc is `"args"` (arguments), `"header"`, `"cookie"`, or `"path"` (path parameters of a provider).
+- Example (`item(itemId: 0)`):
 
 ```json
 {"errors":[{"message":"args.itemId: Input should be greater than or equal to 1","locations":[{"line":1,"column":3}],"path":["item"],"extensions":{"code":"BAD_USER_INPUT","detail":[{"type":"greater_than_equal","loc":["args","itemId"],"msg":"Input should be greater than or equal to 1","input":0,"ctx":{"ge":1}}]}}],"data":{"item":null}}
 ```
 
-#### 8.5.6 プロバイダのエラーと HTTPException
+#### 8.5.6 Provider errors and HTTPException
 
-- プロバイダ（セキュリティスキームを含む）が返した `error` はそのフィールドだけを失敗させる（REST ではリクエスト全体を止めるが、GraphQL では位置ごと）。同じ依存を使う他のフィールドは、キャッシュのセルが覚えたエラーで同じく失敗する（再実行しない。REST の並列解決と同じ規則）。
-- セキュリティスキームの 401（`Not authenticated`、`WWW-Authenticate`）は `UNAUTHENTICATED` のフィールドのエラーになり、HTTP のステータスは 200 のまま（GraphQL の慣例）。HTTP の 401 にしたいときは `RouteOptions(fastapi.Dependencies(...))` でトランスポートの段に依存を置く（その場合の応答は REST の形）。
+- An `error` returned by a provider (including a security scheme) fails only that field. (In REST it stops the whole request. In GraphQL it is per position.) Other fields that use the same dependency fail in the same way, with the error remembered by the cache cell. The dependency is not run again. (Same rule as REST's parallel resolution.)
+- A 401 from a security scheme (`Not authenticated`, `WWW-Authenticate`) becomes a field error with `UNAUTHENTICATED`, and the HTTP status stays 200 (a GraphQL convention). To get an HTTP 401, place the dependency at the transport level with `RouteOptions(fastapi.Dependencies(...))` (in that case the response has the REST shape).
 
-### 8.6 トランスポート
+### 8.6 Transports
 
-#### 8.6.1 ルートの構成
+#### 8.6.1 Route layout
 
-`Mount(r, path, s, opts...)` は次を `r` に登録する（登録順もこのとおり。OpenAPI の path item のメソッド順が GET → POST になる）。
+`Mount(r, path, s, opts...)` registers the following on `r` (the registration order is this too. The method order in the OpenAPI path item is GET → POST).
 
-| ルート | 登録 | OpenAPI |
+| Route | Registration | OpenAPI |
 |---|---|---|
-| `GET path` | `fastapi.Get(r, path, h, fastapi.Name("handle_http_get"), fastapi.ResponseDescription("The GraphiQL integrated development environment."), fastapi.Responses({"404": {Description: "Not found if GraphiQL or query via GET are not enabled."}}), WithExtInputs(x), RouteOptions...)`。`Out` は `any`、`In` は注入した `*fastapi.Request` だけ | Strawberry の `GraphQLRouter` と同じ（operationId `handle_http_get_graphql_get`、summary `Handle Http Get`） |
-| `POST path` | `fastapi.Post(r, path, h, fastapi.Name("handle_http_post"), WithExtInputs(x), RouteOptions...)`。同上 | 同じ（`handle_http_post_graphql_post`、`Successful Response`、`application/json` の schema `{}`） |
-| `WebSocket path` | `fastapi.WebSocketRoute(r, path, h, fastapi.Name("handle_websocket"), WithExtInputs(x))`（`WebSocketTransport(true)` のとき） | 出ない |
-| `GET path/schema.graphql` | `SDLEndpoint(true)` のとき。`fastapi.IncludeInSchema(false)`、名前 `graphql_sdl`、`text/plain; charset=utf-8` | 出ない |
+| `GET path` | `fastapi.Get(r, path, h, fastapi.Name("handle_http_get"), fastapi.ResponseDescription("The GraphiQL integrated development environment."), fastapi.Responses({"404": {Description: "Not found if GraphiQL or query via GET are not enabled."}}), WithExtInputs(x), RouteOptions...)`. `Out` is `any`, and `In` is only the injected `*fastapi.Request` | Same as Strawberry's `GraphQLRouter` (operationId `handle_http_get_graphql_get`, summary `Handle Http Get`) |
+| `POST path` | `fastapi.Post(r, path, h, fastapi.Name("handle_http_post"), WithExtInputs(x), RouteOptions...)`. Same as above | Same (`handle_http_post_graphql_post`, `Successful Response`, `application/json` schema `{}`) |
+| `WebSocket path` | `fastapi.WebSocketRoute(r, path, h, fastapi.Name("handle_websocket"), WithExtInputs(x))` (when `WebSocketTransport(true)`) | Not shown |
+| `GET path/schema.graphql` | When `SDLEndpoint(true)`. `fastapi.IncludeInSchema(false)`, name `graphql_sdl`, `text/plain; charset=utf-8` | Not shown |
 
-- GET のルートは `AllowGET(false)`・`GraphiQL(false)` でも常に登録する（OpenAPI を Strawberry と同じに保つため）。GraphiQL を返さない GET は、`AllowGET(false)` なら 404（`fastapi.NewHTTPException(404, nil)`。OpenAPI の 404 の説明「GraphiQL か GET のクエリが無効なら Not found」のとおり）、`AllowGET(true)` で `query` が無ければ 400（`Missing query`）。
-- `RouteOptions` は GET・POST（と SDL）にだけ渡す（WebSocket ルートは `Name` と `Dependencies` 以外を panic にするので）。**`RouteOptions(Dependencies(...))` で要求したログインは WebSocket のルートには効かない**（P10-09 のレビューで追記）: WebSocket の認証は `OnConnect`（payload・ヘッダ・Cookie を検査する）か、payload を読むプロバイダで行う。`Mount` と `RouteOptions` の godoc にも同じ警告を書く。購読を使わないなら `WebSocketTransport(false)`。
-- WebSocket のルートの守りは別に 2 つある: ハンドシェイクの **Origin の検査**（§8.6.5。既定は同一 Origin だけ）と、接続・メッセージの上限（§8.6.8）。
-- `NewRouter(s, opts...)` は `fastapi.NewRouter()` に `Mount(router, "", s, opts...)` したもの。`app.IncludeRouter(graphql.NewRouter(s), fastapi.Prefix("/graphql"))` で Strawberry の例（`app.include_router(graphql_app, prefix="/graphql")`）と同じになる。
+- The GET route is always registered, even with `AllowGET(false)` or `GraphiQL(false)` (to keep the OpenAPI the same as Strawberry's). A GET that does not return GraphiQL gets 404 if `AllowGET(false)` (`fastapi.NewHTTPException(404, nil)`. This matches the 404 description in OpenAPI, "Not found if GraphiQL or query via GET are not enabled."), and gets 400 (`Missing query`) if `AllowGET(true)` and there is no `query`.
+- `RouteOptions` is passed only to GET, POST (and SDL). (The WebSocket route panics on any option other than `Name` and `Dependencies`.) **A login required with `RouteOptions(Dependencies(...))` does not apply to the WebSocket route** (added in the P10-09 review). WebSocket authentication is done in `OnConnect` (which checks the payload, headers, and cookies) or in a provider that reads the payload. The godoc of `Mount` and `RouteOptions` also gives the same warning. If subscriptions are not used, use `WebSocketTransport(false)`.
+- The WebSocket route has two other protections: checking the **Origin** of the handshake (§8.6.5. By default only the same origin is allowed), and limits on connections and messages (§8.6.8).
+- `NewRouter(s, opts...)` is `Mount(router, "", s, opts...)` applied to `fastapi.NewRouter()`. `app.IncludeRouter(graphql.NewRouter(s), fastapi.Prefix("/graphql"))` gives the same result as Strawberry's example (`app.include_router(graphql_app, prefix="/graphql")`).
 
-#### 8.6.2 POST と GET（GraphQL over HTTP）
+#### 8.6.2 POST and GET (GraphQL over HTTP)
 
-**版の扱い（G-5）**: GraphQL over HTTP は未批准で、現行の作業草案は 2024 年版から大きく変わった（検証エラーを 422、`data` とエラーがあるときを新しいステータス 294 にする）。294 は IANA に登録されておらず、中継やクライアントの扱いが定まっていないので、**2024 年版（graphql-http の audit が検査する版）の規則を既定にする**。作業草案の規則は、批准されたら `HTTPStatusPolicy` のようなオプションで足す（followup）。
+**Edition policy (G-5)**: GraphQL over HTTP is not yet ratified. The current working draft differs a lot from the 2024 edition. (It makes validation errors 422, and makes a response with both `data` and errors the new status 294.) 294 is not registered with IANA, and how relays and clients treat it is not settled. So **the rules of the 2024 edition (the edition that the graphql-http audit checks) are the default**. When the working draft's rules are ratified, they will be added as an option such as `HTTPStatusPolicy` (follow-up).
 
-**リクエストの読み方**
+**How requests are read**
 
-| 項目 | 規則 |
+| Item | Rule |
 |---|---|
-| POST の Content-Type | `application/json`（charset は utf-8 以外なら 415）。`multipart/form-data` は upload（§8.6.3）。それ以外・無しは 415（`Unsupported media type`） |
-| POST の本文 | JSON object（`jsonx.ParseOrdered`。上限はルートの `MaxBodySize`）。`query` は必須の文字列、`operationName` は文字列か null、`variables` は object か null、`extensions` は object か null。未知の鍵は無視。バッチ（配列）は `Batching` が有効なときだけ |
-| GET | クエリ文字列の `query`、`operationName`、`variables`（JSON 文字列）、`extensions`（JSON 文字列）。空文字列は「無い」 |
-| 不正 | 本文が JSON でない、object でない、`query` が無い・文字列でない、`variables` が object でない、などは 400 と `{"errors":[{"message":"..."}]}`（`application/json`）。文言は graphql-http に合わせる（`Missing query`、`Invalid query`、`Invalid operationName`、`Invalid variables`、`Invalid extensions`、`JSON body must be an object`） |
+| Content-Type of POST | `application/json` (415 if the charset is not utf-8). `multipart/form-data` is an upload (§8.6.3). Anything else, or none, is 415 (`Unsupported media type`) |
+| POST body | A JSON object (`jsonx.ParseOrdered`. The limit is the route's `MaxBodySize`). `query` is a required string. `operationName` is a string or null. `variables` is an object or null. `extensions` is an object or null. Unknown keys are ignored. A batch (array) is accepted only when `Batching` is enabled |
+| GET | `query`, `operationName`, `variables` (a JSON string), and `extensions` (a JSON string) from the query string. An empty string counts as "not present" |
+| Invalid input | If the body is not JSON, is not an object, has no `query` or `query` is not a string, or `variables` is not an object, and so on, the response is 400 with `{"errors":[{"message":"..."}]}` (`application/json`). The messages follow graphql-http (`Missing query`, `Invalid query`, `Invalid operationName`, `Invalid variables`, `Invalid extensions`, `JSON body must be an object`) |
 
-**応答のメディアタイプ（Accept）**
+**Response media type (Accept)**
 
-- `application/graphql-response+json` を受け付けるなら（q を考慮して `application/json` 以上）それで返す。`application/json`・`*/*`・`application/*`・Accept が無いときは `application/json`（レガシーのクライアントと、Accept を送らない curl・TestClient を受けるため）。`text/event-stream` だけを受け付けるなら graphql-sse（§8.6.6）。どれも受け付けなければ 406。GET で `text/html` を受け付け、`query` が無く、GraphiQL が有効なら GraphiQL の HTML（§8.6.7）。
+- If the client accepts `application/graphql-response+json` (at least as preferred as `application/json`, taking q into account), respond with it. When the Accept is `application/json`, `*/*`, `application/*`, or missing, respond with `application/json` (to serve legacy clients, and clients such as curl and TestClient that send no Accept). If the client accepts only `text/event-stream`, use graphql-sse (§8.6.6). If nothing is accepted, 406. For a GET that accepts `text/html`, has no `query`, and has GraphiQL enabled, return the GraphiQL HTML (§8.6.7).
 
-**ステータス**
+**Status codes**
 
-| 状況 | `application/graphql-response+json` | `application/json` |
+| Situation | `application/graphql-response+json` | `application/json` |
 |---|---|---|
-| 本文・パラメータの不正（上の表） | 400（本文は `application/json`） | 400 |
-| Content-Type の非対応 | 415 | 415 |
-| Accept の非対応 | 406 | 406 |
-| GET での mutation | 405 + `Allow: POST`（`Can only perform a mutation operation from a POST request.`） | 405 |
-| GET の無効（`AllowGET(false)`）で GraphiQL を返さない GET | 404（`{"detail":"Not Found"}`。例外層の既定の形） | 404 |
-| subscription を streaming でないトランスポートで | 400（`Subscriptions are only supported over WebSocket (graphql-transport-ws) and SSE (graphql-sse).`） | 200 |
-| parse・validate・operation の選択・変数・制限・APQ の request error | 400 | 200 |
-| 実行した（`data` がある。null でも） | 200 | 200 |
-| 実行前のサーバの失敗（ハンドラの panic など） | REST と同じ ServerError 層の 500 | 500 |
+| Invalid body or parameters (table above) | 400 (body is `application/json`) | 400 |
+| Unsupported Content-Type | 415 | 415 |
+| Unsupported Accept | 406 | 406 |
+| Mutation via GET | 405 + `Allow: POST` (`Can only perform a mutation operation from a POST request.`) | 405 |
+| GET when disabled (`AllowGET(false)`) and GraphiQL is not returned | 404 (`{"detail":"Not Found"}`. The default shape of the exception layer) | 404 |
+| Subscription over a transport that does not stream | 400 (`Subscriptions are only supported over WebSocket (graphql-transport-ws) and SSE (graphql-sse).`) | 200 |
+| Request error in parse, validate, operation selection, variables, limits, or APQ | 400 | 200 |
+| Executed (has `data`, even if null) | 200 | 200 |
+| Server failure before execution (for example a handler panic) | 500 from the ServerError layer, same as REST | 500 |
 
-- 応答の本文は compact な JSON（HTML をエスケープしない）、`Content-Type` は `application/graphql-response+json; charset=utf-8` か `application/json`（REST と同じく charset を付けない）。
-- FastAPI の tutorial001（`POST /graphql` に `{"query": "{ user { name, age } }"}`）は 200・`{"data": {"user": {"name": "Patrick", "age": 100}}}` になる（`application/json`）。
+- The response body is compact JSON (HTML is not escaped). `Content-Type` is `application/graphql-response+json; charset=utf-8` or `application/json` (no charset, as in REST).
+- FastAPI's tutorial001 (`{"query": "{ user { name, age } }"}` sent to `POST /graphql`) returns 200 and `{"data": {"user": {"name": "Patrick", "age": 100}}}` (`application/json`).
 
 #### 8.6.3 multipart upload
 
-- graphql-multipart-request-spec: `multipart/form-data` の `operations`（JSON。1 operation かバッチ）、`map`（JSON。ファイルの part 名 → `"variables.file"` のようなパスの配列）、ファイルの part。`Request.FormData()`（ルートのフォームの上限が効く）で読み、`map` のパスの位置（null でなければ 400）に `*fastapi.UploadFile` を入れてから通常どおり実行する。ファイルはリクエストの終了時に閉じる（REST と同じ）。
-- **1 つの part は 1 か所にだけ入れる**: `map` の値（パスの配列）が 2 つ以上なら 400（`Invalid map: the file part "0" is mapped to 2 places; map each part to one place`）。仕様は 1 つのファイルを複数の場所に入れてよいとするが、`*UploadFile` は読み取り位置を 1 つだけ持ち並行利用できない（`core/datastructures` の注記）のに対し、リストの resolver・query のフィールド・バッチの operation は並列に走るので、同じポインタを複数の場所に入れるとデータ競合になり、各 resolver にはストリームの一部しか見えない。場所ごとに内容を複製する案は、小さな `map` でアップロードのメモリを何倍にもできる（増幅）ので採らない。
-- スキーマが `Upload` を使わなければ multipart は 415。
-- **CSRF の防止**（`UploadCSRFPrevention`、既定 true）: multipart はブラウザの「単純リクエスト」で preflight 無しに送れるので、`GraphQL-Require-Preflight`・`Apollo-Require-Preflight`・`X-Apollo-Operation-Name` のどれかの空でないヘッダを要求する（無ければ 400 `Missing a header that triggers a CORS preflight request ...`）。POST の `application/json` は preflight が必要なので対象外。
-- 不正な `operations` / `map`（JSON でない、パスが無い・不正、map にあるファイルの part が無い）は 400。
+- graphql-multipart-request-spec: `multipart/form-data` with `operations` (JSON. One operation or a batch), `map` (JSON. Maps file part names to arrays of paths such as `"variables.file"`), and the file parts. Read them with `Request.FormData()` (the route's form limits apply). Put `*fastapi.UploadFile` at each path position in `map` (an error with 400 if the position is not null), then execute as usual. Files are closed when the request ends (same as REST).
+- **Each part goes in exactly one place**: if a `map` value (an array of paths) has two or more paths, it is 400 (`Invalid map: the file part "0" is mapped to 2 places; map each part to one place`). The spec allows one file to be placed in several locations. But `*UploadFile` has only one read position and cannot be used concurrently (see the note in `core/datastructures`), while list resolvers, query fields, and batch operations run in parallel. So putting the same pointer in several places would cause a data race, and each resolver would see only part of the stream. Copying the content for each location is not used either, because a small `map` could multiply the upload memory several times (amplification).
+- If the schema does not use `Upload`, multipart is 415.
+- **CSRF prevention** (`UploadCSRFPrevention`, default true): a browser can send multipart as a "simple request" without a preflight. So a non-empty header from `GraphQL-Require-Preflight`, `Apollo-Require-Preflight`, or `X-Apollo-Operation-Name` is required (without one it is 400 `Missing a header that triggers a CORS preflight request ...`). POST with `application/json` needs a preflight, so it is not covered.
+- Invalid `operations` or `map` (not JSON, a missing or invalid path, or a file part named in `map` is missing) is 400.
 
-#### 8.6.4 バッチと APQ（任意）
+#### 8.6.4 Batching and APQ (optional)
 
-- **バッチ**（`Batching(max)`）: POST の本文が配列なら、各要素を独立の operation（DI のセッションも別）として実行し、結果を同じ順の配列で返す。実行は並列（`MaxParallelism` は operation ごと）。応答は常に `application/json`・200（要素の不正は要素の結果の errors）。要素数が `max` を超えたら 400。GET と multipart のバッチは multipart の `operations` 配列だけ。
-- **APQ**（Apollo の Automatic Persisted Queries。`APQ(cache)`）: `extensions.persistedQuery = {"version": 1, "sha256Hash": "<hex>"}`。`query` があれば SHA-256 を検査して（不一致は request error `provided sha does not match query`）保存、無ければ cache から引き、無ければ request error `PersistedQueryNotFound`（`PERSISTED_QUERY_NOT_FOUND`）。APQ が無効なのに `persistedQuery` だけが来たら `PersistedQueryNotSupported`。GET でも使える（GET のキャッシュが目的）。
-- 保存するクエリ文字列は 64 KiB まで（実行器の文書キャッシュと同じ上限）。それより長いものはハッシュを検査して実行するが、登録しない（キャッシュは件数だけを数えるので、巨大な文字列で埋められないようにする。ハッシュだけの要求には `PersistedQueryNotFound` を返す）。
-- `NewAPQMemoryCache(n)` は上限付きの LRU（mutex）。分散したいときは利用者が `APQCache` を実装する。
+- **Batching** (`Batching(max)`): if the POST body is an array, run each element as an independent operation (with its own DI session) and return the results as an array in the same order. Execution is parallel (`MaxParallelism` applies per operation). The response is always `application/json` with 200 (an invalid element shows up in the errors of that element's result). If the number of elements exceeds `max`, it is 400. For GET and multipart, batching is only the `operations` array of multipart.
+- **APQ** (Apollo's Automatic Persisted Queries. `APQ(cache)`): `extensions.persistedQuery = {"version": 1, "sha256Hash": "<hex>"}`. If `query` is present, check its SHA-256 and store it (a mismatch is the request error `provided sha does not match query`). If it is absent, look it up in the cache. If it is not found, the request error is `PersistedQueryNotFound` (`PERSISTED_QUERY_NOT_FOUND`). If APQ is disabled but only `persistedQuery` is sent, the error is `PersistedQueryNotSupported`. It also works with GET (caching GET requests is the purpose).
+- Stored query strings are up to 64 KiB (the same limit as the executor's document cache). A longer one has its hash checked and is executed, but it is not registered. (The cache counts only entries, so it cannot be filled with huge strings. A request that has only the hash gets `PersistedQueryNotFound`.)
+- `NewAPQMemoryCache(n)` is a bounded LRU (with a mutex). To distribute the cache, users implement `APQCache` themselves.
 
-#### 8.6.4a P10-08 の実装メモ（確定した細目）
+#### 8.6.4a P10-08 implementation notes (decided details)
 
-実装は `graphql/mount.go`（オプションと `Mount`）、`transport.go`（ハンドラ）、`transport_parse.go`（パースと Accept と multipart の map。純粋関数で fuzz 対象）、`apq.go`、`bridge_http.go`（HTTP の operation のセッションの開始と終了）。
+Implementation: `graphql/mount.go` (options and `Mount`), `transport.go` (handlers), `transport_parse.go` (parsing, Accept, and the multipart map. Pure functions, and a fuzz target), `apq.go`, and `bridge_http.go` (starting and ending the sessions of HTTP operations).
 
-- **処理の順**: GET は (1) `query` が無く、Accept が `text/html` で、GraphiQL のハンドラがあれば GraphiQL（P10-07 が `mount.graphiql` を設定する。それまでは常に次へ）、(2) `AllowGET(false)` なら 404、(3) Accept の交渉（406。ただし `query` が無く `text/html` を受け付けるブラウザには 406 ではなく 400 `Missing query`）、(4) クエリ文字列のパース（400）、(5) APQ の解決、(6) 実行（`AllowedOperations` は query だけ）。POST は (1) Accept（406）、(2) Content-Type（415。charset が utf-8 以外も 415）、(3) 本文（400）、(4) APQ、(5) 実行。
-- **`application/graphql`**: 本文が query、`operationName` と `variables` と `extensions` はクエリ文字列から読む（express-graphql と同じ）。
-- **メッセージ**: JSON が壊れていれば `Unparsable JSON body`、他は §8.6.2 の表のとおり。バッチは `The batch must not be empty`、`Too many operations in the batch (the maximum is N)`。multipart は `Missing multipart field 'operations'` / `'map'`、`Invalid operations: <理由>`、`Invalid map: <理由>`（`must be an object`、`the value of "K" must be an array of paths`、`P does not point to a null in operations`）、`Missing file part "K" of the map`。406 は `{"errors":[{"message":"Not acceptable: ..."}]}`。
-- **GET のパラメータの重複**: `query`・`operationName`・`variables`・`extensions` のどれかが 2 回以上あれば 400（`Duplicate parameter <name>`）。Starlette の `QueryParams`（Strawberry が読む）は最後の値、`url.Values` は最初の値で、プロキシや WAF とサーバが同じリクエストを違う意味に読むのを避ける（`application/graphql` の POST のクエリ文字列も同じ）。
-- **GET の mutation と POST の subscription の判定**: 実行器の request error（`extensions.code` が `BAD_REQUEST`、データ無し、`Response.OperationType` が `mutation` / `subscription`）から行う。GET の mutation は 405 と `Allow: POST`、subscription は文言を §8.6.2 の表のものに置き換える（実行器の文言には依存しない）。同じ書き換え（`refuseOperation`）をバッチの要素にも適用する。
-- **Accept**: 品質値は最も具体的な範囲（完全一致、`type/*`、`*/*`）のものを使う。`application/graphql-response+json` は完全一致で名指しされ、かつ `application/json` の品質以上のときだけ選ぶ（`*/*` や `application/*` では選ばない）。`text/event-stream` は SSE のトランスポート（`SSETransport(true)`、既定）が有効なときだけ候補になる。無効なら 406（他に受け付ける型があればそれ）。
-- **バッチの並行性**: 1 つの HTTP リクエストの operation のセッションは**リクエストの goroutine で順に開始**する（開始時にリクエストの遅延初期化キャッシュ — Headers・QueryParams・CookieMap・State・URL を読むため、並行に呼ぶと競合する。P10-05 のレビューの制約）。不変条件は「すべてのセッションを開いてから fan-out する」で、`core.NewExtSession` が最初の 1 回でそのキャッシュを温める（ハンドラ側の `warmRequest` は冗長なので削除した）。実行だけを goroutine で並列にし、resolver が `http.ErrAbortHandler` を出したときは回収してハンドラの goroutine で再 panic する。
-- **必須の Upload に null**: `file:"x"`（必須）の引数にスキーマ上は `Upload`（nullable。Go の `*UploadFile` が non-null を表せないため）が付くので、明示の `null` が実行器を通る。REST は必須のファイルに nil を渡さないので、`Bind` は null を引数が無いときと同じ `missing`（`BAD_USER_INPUT`）にする。
-- **サイズの上限**: JSON 本文はルートの `MaxBodySize`（`RouteOptions(fastapi.MaxBodySize(n))`）か App の `MaxBodySize`、multipart は `MaxFormFiles` などのフォームの上限と `MaxBodySize` が効く（超過は REST と同じ 413 / 400）。GraphQL 固有の上限は `MaxTokens`・`MaxDepth`・`MaxComplexity`・`Batching(n)`。既定は無制限（本番は `fastapi.SafeLimits()` と `graphql.SafeLimits()`）。
-- **Mount のオプションのうち、このタスクでは記録だけで効かないもの**: `WithTracer` は P10-10 で接続する（`GraphiQL`・`GraphiQLAssets`・`SDLEndpoint` は P10-07、`WebSocketTransport`・`SSETransport`・`ConnectionInitTimeout`・`OnConnect`・`MaxOperationsPerConnection` は P10-09 で接続済み。§8.6.5・§8.6.6・§8.6.7・§8.6.9）。
-- **compat**: `compat/cases/graphql/001`（Strawberry 0.345.3 の GraphQLRouter。`FastAPI` 0.168.4）。POST・GET の成功の応答と `openapi.json` はバイト単位で一致する。検証エラーと構文エラーは Strawberry が `data: null` を先に置き graphql-core の文言（`extensions` 無し）なので `skip` にして理由を書いた（§8.9 の違い 2・3）。Strawberry は `compat/python/pyproject.toml` にはまだ入っていないので、生成は `uv run --frozen --with 'strawberry-graphql[fastapi]==0.345.3' python -I gen.py --case graphql/001`。
+- **Order of processing**: For GET: (1) if there is no `query`, Accept is `text/html`, and there is a GraphiQL handler, return GraphiQL (P10-07 sets `mount.graphiql`. Until then, always go on to the next step). (2) If `AllowGET(false)`, 404. (3) Accept negotiation (406. But for a browser that accepts `text/html` and has no `query`, it is 400 `Missing query` instead of 406). (4) Parse the query string (400). (5) Resolve APQ. (6) Execute (`AllowedOperations` is query only). For POST: (1) Accept (406), (2) Content-Type (415. A charset other than utf-8 is also 415), (3) body (400), (4) APQ, (5) execute.
+- **`application/graphql`**: the body is the query. `operationName`, `variables`, and `extensions` are read from the query string (same as express-graphql).
+- **Messages**: if the JSON is broken, `Unparsable JSON body`. Others are as in the table in §8.6.2. For batches: `The batch must not be empty` and `Too many operations in the batch (the maximum is N)`. For multipart: `Missing multipart field 'operations'` / `'map'`, `Invalid operations: <reason>`, `Invalid map: <reason>` (`must be an object`, `the value of "K" must be an array of paths`, `P does not point to a null in operations`), and `Missing file part "K" of the map`. A 406 is `{"errors":[{"message":"Not acceptable: ..."}]}`.
+- **Duplicate GET parameters**: if any of `query`, `operationName`, `variables`, or `extensions` appears two or more times, it is 400 (`Duplicate parameter <name>`). Starlette's `QueryParams` (which Strawberry reads) takes the last value, and `url.Values` takes the first. Duplicates are rejected so that a proxy or WAF and the server do not read the same request in different ways. (The query string of a POST with `application/graphql` is the same.)
+- **Detecting a mutation over GET and a subscription over POST**: this is done from the executor's request error (`extensions.code` is `BAD_REQUEST`, no data, and `Response.OperationType` is `mutation` or `subscription`). A mutation over GET gets 405 and `Allow: POST`. For a subscription, the message is replaced with the one in the table of §8.6.2 (so it does not depend on the executor's message). The same rewrite (`refuseOperation`) is applied to batch elements.
+- **Accept**: for the quality value, use the most specific range that matches (exact match, `type/*`, `*/*`). `application/graphql-response+json` is chosen only when it is named exactly and its quality is at least that of `application/json` (it is not chosen through `*/*` or `application/*`). `text/event-stream` is a candidate only when the SSE transport (`SSETransport(true)`, the default) is enabled. If it is disabled, 406 (unless another accepted type is available).
+- **Concurrency of batches**: the sessions of the operations of one HTTP request are **started one after another in the request's goroutine** (starting reads the request's lazily initialized cache: Headers, QueryParams, CookieMap, State, and URL. Calling them concurrently would race. This is a constraint from the P10-05 review). The invariant is "open all sessions, then fan out". The first call to `core.NewExtSession` warms this cache (the handler's `warmRequest` was redundant, so it was removed). Only the execution runs in parallel goroutines. If a resolver raises `http.ErrAbortHandler`, it is recovered and re-raised in the handler's goroutine.
+- **Null for a required Upload**: an argument with `file:"x"` (required) gets `Upload` in the schema (nullable, because Go's `*UploadFile` cannot express non-null). So an explicit `null` passes through the executor. REST never passes nil for a required file, so `Bind` treats null the same as a missing argument: `missing` (`BAD_USER_INPUT`).
+- **Size limits**: for a JSON body, the route's `MaxBodySize` (`RouteOptions(fastapi.MaxBodySize(n))`) or the App's `MaxBodySize` applies. For multipart, form limits such as `MaxFormFiles` and `MaxBodySize` apply (an excess gets the same 413 / 400 as REST). GraphQL-specific limits are `MaxTokens`, `MaxDepth`, `MaxComplexity`, and `Batching(n)`. The default is no limit (in production, use `fastapi.SafeLimits()` and `graphql.SafeLimits()`).
+- **Mount options that are only recorded and have no effect in this task**: `WithTracer` is connected in P10-10 (`GraphiQL`, `GraphiQLAssets`, and `SDLEndpoint` are connected in P10-07. `WebSocketTransport`, `SSETransport`, `ConnectionInitTimeout`, `OnConnect`, and `MaxOperationsPerConnection` are already connected in P10-09. See §8.6.5, §8.6.6, §8.6.7, and §8.6.9).
+- **compat**: `compat/cases/graphql/001` (Strawberry 0.345.3's GraphQLRouter, with `FastAPI` 0.168.4). The successful POST and GET responses and `openapi.json` match byte for byte. Validation errors and syntax errors are marked `skip` with the reason written down, because Strawberry puts `data: null` first and uses graphql-core's messages (without `extensions`) (see differences 2 and 3 in §8.9). Strawberry is not yet in `compat/python/pyproject.toml`, so generate with `uv run --frozen --with 'strawberry-graphql[fastapi]==0.345.3' python -I gen.py --case graphql/001`.
 
-#### 8.6.5 graphql-transport-ws（P9 との関係）
+#### 8.6.5 graphql-transport-ws (relation to P9)
 
-- WebSocket ルート（P9-05）で受け、P9-04 の `*fastapi.WebSocket` の API で読み書きする。ハンドシェイクのクエリ・ヘッダ・Cookie は `HTTPConnection` として DI に見える。uvicorn の WebSocket の設定（ping、サイズ上限、deflate、shutdown の 1012）はそのまま効く。
-- サブプロトコル: クライアントが `graphql-transport-ws` を提示すれば `AcceptSubprotocol("graphql-transport-ws")` で accept する。提示しなければ accept してから 4406 `Subprotocol not acceptable` で閉じる（graphql-ws のサーバと同じ）。
-- 接続の goroutine: ハンドラの goroutine が受信ループ、送信は**専用の 1 goroutine**（`WebSocket` の送信を直列化する。operation は容量 16 の channel に積み、ctx 付きで待つ）。operation ごとに goroutine を 1 つ（subscription なら producer も 1 つ）。全部ハンドラが所有し、ハンドラは戻る前に全 operation を取り消して終了を待つ。
+- It is received on the WebSocket route (P9-05) and read and written with the `*fastapi.WebSocket` API of P9-04. The query, headers, and cookies of the handshake are visible to DI as `HTTPConnection`. uvicorn's WebSocket settings (ping, size limits, deflate, and 1012 on shutdown) apply as they are.
+- Subprotocol: if the client offers `graphql-transport-ws`, accept it with `AcceptSubprotocol("graphql-transport-ws")`. If it is not offered, accept the connection and then close it with 4406 `Subprotocol not acceptable` (same as the graphql-ws server).
+- Connection goroutines: the handler's goroutine runs the receive loop. Sending uses **one dedicated goroutine** (it serializes sends on the `WebSocket`. Operations are queued in a channel of capacity 16, and they wait with ctx). One goroutine per operation (and one producer as well for a subscription). The handler owns all of them, and before it returns, it cancels all operations and waits for them to end.
 
-| 受信 | 処理 |
+| Received | Handling |
 |---|---|
-| `connection_init`（`ConnectionInitTimeout` 以内） | `OnConnect`（あれば）を呼び、`connection_ack`（`ack` を payload に）。`OnConnect` のエラーは 4403 `Forbidden`。payload は operation の ctx に載せる（`InitPayloadFromContext`） |
-| 時間内に `connection_init` が来ない | 4408 `Connection initialisation timeout` |
-| 2 回目の `connection_init` | 4429 `Too many initialisation requests` |
-| ack 前の `subscribe` | 4401 `Unauthorized` |
-| `subscribe`（id が使用中） | 4409 `Subscriber for <id> already exists` |
-| `subscribe` | operation を開始。query / mutation は `next` 1 回 + `complete`、subscription はイベントごとに `next`、終われば `complete`。request error は `error`（errors の配列）で、以後送らない |
-| `complete` | その operation を取り消す（以後その id の結果を送らない） |
-| `ping` | `pong`（payload はそのまま返さず空） |
-| `pong` | 無視 |
-| 不正な JSON・未知の type・必須の鍵の欠落 | 4400 `<理由>`（理由は 123 バイト以内） |
-| 終了済み・未知の id の `complete` | 無視（プロトコルの規則） |
+| `connection_init` (within `ConnectionInitTimeout`) | Calls `OnConnect` (if set), then sends `connection_ack` (with `ack` as the payload). An error from `OnConnect` gives 4403 `Forbidden`. The payload is put in the operation's ctx (`InitPayloadFromContext`) |
+| No `connection_init` in time | 4408 `Connection initialisation timeout` |
+| Second `connection_init` | 4429 `Too many initialisation requests` |
+| `subscribe` before ack | 4401 `Unauthorized` |
+| `subscribe` (id already in use) | 4409 `Subscriber for <id> already exists` |
+| `subscribe` | Starts the operation. For a query or mutation, one `next` and then `complete`. For a subscription, `next` for each event, then `complete` when it ends. A request error is an `error` message (an array of errors), and nothing is sent after it |
+| `complete` | Cancels that operation (no results for that id are sent afterwards) |
+| `ping` | `pong` (the payload is not echoed back; it is empty) |
+| `pong` | Ignored |
+| Invalid JSON, unknown type, or a missing required key | 4400 `<reason>` (the reason is at most 123 bytes) |
+| `complete` for an ended or unknown id | Ignored (protocol rule) |
 
-- mutation も WebSocket で受ける（プロトコルが許す）。operation は並行に走る（id ごと）。
-- **Origin の検査（Cross-Site WebSocket Hijacking の対策。P10-09 のレビューで追加）**: ブラウザは WebSocket に同一生成元ポリシーも CORS の preflight も適用せず、cookie を付けて接続する。JSON の POST は preflight、multipart は `UploadCSRFPrevention`、GET の mutation は 405 で守られているので、WebSocket が他のサイトから mutation を実行できる唯一の経路だった。そこで、ハンドシェイクを **`Accept` の前に**検査する（`fastapi.AcceptConfig(WebSocketConfig{CheckOrigin})`。通らなければ 403 で、`connection_ack` も `OnConnect` も無い。サブプロトコルを提示しないクライアントを 4406 で閉じる経路も同じ検査を通す）。既定は **`Origin` ヘッダが無い（ブラウザ以外のクライアント）か、`Origin` のホスト（とポート）がリクエストの `Host` と同じ**（gorilla/websocket の既定と同じ。スキームは見ない）。`"null"`（サンドボックスやファイルのページ）と解釈できない値は拒否する。許可を足すのは `WebSocketAllowedOrigins("https://app.example", ...)`（`scheme://host[:port]` の完全一致、大文字小文字を区別しない。同一 Origin は常に許す。`"*"` で全許可）、完全に差し替えるのは `WebSocketCheckOrigin(func(origin string, r *http.Request) bool)`（空の Origin も関数が決める）。後に書いた方が勝つ。Host を書き換えるプロキシの背後では既定が自サイトのページも拒否するので `WebSocketAllowedOrigins` で列挙する。**これは `core/websocket.go` の「既定は全 Origin を許可（uvicorn・Starlette と同じ）」からの意図的な差**で、`docs/compat.md` に記録する（GraphQL の WebSocket だけ。ルート `fastapi` の WebSocket の既定は変えない）。`OnConnect` で `conn.Headers().Get("origin")` を検査して独自の規則を足すこともできる。
-- サーバの shutdown では P9 の規則（1012）で閉じ、走っている operation を取り消して request スコープの cleanup まで待つ。
+- Mutations are also accepted over WebSocket (the protocol allows it). Operations run concurrently (per id).
+- **Origin check (against Cross-Site WebSocket Hijacking. Added in the P10-09 review)**: browsers apply neither the same-origin policy nor CORS preflight to WebSocket, and they connect with cookies attached. JSON POST is guarded by preflight, multipart by `UploadCSRFPrevention`, and GET mutations by 405. So the WebSocket was the only route by which another site could run a mutation. Therefore the handshake is checked **before `Accept`** (`fastapi.AcceptConfig(WebSocketConfig{CheckOrigin})`. If it fails, 403 is returned, and there is neither `connection_ack` nor `OnConnect`. The path that closes a client that offers no subprotocol with 4406 also goes through the same check). The default is that **there is no `Origin` header (a non-browser client), or the host (and port) of `Origin` is the same as the request's `Host`** (same as the gorilla/websocket default. The scheme is not checked). `"null"` (from sandboxed or file pages) and values that cannot be parsed are rejected. To allow more origins, use `WebSocketAllowedOrigins("https://app.example", ...)` (exact match of `scheme://host[:port]`, case-insensitive. The same origin is always allowed. `"*"` allows all). To replace the check completely, use `WebSocketCheckOrigin(func(origin string, r *http.Request) bool)` (the function also decides for an empty Origin). The option written last wins. Behind a proxy that rewrites Host, the default also rejects the site's own pages, so list the origins with `WebSocketAllowedOrigins`. **This is an intentional difference from the rule in `core/websocket.go` that "by default all origins are allowed (same as uvicorn and Starlette)"**, and it is recorded in `docs/compat.md` (only for GraphQL WebSocket. The default for WebSocket on the root `fastapi` is not changed). You can also add your own rule by checking `conn.Headers().Get("origin")` in `OnConnect`.
+- On server shutdown, close with the P9 rule (1012), cancel the running operations, and wait until the request-scope cleanups finish.
 
-**P10-09 の実装メモ（確定した細目）** — `graphql/ws.go`・`ws_message.go`・`bridge_stream.go`・`graphql/internal/exec/subscribe.go`
+**P10-09 implementation notes (decided details)**: `graphql/ws.go`, `ws_message.go`, `bridge_stream.go`, `graphql/internal/exec/subscribe.go`
 
-- **実行器の入口**: `Engine.Start(ctx, req)` が query・mutation（1 結果の `Stream`）と subscription（ソースを持つ `Stream`）を始め、request error は `(nil, *Response)` で返す。`Stream.Next()`/`NextIdle(idle)` が結果（`EventResult`）・終了（`EventDone`）・ソースの失敗（`EventFailed`。応答は errors のみ、`Err()` が原因）・取り消し（`EventCanceled`）・アイドル（`EventIdle`。SSE の keep-alive 用）を返し、`Close()` が producer の終了まで待つ（冪等）。`Execute` は従来どおり subscription を拒否する。subscribe 関数は `callResolver` と同じ段階（引数の型変換 → スロット → DI の `Solve` → 呼び出し。`prepareCall`）で 1 回呼び、その ctx に task は載せない（イテレータは呼び出しより長生きする）。イベントごとに**専用のスケジューラ**で選択集合を実行する（DataLoader のバッチはイベントごと）。
-- **goroutine**: 接続ごとに、ハンドラの goroutine（受信ループ。operation の session もここで 1 つずつ開く: `core.NewExtSession` が初回に接続の遅延キャッシュを温めるため）、書き込み専用の 1 goroutine（容量 16 の channel。operation は ctx 付きで待つ）、operation ごとに 1 goroutine（subscription はさらに producer 1）。ハンドラは戻る前に全 operation を取り消して join し、close frame（プロトコル違反のとき）を書き込みの channel の最後に積み、writer の終了を待つ（クライアントが close に答えなければ 5 秒で `Abort`）。operation の panic（`http.ErrAbortHandler` を含む）は接続を畳み、ハンドラが再送出する（ServerError 層へ）。
-- **`complete` と id**: クライアントの `complete` は id を表から消して operation を取り消し、以後その id の何も送らない。operation 自身の `complete`・`error` は**送る前に** id を表から消す（`complete` を受けた直後に同じ id で subscribe し直しても 4409 にならない）。
-- **終了の保証（P10-09 のレビューで追加）**: ハンドラの終了は、クライアントが何をしても有限の時間で終わる。(1) 書き込む goroutine は**書き込み 1 回ごとに期限**（`WebSocketWriteTimeout`、既定 30 秒）を持ち、読まないクライアントは切られて operation が取り消される。(2) 終了処理は、operation の終了を待った後、**`wsCloseWait`（5 秒）のタイマーを先に始め**、close frame の enqueue も writer の終了待ちも同じ期限の下に置く（期限が来たら `Abort` で接続を落とし、書き込みを失敗させて writer にキューを捨てさせる）。以前は close frame を素の `c.out <- ...` で積んでいたので、キューが満杯（読まないクライアントが高速なソースを購読している）の状態で不正メッセージや重複 id（4409）を送ると、ハンドラと writer が TCP が死ぬまで残った。
-- **`complete` の後に何も送らない（同上）**: `send` は、ctx の終了・operation の取り消しを enqueue の前に見る（`select` は準備のできたケースを乱択するため、キューに空きがあるとき古い `next` が積まれた）。クライアントの `complete` は `wsOp.canceled` を立ててから `cancel` し、writer は取り出したメッセージが取り消し済みの operation のものなら捨てる（`wsOut.stale`）。同じ id で subscribe し直した後に、古い operation のメッセージが新しいものの前に書かれることは無い（`complete` を受け取った後に書かれる古いメッセージは無い）。ただし `complete` がサーバに届く前にワイヤへ出たものは、プロトコル上の行き違いでありクライアントが扱う。
-- **panic した operation**: 接続を 1011 `Internal Server Error` の close frame で閉じてから、ハンドラが panic を再送出する（ServerError 層へ）。`OnConnect` の panic も同じ。
-- **`OnConnect`**: エラーは `slog` の警告に残す（クライアントには `Forbidden` のみ）。実行時間は `ConnectionInitTimeout` の対象外（`connection_init` を受けた時点で計時が止まる）。`InitPayloadFromContext` の map は全 operation で共有するので読み取り専用。
-- **終了処理の順序**（§8.5.4）: query・mutation は結果を作り終えたら function スコープの cleanup、成功なら `next` → `complete` → request スコープ（`End`、App が追跡する goroutine）。cleanup がエラーを返したら `next` の代わりに `error` メッセージ。subscription は終了（ソースの終了・クライアントの `complete`・切断）で producer の終了を待ってから cleanup を走らせる。ソースが失敗したら function スコープの cleanup にそのエラーを渡し、`error` を送る。operation を駆動するコードは `defer guard()` で、panic でも `Finish` する（D-098）。
-- **メッセージの検証**（graphql-ws の `validateMessage`）: JSON でない・オブジェクトでない・`type` が文字列でない・未知の `type`・`connection_init`/`ping`/`pong` の `payload` がオブジェクトでも null でもない・`subscribe` の `id` が空か文字列でない・`payload` がオブジェクトでない・`query` が文字列でない・`variables` / `extensions` がオブジェクトでも null でもない・`operationName` が文字列でも null でもない・`complete` の `id` が空か文字列でない、はすべて 4400 `Invalid message received`（接続の状態より先に検査する。ack 前でも 4401 ではなく 4400）。クライアントから来るはずのない `connection_ack`・`next`・`error` は 4400 `Unexpected message of type <type> received`。理由は 123 バイト以内（文字の境界で切る）。バイナリのメッセージも UTF-8 のテキストとして読む。
-- **`ConnectionInitTimeout`** は接続（accept）から `connection_init` の受理（ack）までの全体の期限で、その間に `ping` を送っても延びない。0 以下で無効。`OnConnect` の実行中は計らない。
-- **`OnConnect`**: `payload` は encoding/json の値（`map[string]any`。payload が無ければ nil）。エラーは 4403 `Forbidden`（エラーの内容は返さない）。`ack` が空でなければ `connection_ack` の `payload` になる。`conn` は `*fastapi.WebSocket`。payload は `InitPayloadFromContext(ctx)`（`OnConnect` の ctx と、全 operation の ctx。プロバイダにも見える）で読める。
-- **`MaxOperationsPerConnection(n)`**: n 個が動いているときの `subscribe` は、接続を閉じず、その id の `error` メッセージ（`message: Too many operations on this connection (the maximum is n)`、`extensions.code: TOO_MANY_OPERATIONS`）で断る（id は登録しない。`complete` で枠が空けば再び受け付ける）。
-- **申し送り**: `graphql-ws`（旧プロトコル `graphql-ws` の subprotocol）は扱わない（4406）。`subscribe` の `extensions.persistedQuery`（APQ）は HTTP と同じ解決を通る。接続ごとの operation の ctx の寿命は接続（ハンドラ）に結び付く。
+- **Entry point of the executor**: `Engine.Start(ctx, req)` starts queries and mutations (a `Stream` with one result) and subscriptions (a `Stream` with a source). A request error is returned as `(nil, *Response)`. `Stream.Next()` / `NextIdle(idle)` return a result (`EventResult`), the end (`EventDone`), a source failure (`EventFailed`. The response has only errors, and `Err()` gives the cause), a cancellation (`EventCanceled`), or idle (`EventIdle`, for SSE keep-alive). `Close()` waits until the producer ends (idempotent). `Execute` still rejects subscriptions as before. The subscribe function is called once in the same stages as `callResolver` (type coercion of arguments → slot → DI `Solve` → call. `prepareCall`). The task is not put into that ctx (the iterator outlives the call). For each event, the selection set runs on a **dedicated scheduler** (DataLoader batches are per event).
+- **Goroutines**: per connection, the handler's goroutine (the receive loop. The sessions of operations are also opened here one at a time, because `core.NewExtSession` warms the connection's lazy cache on its first call), one write-only goroutine (a channel of capacity 16. Operations wait with ctx), and one goroutine per operation (a subscription also has one producer). Before returning, the handler cancels and joins all operations, appends a close frame (for a protocol violation) to the end of the write channel, and waits for the writer to end (if the client does not answer the close, `Abort` after 5 seconds). A panic in an operation (including `http.ErrAbortHandler`) tears down the connection, and the handler re-raises it (to the ServerError layer).
+- **`complete` and ids**: a client's `complete` removes the id from the table, cancels the operation, and nothing more is sent for that id. An operation's own `complete` or `error` removes the id from the table **before sending** (so subscribing again with the same id right after receiving `complete` does not give 4409).
+- **Guarantee of termination (added in the P10-09 review)**: the handler ends in finite time no matter what the client does. (1) The writing goroutine has a **deadline for each write** (`WebSocketWriteTimeout`, default 30 seconds). A client that does not read is cut off, and its operations are cancelled. (2) After the operations have ended, the shutdown path **first starts a `wsCloseWait` (5 seconds) timer**, and it puts both the enqueue of the close frame and the wait for the writer under that same deadline. When the deadline comes, `Abort` drops the connection, which makes writes fail, so the writer discards its queue. Previously the close frame was appended with a plain `c.out <- ...`. So when the queue was full (a client that does not read is subscribed to a fast source), sending an invalid message or a duplicate id (4409) left the handler and the writer waiting until TCP died.
+- **Send nothing after `complete` (same as above)**: `send` checks for ctx end and for operation cancellation before enqueueing. (`select` picks randomly among ready cases, so when the queue had room, an old `next` could be queued.) On the client's `complete`, `wsOp.canceled` is set, then `cancel` is called. The writer discards a message it takes out if that message belongs to a cancelled operation (`wsOut.stale`). After subscribing again with the same id, no message from the old operation is written before messages from the new one (no old message is written after `complete` has been received). However, a message that reached the wire before `complete` arrived at the server is a protocol crossing, and the client handles it.
+- **Panicking operation**: the connection is closed with a close frame 1011 `Internal Server Error`, and then the handler re-raises the panic (to the ServerError layer). A panic in `OnConnect` is handled the same way.
+- **`OnConnect`**: errors are logged as `slog` warnings (the client sees only `Forbidden`). Its run time is not counted in `ConnectionInitTimeout` (the timer stops when `connection_init` is received). The map from `InitPayloadFromContext` is shared by all operations, so it is read-only.
+- **Order of ending** (§8.5.4): for a query or mutation, once the result is built, the function-scope cleanup runs. On success it is `next`, then `complete`, then the request scope (`End`, in a goroutine that the App tracks). If a cleanup returns an error, an `error` message is sent instead of `next`. For a subscription, when it ends (the source ends, the client sends `complete`, or the connection drops), the cleanup runs after the producer has ended. If the source fails, that error is passed to the function-scope cleanup, and `error` is sent. The code that drives an operation uses `defer guard()`, so it calls `Finish` even on a panic (D-098).
+- **Message validation** (graphql-ws's `validateMessage`): each of the following gives 4400 `Invalid message received`: not JSON; not an object; `type` is not a string; unknown `type`; `payload` of `connection_init`, `ping`, or `pong` is neither an object nor null; `id` of `subscribe` is empty or not a string; `payload` is not an object; `query` is not a string; `variables` or `extensions` is neither an object nor null; `operationName` is neither a string nor null; `id` of `complete` is empty or not a string. These are checked before the connection state (even before ack, the result is 4400, not 4401). `connection_ack`, `next`, and `error`, which a client should never send, give 4400 `Unexpected message of type <type> received`. The reason is at most 123 bytes (cut at a character boundary). Binary messages are also read as UTF-8 text.
+- **`ConnectionInitTimeout`** is the whole deadline from the connection (accept) until `connection_init` is accepted (ack). Sending `ping` during that time does not extend it. A value of 0 or less disables it. It is not counted while `OnConnect` runs.
+- **`OnConnect`**: `payload` is an encoding/json value (`map[string]any`. nil if there is no payload). An error gives 4403 `Forbidden` (the error content is not returned). If `ack` is not empty, it becomes the `payload` of `connection_ack`. `conn` is `*fastapi.WebSocket`. The payload can be read with `InitPayloadFromContext(ctx)` (visible in the ctx of `OnConnect` and in the ctx of all operations, and also to providers).
+- **`MaxOperationsPerConnection(n)`**: when n operations are already running, a `subscribe` is refused with an `error` message for its id (`message: Too many operations on this connection (the maximum is n)`, `extensions.code: TOO_MANY_OPERATIONS`). The connection is not closed. The id is not registered. When `complete` frees a slot, it is accepted again.
+- **Hand-off notes**: the `graphql-ws` (legacy subprotocol `graphql-ws`) is not handled (4406). `extensions.persistedQuery` (APQ) of `subscribe` goes through the same resolution as HTTP. The lifetime of each connection's operation ctx is tied to the connection (the handler).
 
-#### 8.6.6 graphql-sse（P5-06 との関係）
+#### 8.6.6 graphql-sse (relation to P5-06)
 
-- distinct connections mode だけ。POST（JSON の本文）または GET（クエリ文字列）で、Accept が `text/event-stream` を受け付ける（かつ `application/json` 系より優先する）とき。GET は EventSource のために subscription も許す（mutation は 405 のまま）。
-- 応答は 200 `text/event-stream; charset=utf-8`、`Cache-Control: no-cache`、`X-Accel-Buffering: no`（P5-06 と同じ）。イベントは `event: next` + `data: <ExecutionResult の JSON>`、最後に `event: complete` + `data: `（空の data。EventSource のリスナを発火させるため）。書式は `fastapi.FormatSSEEvent`、15 秒イベントが無ければ `fastapi.SSEKeepAliveComment` を送る（P5-06 と同じ間隔）。
-- request error（検証など）は 400 にせず、`next`（errors のみ）を 1 つ送って `complete`（プロトコルの規則。400 だと EventSource が接続を諦めるため）。HTTP の段の不正（§8.6.2 の 400 / 415 / 406）はストリームを始める前なので通常の応答。
-- 実装は `fastapi.StreamingResponse`（producer goroutine と容量 1 の channel。切断で ctx を取り消して待つ）を返す。single connection mode（`PUT` の予約、`X-GraphQL-Event-Stream-Token`）は扱わない（`PUT` はルータの 405）。
+- Distinct connections mode only. Applies to a POST (JSON body) or a GET (query string) when Accept accepts `text/event-stream` (and it takes priority over the `application/json` family). For GET, subscriptions are also allowed, for EventSource (mutations stay 405).
+- The response is 200 `text/event-stream; charset=utf-8`, `Cache-Control: no-cache`, `X-Accel-Buffering: no` (same as P5-06). Events are `event: next` + `data: <ExecutionResult JSON>`, and at the end `event: complete` + `data: ` (empty data, to fire the EventSource listener). The format is `fastapi.FormatSSEEvent`. If there is no event for 15 seconds, `fastapi.SSEKeepAliveComment` is sent (same interval as P5-06).
+- A request error (validation and so on) is not a 400. Instead one `next` (errors only) is sent, then `complete` (a protocol rule. A 400 would make EventSource give up on the connection). Invalid input at the HTTP level (400 / 415 / 406 in §8.6.2) happens before the stream starts, so it is a normal response.
+- It is implemented by returning a `fastapi.StreamingResponse` (a producer goroutine and a channel of capacity 1. On disconnect, the ctx is cancelled and it waits). The single connection mode (`PUT` reserved, `X-GraphQL-Event-Stream-Token`) is not handled (`PUT` gets 405 from the router).
 
-**P10-09 の実装メモ（確定した細目）** — `graphql/sse.go`
+**P10-09 implementation notes (decided details)**: `graphql/sse.go`
 
-- 入口は `mount.single`（`chooseMedia` が `mediaSSE` を返したとき）。HTTP の段の不正（Accept 以外の 400 / 415 / APQ の本文の不備）は通常の応答のまま、**実行に入ってからの失敗はすべて 200 のストリーム**: 構文・検証・引数の検証・subscribe 関数の失敗・ソースの失敗は `next`（errors のみ）の後に `complete`。バッチ（`Batching` が有効な配列）は 400 `A batch is not supported over graphql-sse`。
-- session は handler の goroutine で開き（own）、`Start`（query・mutation の実行と subscribe 関数の呼び出し）も handler の goroutine で行う。GET の mutation は `Start` の request error から 405 にする（ストリームを始める前）。続きは `fastapi.StreamingResponse` の `Content`（フレームワークが回す producer goroutine）で `drive` する。終了処理は §8.5.4 のとおり（function スコープはストリームの最後、`complete` の前。request スコープは `Background` の後始末か `drive` の終了で、`complete` を送った後）。応答が一度も書かれなくても `Background` が走り、session を終わらせる（`abandon`）。
-- **応答が置き換えられたとき（P10-09 のレビューで追加）**: session は handler の goroutine で開くが、終了は返す `StreamingResponse` の `Content`（`drive`）か `Background` につながっていた。route の function スコープの依存の cleanup が失敗すると `beforeSend` が panic し（`core/pipeline_cleanup.go`）、応答は 500 に置き換わって `Content` も `Background` も走らず、request スコープの cleanup と `max_concurrency` の単位が戻らなかった（D-098）。リクエストの ctx に `context.AfterFunc(ctx, so.abandonUndriven)` を結び付け、**`drive` がまだ始まっていなければ**（始まっていれば `drive` が終わらせる。クライアントの切断で `drive` と競合させない）リクエストの終わりに `abandon` する。`Background` の `abandon` は残す（冪等）。
-- keep-alive は 15 秒（既定。テストでは非公開のオプションで短くする）イベントが無ければ `: ping` のコメント（`fastapi.SSEKeepAliveComment`）。クライアントの切断はリクエストの ctx の取り消しで subscription を止める。
+- The entry point is `mount.single` (when `chooseMedia` returns `mediaSSE`). Invalid input at the HTTP level (400 / 415 / a bad APQ body, other than Accept) stays a normal response. **Every failure after execution has started is a 200 stream**: syntax, validation, argument validation, a failure of the subscribe function, and a source failure all give `next` (errors only) followed by `complete`. A batch (an array, when `Batching` is enabled) gets 400 `A batch is not supported over graphql-sse`.
+- The session is opened in the handler's goroutine (own), and `Start` (executing queries and mutations, and calling the subscribe function) also runs in the handler's goroutine. For a GET mutation, the request error from `Start` gives 405 (before the stream starts). The rest continues in `drive`, in the `Content` of `fastapi.StreamingResponse` (a producer goroutine run by the framework). The end handling is as in §8.5.4 (the function scope runs at the end of the stream, before `complete`. The request scope runs in the cleanup of `Background` or at the end of `drive`, after `complete` is sent). Even if no response is ever written, `Background` runs and ends the session (`abandon`).
+- **When the response is replaced (added in the P10-09 review)**: the session is opened in the handler's goroutine, but its end was tied to the returned `StreamingResponse`'s `Content` (`drive`) or to `Background`. If a function-scope dependency cleanup of the route fails, `beforeSend` panics (`core/pipeline_cleanup.go`). The response is replaced by a 500, neither `Content` nor `Background` runs, and the request-scope cleanups and the `max_concurrency` units were not returned (D-098). The request's ctx now has `context.AfterFunc(ctx, so.abandonUndriven)` attached, so at the end of the request, **if `drive` has not started yet**, it calls `abandon`. (If it has started, `drive` ends the session. This avoids racing with `drive` on a client disconnect.) The `abandon` in `Background` is kept (it is idempotent).
+- Keep-alive: if there is no event for 15 seconds (the default; tests shorten it with an unexported option), a `: ping` comment is sent (`fastapi.SSEKeepAliveComment`). A client disconnect stops the subscription by cancelling the request's ctx.
 
 #### 8.6.7 GraphiQL
 
-- GET で `query` が無く、Accept が `text/html` を受け付け、`GraphiQL(true)` のときに HTML を返す。ページはテンプレートを自前で書き（Strawberry のテンプレートを写さない。ライセンス）、GraphiQL・React などを CDN（jsdelivr）から読み込む。版は P10-07 で動作を確かめて固定し（メジャーだけでなく完全な版を固定し、SRI の `integrity` を付ける）、`GraphiQLAssets` で差し替えられるようにする。
-- fetcher は同じパスの HTTP、購読は同じパスの `ws(s)://`（`WebSocketTransport(false)` なら SSE）を使うよう設定する。`root_path`（`Request.BaseURL()`）の下でも動く URL を組む。
-- introspection を無効にしたら GraphiQL も既定で無効にする（明示の `GraphiQL(true)` は尊重する）。
+- For a GET with no `query`, where Accept accepts `text/html` and `GraphiQL(true)` is set, return the HTML. The page uses its own template (it does not copy Strawberry's template, because of licensing). GraphiQL, React, and other files are loaded from a CDN (jsdelivr). The versions are fixed after P10-07 checks that they work (complete versions, not just a major version, with SRI `integrity`), and they can be replaced with `GraphiQLAssets`.
+- The fetcher is set to use HTTP on the same path, and subscriptions use `ws(s)://` on the same path (SSE if `WebSocketTransport(false)`). URLs are built so that they also work under `root_path` (`Request.BaseURL()`).
+- When introspection is disabled, GraphiQL is also disabled by default (an explicit `GraphiQL(true)` is respected).
 
-**P10-07 の実装メモ（確定した細目）** — `graphql/graphiql.go`
+**P10-07 implementation notes (decided details)**: `graphql/graphiql.go`
 
-- **レビューの対応（P10-06+P10-07）**: ページの応答に `X-Frame-Options: DENY` と `Content-Security-Policy: frame-ancestors 'none'` を付ける（GraphiQL 自身は埋め込まれない前提。クリックジャッキングの防止）。それ以外の CSP は付けない。ページは cdn.jsdelivr.net の script / style と、ページ自身の inline script、GraphiQL が書く inline style を要するので、`script-src 'self'` のような厳格な CSP の下では「GraphiQL could not be loaded」になる。対処は、GraphiQL のパスをその CSP から外すか、`GraphiQLAssets` で自前ホストにして、そのパスに専用の CSP（inline script の nonce かハッシュ、inline style の許可）を与えること。`GraphiQLAssets` の URL は http(s) か相対 URL（`html/template` が `javascript:` などを `#ZgotmplZ` に置き換える）。
+- **Response to review (P10-06 + P10-07)**: the page response has `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` (on the premise that GraphiQL itself is not embedded, to prevent clickjacking). No other CSP is set. The page needs scripts and styles from cdn.jsdelivr.net, its own inline script, and the inline style that GraphiQL writes. So under a strict CSP such as `script-src 'self'`, it shows "GraphiQL could not be loaded". The remedy is to exclude the GraphiQL path from that CSP, or to self-host with `GraphiQLAssets` and give that path its own CSP (a nonce or hash for the inline script, and permission for the inline style). The URL of `GraphiQLAssets` must be http(s) or a relative URL (`html/template` replaces `javascript:` and similar with `#ZgotmplZ`).
 
-- GraphiQL **3.9.0**（UMD の `graphiql.min.js` / `graphiql.min.css`。4 以降の最新系は ES module のみで、バンドラ無しでは読めない）と React / ReactDOM **18.3.1**（`umd/*.production.min.js`）を jsdelivr から読む。4 ファイルとも完全な版の URL と SRI（`sha384-…`）と `crossorigin="anonymous"` を付ける。ハッシュは実際の CDN のファイルから計算した（`GRAPHQL_CDN_CHECK=1 go test -run TestGraphiQLIntegrityMatchesTheCDN ./graphql/` が再取得して照合する）。版を変えるときは URL とハッシュを一緒に変え、ブラウザで動作を確かめる。
-- **URL はブラウザで作る**（`window.location` の `origin + pathname`。購読は `ws(s)://host + pathname`）。ページにはリクエスト由来の値を一切書かない（`Host` や `X-Forwarded-*` を偽装しても HTML に入らない。`root_path` やプロキシの prefix の下でも、ブラウザが開いた URL がそのまま使われるので動く）。設計の当初案（`Request.BaseURL()` から組む）は、Host ヘッダがクライアント由来であることと、`root_path` を考えなくてよいことから取りやめた。書き込む値は `GraphiQLAssets` の URL（開発者が決める）と購読の有無（真偽値）だけで、`html/template` が属性のエスケープと `javascript:` の拒否を行う。
-- `GraphiQLAssets(jsURL, cssURL)` は GraphiQL の JS と CSS だけを差し替える（空なら CDN のまま）。差し替えたファイルには `integrity` を付けない（内容を知らない）。React / ReactDOM は CDN のままで、自前ホストにはできない（**未決**: `GraphiQLAssets` に React の URL を足すか、別のオプションにするか。要望が出たら設計する）。
-- 購読は `WebSocketTransport(true)`（既定）のときだけ `subscriptionUrl` を設定する。`WebSocketTransport(false)` の SSE は、GraphiQL 3.x の fetcher に graphql-sse が無いので、ページからは使えない（クエリと mutation は動く）。
-- 返すのは `text/html; charset=utf-8` の 200。GET で `query` が無く、`Accept` が `text/html` を名指しし、GraphiQL が有効なときだけ（§8.6.4a の処理順の (1)）。
+- GraphiQL **3.9.0** (the UMD `graphiql.min.js` / `graphiql.min.css`. Newer releases from 4 on are ES modules only and cannot be loaded without a bundler), and React / ReactDOM **18.3.1** (`umd/*.production.min.js`), are loaded from jsdelivr. All four files have the full version URL, SRI (`sha384-…`), and `crossorigin="anonymous"`. The hashes were computed from the actual CDN files (`GRAPHQL_CDN_CHECK=1 go test -run TestGraphiQLIntegrityMatchesTheCDN ./graphql/` fetches them again and compares). When the version changes, change the URL and the hash together, and check that it works in a browser.
+- **URLs are built in the browser** (`origin + pathname` of `window.location`. Subscriptions use `ws(s)://host + pathname`). The page never writes any value that comes from the request (even if `Host` or `X-Forwarded-*` is forged, it does not reach the HTML. Under `root_path` or a proxy prefix it also works, because the URL the browser opened is used as it is). The original design (building from `Request.BaseURL()`) was dropped, because the Host header comes from the client, and because it avoids needing to handle `root_path`. The only values written are the URL from `GraphiQLAssets` (decided by the developer) and whether subscriptions are enabled (a boolean). `html/template` does the attribute escaping and rejects `javascript:`.
+- `GraphiQLAssets(jsURL, cssURL)` replaces only the GraphiQL JS and CSS (if empty, the CDN is kept). A replaced file gets no `integrity` (its content is unknown). React / ReactDOM stay on the CDN and cannot be self-hosted (**open**: whether to add a React URL to `GraphiQLAssets` or use a separate option. To be designed when requested).
+- `subscriptionUrl` is set only when `WebSocketTransport(true)` (the default). SSE with `WebSocketTransport(false)` cannot be used from the page, because GraphiQL 3.x's fetcher has no graphql-sse (queries and mutations work).
+- It returns 200 with `text/html; charset=utf-8`, and only for a GET with no `query`, where `Accept` names `text/html` and GraphiQL is enabled (step (1) of the processing order in §8.6.4a).
 
-#### 8.6.8 本番での設定
+#### 8.6.8 Production settings
 
-**WebSocket（P10-09 のレビューで追加）**: (1) **Origin**: 既定で同一 Origin 以外を 403 にする（§8.6.5）。cookie で認証する API は、これを緩めない（`WebSocketAllowedOrigins("*")` にしない）。`WebSocketAllowedOrigins` に自サイトの Origin を列挙する。(2) **認証**: `RouteOptions(Dependencies(...))` は WebSocket に効かない。`OnConnect` で `connection_init` の payload（トークン）・ヘッダ・Cookie を検査する。(3) **上限**: `SafeLimits()` は `MaxOperationsPerConnection(32)` と `WebSocketMaxMessageSize(1 MiB)` を設定する（既定は無制限と、サーバの 16 MiB。後者は `connection_init` の前の未認証のクライアントにも効くので、`SafeLimits` を使わないなら `WebSocketMaxMessageSize` を明示する。`connection_init` の前だけを小さくする仕組みは、下の `wsproto` の読み取り上限が接続ごとの固定なので持たない）。`WebSocketWriteTimeout`（既定 30 秒）は読まないクライアントを切る。`ConnectionInitTimeout`（既定 3 秒）は `connection_init` までの時間を縛る。
+**WebSocket (added in the P10-09 review)**: (1) **Origin**: by default, any origin other than the same origin gets 403 (§8.6.5). An API that authenticates with cookies must not loosen this (do not use `WebSocketAllowedOrigins("*")`). List the site's own origin in `WebSocketAllowedOrigins`. (2) **Authentication**: `RouteOptions(Dependencies(...))` does not apply to WebSocket. Check the payload of `connection_init` (the token), the headers, and the cookies in `OnConnect`. (3) **Limits**: `SafeLimits()` sets `MaxOperationsPerConnection(32)` and `WebSocketMaxMessageSize(1 MiB)`. (The default in GraphQL is no limit, and the server's default is 16 MiB. The latter also applies to unauthenticated clients before `connection_init`, so if `SafeLimits` is not used, set `WebSocketMaxMessageSize` explicitly. A mechanism that makes only the period before `connection_init` smaller is not provided, because the read limit of `wsproto` below is fixed per connection.) `WebSocketWriteTimeout` (default 30 seconds) cuts off clients that do not read. `ConnectionInitTimeout` (default 3 seconds) limits the time until `connection_init`.
 
-**GraphiQL と introspection の godoc（P10-06/07 の持ち越し）**: `GraphiQLAssets` の URL は http(s) か相対 URL だけ（それ以外は `html/template` が `#ZgotmplZ` にする）、自前ホストのファイルには `integrity` が付かない（CSP で許可する）。`GraphiQL` のページは `X-Frame-Options: DENY` と `frame-ancestors 'none'`、厳格なサイト全体の CSP の下では「GraphiQL could not be loaded」になる。`Introspection` / `SafeLimits`: `__schema` / `__type` は `MaxDepth` の外で、`MaxComplexity` があればルート 1 つにつきスキーマの型数を数える（D-099）。いずれも `mount.go` の godoc に書いた。
+**godoc for GraphiQL and introspection (carried over from P10-06/07)**: the URL of `GraphiQLAssets` must be http(s) or relative only (otherwise `html/template` turns it into `#ZgotmplZ`). Self-hosted files get no `integrity` (allow them in the CSP). The `GraphiQL` page sends `X-Frame-Options: DENY` and `frame-ancestors 'none'`, and under a strict site-wide CSP it shows "GraphiQL could not be loaded". `Introspection` / `SafeLimits`: `__schema` / `__type` are outside `MaxDepth`, and if `MaxComplexity` is set, they count the number of schema types once per root field (D-099). All of these are written in the godoc of `mount.go`.
 
-introspection のコスト: `__schema` / `__type` のフィールドは深さの対象外で、ゲッターは ctx を見ない。**`MaxComplexity` を設定すると**、ルートの introspection のフィールド 1 つが型の数の複雑度になる（§8.4.11）ので、`SafeLimits()` で alias の繰り返しは抑えられる。`MaxComplexity` を設定しない（または 0 の）ときは何も数えない（graphql-js と同じ）。公開する API では introspection を無効にするのが確実。GraphiQL のページの CSP とフレーミングは §8.6.7 の実装メモ。
+Cost of introspection: fields `__schema` / `__type` are outside the depth limit, and their getters do not look at ctx. **If `MaxComplexity` is set**, each root introspection field costs the number of types (§8.4.11), so `SafeLimits()` keeps repeated aliases in check. If `MaxComplexity` is not set (or is 0), nothing is counted (same as graphql-js). For a public API, disabling introspection is the safest. The CSP and framing of the GraphiQL page are in the implementation notes of §8.6.7.
 
-推奨（godoc と公開ドキュメントに書く）: `graphql.Introspection(false)`（GraphiQL と SDL のエンドポイントも連動して無効）、`graphql.SafeLimits()`、`fastapi.SafeLimits()`（本文の上限）、`MaskErrors` は既定のまま。既定を本番向けにしないのは、Strawberry・graphql-js と同じ挙動を既定にし、`fastapi.SafeLimits()`（D-073）と同じ opt-in の形に揃えるためである。
+Recommended (to be written in the godoc and the public docs): `graphql.Introspection(false)` (GraphiQL and the SDL endpoint are also disabled with it), `graphql.SafeLimits()`, `fastapi.SafeLimits()` (body limits), and `MaskErrors` left at its default. The defaults are not set for production because the defaults follow Strawberry and graphql-js, and the opt-in form matches `fastapi.SafeLimits()` (D-073).
 
-#### 8.6.9 SDL のエクスポート
+#### 8.6.9 SDL export
 
-- `(*Schema).SDL()`（プログラムから）、`SDLEndpoint(true)`（`GET <path>/schema.graphql`）。
-- CLI（P12-02 の `fastapi-go sdl`）: アプリを隠しフラグで起動し、`graphql_sdl` という名前のルートにプロセス内でリクエストを送る方式を推奨する（エクスポートのモードでは introspection の設定にかかわらず SDL のルートを有効にする仕組みが要る）。詳細は P12-02 で決める（§8.10.3）。
-- **確定（P12-02、P12-07）**: 上の推奨案は採らず、App のエクスポータ（`(*App).Export("sdl[:ラベル]", w)`。出力は `Schema.SDL()`）を、`uvicorn.Main` の隠しフラグ `--fastapi-go-export=SPEC` で呼ぶ（D-104。`docs/design/cli.md` §4）。`Introspection(false)` と `SDLEndpoint(false)`（既定）の影響を受けない。
-- **脅威モデル（P12-02 の独立レビューの指摘。`docs/design/cli.md` §4.5）**: このフラグは `Introspection(false)` を**迂回する**。マーカー無しで常に有効だと、本番のバイナリを起動できる者（コンテナの `command`/`args`、`docker run IMAGE --fastapi-go-export=sdl`、`kubectl exec`、起動スクリプトの `--` 以降）が、HTTP では 404 になるスキーマを得られ、`Introspection(false)` の意味が argv の制御だけで崩れる。対策として、`uvicorn.Main` は環境変数 `FASTAPI_GO_EXPORT=1`（マーカー。`fastapi-go openapi|sdl|proto` だけが子に設定し、`dev`・`run` は取り除く）があるときだけフラグを処理し、無ければ終了コード 2・stdout 空で、サーバも立てない。環境変数も制御できる者（同じ権限のローカルの攻撃者）は防げない（実行ファイルを持つので型の定義は取り出せる）。
+- `(*Schema).SDL()` (from a program), and `SDLEndpoint(true)` (`GET <path>/schema.graphql`).
+- CLI (`fastapi-go sdl` in P12-02): the recommended approach was to start the app with a hidden flag and send a request in-process to the route named `graphql_sdl` (in export mode, a mechanism is needed to enable the SDL route regardless of the introspection setting). The details are decided in P12-02 (§8.10.3).
+- **Decided (P12-02, P12-07)**: the recommendation above is not used. The App's exporter (`(*App).Export("sdl[:label]", w)`. Its output is `Schema.SDL()`) is called through the hidden flag `--fastapi-go-export=SPEC` of `uvicorn.Main` (D-104. `docs/design/cli.md` §4). It is not affected by `Introspection(false)` or by `SDLEndpoint(false)` (the default).
+- **Threat model (a finding of the independent review of P12-02. `docs/design/cli.md` §4.5)**: this flag **bypasses** `Introspection(false)`. If it were always enabled with no marker, anyone who can start the production binary (the container's `command`/`args`, `docker run IMAGE --fastapi-go-export=sdl`, `kubectl exec`, or anything after `--` in a startup script) could get a schema that returns 404 over HTTP. The meaning of `Introspection(false)` would then depend only on control of argv. As a countermeasure, `uvicorn.Main` processes the flag only when the environment variable `FASTAPI_GO_EXPORT=1` is set (a marker. Only `fastapi-go openapi|sdl|proto` sets it for the child process, and `dev` and `run` remove it). Without it, the process exits with code 2 and empty stdout, and does not start a server. A party that can also control environment variables (a local attacker with the same permissions) cannot be prevented (since they have the executable, they can extract the type definitions).
 
-**P10-07 の実装メモ（確定した細目）** — `graphql/sdl_route.go`
+**P10-07 implementation notes (decided details)**: `graphql/sdl_route.go`
 
-- `SDLEndpoint(true)` で `GET <path>/schema.graphql`（`path` の末尾の `/` は 1 つにする）を登録する。`fastapi.Name("graphql_sdl")`、`fastapi.IncludeInSchema(false)`、本文は `(*Schema).SDL()`（`text/plain; charset=utf-8`）。`RouteOptions` は渡す（`Dependencies` で認証をかけられる。SDL は introspection と同じ情報なので、GraphQL のルートと同じ認可にそろえられるようにする）。`Mount` のルートの DI（`b.routeOption()`）は要らないので付けない。
-- **`Introspection(false)` のときは、ルートは登録したまま 404 を返す**（`{"detail":"Not Found"}`）。ルートを登録しないと名前 `graphql_sdl` が消え、P12-02 の CLI がプロセス内で引けなくなるため。エクスポートのモードで introspection の設定を越えて有効にする仕組みは P12-02 が決める（隠しフラグの下でだけ 404 の判定を外す、など。この実装は 404 の判定を 1 か所（`handleSDL`）に置いてある）。
-- `RouteOptions(fastapi.Dependencies(...))` は SDL のルートと GraphiQL のページ（GraphQL の GET ルート）を守る（認証に失敗すれば 401 / 403 で、本文は SDL でもページでもない）。HEAD はどちらのルートのメソッドでもなく（FastAPI は GET ルートに HEAD を足さない）、キーの有無にかかわらず 405 で本文を返さない。
-- CLI 用の関数は、既存の `(*Schema).SDL()` を使う（`fastapi-go sdl` が `graphql_sdl` の応答か `SDL()` を使う）。この段階では新しい公開 API は足していない。
+- `SDLEndpoint(true)` registers `GET <path>/schema.graphql` (the trailing `/` of `path` is reduced to one). `fastapi.Name("graphql_sdl")`, `fastapi.IncludeInSchema(false)`, and the body is `(*Schema).SDL()` (`text/plain; charset=utf-8`). `RouteOptions` is passed (so `Dependencies` can add authentication. SDL carries the same information as introspection, so it can use the same authorization as the GraphQL route). The DI of the `Mount` route (`b.routeOption()`) is not needed, so it is not added.
+- **With `Introspection(false)`, the route stays registered and returns 404** (`{"detail":"Not Found"}`). If the route were not registered, the name `graphql_sdl` would disappear, and the P12-02 CLI could not look it up in-process. P12-02 decides the mechanism for enabling it beyond the introspection setting in export mode (for example, skipping the 404 check only under the hidden flag). In this implementation the 404 check is in one place (`handleSDL`).
+- `RouteOptions(fastapi.Dependencies(...))` protects the SDL route and the GraphiQL page (the GraphQL GET route). If authentication fails, the response is 401 / 403, and the body is neither SDL nor the page. HEAD is not a method of either route (FastAPI does not add HEAD to GET routes), so with or without the key, it gets 405 and no body.
+- The CLI function uses the existing `(*Schema).SDL()` (`fastapi-go sdl` uses either the response of `graphql_sdl` or `SDL()`). No new public API is added at this stage.
 
-#### 8.6.10 telemetry のフック（P10-10。実装済み）
+#### 8.6.10 Telemetry hooks (P10-10. Implemented)
 
-GraphQL の観測は、core（P12-01）・grpcx（P11-08）と同じく、リクエストの context にある `fastapi.RequestObserver`（`fastapi.RequestObserverFromContext(ctx)`）に報告する形で実装した。`Instrumentation` の無い App は observer が無く、実行器は何もせず確保もしない。`graphql` は otel を import せず、`telemetry` は `graphql` を import しない（depguard。telemetry は gqlparser に依存しない）。両者は基本型だけのメソッド 2 つで繋がる（Go のインタフェースは構造的に満たされる）。
+Observation of GraphQL is implemented, as in core (P12-01) and grpcx (P11-08), by reporting to the `fastapi.RequestObserver` in the request's context (`fastapi.RequestObserverFromContext(ctx)`). An App without `Instrumentation` has no observer, and the executor does nothing and allocates nothing. `graphql` does not import otel, and `telemetry` does not import `graphql` (depguard. telemetry does not depend on gqlparser). The two are connected by two methods that use only basic types (Go interfaces are satisfied structurally).
 
 ```go
-// graphql/observe.go。RequestObserver がこれも実装していれば、operation とフィールドの span を作る。
+// graphql/observe.go. If a RequestObserver also implements this, it creates spans for the operation and the fields.
 type TraceObserver interface {
 	GraphQLOperation(ctx context.Context, document string) (context.Context, func(opType, opName string, failure error))
 	GraphQLField(ctx context.Context, coordinate, parentType, field, returnType, path string) (context.Context, func(failure error))
 }
 ```
 
-**報告の流れ**（`opTracer`＝operation ごとに 1 つの `exec.Tracer`。`bridge.begin` が observer のある context にだけ入れる。HTTP の単発・バッチの各 operation・WebSocket・SSE のどれも `begin` を通る）:
+**Flow of reporting** (`opTracer` = one `exec.Tracer` per operation. `bridge.begin` puts it in the context only when there is an observer. Every operation (a single HTTP operation, each operation in a batch, WebSocket, and SSE) goes through `begin`):
 
-| 何を | どこで | 誰に |
+| What | Where | To whom |
 |---|---|---|
-| operation の span の開始 | `Engine.Execute` / `Start` の最初（パースの前） | `GraphQLOperation`（observer が持たなければ `Operation("graphql")`） |
-| 文書のコンパイル（パースと検証。キャッシュに無かった要求だけ） | `Engine.compile`（single flight の先頭の要求） | `Operation("graphql.parse")`・`Operation("graphql.validate")`（span 名 `fastapi.graphql.parse` ほか。operation の span の子） |
-| リゾルバの呼び出し（`FieldSpans(true)` のときだけ。リゾルバのあるフィールドだけ。struct のフィールドを読むだけのものは作らない） | `callResolver`（リゾルバ関数の呼び出し。スロットの待ちと依存の解決は含まない） | `GraphQLField` |
-| 要求を実行できなかった（構文・検証・変数・制限・operation の選択） | `Execute` / `Start` が request error を返すとき | `ValidationFailed`（`*RequestValidationError`。`type` はエラーコードの小文字、`loc` は `["query"]`（変数は `["variables"]`）、`input` は無し） |
-| フィールドのエラー | `fieldError`（フィールドのエラーを作る 1 か所。リゾルバが返したエラーそのまま、presenter の前） | 検証エラー（制約タグの違反）は `ValidationFailed`、答え（`*graphql.Error`、500 未満の `HTTPException`、context の取り消し）は何もしない、それ以外（panic、プロバイダの失敗、500 以上の `HTTPException`、`ResponseValidationError`）は `Exception`（panic はスタック付き）で、operation と呼び出しの span を失敗にする |
-| operation の終了 | operation の終わり。subscription は `Stream.Close`（1 operation = 1 span で、イベントごとの span は作らない） | `GraphQLOperation` が返した関数（型・名前・最初の失敗） |
+| Start of the operation's span | At the start of `Engine.Execute` / `Start` (before parsing) | `GraphQLOperation` (if the observer does not implement it, `Operation("graphql")`) |
+| Compiling the document (parsing and validation. Only for requests that were not in the cache) | `Engine.compile` (the first request of the single flight) | `Operation("graphql.parse")` and `Operation("graphql.validate")` (span names `fastapi.graphql.parse` and so on. Children of the operation's span) |
+| Resolver calls (only when `FieldSpans(true)`. Only for fields that have a resolver. Fields that only read a struct field get no span) | `callResolver` (the call of the resolver function. It does not include waiting for a slot or resolving dependencies) | `GraphQLField` |
+| The request could not be executed (syntax, validation, variables, limits, or operation selection) | When `Execute` / `Start` returns a request error | `ValidationFailed` (`*RequestValidationError`. `type` is the error code in lowercase, `loc` is `["query"]` (for variables, `["variables"]`), and there is no `input`) |
+| Field errors | `fieldError` (the one place that creates field errors. The error the resolver returned as it is, before the presenter) | Validation errors (violations of constraint tags) go to `ValidationFailed`. Answers (`*graphql.Error`, an `HTTPException` below 500, and context cancellation) do nothing. Anything else (a panic, a provider failure, an `HTTPException` of 500 or more, and `ResponseValidationError`) goes to `Exception` (a panic includes its stack), and marks the operation's span and the call's span as failed |
+| End of the operation | At the end of the operation. For a subscription, `Stream.Close` (one operation = one span. No span per event) | The function returned by `GraphQLOperation` (type, name, and the first failure) |
 
-- **span の名前と属性は終了時に決まる**（operation はパースの後で選ばれる）。開始時は仮の名前 `graphql` で、子の span（パース・検証・フィールド）を operation の子にできる。要求が operation の選択の前に失敗したときは名前が `graphql` のまま、型と名前の属性は無い。
-- **分類は presenter を見ない**（`classify`）: `WithErrorPresenter` がリゾルバのエラーを `*graphql.Error` に変えても、telemetry には元のエラーが失敗として見える。ドメインエラーを答えにしたいときは、リゾルバが `*graphql.Error` を返す。
-- 機密: document（クエリ文書）は observer に渡すが、telemetry は `GraphQLDocument(true)` のときだけ `graphql.document` に載せる（既定は載せない）。変数と引数の値は、どの属性にもログにも載せない（`ValidationFailed` の `input` は REST と同じく `TelemetryData.Errors` に入るが、ログは件数だけ）。
-- 費用: tracer が無い operation の追加は `context.Value` の検索 1 回（operation ごと）・フィールドのエラーごとの検索・リゾルバごとの `nil` 比較で、確保はゼロ（`TestExecuteWithoutATracerAllocatesNoMoreThanBefore`）。フィールドごとの span はリゾルバ 1 本あたり約 3.7 allocs が加わる（docs/benchmarks.md 9.5）。
-- 当初案（`graphql.Tracer` インタフェースと `StartField`）は採らなかった。`RequestObserver` の既存の呼び出し（`ValidationFailed`・`Exception`・`Operation`）で足りる部分はそれを使い、span の名前と属性を決める部分だけを `TraceObserver` にした。
+- **The span name and attributes are decided at the end** (the operation is chosen after parsing). At the start, the temporary name is `graphql`, so child spans (parsing, validation, fields) can be children of the operation. If the request fails before the operation is selected, the name stays `graphql`, and there are no type or name attributes.
+- **Classification does not look at the presenter** (`classify`). Even if `WithErrorPresenter` turns a resolver's error into a `*graphql.Error`, telemetry sees the original error as the failure. To make a domain error an answer, have the resolver return a `*graphql.Error`.
+- Sensitive data: the document (the query text) is passed to the observer, but telemetry puts it in `graphql.document` only when `GraphQLDocument(true)` is set (the default does not include it). Values of variables and arguments are not put into any attribute or log. (The `input` of `ValidationFailed` goes into `TelemetryData.Errors`, as in REST, but the log has only the count.)
+- Cost: for an operation with no tracer, the added work is one `context.Value` lookup per operation, a lookup per field error, and a `nil` comparison per resolver. It allocates nothing (`TestExecuteWithoutATracerAllocatesNoMoreThanBefore`). A span per field adds about 3.7 allocs per resolver call (docs/benchmarks.md 9.5).
+- The first plan (a `graphql.Tracer` interface and `StartField`) was not used. Where the existing `RequestObserver` calls (`ValidationFailed`, `Exception`, `Operation`) are enough, they are used. Only the part that decides span names and attributes became `TraceObserver`.
 
-### 8.7 パッケージ構成と層
+### 8.7 Package layout and layers
 
 ```
-graphql/                       公開 API（利用者が import する）。gqlparser の型を出さない
-  doc.go                       パッケージ doc（Strawberry との対応表）
-  schema.go                    Schema、NewSchema、SchemaOption、Build、SDL            P10-02
-  types.go                     Object、Input、Enum、Scalar、Union、Interface、Member、ID、TypeOption、AbstractOption、TypeName  P10-02
-  register.go                  Query、Mutation、Subscription、Field、Method、MethodArgs  P10-03
-  options.go                   FieldOption、Description、Deprecated、Cost、ListSizeArg、Dependencies  P10-02 / P10-03
-  errors.go                    Error、ErrorPresenter、既定の写像                       P10-04 / P10-05
-  context.go                   ResolveInfo、InfoFromContext、InitPayloadFromContext   P10-04 / P10-09
-  di.go                        core の橋の利用（ExtEntry の組み立て、Check、Solve、Finish）  P10-05
-  loader.go                    Loader、NewLoader、LoaderOption                        P10-06
-  mount.go                     Mount、NewRouter、MountOption                          P10-08
-  limits.go                    MaxDepth、MaxComplexity、MaxTokens、SafeLimits ほか      P10-08
-  apq.go                       APQCache、NewAPQMemoryCache                            P10-08
-  graphiql.go                  GraphiQL の HTML テンプレート                          P10-07
-  tracer.go                    Tracer、OperationInfo                                  P10-10
-graphql/internal/model/        GraphQL の型モデル（順序付き）、Go 型からの構築、名前、SDL の出力、gqlparser へのロード  P10-02
-graphql/internal/exec/         実行器: 文書の計画とキャッシュ、CollectFields、型変換、実行、完成、null 伝播、エラー、スケジューラ、introspection、制限  P10-04 / P10-07 / P10-08
-graphql/internal/transport/    HTTP（パラメータ、Accept、ステータス、multipart、バッチ、APQ）、ws（graphql-transport-ws）、sse  P10-08 / P10-09
+graphql/                       Public API (imported by users). Does not expose gqlparser types
+  doc.go                       Package doc (correspondence table with Strawberry)
+  schema.go                    Schema, NewSchema, SchemaOption, Build, SDL            P10-02
+  types.go                     Object, Input, Enum, Scalar, Union, Interface, Member, ID, TypeOption, AbstractOption, TypeName  P10-02
+  register.go                  Query, Mutation, Subscription, Field, Method, MethodArgs  P10-03
+  options.go                   FieldOption, Description, Deprecated, Cost, ListSizeArg, Dependencies  P10-02 / P10-03
+  errors.go                    Error, ErrorPresenter, default mapping                       P10-04 / P10-05
+  context.go                   ResolveInfo, InfoFromContext, InitPayloadFromContext   P10-04 / P10-09
+  di.go                        Use of the core bridge (building ExtEntry, Check, Solve, Finish)  P10-05
+  loader.go                    Loader, NewLoader, LoaderOption                        P10-06
+  mount.go                     Mount, NewRouter, MountOption                          P10-08
+  limits.go                    MaxDepth, MaxComplexity, MaxTokens, SafeLimits and others      P10-08
+  apq.go                       APQCache, NewAPQMemoryCache                            P10-08
+  graphiql.go                  HTML template for GraphiQL                          P10-07
+  tracer.go                    Tracer, OperationInfo                                  P10-10
+graphql/internal/model/        GraphQL type model (ordered), construction from Go types, names, SDL output, loading into gqlparser  P10-02
+graphql/internal/exec/         Executor: document plans and cache, CollectFields, type coercion, execution, completion, null propagation, errors, scheduler, introspection, limits  P10-04 / P10-07 / P10-08
+graphql/internal/transport/    HTTP (parameters, Accept, status, multipart, batches, APQ), ws (graphql-transport-ws), sse  P10-08 / P10-09
 ```
 
-- 依存の向き: `graphql` → `graphql/internal/{transport → exec → model}`、`fastapi`（ルート）、`core`（橋だけ）、`core/di`、`internal/{params, depgraph, reflectx, jsonx, srverr}`、`schema`。`graphql/internal/exec` は core を import せず、DI は小さな interface（`exec.Inputs`: `Solve(ctx, i, bindArgs)`）で受ける（core 無しで実行器を単体テストできるようにする）。`model` と `exec` だけが gqlparser を import する。
-- depguard: `.golangci.yml` の `graphql` 規則は既に `$gostd`・本モジュール・`github.com/vektah/gqlparser/v2` を許している（変更不要）。`facade-only` の対象外なので `core` を import できる（layout.md §3.4。ただし橋の識別子だけを使う）。
-- godoc の例は `graphql` の外部テスト（`package graphql_test`）に置き、ルート `fastapi` と `graphql` だけを import する。
-- テストの golden は `graphql/testdata/`（SDL、introspection、実行の結果）、`-update` で更新する。パーサ（HTTP のパラメータ、multipart の `map`、WebSocket のメッセージ）に fuzz を置く。タイマー（Loader の時間窓、`ConnectionInitTimeout`、SSE の keep-alive）は `testing/synctest`。
+- Dependency direction: `graphql` → `graphql/internal/{transport → exec → model}`, `fastapi` (the root), `core` (the bridge only), `core/di`, `internal/{params, depgraph, reflectx, jsonx, srverr}`, and `schema`. `graphql/internal/exec` does not import core. It receives DI through a small interface (`exec.Inputs`: `Solve(ctx, i, bindArgs)`), so the executor can be unit-tested without core. Only `model` and `exec` import gqlparser.
+- depguard: the `graphql` rule in `.golangci.yml` already allows `$gostd`, this module, and `github.com/vektah/gqlparser/v2` (no change needed). It is not subject to `facade-only`, so it may import `core` (layout.md §3.4. But only the bridge identifiers are used).
+- godoc examples are placed in the external tests of `graphql` (`package graphql_test`), and import only the root `fastapi` and `graphql`.
+- Golden files for tests are in `graphql/testdata/` (SDL, introspection, and execution results), and are updated with `-update`. Parsers (HTTP parameters, the multipart `map`, WebSocket messages) get fuzz tests. Timers (the Loader time window, `ConnectionInitTimeout`, SSE keep-alive) use `testing/synctest`.
 
-### 8.8 ADR-1: パースと検証に gqlparser を採用し、実行器は自前で書く
+### 8.8 ADR-1: Use gqlparser for parsing and validation, and write the executor in-house
 
-- **状況**: GraphQL の構文解析と検証（仕様 5 章の約 27 の規則。特に OverlappingFieldsCanBeMerged は難しく、性能の落とし穴も多い）を自前で書くと大きく、誤りの危険も高い。一方、実行は本プロジェクトの価値の中心（並列実行、REST と同じ DI・検証、決定的なエラー、DataLoader のスケジューラ）で、既存の実行器はこれに合わない。依存ポリシー（CLAUDE.md §12）は `graphql/` に限って `github.com/vektah/gqlparser/v2` を許している。
-- **決定**: パーサ（`parser`。トークン上限付きの `ParseQueryWithTokenLimit`）、AST（`ast`）、スキーマのロードと検証（`gqlparser.LoadSchema`。prelude を前に足す）、クエリの検証（`validator.ValidateWithRules` と `rules`）、エラー型（`gqlerror`。内部でだけ使い、外には自前の形で出す）に gqlparser を使う。変数・引数の型変換、実行器、introspection、SDL の出力は自前で書く。
-- **検討した案**:
+- **Context**: writing GraphQL syntax parsing and validation in-house (about 27 rules in chapter 5 of the spec. OverlappingFieldsCanBeMerged in particular is hard, and has many performance traps) would be large and error-prone. Execution, on the other hand, is the center of this project's value (parallel execution, the same DI and validation as REST, deterministic errors, and the DataLoader scheduler), and existing executors do not fit this. The dependency policy (CLAUDE.md §12) allows `github.com/vektah/gqlparser/v2` only for `graphql/`.
+- **Decision**: use gqlparser for the parser (`parser`, with a token limit: `ParseQueryWithTokenLimit`), the AST (`ast`), schema loading and validation (`gqlparser.LoadSchema`, with the prelude prepended), query validation (`validator.ValidateWithRules` and `rules`), and the error type (`gqlerror`, used only internally. Errors go out in our own shape). Variable and argument coercion, the executor, introspection, and SDL output are written in-house.
+- **Options considered**:
 
-| 案 | 評価 |
+| Option | Evaluation |
 |---|---|
-| **gqlparser + 自前の実行器**（採用） | gqlgen が使う実績のある実装で、graphql-js の検証のテストを取り込んでいる。標準ライブラリ以外の実行時の依存は `github.com/agnivade/levenshtein`（"Did you mean" の候補。MIT）だけ。実行器を持たないので、本プロジェクトの実行モデルを自由に作れる |
-| gqlgen | スキーマファーストのコード生成。コードファースト・REST と同じ型という方針に合わない。依存も大きい |
-| graphql-go/graphql | graphql-js の移植で実行器を含むが、型を実行時のオブジェクトで組み立てる API・実行のモデル（並列・DI・エラーの順序）が合わず、実行器を使わないなら利点が無い |
-| graph-gophers/graphql-go | スキーマファースト。リゾルバのメソッドを反射で対応づける。コードファーストに合わない |
-| すべて自前 | 依存は無くなるが、検証の規則とその互換テストの工数が大きい。gqlparser を置き換える必要が出たときの選択肢として残す |
+| **gqlparser + in-house executor** (chosen) | A proven implementation used by gqlgen, which includes graphql-js's validation tests. The only runtime dependency outside the standard library is `github.com/agnivade/levenshtein` (for "Did you mean" suggestions. MIT). Because it has no executor of its own, this project can design its execution model freely |
+| gqlgen | Schema-first code generation. Does not fit the code-first approach with the same types as REST. Its dependencies are also large |
+| graphql-go/graphql | A port of graphql-js that includes an executor. Its API builds types as runtime objects, and its execution model (parallelism, DI, error order) does not fit. If the executor is not used, there is no benefit |
+| graph-gophers/graphql-go | Schema-first. Maps resolver methods by reflection. Does not fit code-first |
+| Everything in-house | No dependency, but the effort for the validation rules and their compatibility tests is large. Kept as an option if gqlparser ever needs to be replaced |
 
-- **帰結**:
-  - `go.mod` に `github.com/vektah/gqlparser/v2` を足す（P10-02）。版は**足す時点で公開から 14 日以上経った最新**（2026-12-24 の時点では v2.5.64）。`github.com/agnivade/levenshtein` が indirect で入る（depguard は直接の import だけを見るので問題ない）。テスト用の依存（testify、yaml）は gqlparser のテストだけが使い、本モジュールのビルドには入らない。
-  - gqlparser の型は公開 API に出さない（置き換え可能にするため）。`graphql/internal/model` と `graphql/internal/exec` だけが import する。
-  - gqlparser のグローバルな規則表は使わない（§8.4.3）。gqlparser の `VariableValues` と `ast.Value.Value` / `ArgumentMap` は使わない（§8.4.4。panic する箇所があり、文言と値の領域が合わない）。
-  - gqlparser の prelude にある `@defer` は検証を通るので、実行器は無視する（§8.1）。
-  - 更新の方針: 依存ポリシーどおり公開から 14 日以上経った版に限り、更新は決定ログに記録する。検証の文言の変化は golden で検出する。
-  - `NOTICE` に、依存ライブラリ（gqlparser、levenshtein。いずれも MIT）と、挙動を参照した仕様・実装（graphql-js、graphql-ws、graphql-sse、graphql-multipart-request-spec。いずれも MIT）を足す（P10-02 / P10-09）。
+- **Consequences**:
+  - Add `github.com/vektah/gqlparser/v2` to `go.mod` (P10-02). The version is **the latest one that has been public for 14 days or more at the time it is added** (v2.5.64 as of 2026-12-24). `github.com/agnivade/levenshtein` comes in as indirect (depguard checks only direct imports, so this is fine). Test-only dependencies (testify, yaml) are used only by gqlparser's tests and are not part of this module's build.
+  - gqlparser types are not exposed in the public API (so that it can be replaced). Only `graphql/internal/model` and `graphql/internal/exec` import it.
+  - gqlparser's global rule table is not used (§8.4.3). gqlparser's `VariableValues`, `ast.Value.Value`, and `ArgumentMap` are not used (§8.4.4. They have places that panic, and their messages and value domain do not match).
+  - `@defer` in gqlparser's prelude passes validation, so the executor ignores it (§8.1).
+  - Update policy: as the dependency policy says, only versions that have been public for 14 days or more are used, and each update is recorded in the decision log. Changes in validation messages are detected by golden tests.
+  - Add to `NOTICE` the dependency libraries (gqlparser and levenshtein, both MIT), and the specifications and implementations whose behavior was referenced (graphql-js, graphql-ws, graphql-sse, and graphql-multipart-request-spec, all MIT) (P10-02 / P10-09).
 
-### 8.9 互換性（`docs/compat.md` の候補）
+### 8.9 Compatibility (candidates for `docs/compat.md`)
 
-FastAPI 自体は GraphQL を持たないので、互換の対象は `how-to/graphql.md` の Strawberry の例だけである。
+FastAPI itself has no GraphQL, so the only compatibility target is the Strawberry example in `how-to/graphql.md`.
 
-- **再現する**: tutorial001 の `POST /graphql` の応答（200 と `data`）と、`/openapi.json` の `/graphql` の GET・POST（operationId、summary、description、404 の応答）。`compat/` の golden で検証する（P10-08）。
-- **意図的な違い**（記録する）:
-  1. Strawberry は依存性注入を持たない（`info.context` で request を読む）。本プロジェクトは REST と同じ DI と制約タグを使う。
-  2. 応答の鍵の順は `errors` → `data`（graphql-js v16 と同じ。Strawberry / graphql-core は `data` → `errors`）。
-  3. GraphQL over HTTP は 2024 年版の規則（現行の作業草案の 422 / 294 は使わない。G-5）。
-  4. 変数の型変換の失敗の文言で、値の表示は graphql-js の `inspect` ではなく compact な JSON。ただし graphql-js の `inspect` と同じく切り詰める（文字列 100 バイト、リストと object は先頭 10 件、3 段より深い入れ子は `[Array]` / `[Object]`、全体 512 バイトで打ち切り。エラーは最大 50 件で、そのたびに値を繰り返すので、切り詰めないと 1 MB の変数が 50 MB の応答になる）。メッセージに引用するクライアントの名前（未知のフィールド名、enum の値、パスのキー）も 100 バイトで切る。
-  5. カスタムスカラー（`DateTime` など）の書式の誤りは、変数でも request error ではなくフィールドの `BAD_USER_INPUT`（pydantic の `detail` を載せるため。仕様は request error を求める）。
-  6. `@defer` は無視して通常どおり実行する（introspection の `directives` にも載せない）。
-  7. `errors` は結果の位置の前順（graphql-js は発生順）。
-  8. 未知のエラーは既定でマスクする（Strawberry・graphql-js は `str(e)` を出す）。
-  9. HTTP の 1 結果の operation で function スコープの cleanup が失敗すると、REST と同じく例外層の応答（500 など）になり、GraphQL の形にならない。
-  10. 並列のリゾルバが共有する依存の cleanup の順序は解決の順の逆で、実行ごとに変わりうる。
-  11. 出力で nil のスライスは `[]`（`[T!]!`）。
+- **Reproduced**: the response of `POST /graphql` in tutorial001 (200 and `data`), and the GET and POST of `/graphql` in `/openapi.json` (operationId, summary, description, and the 404 response). Verified with golden files in `compat/` (P10-08).
+- **Intentional differences** (recorded):
+  1. Strawberry has no dependency injection (it reads the request through `info.context`). This project uses the same DI and constraint tags as REST.
+  2. The key order of the response is `errors` → `data` (same as graphql-js v16. Strawberry and graphql-core use `data` → `errors`).
+  3. GraphQL over HTTP follows the 2024 edition rules (the 422 / 294 of the current working draft are not used. G-5).
+  4. In the messages for failed variable coercion, values are shown as compact JSON, not with graphql-js's `inspect`. But they are truncated the same way as graphql-js's `inspect` (strings at 100 bytes, lists and objects after the first 10 items, nesting deeper than 3 levels as `[Array]` / `[Object]`, and the whole thing cut at 512 bytes). There are at most 50 errors, and each repeats the value. Without truncation, a 1 MB variable would become a 50 MB response. Client names quoted in messages (unknown field names, enum values, path keys) are also cut at 100 bytes.
+  5. A format error in a custom scalar (such as `DateTime`) is not a request error even when it is in a variable. It is a `BAD_USER_INPUT` on the field (so that pydantic's `detail` can be included. The spec requires a request error).
+  6. `@defer` is ignored and the operation runs normally (it is also not listed in the `directives` of introspection).
+  7. `errors` are in the pre-order of result positions (graphql-js uses the order of occurrence).
+  8. Unknown errors are masked by default (Strawberry and graphql-js output `str(e)`).
+  9. If a function-scope cleanup fails in an operation with one HTTP result, the exception layer produces the response (for example a 500), as in REST, and it does not take the GraphQL shape.
+  10. For a dependency shared by parallel resolvers, the cleanup order is the reverse of the resolution order, and it can change from run to run.
+  11. In output, a nil slice becomes `[]` (`[T!]!`).
 
-### 8.10 タスク分割
+### 8.10 Task breakdown
 
-#### 8.10.1 各タスクが読む節
+#### 8.10.1 Sections each task reads
 
-| タスク | 読む節 |
+| Task | Sections to read |
 |---|---|
-| P10-02 スキーマビルダ | §8.2.2・§8.2.5・§8.2.7、§8.3 全部、§8.7、§8.8 |
-| P10-03 リゾルバの登録 | §8.2.3・§8.2.4・§8.2.6・§8.2.7、§8.3.10 |
-| P10-04 実行器 | §8.4（§8.4.10 はスケジューラの `running` の会計まで）、§8.2.8・§8.2.10 |
-| P10-11（新規）core の橋 | §8.5.1〜§8.5.4、`api.md` §5.2.1〜§5.2.6、layout.md §2.4 |
-| P10-05 DI と検証の統合 | §8.5 全部、§8.2.6、§8.4.4、§8.4.8 |
-| P10-06 DataLoader | §8.2.9、§8.4.5、§8.4.10 |
-| P10-07 introspection・GraphiQL・SDL | §8.4.12、§8.6.7、§8.6.9 |
-| P10-08 HTTP トランスポート | §8.2.11、§8.4.1〜§8.4.3、§8.4.11、§8.6.1〜§8.6.4、§8.6.8、§8.9 |
-| P10-09 Subscriptions | §8.4.9、§8.5.4、§8.6.5、§8.6.6 |
-| P10-10 telemetry・サンプル・ベンチ | §8.6.10、§8.4.5、§8.9 |
+| P10-02 Schema builder | §8.2.2, §8.2.5, §8.2.7, all of §8.3, §8.7, §8.8 |
+| P10-03 Resolver registration | §8.2.3, §8.2.4, §8.2.6, §8.2.7, §8.3.10 |
+| P10-04 Executor | §8.4 (for §8.4.10, only the `running` accounting of the scheduler), §8.2.8, §8.2.10 |
+| P10-11 (new) core bridge | §8.5.1 to §8.5.4, `api.md` §5.2.1 to §5.2.6, layout.md §2.4 |
+| P10-05 DI and validation integration | all of §8.5, §8.2.6, §8.4.4, §8.4.8 |
+| P10-06 DataLoader | §8.2.9, §8.4.5, §8.4.10 |
+| P10-07 Introspection, GraphiQL, SDL | §8.4.12, §8.6.7, §8.6.9 |
+| P10-08 HTTP transport | §8.2.11, §8.4.1 to §8.4.3, §8.4.11, §8.6.1 to §8.6.4, §8.6.8, §8.9 |
+| P10-09 Subscriptions | §8.4.9, §8.5.4, §8.6.5, §8.6.6 |
+| P10-10 Telemetry, samples, benchmarks | §8.6.10, §8.4.5, §8.9 |
 
-#### 8.10.2 不整合・不足と修正案（`docs/plan/tasks-P10.md`）
+#### 8.10.2 Inconsistencies, gaps, and proposed fixes (`docs/plan/tasks-P10.md`)
 
-1. **core の橋のタスクが無い**。P10-05 は graphql 側だけでは実現できず、core・`internal/depgraph`・`internal/params`・`tools/facadegen` の変更（§8.5.2 の表）が要る。DI の並行性の基盤なのでリスク区分 R2。新しいタスク **P10-11**（agent: `impl`、deps: P10-01、P3-09、P9-05。R2 のレビュー）を足し、P10-05 の deps に P10-11 を足す。P10-11 は P10-02〜P10-04 と並行に進められる（core だけ）。
-2. **P10-08 の deps に P10-05 が無い**。Mount はルートに ExtInputs を付けて DI 付きのリゾルバを実行するので、P10-05 の後にする（P10-08 の deps: P10-04 → P10-05）。
-3. **P10-07 の deps に P10-08 が無い**。GraphiQL と SDL のエンドポイントは Mount のルートで配信するので P10-08 に依存させる（introspection の実行は P10-04 だけで書けるので、introspection を P10-04 に含め、P10-07 を GraphiQL・SDL・introspection の golden にしてもよい）。
-4. **P10-06 は P10-04 のスケジューラに依存する**。`running` の会計（§8.4.10）は P10-04 で実行器に組み込み、P10-06 は Loader とバッチの発行を書く。P10-04 の内容に「Loader 用のスケジューラの会計（静止の通知）」を足す。
-5. **P10-02 の前に依存の決定が要る**。依存の追加は事前に決定ログへ記録する規則（CLAUDE.md §12）なので、D-007 の更新（§8.11.2）を P10-02 の着手前に記録する。P10-02 の内容に「`go.mod` に gqlparser を足す（公開から 14 日以上経った最新版）」「`NOTICE` の追記」を足す。
-6. **P10-02 の DoD**（SDL の golden）は自分で作る golden なので基準が弱い。「§8.3.9 の書式」と「graphql-core の `print_schema(build_schema(sdl))` で往復しても同じ（`compat/` の uv 環境、開発専用）」を DoD に足すと強くなる（任意）。
-7. **P10-04 の DoD**（graphql-js の主要テスト相当）の範囲を明記する: graphql-js `src/execution/__tests__/` の executor・nonnull・lists・abstract・union-interface・directives・variables・mutations・resolve の各テストの挙動（コードではなく期待値）を移植し、request error とスカラーの文言は graphql-js の文言にする。
-8. **FastAPI の互換 golden の置き場所が無い**。P10-08 の DoD に「`compat/` に `docs_src/graphql_/tutorial001.py` の golden（POST の応答、openapi.json）を作り一致させる」を足す（Strawberry の版は公開から 14 日以上経ったものに固定。開発専用）。対応する `examples/graphql` の最初の版は P10-08 で作り、P10-10 で育てる。
-9. **P10-09 の DoD** に、graphql-ws のクライアント（Node）が無い環境でも検証できるよう、`internal/wsproto` のクライアントでプロトコルの表（§8.6.5）を 1 行ずつ確かめるテストを明記する。
-10. **P12-02 の `sdl`** は、アプリの中の GraphQL のスキーマを見つける仕組みが未設計（§8.6.9）。P12-02 の内容に「`graphql_sdl` ルートへのプロセス内のリクエスト」を推奨案として足し、設計を P12-02 で確定する。
-11. **文書の更新**: `api.md` §1.5（統一ハンドラの制約に G-1 の結果を反映。「`HTTPConnection` は GraphQL で使える」）と §2.6（graphql の方針 → 本書を参照）、`CLAUDE.md` §8 の要点（変更なしで足りるが、`graphql.Field[Item]` の例を残すなら §8.2.4 と整合している）、`architecture.md` §7 の 7（「DataLoader の batch window」→「静止での発行と時間窓」）、`docs/compat.md` §8.9 の 11 項目、`public-docs.md` 付録 A.4 の GQ-01〜GQ-09 の「graphql.md §8（…）」を本書の細目（§8.2〜§8.6）に直す。いずれもオーケストレータか docs のタスク。
+1. **There is no task for the core bridge.** P10-05 cannot be done on the graphql side alone. It needs changes in core, `internal/depgraph`, `internal/params`, and `tools/facadegen` (the table in §8.5.2). Because it is the foundation of DI concurrency, its risk class is R2. Add a new task **P10-11** (agent: `impl`, deps: P10-01, P3-09, P9-05, R2 review), and add P10-11 to the deps of P10-05. P10-11 can proceed in parallel with P10-02 to P10-04 (it touches only core).
+2. **P10-08 does not have P10-05 in its deps.** Mount attaches ExtInputs to routes and runs resolvers with DI, so it must come after P10-05 (deps of P10-08: P10-04 → P10-05).
+3. **P10-07 does not have P10-08 in its deps.** The GraphiQL and SDL endpoints are served from Mount's routes, so P10-07 must depend on P10-08. (Introspection execution can be written with P10-04 alone, so introspection may be included in P10-04, and P10-07 may then cover goldens for GraphiQL, SDL, and introspection.)
+4. **P10-06 depends on the scheduler of P10-04.** The `running` accounting (§8.4.10) is built into the executor in P10-04, and P10-06 writes the Loaders and batch issuing. Add "scheduler accounting for Loaders (quiescence notification)" to the content of P10-04.
+5. **A dependency decision is needed before P10-02.** Adding a dependency must be recorded in the decision log beforehand (the rule in CLAUDE.md §12). So the update of D-007 (§8.11.2) is recorded before P10-02 starts. Add to the content of P10-02: "add gqlparser to `go.mod` (the latest version that has been public for 14 days or more)" and "add to `NOTICE`".
+6. **The DoD of P10-02** (SDL golden) is a golden the task creates itself, so its standard is weak. Adding to the DoD "the format of §8.3.9" and "round-trip through graphql-core's `print_schema(build_schema(sdl))` gives the same result (uv environment under `compat/`, for development only)" makes it stronger (optional).
+7. **State the scope of the DoD of P10-04** (equivalent to the main graphql-js tests). Port the behavior (expected values, not code) of the graphql-js `src/execution/__tests__/` tests for executor, nonnull, lists, abstract, union-interface, directives, variables, mutations, and resolve. Request errors and scalar messages use graphql-js's wording.
+8. **There is no place for FastAPI compatibility goldens.** Add to the DoD of P10-08: "create goldens (POST response, openapi.json) from `docs_src/graphql_/tutorial001.py` under `compat/`, and make them match" (the Strawberry version is pinned to one public for 14 days or more. For development only). The first version of the matching `examples/graphql` is made in P10-08 and grown in P10-10.
+9. **In the DoD of P10-09**, state a test that checks the protocol table (§8.6.5) row by row with the client in `internal/wsproto`, so that it can be verified in an environment without a graphql-ws client (Node).
+10. **`sdl` in P12-02** has no designed mechanism yet for finding the GraphQL schema inside the app (§8.6.9). Add "an in-process request to the `graphql_sdl` route" as the recommended option in the content of P12-02, and decide the design in P12-02.
+11. **Document updates**: `api.md` §1.5 (reflect the G-1 result in the constraints of the unified handler: "`HTTPConnection` can be used in GraphQL"), and §2.6 (the graphql policy → refer to this document). The key points of `CLAUDE.md` §8 (no change is needed as is, but if the `graphql.Field[Item]` example is kept, it is consistent with §8.2.4). Item 7 of `architecture.md` §7 ("DataLoader batch window" → "issuing at quiescence and time window"). The 11 items of `docs/compat.md` §8.9. And in `public-docs.md` appendix A.4, change "graphql.md §8 (…)" in GQ-01 to GQ-09 to refer to the detailed sections of this document (§8.2 to §8.6). All of these are tasks for the orchestrator or for docs.
 
-#### 8.10.3 followup（本フェーズの外）
+#### 8.10.3 Follow-ups (outside this phase)
 
-`@oneOf` 入力（`UnionN` の入力の写像）、`Base64` スカラー（`[]byte`）、enum の値の説明と deprecation、param model の引数への展開、ユーザー定義ディレクティブ、`@defer` / `@stream`、`NonNull` のフィールドオプション（`*T` を Non-Null にする）、GraphQL over HTTP の作業草案のステータス（422 / 294）のオプション、Mount しない単体の `http.Handler`、`*fastapi.Response` 相当（mutation が Cookie を設定する。Strawberry の `info.context["response"]`）、P12-02 の `sdl` の発見の仕組み。
+Input `@oneOf` (mapping of `UnionN` inputs), a `Base64` scalar (`[]byte`), descriptions and deprecation of enum values, expansion of param models into arguments, user-defined directives, `@defer` / `@stream`, a `NonNull` field option (make `*T` Non-Null), an option for the status of the GraphQL over HTTP working draft (422 / 294), a standalone `http.Handler` that is not mounted, the equivalent of `*fastapi.Response` (a mutation sets a cookie. Strawberry's `info.context["response"]`), and the discovery mechanism of `sdl` in P12-02.
 
-### 8.11 決定事項
+### 8.11 Decisions
 
-#### 8.11.1 ユーザー確認が必要な判断
+#### 8.11.1 Decisions that need user confirmation
 
-| ID | 論点 | 推奨（本書の前提） | 代替案 |
+| ID | Issue | Recommendation (premise of this document) | Alternative |
 |---|---|---|---|
-| G-1 | GraphQL の入力 struct で使える注入型。`api.md` §1.5 は `HTTPConnection` も Build エラーとしていた | `HTTPConnection` と `SecurityScopes` は使える（セキュリティスキームの `Authenticate(ctx, conn)` と header / cookie の束縛が要るため。HTTP なら `*Request`、WebSocket なら `*WebSocket` が入る）。`*Request`・`*WebSocket`・`*Response`・`*BackgroundTasks` は Build エラー | (a) §1.5 のとおり全部禁止（セキュリティスキームを GraphQL で使えない）、(b) `*Request` も許す（WebSocket で nil になる） |
-| G-2 | フィールドリゾルバのメソッド | `graphql.Method(s, "owner", (*Item).Owner)` で明示的に登録する。自動検出はしない | 初期設計どおり `(ctx) (X, error)` のメソッドを自動で公開（副作用のあるメソッドがクエリのフィールドになりうる） |
-| G-3 | 型の写像の既定（名前と list） | 名前は REST の名前を camelCase（`full_name` → `fullName`。`AutoCamelCase(false)` で無効）。`[]T` は `[T!]!` で nil は `[]` | 初期設計の読み方の 1 つ: json タグをそのまま使う（REST が snake_case なら GraphQL も snake_case）、`[]T` は nullable |
-| G-4 | DI の橋を core に置くための規則の変更 | `core/export*.go` に限り `//fastapi:internal` の識別子を許す（`facadegen` の検査 3 を緩める。layout.md の「core には `//fastapi:internal` を置かない」を改める） | (a) 内部パッケージに関数の変数を置き、core の init で差し込む（公開識別子は増えないが、init 順に依存する可変なグローバル状態）、(b) ソルバを `internal/` に移す（大きなリファクタリング） |
-| G-5 | GraphQL over HTTP のステータスの版 | 2024 年版（検証エラーは 400、`data` があれば 200、`application/json` では request error も 200） | 現行の作業草案（検証エラーは 422、`data` とエラーがあれば 294） |
+| G-1 | Injection types usable in GraphQL input structs. `api.md` §1.5 also made `HTTPConnection` a Build error | `HTTPConnection` and `SecurityScopes` can be used (needed for a security scheme's `Authenticate(ctx, conn)` and for binding headers and cookies. Over HTTP, `*Request` is injected. Over WebSocket, `*WebSocket` is injected). `*Request`, `*WebSocket`, `*Response`, and `*BackgroundTasks` are Build errors | (a) Forbid all of them as in §1.5 (security schemes could not be used in GraphQL), (b) also allow `*Request` (it would be nil over WebSocket) |
+| G-2 | Methods for field resolvers | Register explicitly with `graphql.Method(s, "owner", (*Item).Owner)`. No automatic detection | Automatically expose methods of the form `(ctx) (X, error)`, as in the initial design (a method with side effects could become a query field) |
+| G-3 | Default type mapping (names and lists) | Names use REST names converted to camelCase (`full_name` → `fullName`. Disabled with `AutoCamelCase(false)`). `[]T` is `[T!]!`, and nil is `[]` | One reading of the initial design: use json tags as they are (if REST is snake_case, GraphQL is snake_case too), and `[]T` is nullable |
+| G-4 | Rule change to place the DI bridge in core | Allow `//fastapi:internal` identifiers only in `core/export*.go` (relax `facadegen` check 3, and revise the layout.md rule "do not place `//fastapi:internal` in core") | (a) Put function variables in an internal package and inject them from core's init (no new public identifiers, but mutable global state that depends on init order), (b) move the solver to `internal/` (a large refactoring) |
+| G-5 | Edition of the status rules for GraphQL over HTTP | 2024 edition (validation errors are 400, 200 if `data` is present, and with `application/json` request errors are also 200) | Current working draft (validation errors are 422, and 294 if there are `data` and errors) |
 
-#### 8.11.2 決定ログへの追記案
+#### 8.11.2 Proposed additions to the decision log
 
-- **D-007 の更新文案**: 「GraphQL のパースとクエリ・スキーマの検証は `github.com/vektah/gqlparser/v2`（`graphql/` の中だけ。公開 API に型を出さない。版は追加時点で公開から 14 日以上経った最新。2026-12-24 の時点で v2.5.64。indirect に `github.com/agnivade/levenshtein`）に任せ、変数と引数の型変換・実行器・introspection・SDL の出力は自前で実装する（確定。P10-01。ADR は `docs/design/graphql.md` §8.8）」。理由: 検証の規則は実績のある実装を使い、並列実行・REST と同じ DI と検証・決定的なエラー・DataLoader のスケジューラは自前でなければ作れない。gqlparser のグローバルな規則表と `VariableValues` は使わない。
-- **D-091（案）**: GraphQL の公開 API を `docs/design/graphql.md` §8.2 のとおりとする（`graphql.Query` / `Mutation` / `Subscription` / `Field` / `Method` / `MethodArgs`、型の登録、`Mount` が API ルートを登録する、`NewRouter`、オプション群）。G-1〜G-3 の結果を含む。
-- **D-092（案）**: GraphQL の実行モデル: クエリは上限付きの並列（既定 64、リゾルバのコードの区間を数える）、mutation のルートは直列（Non-Null の失敗で打ち切り）、`errors` は結果の前順、未知のエラーはマスクして報告、DataLoader は静止での発行 + 時間窓 1 ms。既定の制限は無制限で `graphql.SafeLimits()` を opt-in にする。
-- **D-093（案）**: DI の橋: core の `ExtInputs` / `ExtSession`（`core/export_ext.go`、`//fastapi:internal`）で REST のソルバ・Build の検査・lifespan・Override を共有する。operation をリクエストスコープとし、HTTP の 1 結果では cleanup を REST のリクエストに合流させ、WebSocket / SSE では operation の終わりに実行する。G-4 の結果を含む（layout.md の改訂）。
-- **D-094（案）**: GraphQL のトランスポート: GraphQL over HTTP は 2024 年版の規則（G-5）、graphql-transport-ws、graphql-sse の distinct connections mode。multipart upload は CSRF 防止のヘッダを既定で要求する。Strawberry の `GraphQLRouter` と同じ OpenAPI を出す。
-- **D-095（案）**: P10 のタスクに P10-11（core の橋、R2）を足し、P10-05・P10-07・P10-08 の deps を §8.10.2 のとおり直す。
+- **Proposed text for updating D-007**: "Parsing of GraphQL and query and schema validation are left to `github.com/vektah/gqlparser/v2` (only inside `graphql/`. No types are exposed in the public API. The version is the latest one that has been public for 14 days or more at the time it is added. As of 2026-12-24, v2.5.64. `github.com/agnivade/levenshtein` as indirect). Variable and argument coercion, the executor, introspection, and SDL output are implemented in-house (decided. P10-01. For the ADR, see `docs/design/graphql.md` §8.8)." Rationale: use a proven implementation for the validation rules. Parallel execution, the same DI and validation as REST, deterministic errors, and the DataLoader scheduler cannot be built without writing them in-house. gqlparser's global rule table and `VariableValues` are not used.
+- **D-091 (proposal)**: the public API of GraphQL is as in `docs/design/graphql.md` §8.2 (`graphql.Query` / `Mutation` / `Subscription` / `Field` / `Method` / `MethodArgs`, type registration, `Mount` registers the API routes, `NewRouter`, and the option set). It includes the results of G-1 to G-3.
+- **D-092 (proposal)**: the GraphQL execution model. Queries run in parallel with a limit (default 64, counting the intervals in which resolver code runs). Root mutation fields run serially (stopped on a Non-Null failure). `errors` are in the pre-order of results. Unknown errors are masked and reported. DataLoader issues batches at quiescence, plus a 1 ms time window. The default limits are unlimited, and `graphql.SafeLimits()` is opt-in.
+- **D-093 (proposal)**: the DI bridge. The core `ExtInputs` / `ExtSession` (`core/export_ext.go`, `//fastapi:internal`) share REST's solver, Build checks, lifespan, and Overrides. Each operation is a request scope. For one HTTP result, cleanups merge into the REST request. For WebSocket and SSE, cleanups run at the end of the operation. It includes the result of G-4 (revision of layout.md).
+- **D-094 (proposal)**: GraphQL transports. GraphQL over HTTP follows the 2024 edition rules (G-5). graphql-transport-ws and graphql-sse in distinct connections mode. Multipart upload requires the CSRF-prevention header by default. It produces the same OpenAPI as Strawberry's `GraphQLRouter`.
+- **D-095 (proposal)**: add P10-11 (core bridge, R2) to the P10-tasks, and revise the deps of P10-05, P10-07, and P10-08 as in §8.10.2.
 
 ---
 
-## 付録 A. 初期設計（付録 B）からの変更点
+## Appendix A. Changes from the initial design (Appendix B)
 
-| 初期設計 | 本書 | 理由 |
+| Initial design | This document | Reason |
 |---|---|---|
-| フィールド名は `graphql` タグ → `json` タグ → lowerCamel | `graphql` タグ → REST の名前（json タグか snake_case）を camelCase（G-3） | REST のモデルが snake_case でも GraphQL の慣例（camelCase）になる。Strawberry の `auto_camel_case` と同じ |
-| ポインタとスライスは nullable | ポインタは nullable、スライスは `[T!]!`（G-3） | REST の `[]T` は必須の規則（`api.md` §4.2）と、Strawberry の `list[T]` に合わせる |
-| フィールドリゾルバはメソッド（自動）または `Field[Item]` | `Field[Src]`、`Method`、`MethodArgs` で明示的に登録（G-2） | 副作用のあるメソッドを誤って公開しない |
-| `graphql.Mount` が POST/GET、GraphiQL、WebSocket、SSE | 同じ。加えて API ルートとして登録し、Strawberry と同じ OpenAPI を出す。`NewRouter` を足す | FastAPI の how-to（Strawberry の例）と同じ観測結果にする |
-| `api.md` §1.5: HTTP 固有の注入型（`HTTPConnection` を含む）は Build エラー | `HTTPConnection` と `SecurityScopes` は使える（G-1） | セキュリティスキームと header / cookie の束縛を REST と同じに使うため |
-| 組み込みスカラー: `graphql.ID`、DateTime、JSON、Upload | 同じ 4 つに、`Void`、`Date`、`Time`、`Duration`、`UUID`、`IPAddress`、`IPNetwork`、`URL` と、TextMarshaler 型のスカラーを足す | REST のモデルが使う型をそのまま GraphQL でも使えるようにする |
+| Field names: `graphql` tag → `json` tag → lowerCamel | `graphql` tag → REST name (json tag or snake_case) converted to camelCase (G-3) | Even if the REST model is snake_case, the GraphQL convention (camelCase) is used. Same as Strawberry's `auto_camel_case` |
+| Pointers and slices are nullable | Pointers are nullable. Slices are `[T!]!` (G-3) | Matches REST's rule that `[]T` is required (`api.md` §4.2) and Strawberry's `list[T]` |
+| Field resolvers are methods (automatic) or `Field[Item]` | Registered explicitly with `Field[Src]`, `Method`, and `MethodArgs` (G-2) | Avoids exposing a method with side effects by mistake |
+| `graphql.Mount` handles POST/GET, GraphiQL, WebSocket, and SSE | Same. In addition, it registers API routes and produces the same OpenAPI as Strawberry. `NewRouter` is added | Makes the observed results the same as the FastAPI how-to (the Strawberry example) |
+| `api.md` §1.5: HTTP-specific injection types (including `HTTPConnection`) are Build errors | `HTTPConnection` and `SecurityScopes` can be used (G-1) | So that security schemes and header / cookie binding work the same as in REST |
+| Built-in scalars: `graphql.ID`, DateTime, JSON, Upload | The same four, plus `Void`, `Date`, `Time`, `Duration`, `UUID`, `IPAddress`, `IPNetwork`, `URL`, and scalars of TextMarshaler types | So that the types used by the REST model can also be used as they are in GraphQL |
 
-## 付録 B. 初期設計（元 CLAUDE.md §8。PH-09 で移した本文）
+## Appendix B. Initial design (original CLAUDE.md §8, text moved in PH-09)
 
-以下は PH-09 で `CLAUDE.md` から逐語で移した初期設計の本文である（見出しは本書の §8 と同じなので省いた）。本書の §8.0〜§8.11 が優先する。
+The following is the text of the initial design, moved verbatim from `CLAUDE.md` in PH-09 (the headings are the same as §8 of this document, so they are omitted). Sections §8.0 to §8.11 of this document take precedence.
 
-- **コードファースト**（Strawberry 流）。Go の型からスキーマを生成し、REST と同じモデル struct を共有する。
+- **Code-first** (Strawberry style). The schema is generated from Go types, and the same model structs as REST are shared.
   ```go
   s := graphql.NewSchema()
   graphql.Query(s, "item", func(ctx context.Context, in struct {
   	ID   int         `arg:"id" ge:"1"`
-  	User CurrentUser `depends:""` // REST と同じ DI
+  	User CurrentUser `depends:""` // same DI as REST
   }) (*Item, error) { /* ... */ })
   graphql.Mutation(s, "createItem", createItem)
   graphql.Subscription(s, "itemAdded", func(ctx context.Context, in Args) (iter.Seq2[*Item, error], error) { /* ... */ })
-  graphql.Mount(app, "/graphql", s) // POST/GET、GraphiQL、WebSocket（graphql-transport-ws）、SSE
+  graphql.Mount(app, "/graphql", s) // POST/GET, GraphiQL, WebSocket (graphql-transport-ws), SSE
   ```
-- **型の対応**
-  - フィールド名は `graphql` タグ → `json` タグ → lowerCamel の順に決める。
-  - ポインタとスライスは nullable、値型は Non-Null にする。
-  - `enum` は enum 型、interface / union は Go の interface + 実装の登録で表す。
-  - 組み込みスカラー: `graphql.ID`、DateTime、JSON、Upload。
-- **フィールドリゾルバ**: メソッド（`func (i *Item) Owner(ctx context.Context) (*User, error)`）、または `graphql.Field[Item](s, "owner", fn)` で定義する。
-- **エンジン**
-  - パースとバリデーションは `github.com/vektah/gqlparser/v2` に任せる。Go 型から SDL を生成してロードする。
-  - **実行器は自前で実装する**。並列フィールド解決、null 伝播、`errors[].path/locations/extensions` を扱う。
-  - 制約タグの違反は `extensions.code=BAD_USER_INPUT` とし、loc を付ける。
-- **そのほかの機能**
+- **Type mapping**
+  - Field names are decided in the order: `graphql` tag → `json` tag → lowerCamel.
+  - Pointers and slices are nullable. Value types are Non-Null.
+  - `enum` is an enum type. interface / union are expressed as a Go interface plus registration of implementations.
+  - Built-in scalars: `graphql.ID`, DateTime, JSON, Upload.
+- **Field resolvers**: defined as a method (`func (i *Item) Owner(ctx context.Context) (*User, error)`) or with `graphql.Field[Item](s, "owner", fn)`.
+- **Engine**
+  - Parsing and validation are left to `github.com/vektah/gqlparser/v2`. SDL is generated from the Go types and loaded.
+  - **The executor is implemented in-house.** It handles parallel field resolution, null propagation, and `errors[].path/locations/extensions`.
+  - A violation of a constraint tag gives `extensions.code=BAD_USER_INPUT`, with a loc attached.
+- **Other features**
   - introspection
-  - DataLoader（`graphql.NewLoader[K, V]`）
-  - 深さ・複雑度の制限
-  - GraphQL over HTTP 仕様への準拠
-  - SDL のエクスポート（エンドポイントと CLI）
+  - DataLoader (`graphql.NewLoader[K, V]`)
+  - Limits on depth and complexity
+  - Conformance to the GraphQL over HTTP spec
+  - SDL export (endpoint and CLI)

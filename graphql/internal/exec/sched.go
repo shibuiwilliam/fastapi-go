@@ -237,6 +237,10 @@ type Task struct {
 	held   bool
 	parked int
 	woken  int
+	// heldCh is closed when the task comes to hold a slot, for the goroutines that wait
+	// for one in acquire. It is created on demand and replaced by nil when setHeld closes
+	// it, so a channel that a cancelled waiter left behind is reused by the next waiter.
+	heldCh chan struct{}
 }
 
 func (s *Scheduler) newTask() *Task { return &Task{s: s} }
@@ -257,8 +261,23 @@ func (t *Task) settleLocked(before bool) []func() {
 	return nil
 }
 
-// acquire takes a slot, or gives up when ctx ends.
+// acquire takes a slot, or gives up when ctx ends. It also returns, without a slot of
+// its own, when the task comes to hold one while it waits: several goroutines of one
+// resolver may wait for a slot at the same time (each was the last of the parks when it
+// started), and the slot that one of them gets is the task's. Waiting for a second slot
+// then would never end when the other slots are taken (with one slot: always), because
+// the resolver does not give its slot back until this goroutine returns.
 func (t *Task) acquire(ctx context.Context) error {
+	t.mu.Lock()
+	if t.held {
+		t.mu.Unlock()
+		return nil
+	}
+	if t.heldCh == nil {
+		t.heldCh = make(chan struct{})
+	}
+	heldCh := t.heldCh
+	t.mu.Unlock()
 	select {
 	case t.s.sem <- struct{}{}:
 		t.setHeld()
@@ -269,6 +288,8 @@ func (t *Task) acquire(ctx context.Context) error {
 	case t.s.sem <- struct{}{}:
 		t.setHeld()
 		return nil
+	case <-heldCh:
+		return nil
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -277,7 +298,8 @@ func (t *Task) acquire(ctx context.Context) error {
 // setHeld records the slot that was just taken. It gives the slot back at once when
 // the task holds one already, or when a goroutine parked the task in the meantime (a
 // parked task holds none): two Reacquires, or a Park that came before the end of a
-// Reacquire's wait, must not leave a slot behind.
+// Reacquire's wait, must not leave a slot behind. It wakes the other goroutines that
+// wait for a slot of this task when the task came to hold one.
 func (t *Task) setHeld() {
 	t.mu.Lock()
 	if t.held || t.parked > 0 {
@@ -286,6 +308,10 @@ func (t *Task) setHeld() {
 		return
 	}
 	t.held = true
+	if t.heldCh != nil {
+		close(t.heldCh)
+		t.heldCh = nil
+	}
 	t.mu.Unlock()
 }
 
